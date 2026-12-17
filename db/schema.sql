@@ -1,0 +1,220 @@
+-- =====================================================================
+-- Vrienden van Varrock (VvV) Discord-bot — Supabase/PostgreSQL schema
+-- Idempotent: kan veilig opnieuw worden uitgevoerd.
+-- Alle tabellen hebben RLS aan zonder policies: alleen de service-role
+-- (de bot zelf) mag lezen/schrijven. Een later dashboard krijgt eigen policies.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Rank-ladder (configureerbaar)
+-- ---------------------------------------------------------------------
+create table if not exists public.rank_tiers (
+    name             text primary key,
+    sort_order       int  not null,
+    min_days         int,                       -- dagen in clan nodig om deze rank te bereiken (null = niet tijd-gebaseerd)
+    is_auto          boolean not null default false, -- true = onderdeel van de automatische tijd-ladder
+    is_endpoint      boolean not null default false, -- true = eind-/speciale rank, nooit automatisch aanpassen
+    discord_role_id  text,                      -- Discord-rol die bij deze rank hoort (optioneel)
+    created_at       timestamptz not null default now(),
+    updated_at       timestamptz not null default now()
+);
+
+insert into public.rank_tiers (name, sort_order, min_days, is_auto, is_endpoint) values
+    ('Protector',      10,    0, true,  false),
+    ('Bulwark',        20,   30, true,  false),
+    ('Justiciar',      30,   90, true,  false),
+    ('Sentry',         40,  180, true,  false),
+    ('Guardian',       50,  270, true,  false),
+    ('Warden',         60,  365, true,  false),
+    ('Vanguard',       70,  730, true,  false),
+    ('Templar',        80, 1095, true,  true),
+    ('Max Rank',      100, null, false, true),
+    ('Nurse',         110, null, false, true),
+    ('Gamer',         120, null, false, true),
+    ('Berserker',     130, null, false, true),
+    ('Gnome child',   140, null, false, true),
+    ('Legend',        150, null, false, true),
+    ('Lieutenant',    160, null, false, true),
+    ('Captain',       170, null, false, true),
+    ('General',       180, null, false, true),
+    ('Deputy owner',  190, null, false, true),
+    ('Owner',         200, null, false, true)
+on conflict (name) do nothing;
+
+-- ---------------------------------------------------------------------
+-- Leden (één rij per Discord-persoon / clanlid)
+-- ---------------------------------------------------------------------
+create table if not exists public.members (
+    id                              uuid primary key default gen_random_uuid(),
+    discord_id                      text unique,       -- null = nog niet gekoppeld
+    discord_name                    text,
+    status                          text not null default 'actief'
+                                    check (status in ('actief', 'koppeling_nodig', 'verlaten')),
+    current_rank                    text references public.rank_tiers(name) on update cascade,
+    joined_clan_at                  date,              -- null = onbekend
+    manual_override                 boolean not null default false,
+    skip_auto_rank_until_eligible   boolean not null default false,
+    notes                           text,
+    ehb                             numeric,
+    source                          text not null default 'bot', -- 'excel', 'wom', 'bot'
+    created_at                      timestamptz not null default now(),
+    updated_at                      timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- RSN-accounts per lid (standaard 1, schema staat meerdere toe)
+-- ---------------------------------------------------------------------
+create table if not exists public.member_accounts (
+    id               uuid primary key default gen_random_uuid(),
+    member_id        uuid not null references public.members(id) on delete cascade,
+    rsn              text not null,                    -- originele weergavenaam
+    rsn_normalized   text not null unique,             -- lower(trim(rsn)), spaties/underscores genormaliseerd
+    wom_player_id    bigint unique,
+    is_primary       boolean not null default true,
+    baseline_done    boolean not null default false,   -- true = bestaande 99's/max zijn vastgelegd zonder melding
+    created_at       timestamptz not null default now(),
+    updated_at       timestamptz not null default now()
+);
+create unique index if not exists member_accounts_een_primair_per_lid
+    on public.member_accounts (member_id) where is_primary;
+create index if not exists member_accounts_member_idx on public.member_accounts (member_id);
+
+-- ---------------------------------------------------------------------
+-- Rank-historie
+-- ---------------------------------------------------------------------
+create table if not exists public.rank_history (
+    id           bigint generated always as identity primary key,
+    member_id    uuid not null references public.members(id) on delete cascade,
+    from_rank    text,
+    to_rank      text not null,
+    source       text not null,        -- 'auto', 'staff', 'import'
+    changed_at   timestamptz not null default now()
+);
+create index if not exists rank_history_member_idx on public.rank_history (member_id, changed_at desc);
+
+-- ---------------------------------------------------------------------
+-- Laatst bekende skill-levels per account (voor 99/Max-detectie)
+-- ---------------------------------------------------------------------
+create table if not exists public.skill_levels (
+    account_id   uuid not null references public.member_accounts(id) on delete cascade,
+    skill        text not null,
+    level        int  not null,
+    experience   bigint not null default 0,
+    updated_at   timestamptz not null default now(),
+    primary key (account_id, skill)
+);
+
+-- ---------------------------------------------------------------------
+-- Idempotente meldingen-log (99, max, rank-up, event-meldingen)
+-- ---------------------------------------------------------------------
+create table if not exists public.announcements_log (
+    id            bigint generated always as identity primary key,
+    kind          text not null,       -- 'rank_up', 'level_99', 'max', 'event_aankondiging', 'event_herinnering_start', ...
+    dedupe_key    text not null unique,
+    member_id     uuid references public.members(id) on delete set null,
+    event_id      uuid,
+    payload       jsonb not null default '{}'::jsonb,
+    channel_id    text,
+    message_id    text,
+    posted        boolean not null default false,  -- false = baseline (bewust niet gepost)
+    created_at    timestamptz not null default now()
+);
+create index if not exists announcements_log_kind_idx on public.announcements_log (kind, created_at desc);
+
+-- ---------------------------------------------------------------------
+-- Events (BOTW / SOTW)
+-- ---------------------------------------------------------------------
+create table if not exists public.events (
+    id                    uuid primary key default gen_random_uuid(),
+    type                  text not null check (type in ('BOTW', 'SOTW')),
+    title                 text not null,
+    metric                text not null,        -- WOM-metric, bv. 'zulrah' of 'woodcutting'
+    starts_at             timestamptz not null,
+    ends_at               timestamptz not null,
+    status                text not null default 'gepland'
+                          check (status in ('gepland', 'actief', 'afgelopen', 'geannuleerd')),
+    discord_event_id      text,
+    announce_message_id   text,
+    created_by            text,                 -- Discord-ID van staff
+    final_standings       jsonb,
+    created_at            timestamptz not null default now(),
+    updated_at            timestamptz not null default now(),
+    constraint events_eind_na_start check (ends_at > starts_at)
+);
+create index if not exists events_status_idx on public.events (status, starts_at);
+
+do $$ begin
+    alter table public.announcements_log
+        add constraint announcements_log_event_fk
+        foreign key (event_id) references public.events(id) on delete cascade;
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------
+-- Bot-instellingen (key/value)
+-- ---------------------------------------------------------------------
+create table if not exists public.bot_settings (
+    key          text primary key,
+    value        jsonb not null,
+    updated_at   timestamptz not null default now()
+);
+
+insert into public.bot_settings (key, value) values
+    ('test_mode',                  'true'::jsonb),
+    ('wom_group_id',               '24359'::jsonb),
+    ('timezone',                   '"Europe/Amsterdam"'::jsonb),
+    ('daily_update_time',          '"10:00"'::jsonb),
+    ('reminder_minutes',           '60'::jsonb),
+    ('sync_interval_minutes',      '60'::jsonb),
+    ('rank_check_interval_minutes','360'::jsonb),
+    ('channel_gz',                 'null'::jsonb),
+    ('channel_events',             'null'::jsonb),
+    ('channel_ranks',              'null'::jsonb),
+    ('channel_bot_logs',           'null'::jsonb),
+    ('channel_test',               'null'::jsonb),
+    ('staff_role_id',              'null'::jsonb),
+    ('last_wom_sync',              'null'::jsonb)
+on conflict (key) do nothing;
+
+-- ---------------------------------------------------------------------
+-- Sync-runs (voor /status en debugging)
+-- ---------------------------------------------------------------------
+create table if not exists public.sync_runs (
+    id            bigint generated always as identity primary key,
+    kind          text not null,       -- 'wom_members', 'wom_levels', 'ranks', 'excel_import'
+    started_at    timestamptz not null default now(),
+    finished_at   timestamptz,
+    status        text not null default 'bezig' check (status in ('bezig', 'ok', 'fout')),
+    details       jsonb not null default '{}'::jsonb
+);
+
+-- ---------------------------------------------------------------------
+-- updated_at-trigger
+-- ---------------------------------------------------------------------
+create or replace function public.zet_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+    new.updated_at := now();
+    return new;
+end $$;
+
+do $$
+declare t text;
+begin
+    foreach t in array array['rank_tiers','members','member_accounts','events','bot_settings'] loop
+        execute format('create or replace trigger %I_updated_at before update on public.%I
+                        for each row execute function public.zet_updated_at()', t, t);
+    end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- RLS: aan op alles, geen policies => alleen service-role heeft toegang
+-- ---------------------------------------------------------------------
+alter table public.rank_tiers         enable row level security;
+alter table public.members            enable row level security;
+alter table public.member_accounts    enable row level security;
+alter table public.rank_history       enable row level security;
+alter table public.skill_levels       enable row level security;
+alter table public.announcements_log  enable row level security;
+alter table public.events             enable row level security;
+alter table public.bot_settings       enable row level security;
+alter table public.sync_runs          enable row level security;

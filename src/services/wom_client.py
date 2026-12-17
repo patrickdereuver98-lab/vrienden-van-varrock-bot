@@ -1,0 +1,165 @@
+"""Wise Old Man API-client (v2) met timeouts, retries en rate-limit bescherming."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import httpx
+
+log = logging.getLogger(__name__)
+
+BASIS_URL = "https://api.wiseoldman.net/v2"
+
+
+class WomFout(RuntimeError):
+    """Wise Old Man was niet bereikbaar of gaf een onverwacht antwoord."""
+
+
+@dataclass(frozen=True)
+class WomLid:
+    player_id: int
+    username: str
+    display_name: str
+    role: str | None
+    lid_sinds: datetime | None
+
+
+@dataclass(frozen=True)
+class WomLevel:
+    player_id: int
+    display_name: str
+    level: int
+    experience: int
+
+
+@dataclass(frozen=True)
+class WomGain:
+    player_id: int
+    display_name: str
+    gained: int
+
+
+def _parse_tijd(waarde: str | None) -> datetime | None:
+    if not waarde:
+        return None
+    try:
+        return datetime.fromisoformat(waarde.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+class WomClient:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        user_agent: str = "vvv-discord-bot",
+        timeout: float = 20.0,
+        max_pogingen: int = 4,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        headers = {"User-Agent": user_agent}
+        if api_key:
+            headers["x-api-key"] = api_key
+        # Zonder key: ~20 req/min, met key: ~100 req/min. Houd ruim afstand.
+        self._min_interval = 0.7 if api_key else 3.2
+        self._max_pogingen = max_pogingen
+        self._laatste_verzoek = 0.0
+        self._slot = asyncio.Lock()
+        self._client = httpx.AsyncClient(
+            base_url=BASIS_URL, headers=headers, timeout=timeout, transport=transport
+        )
+
+    async def sluit(self) -> None:
+        await self._client.aclose()
+
+    async def _get(self, pad: str, params: dict[str, Any] | None = None) -> Any:
+        for poging in range(1, self._max_pogingen + 1):
+            async with self._slot:
+                wacht = self._min_interval - (time.monotonic() - self._laatste_verzoek)
+                if wacht > 0:
+                    await asyncio.sleep(wacht)
+                self._laatste_verzoek = time.monotonic()
+                try:
+                    antwoord = await self._client.get(pad, params=params)
+                except httpx.HTTPError as fout:
+                    log.warning("WOM %s mislukt (poging %d): %s", pad, poging, type(fout).__name__)
+                    antwoord = None
+
+            if antwoord is not None:
+                if antwoord.status_code == 200:
+                    return antwoord.json()
+                if antwoord.status_code not in (429, 500, 502, 503, 504):
+                    raise WomFout(f"WOM {pad} gaf status {antwoord.status_code}")
+                log.warning("WOM %s status %d (poging %d)", pad, antwoord.status_code, poging)
+                retry_after = antwoord.headers.get("retry-after")
+                if retry_after and retry_after.isdigit():
+                    await asyncio.sleep(min(int(retry_after), 60))
+                    continue
+            await asyncio.sleep(min(2 ** poging, 30))
+        raise WomFout(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
+
+    async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500) -> list[dict]:
+        resultaten: list[dict] = []
+        offset = 0
+        while True:
+            pagina = await self._get(pad, {**params, "limit": limit, "offset": offset})
+            if not isinstance(pagina, list) or not pagina:
+                break
+            resultaten.extend(pagina)
+            offset += len(pagina)
+            if offset >= 5000:  # vangnet
+                break
+        return resultaten
+
+    async def groepsleden(self, group_id: int) -> list[WomLid]:
+        data = await self._get(f"/groups/{group_id}")
+        leden: list[WomLid] = []
+        for m in data.get("memberships", []):
+            speler = m.get("player") or {}
+            if "id" not in speler:
+                continue
+            leden.append(WomLid(
+                player_id=int(speler["id"]),
+                username=speler.get("username", ""),
+                display_name=speler.get("displayName") or speler.get("username", ""),
+                role=m.get("role"),
+                lid_sinds=_parse_tijd(m.get("createdAt")),
+            ))
+        return leden
+
+    async def groep_levels(self, group_id: int, skill: str) -> list[WomLevel]:
+        rijen = await self._gepagineerd(f"/groups/{group_id}/hiscores", {"metric": skill})
+        uit: list[WomLevel] = []
+        for r in rijen:
+            speler, data = r.get("player") or {}, r.get("data") or {}
+            if "id" not in speler:
+                continue
+            uit.append(WomLevel(
+                player_id=int(speler["id"]),
+                display_name=speler.get("displayName") or speler.get("username", ""),
+                level=int(data.get("level") or 0),
+                experience=int(data.get("experience") or 0),
+            ))
+        return uit
+
+    async def groep_gains(self, group_id: int, metric: str, start: datetime, eind: datetime) -> list[WomGain]:
+        rijen = await self._gepagineerd(
+            f"/groups/{group_id}/gained",
+            {"metric": metric, "startDate": start.isoformat(), "endDate": eind.isoformat()},
+        )
+        uit: list[WomGain] = []
+        for r in rijen:
+            speler, data = r.get("player") or {}, r.get("data") or {}
+            if "id" not in speler:
+                continue
+            uit.append(WomGain(
+                player_id=int(speler["id"]),
+                display_name=speler.get("displayName") or speler.get("username", ""),
+                gained=int(data.get("gained") or 0),
+            ))
+        return uit

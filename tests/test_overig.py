@@ -1,0 +1,66 @@
+"""Tests voor osrs-hulpfuncties, instellingen, Discord-eventspec en Gemini-fallbacks."""
+
+import asyncio
+from datetime import datetime, timezone
+
+from src.services.discord_events import bouw_spec
+from src.services.event_engine import Deelnemer, EventInfo, bereken_stand
+from src.services.gemini_writer import (
+    Feiten99, FeitenMax, FeitenStand, GeminiWriter, fallback_stand, stand_tekst,
+)
+from src.services.instellingen import uit_rijen
+from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
+
+EV = EventInfo("e1", "SOTW", "Hakweek", "woodcutting",
+               datetime(2026, 12, 20, 19, tzinfo=timezone.utc), datetime(2026, 12, 27, 19, tzinfo=timezone.utc))
+
+
+def test_normaliseer_rsn():
+    assert normaliseer_rsn("  Grote_Kneus ") == "grote kneus"
+    assert normaliseer_rsn("u-n  f") == "u n f"
+    assert normaliseer_rsn(None) == ""
+    assert len(SKILLS) == 23
+
+
+def test_wom_rol():
+    assert wom_rol_naar_rank("deputy_owner", {"Deputy owner"}) == "Deputy owner"
+    assert wom_rol_naar_rank("onzin", {"Owner"}) is None
+
+
+def test_instellingen_en_testmodus_routing():
+    i = uit_rijen({"test_mode": True, "channel_gz": "123", "channel_test": "999", "channel_bot_logs": "5",
+                   "daily_update_time": "kapot"})
+    assert i.kanaal_voor("gz") == 999 and i.kanaal_voor("bot_logs") == 5
+    assert i.dagelijkse_tijd.hour == 10
+    i.test_mode = False
+    assert i.kanaal_voor("gz") == 123
+    assert uit_rijen({}).wom_group_id == 24359
+
+
+def test_discord_spec():
+    spec = bouw_spec(EV)
+    assert spec.naam == "[SOTW] Hakweek" and "Woodcutting" in spec.omschrijving
+    assert "zondag 20 december om 20:00" in spec.omschrijving
+
+
+def test_gemini_zonder_key_valt_terug():
+    w = GeminiWriter(api_key=None)
+    assert not w.actief
+    tekst = asyncio.run(w.schrijf_99(Feiten99("Jan", "<@1>", "woodcutting", 3)))
+    assert "<@1>" in tekst and "Woodcutting" in tekst
+    assert "MAX" in asyncio.run(w.schrijf_max(FeitenMax("Jan", None, 23)))
+
+
+def test_gemini_fout_valt_terug():
+    class Kapot:
+        class aio:
+            class models:
+                @staticmethod
+                async def generate_content(**_):
+                    raise RuntimeError("stuk")
+    w = GeminiWriter(api_key=None, client=Kapot())
+    stand = bereken_stand([Deelnemer("Jan", 1000)])
+    f = FeitenStand("SOTW", "Hakweek", "woodcutting", stand, eindstand=True)
+    assert asyncio.run(w.schrijf_stand(f)) == fallback_stand(f)
+    assert "Jan wint" in fallback_stand(f)
+    assert "1.000 XP" in stand_tekst(f)

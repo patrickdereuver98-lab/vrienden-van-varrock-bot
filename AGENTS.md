@@ -1,0 +1,45 @@
+# AGENTS.md — Vrienden van Varrock Discord-bot
+
+Instructies voor elke AI-assistent (Claude Code, Codex, Gemini, Copilot) die in deze repo werkt.
+`CLAUDE.md` verwijst hiernaar; houd beide in lijn.
+
+## Wat is dit
+Python-bot (discord.py) voor de OSRS-clan **Vrienden van Varrock** (Wise Old Man-groep `24359`).
+Supabase (PostgreSQL) is de enige bron van waarheid. Zie `README.md` voor installatie.
+
+## Taal
+Alles in het Nederlands: Discord-teksten, slash-command-beschrijvingen, commentaar, docstrings,
+foutmeldingen, testnamen én git-commits. OSRS-termen (99, max, KC, XP, boss) blijven zoals ze zijn.
+
+## Architectuur: "cogs dun, engines puur & getest, AI gecontroleerd"
+| Laag | Map | Regels |
+|---|---|---|
+| Discord-UI | `src/cogs/*.py` | Alleen invoer verzamelen, services aanroepen, embeds sturen. Geen reken- of ranklogica. |
+| Domeinlogica | `src/services/*_engine.py`, `excel_import.py`, `osrs.py` | **Geen** `discord`- of netwerk-imports. Getypeerde invoer (dataclasses), gestructureerde uitvoer. 100% getest. |
+| Orkestratie | `src/services/sync_service.py`, `koppel_service.py` | Combineert repo + clients + engines, zonder Discord-code. |
+| API-clients | `src/services/wom_client.py`, `gemini_writer.py` | Timeouts, retries, rate-limits, samengevatte logging. |
+| Database | `src/db/repository.py`, `db/schema.sql` | Enige plek die Supabase aanspreekt. |
+
+## AI-regels
+- Model `gemini-2.5-flash` via `GeminiWriter`; altijd een verzorgde fallback-tekst als Gemini faalt of geen key heeft.
+- **Deterministisch eerst:** ranks, scores, winnaars, tijden en deduplicatie berekent Python/SQL. Gemini krijgt alleen de feiten en schrijft tekst.
+- Log AI-aanroepen samengevat (functie, model, status, lengte). Nooit keys, prompts of ruwe data loggen.
+- Teksten volgen `.agents/skills/humanizer` en `.agents/skills/vvv-osrs-copy`.
+
+## Verificatie (verplicht na elke wijziging)
+```bash
+python -m py_compile $(git ls-files '*.py')
+python -m pytest tests/ -q
+```
+
+## Hardnekkige lessen
+1. **Nooit spammen bij de start.** Bestaande 99's/max worden bij de eerste sync als baseline vastgelegd (`announcements_log.posted = false`). Een account zonder vorige snapshot geeft nooit een melding.
+2. **Elke melding is idempotent:** eerst `claim_melding` (unieke `dedupe_key`), dan posten, dan `bevestig_melding`. Mislukt de post, dan `geef_claim_vrij` zodat een volgende ronde het opnieuw probeert.
+3. **Nooit automatisch downgraden** en nooit eind-/speciale ranks (`is_endpoint`) aanpassen. "Te hoge rank" = `skip_auto_rank_until_eligible`: wachten tot de diensttijd het inhaalt.
+4. **"Rank me up!"-hangers:** de oude bot wachtte op WOM-ranks. De nieuwe bot rekent op `joined_clan_at` in Supabase en meldt in `#ranks`; staff kent in-game toe.
+5. **Testmodus is standaard aan.** In testmodus: alles naar het testkanaal, geen rolwijzigingen, geen mentions, rank-ups met `test:`-prefix zodat de echte melding later alsnog komt.
+6. **RSN's** altijd vergelijken via `normaliseer_rsn` (lowercase, trim, spatie = underscore = koppelteken); de weergavenaam apart bewaren.
+7. **Join-datums** uit de oude sheet zijn rommelig (`24-11-16`, `2026-3-12`, `Onbekend`). Onbekend = `NULL`, nooit crashen.
+8. **Tijden** intern in UTC; invoer en weergave in `Europe/Amsterdam` (let op zomertijd).
+9. **Geen secrets of persoonsgegevens committen**: `.env`, `*.xlsx` en `data/` staan in `.gitignore`.
+10. Supabase-tabellen hebben RLS aan zonder policies: alleen de service-role key (bot) heeft toegang. Een dashboard krijgt later eigen policies.

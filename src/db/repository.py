@@ -1,0 +1,186 @@
+"""Supabase-repository: de enige plek waar de bot met de database praat.
+
+Alle methodes zijn async en geven eenvoudige dicts of dataclasses terug.
+Idempotentie zit in unieke sleutels (bv. `announcements_log.dedupe_key`).
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timezone
+from typing import Any
+
+from supabase import AsyncClient, acreate_client
+
+from src.services.event_engine import EventInfo
+from src.services.instellingen import Instellingen, uit_rijen
+from src.services.rank_engine import RankTier
+
+log = logging.getLogger(__name__)
+
+
+def _nu_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _datum(waarde: Any) -> date | None:
+    if not waarde:
+        return None
+    return date.fromisoformat(str(waarde)[:10])
+
+
+def _tijd(waarde: Any) -> datetime:
+    return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
+
+
+def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
+    return EventInfo(
+        id=rij["id"], type=rij["type"], title=rij["title"], metric=rij["metric"],
+        starts_at=_tijd(rij["starts_at"]), ends_at=_tijd(rij["ends_at"]), status=rij["status"],
+    )
+
+
+class Repository:
+    def __init__(self, client: AsyncClient) -> None:
+        self.db = client
+
+    @classmethod
+    async def verbind(cls, url: str, service_key: str) -> "Repository":
+        return cls(await acreate_client(url, service_key))
+
+    # ------------------------------------------------------------------ instellingen
+    async def instellingen(self) -> Instellingen:
+        res = await self.db.table("bot_settings").select("key,value").execute()
+        return uit_rijen({r["key"]: r["value"] for r in res.data})
+
+    async def zet_instelling(self, key: str, value: Any) -> None:
+        await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
+
+    # ------------------------------------------------------------------ ranks
+    async def rank_tiers(self) -> list[RankTier]:
+        res = await self.db.table("rank_tiers").select("*").order("sort_order").execute()
+        return [
+            RankTier(r["name"], r["sort_order"], r["min_days"], r["is_auto"], r["is_endpoint"], r["discord_role_id"])
+            for r in res.data
+        ]
+
+    async def zet_rank_rol(self, rank: str, role_id: str | None) -> bool:
+        res = await self.db.table("rank_tiers").update({"discord_role_id": role_id}).eq("name", rank).execute()
+        return bool(res.data)
+
+    async def zet_rank_dagen(self, rank: str, dagen: int) -> bool:
+        res = await (self.db.table("rank_tiers").update({"min_days": dagen})
+                     .eq("name", rank).eq("is_auto", True).execute())
+        return bool(res.data)
+
+    # ------------------------------------------------------------------ leden
+    async def alle_leden(self) -> list[dict[str, Any]]:
+        res = await self.db.table("members").select("*, member_accounts(*)").execute()
+        return res.data
+
+    async def lid_op_discord(self, discord_id: str) -> dict[str, Any] | None:
+        res = await (self.db.table("members").select("*, member_accounts(*)")
+                     .eq("discord_id", discord_id).limit(1).execute())
+        return res.data[0] if res.data else None
+
+    async def account_op_rsn(self, rsn_normalized: str) -> dict[str, Any] | None:
+        res = await (self.db.table("member_accounts").select("*, members(*)")
+                     .eq("rsn_normalized", rsn_normalized).limit(1).execute())
+        return res.data[0] if res.data else None
+
+    async def maak_lid(self, velden: dict[str, Any]) -> dict[str, Any]:
+        res = await self.db.table("members").insert(velden).execute()
+        return res.data[0]
+
+    async def werk_lid_bij(self, member_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("members").update(velden).eq("id", member_id).execute()
+
+    async def maak_account(self, velden: dict[str, Any]) -> dict[str, Any]:
+        res = await self.db.table("member_accounts").insert(velden).execute()
+        return res.data[0]
+
+    async def werk_account_bij(self, account_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("member_accounts").update(velden).eq("id", account_id).execute()
+
+    async def log_rank_wijziging(self, member_id: str, van: str | None, naar: str, bron: str) -> None:
+        await self.db.table("rank_history").insert(
+            {"member_id": member_id, "from_rank": van, "to_rank": naar, "source": bron}
+        ).execute()
+
+    # ------------------------------------------------------------------ skills
+    async def skill_levels(self) -> dict[str, dict[str, int]]:
+        """{account_id: {skill: level}} voor alle accounts (gepagineerd)."""
+        uit: dict[str, dict[str, int]] = {}
+        start = 0
+        while True:
+            res = await (self.db.table("skill_levels").select("account_id,skill,level")
+                         .range(start, start + 999).execute())
+            for r in res.data:
+                uit.setdefault(r["account_id"], {})[r["skill"]] = r["level"]
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
+    async def sla_levels_op(self, rijen: list[dict[str, Any]]) -> None:
+        for i in range(0, len(rijen), 500):
+            await self.db.table("skill_levels").upsert(rijen[i:i + 500]).execute()
+
+    # ------------------------------------------------------------------ meldingen
+    async def gelogde_sleutels(self, prefix: str) -> set[str]:
+        uit: set[str] = set()
+        start = 0
+        while True:
+            res = await (self.db.table("announcements_log").select("dedupe_key")
+                         .like("dedupe_key", f"{prefix}%").range(start, start + 999).execute())
+            uit.update(r["dedupe_key"] for r in res.data)
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
+    async def claim_melding(self, kind: str, dedupe_key: str, *, member_id: str | None = None,
+                            event_id: str | None = None, payload: dict | None = None,
+                            posted: bool = True) -> bool:
+        """Leg een melding vast. Geeft False als de sleutel al bestond (dan niet posten)."""
+        res = await self.db.table("announcements_log").upsert(
+            {"kind": kind, "dedupe_key": dedupe_key, "member_id": member_id, "event_id": event_id,
+             "payload": payload or {}, "posted": posted},
+            on_conflict="dedupe_key", ignore_duplicates=True,
+        ).execute()
+        return bool(res.data)
+
+    async def bevestig_melding(self, dedupe_key: str, channel_id: int | None, message_id: int | None) -> None:
+        await self.db.table("announcements_log").update(
+            {"channel_id": str(channel_id) if channel_id else None,
+             "message_id": str(message_id) if message_id else None}
+        ).eq("dedupe_key", dedupe_key).execute()
+
+    async def geef_claim_vrij(self, dedupe_key: str) -> None:
+        """Bij een mislukte post: claim weghalen zodat een volgende run het opnieuw probeert."""
+        await self.db.table("announcements_log").delete().eq("dedupe_key", dedupe_key).execute()
+
+    # ------------------------------------------------------------------ events
+    async def maak_event(self, velden: dict[str, Any]) -> dict[str, Any]:
+        res = await self.db.table("events").insert(velden).execute()
+        return res.data[0]
+
+    async def werk_event_bij(self, event_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("events").update(velden).eq("id", event_id).execute()
+
+    async def event(self, event_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def lopende_events(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
+                     .order("starts_at").execute())
+        return res.data
+
+    # ------------------------------------------------------------------ sync-runs
+    async def start_run(self, kind: str) -> int:
+        res = await self.db.table("sync_runs").insert({"kind": kind}).execute()
+        return res.data[0]["id"]
+
+    async def eind_run(self, run_id: int, ok: bool, details: dict[str, Any]) -> None:
+        await self.db.table("sync_runs").update(
+            {"finished_at": _nu_iso(), "status": "ok" if ok else "fout", "details": details}
+        ).eq("id", run_id).execute()
