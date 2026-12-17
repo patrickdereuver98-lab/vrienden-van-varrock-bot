@@ -47,7 +47,7 @@ class Repository:
         self.db = client
 
     @classmethod
-    async def verbind(cls, url: str, service_key: str) -> "Repository":
+    async def verbind(cls, url: str, service_key: str) -> Repository:
         return cls(await acreate_client(url, service_key))
 
     # ------------------------------------------------------------------ instellingen
@@ -213,6 +213,32 @@ class Repository:
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
                      .order("starts_at").execute())
         return res.data
+
+    # ------------------------------------------------------------------ dashboard: taken en hartslag
+    async def hartslag(self, velden: dict[str, Any]) -> None:
+        await self.db.table("bot_status").upsert({"id": 1, "laatst_gezien": _nu_iso(), **velden}).execute()
+
+    async def wachtende_opdrachten(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("bot_opdrachten").select("*").eq("status", "wachtend")
+                     .order("created_at").limit(10).execute())
+        return res.data
+
+    async def claim_opdracht(self, opdracht_id: int) -> bool:
+        """Atomisch: alleen gelukt als de opdracht nog 'wachtend' was."""
+        res = await (self.db.table("bot_opdrachten").update({"status": "bezig", "gestart_op": _nu_iso()})
+                     .eq("id", opdracht_id).eq("status", "wachtend").execute())
+        return bool(res.data)
+
+    async def rond_opdracht_af(self, opdracht_id: int, ok: bool, resultaat: str) -> None:
+        await self.db.table("bot_opdrachten").update(
+            {"status": "klaar" if ok else "fout", "resultaat": resultaat[:2000], "klaar_op": _nu_iso()}
+        ).eq("id", opdracht_id).execute()
+
+    async def herstel_hangende_opdrachten(self) -> None:
+        """Na een herstart: opdrachten die op 'bezig' bleven hangen als mislukt markeren."""
+        await self.db.table("bot_opdrachten").update(
+            {"status": "fout", "resultaat": "Onderbroken door een herstart van de bot.", "klaar_op": _nu_iso()}
+        ).eq("status", "bezig").execute()
 
     # ------------------------------------------------------------------ sync-runs
     async def start_run(self, kind: str) -> int:

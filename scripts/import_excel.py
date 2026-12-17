@@ -105,15 +105,16 @@ async def schrijf(rapport: ImportRapport) -> dict:
     run = await repo.start_run("excel_import")
 
     bestaande = await repo.alle_leden()
-    per_rsn = {a["rsn_normalized"]: a for l in bestaande for a in l.get("member_accounts") or []}
-    per_discord = {l["discord_id"]: l for l in bestaande if l.get("discord_id")}
+    per_rsn = {a["rsn_normalized"]: a for lid in bestaande for a in lid.get("member_accounts") or []}
+    per_discord = {lid["discord_id"]: lid for lid in bestaande if lid.get("discord_id")}
     teller = {"nieuw": 0, "bijgewerkt": 0}
 
     for lid in rapport.leden:
         velden = lid_velden(lid)
         acc = per_rsn.get(lid.rsn_normalized)
         if acc:
-            if lid.discord_id and lid.discord_id in per_discord and per_discord[lid.discord_id]["id"] != acc["member_id"]:
+            ander = per_discord.get(lid.discord_id) if lid.discord_id else None
+            if ander and ander["id"] != acc["member_id"]:
                 velden["discord_id"] = None  # zou botsen met ander lid; laat ongekoppeld
             await repo.werk_lid_bij(acc["member_id"], velden)
             await repo.werk_account_bij(acc["id"], {"rsn": lid.rsn})
@@ -141,7 +142,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Importeer vrienden vv.xlsx naar Supabase")
     parser.add_argument("bestand", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="Alleen controleren, niets schrijven")
-    parser.add_argument("--sql", type=Path, help="Schrijf idempotente import-SQL naar dit bestand i.p.v. direct importeren")
+    parser.add_argument("--sql", type=Path,
+                        help="Schrijf idempotente import-SQL naar dit bestand i.p.v. direct importeren")
     args = parser.parse_args(argv)
 
     if not args.bestand.exists():

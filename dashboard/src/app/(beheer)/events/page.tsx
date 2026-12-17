@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+
+import { EventFormulier } from "@/components/EventFormulier";
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
+import { annuleerEvent } from "@/lib/acties";
+import { vereisBeheerder } from "@/lib/auth";
+import * as data from "@/lib/data";
+import { STATUS_LABELS } from "@/lib/domein/events";
+import { metricLabel } from "@/lib/domein/osrs";
+import { toonTijd } from "@/lib/domein/tijd";
+
+export const metadata: Metadata = { title: "Events" };
+
+const STATUS_KLEUR: Record<string, BadgeSoort> = {
+  gepland: "neutraal", actief: "goed", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
+};
+
+export default async function EventsPagina() {
+  await vereisBeheerder();
+  const [events, inst] = await Promise.all([data.events(100), data.instellingen()]);
+
+  return (
+    <>
+      <PaginaKop titel="Events" uitleg="Plan een Boss of the Week of Skill of the Week. De bot kondigt het binnen een minuut aan in #events en zet het in de Discord-agenda." />
+      {inst.feature_events === false && (
+        <p className="mb-4 text-sm text-amber-300">
+          Let op: BOTW/SOTW-meldingen staan uit bij Bot-instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
+        </p>
+      )}
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Kaart titel="Nieuw event" className="xl:col-span-1">
+          <EventFormulier />
+        </Kaart>
+        <Kaart titel="Alle events" className="xl:col-span-2">
+          <Tabel koppen={["Event", "Doel", "Start", "Einde", "Status", "In Discord", ""]} leeg={!events.length}>
+            {events.map((e) => (
+              <tr key={e.id}>
+                <td><span className="text-xs text-slate-400">[{e.type}]</span> <span className="font-medium">{e.title}</span></td>
+                <td>{metricLabel(e.metric)}</td>
+                <td className="whitespace-nowrap text-slate-400">{toonTijd(e.starts_at, "kort")}</td>
+                <td className="whitespace-nowrap text-slate-400">{toonTijd(e.ends_at, "kort")}</td>
+                <td><Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge></td>
+                <td>{e.announce_message_id ? "✅" : "—"}</td>
+                <td>
+                  {(e.status === "gepland" || e.status === "actief") && (
+                    <ActieFormulier actie={annuleerEvent}>
+                      <input type="hidden" name="id" value={e.id} />
+                      <Knop variant="secundair">Annuleren</Knop>
+                    </ActieFormulier>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kaart>
+      </div>
+    </>
+  );
+}

@@ -277,3 +277,34 @@ end $$;
 alter table public.bot_texts      enable row level security;
 alter table public.event_winners  enable row level security;
 alter table public.bot_log        enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Dashboard-koppeling: takenwachtrij en hartslag
+-- ---------------------------------------------------------------------
+-- Takenwachtrij: het dashboard zet een opdracht klaar, de bot voert hem uit.
+create table if not exists public.bot_opdrachten (
+    id                 bigint generated always as identity primary key,
+    soort              text not null check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht')),
+    status             text not null default 'wachtend' check (status in ('wachtend', 'bezig', 'klaar', 'fout')),
+    aangevraagd_door   text,
+    resultaat          text,
+    created_at         timestamptz not null default now(),
+    gestart_op         timestamptz,
+    klaar_op           timestamptz
+);
+create index if not exists bot_opdrachten_status_idx on public.bot_opdrachten (status, created_at);
+
+-- Hartslag van de bot (één rij), voor de pagina Verbindingen in het dashboard.
+create table if not exists public.bot_status (
+    id              int primary key default 1 check (id = 1),
+    laatst_gezien   timestamptz not null default now(),
+    gestart_op      timestamptz,
+    latency_ms      int,
+    guild_naam      text,
+    gemini_actief   boolean,
+    wom_api_key     boolean,
+    aantal_commands int
+);
+
+alter table public.bot_opdrachten enable row level security;
+alter table public.bot_status     enable row level security;

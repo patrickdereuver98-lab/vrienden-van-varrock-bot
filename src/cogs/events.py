@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -13,8 +14,16 @@ from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
 from src.services.event_engine import (
-    Deelnemer, EventFout, EventInfo, TriggerSoort, bepaal_triggers, bereken_stand,
-    lokale_tijd_tekst, nieuwe_status, parse_lokale_tijd, valideer_event,
+    Deelnemer,
+    EventFout,
+    EventInfo,
+    TriggerSoort,
+    bepaal_triggers,
+    bereken_stand,
+    lokale_tijd_tekst,
+    nieuwe_status,
+    parse_lokale_tijd,
+    valideer_event,
 )
 from src.services.gemini_writer import FeitenStand, stand_tekst
 from src.services.instellingen import Instellingen
@@ -23,6 +32,15 @@ from src.services.osrs import BOSSES, SKILLS, metric_label
 from src.services.wom_client import WomFout
 
 log = logging.getLogger(__name__)
+
+
+def is_uuid(tekst: str) -> bool:
+    """Autocomplete geeft een event-ID, maar een lid kan ook zelf iets typen."""
+    try:
+        uuid.UUID(tekst)
+        return True
+    except ValueError:
+        return False
 
 
 def _tijd_over(einde: datetime, nu: datetime) -> str:
@@ -90,8 +108,8 @@ class Events(commands.Cog):
     @app_commands.checks.has_permissions(manage_guild=True)
     async def annuleer(self, interaction: discord.Interaction, event: str) -> None:
         await interaction.response.defer(ephemeral=True)
-        rij = await self.bot.repo.event(event)
-        if rij is None or rij["status"] in ("afgelopen", "geannuleerd"):
+        rij = await self.bot.repo.event(event) if is_uuid(event) else None
+        if rij is None or rij["status"] not in ("gepland", "actief"):
             await interaction.followup.send("Dat event bestaat niet of is al voorbij.", ephemeral=True)
             return
         await self._annuleer(rij, await self.bot.instellingen())
@@ -115,11 +133,14 @@ class Events(commands.Cog):
     @groep.command(name="stand", description="Bekijk de live stand van een event")
     async def stand(self, interaction: discord.Interaction, event: str) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        rij = await self.bot.repo.event(event)
+        rij = await self.bot.repo.event(event) if is_uuid(event) else None
         if rij is None:
-            await interaction.followup.send("Event niet gevonden.", ephemeral=True)
+            await interaction.followup.send("Event niet gevonden. Kies er een uit de lijst.", ephemeral=True)
             return
         ev = event_uit_rij(rij)
+        if ev.starts_at > datetime.now(timezone.utc):
+            await interaction.followup.send(f"**{ev.title}** is nog niet begonnen.", ephemeral=True)
+            return
         inst = await self.bot.instellingen()
         try:
             feiten = await self._feiten(ev, inst, eindstand=False)
@@ -213,10 +234,11 @@ class Events(commands.Cog):
     async def ronde(self) -> None:
         try:
             inst = await self.bot.instellingen()
-            if not inst.aan("events"):
-                return
+            # Annuleren is opruimen en gebeurt altijd, ook als eventmeldingen uit staan.
             for rij in await self.bot.repo.te_annuleren_events():
                 await self._annuleer(rij, inst)
+            if not inst.aan("events"):
+                return
             nu = datetime.now(timezone.utc)
             for rij in await self.bot.repo.lopende_events():
                 await self._verwerk(event_uit_rij(rij), inst, nu)
@@ -238,17 +260,17 @@ class Events(commands.Cog):
                 bericht = await self._post_trigger(ev, t.soort, inst, nu)
             except WomFout as fout:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
-                await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst, niveau="waarschuwing")
+                await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst,
+                                         niveau="waarschuwing")
                 return
             if bericht is None:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
                 return
             await self.bot.repo.bevestig_melding(t.dedupe_sleutel, bericht.channel.id, bericht.id)
-        if status != ev.status:
-            # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
-            if status != "afgelopen" or any(t.soort == TriggerSoort.EINDE for t in triggers) \
-                    or f"event:{ev.id}:einde" in al:
-                await self.bot.repo.werk_event_bij(ev.id, {"status": status})
+        # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
+        uitslag_gepost = any(t.soort == TriggerSoort.EINDE for t in triggers) or f"event:{ev.id}:einde" in al
+        if status != ev.status and (status != "afgelopen" or uitslag_gepost):
+            await self.bot.repo.werk_event_bij(ev.id, {"status": status})
 
     async def _post_trigger(self, ev: EventInfo, soort: TriggerSoort, inst: Instellingen,
                             nu: datetime) -> discord.Message | None:

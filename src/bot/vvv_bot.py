@@ -17,7 +17,7 @@ from src.services.wom_client import WomClient
 log = logging.getLogger(__name__)
 
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
-        "src.cogs.welkom", "src.cogs.leaderboard")
+        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
@@ -37,14 +37,18 @@ class VvvBot(commands.Bot):
     async def setup_hook(self) -> None:
         for cog in COGS:
             await self.load_extension(cog)
+        await self.sync_commands()
+
+    async def sync_commands(self) -> int:
+        """Registreer de slash-commands bij Discord (server-specifiek als DISCORD_GUILD_ID is gezet)."""
         if self.config.discord_guild_id:
             guild = discord.Object(id=self.config.discord_guild_id)
             self.tree.copy_global_to(guild=guild)
             gesynct = await self.tree.sync(guild=guild)
-            log.info("%d slash-commands gesynchroniseerd naar de server", len(gesynct))
         else:
             gesynct = await self.tree.sync()
-            log.info("%d slash-commands globaal gesynchroniseerd", len(gesynct))
+        log.info("%d slash-commands gesynchroniseerd", len(gesynct))
+        return len(gesynct)
 
     async def close(self) -> None:
         await self.wom.sluit()

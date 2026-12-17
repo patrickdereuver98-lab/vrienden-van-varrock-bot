@@ -1,8 +1,8 @@
 """Bewerkbare standaardteksten (welkom, regels, felicitaties, rank-ups). Puur.
 
 Teksten staan in de tabel `bot_texts` en zijn via het dashboard aan te passen.
-Ontbreekt een tekst of is hij leeg, dan gebruikt de bot de ingebouwde versie
-hieronder. Placeholders schrijf je als `{naam}`; onbekende placeholders
+Ontbreekt een tekst of is hij leeg, dan gebruikt de bot de standaardversie uit
+`src/gedeeld/teksten.json` (gedeeld met het dashboard). Placeholders schrijf je als `{naam}`; onbekende placeholders
 blijven letterlijk staan, zodat een typfout nooit een crash geeft.
 """
 
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from src.gedeeld import laad
 
 MAX_LENGTE = 1900  # berichttekst: ruim onder de Discord-limiet van 2000 tekens
 MAX_LENGTE_EMBED = 4000  # clanregels staan in een embed (limiet 4096)
@@ -26,54 +28,9 @@ class TekstDefinitie:
     standaard: str
 
 
-DEFINITIES: tuple[TekstDefinitie, ...] = (
-    TekstDefinitie(
-        "welkom_dm", "Welkomstbericht (DM)",
-        "Gaat per DM naar elk nieuw lid. De clanregels komen er automatisch onder te staan.",
-        ("mention", "naam", "server"),
-        "Welkom bij Vrienden van Varrock, {naam}! 👋\n\n"
-        "Leuk dat je er bent. Koppel eerst je OSRS-naam met `/koppel <rsn>` in de server, "
-        "dan houdt de bot je rank, je 99's en je eventscores bij.\n\n"
-        "Vragen? Stel ze gerust in de chat of tag iemand van staff.",
-    ),
-    TekstDefinitie(
-        "welkom_kanaal", "Welkomstbericht (kanaal, als DM's dicht staan)",
-        "Komt in het welkomstkanaal als de bot het nieuwe lid geen DM kan sturen.",
-        ("mention", "naam", "server"),
-        "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met "
-        "`/koppel <rsn>` en lees even de regels met `/regels`. Veel plezier in de clan!",
-    ),
-    TekstDefinitie(
-        "clanregels", "Clanregels",
-        "Staan onder het welkomstbericht en zijn op te vragen met /regels.",
-        (),
-        "1. Doe normaal en heb respect voor elkaar.\n"
-        "2. Geen scams, lures of gebedel.\n"
-        "3. Houd de chat gezellig; discussies los je in DM of met staff op.\n"
-        "4. Koppel je OSRS-naam met `/koppel` zodat je rank klopt.\n"
-        "5. Ranks gaan op diensttijd; vraag staff als iets niet klopt.",
-    ),
-    TekstDefinitie(
-        "felicitatie_99", "Felicitatie 99 (zonder AI)",
-        "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
-        ("wie", "skill", "aantal_99s"),
-        "GZ {wie} met 99 {skill}! Die cape staat je goed. 🎉",
-    ),
-    TekstDefinitie(
-        "felicitatie_max", "Felicitatie max (zonder AI)",
-        "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
-        ("wie",),
-        "🎉 MAX! {wie} heeft alle skills op 99 en mag de Max cape omhangen! "
-        "Al die uren grinden hebben zich uitbetaald. Namens heel Vrienden van Varrock: "
-        "enorm gefeliciteerd!",
-    ),
-    TekstDefinitie(
-        "rankup", "Rank-up-melding (#ranks)",
-        "Melding voor staff in #ranks als iemand genoeg dagen in de clan zit.",
-        ("rsn", "wie", "dagen", "van", "naar"),
-        "**{rsn}** {wie} zit nu **{dagen} dagen** in de clan en gaat van **{van}** naar **{naar}**.\n\n"
-        "Staff: graag de rank ook in-game toekennen. ✅ = gedaan",
-    ),
+DEFINITIES: tuple[TekstDefinitie, ...] = tuple(
+    TekstDefinitie(d["key"], d["titel"], d["uitleg"], tuple(d["placeholders"]), d["standaard"])
+    for d in laad("teksten")["teksten"]
 )
 
 PER_KEY: dict[str, TekstDefinitie] = {d.key: d for d in DEFINITIES}

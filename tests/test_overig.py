@@ -6,7 +6,12 @@ from datetime import datetime, timezone
 from src.services.discord_events import bouw_spec
 from src.services.event_engine import Deelnemer, EventInfo, bereken_stand
 from src.services.gemini_writer import (
-    Feiten99, FeitenMax, FeitenStand, GeminiWriter, fallback_stand, stand_tekst,
+    Feiten99,
+    FeitenMax,
+    FeitenStand,
+    GeminiWriter,
+    fallback_stand,
+    stand_tekst,
 )
 from src.services.instellingen import uit_rijen
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank

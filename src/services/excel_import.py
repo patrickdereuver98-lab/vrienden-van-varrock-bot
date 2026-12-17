@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Iterable
+from typing import Any
 
 from src.services.osrs import normaliseer_rsn
 
@@ -53,11 +54,11 @@ class ImportRapport:
     def samenvatting(self) -> dict[str, Any]:
         return {
             "totaal_leden": len(self.leden),
-            "per_status": dict(Counter(l.status for l in self.leden)),
-            "per_rank": dict(sorted(Counter(l.current_rank for l in self.leden).items())),
-            "join_datum_onbekend": sum(1 for l in self.leden if l.joined_clan_at is None),
-            "te_hoge_rank": sum(1 for l in self.leden if l.skip_auto_rank_until_eligible),
-            "met_discord_id": sum(1 for l in self.leden if l.discord_id),
+            "per_status": dict(Counter(lid.status for lid in self.leden)),
+            "per_rank": dict(sorted(Counter(lid.current_rank for lid in self.leden).items())),
+            "join_datum_onbekend": sum(1 for lid in self.leden if lid.joined_clan_at is None),
+            "te_hoge_rank": sum(1 for lid in self.leden if lid.skip_auto_rank_until_eligible),
+            "met_discord_id": sum(1 for lid in self.leden if lid.discord_id),
             "overgeslagen_rijen": len(self.overgeslagen),
             "waarschuwingen": len(self.waarschuwingen),
         }

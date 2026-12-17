@@ -71,12 +71,19 @@ class Progressie(commands.Cog):
                 levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
             except WomFout as fout:
                 await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
-                await self.bot.log_staff(f"⚠️ WOM-sync mislukt: {fout}", inst, niveau="waarschuwing")
+                await self._waarschuw(f"WOM-sync mislukt: {fout}", inst)
                 return f"Sync mislukt: {fout}"
+            except Exception as fout:
+                # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.
+                log.exception("WOM-sync gecrasht")
+                await self.bot.repo.eind_run(run, False, {"fout": type(fout).__name__})
+                await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs.",
+                                         inst, niveau="fout")
+                return "Sync mislukt door een interne fout. Kijk in het logboek."
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
             details = {
                 "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
-                "niet_meer_in_wom": len(leden.niet_meer_in_wom),
+                "niet_meer_in_wom": len(leden.niet_meer_in_wom), "teruggekeerd": len(leden.teruggekeerd),
                 "accounts": levels.accounts_bijgewerkt, "baseline": levels.baseline_vastgelegd,
                 "nieuwe_mijlpalen": len(levels.nieuwe_mijlpalen),
             }
@@ -86,6 +93,12 @@ class Progressie(commands.Cog):
                 teksten = await self.bot.teksten()
                 for nm in levels.nieuwe_mijlpalen:
                     await self._post_mijlpaal(nm, inst, teksten)
+            else:
+                # Uitgeschakeld: wel vastleggen (niet gepost), zodat er later geen inhaalgolf komt.
+                for nm in levels.nieuwe_mijlpalen:
+                    await self.bot.repo.claim_melding(nm.mijlpaal.soort, nm.mijlpaal.dedupe_sleutel,
+                                                      member_id=nm.member_id, posted=False,
+                                                      payload={"skill": nm.mijlpaal.skill, "rsn": nm.rsn})
 
             samenvatting = (f"WOM-sync klaar: {leden.wom_leden} leden, {len(leden.nieuw_aangemaakt)} nieuw, "
                             f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max, "
@@ -93,7 +106,12 @@ class Progressie(commands.Cog):
             if leden.nieuw_aangemaakt:
                 samenvatting += f"\nNieuw (nog koppelen): {', '.join(leden.nieuw_aangemaakt[:20])}"
             if leden.niet_meer_in_wom:
-                samenvatting += f"\nNiet meer in WOM-groep: {', '.join(leden.niet_meer_in_wom[:20])}"
+                status = ("NIET als vertrokken gemarkeerd: te veel tegelijk, controleer WOM"
+                          if leden.vertrek_overgeslagen else "gemarkeerd als vertrokken")
+                samenvatting += (f"\nNiet meer in WOM-groep ({status}): "
+                                 f"{', '.join(leden.niet_meer_in_wom[:20])}")
+            if leden.teruggekeerd:
+                samenvatting += f"\nWeer terug in de clan: {', '.join(leden.teruggekeerd[:20])}"
             await self.bot.log_staff(f"🔄 {samenvatting}", inst)
             return samenvatting
 
@@ -179,11 +197,11 @@ class Progressie(commands.Cog):
             lid = guild.get_member(discord_id) or await guild.fetch_member(discord_id)
             rol = guild.get_role(int(nieuw.discord_role_id))
             if rol is None:
-                await self.bot.log_staff(f"⚠️ Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst, niveau="waarschuwing")
+                await self._waarschuw(f"Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst)
                 return
             if rol >= guild.me.top_role:
-                await self.bot.log_staff(
-                    f"⚠️ Kan {rol.mention} niet geven aan {lid.mention}: mijn rol staat te laag in de lijst.", inst, niveau="waarschuwing")
+                await self._waarschuw(
+                    f"Kan {rol.mention} niet geven aan {lid.mention}: mijn rol staat te laag in de lijst.", inst)
                 return
             oud = tiers.get(van or "")
             if oud and oud.discord_role_id:
@@ -192,11 +210,14 @@ class Progressie(commands.Cog):
                     await lid.remove_roles(oude_rol, reason=f"Rank-up naar {naar}")
             await lid.add_roles(rol, reason=f"Automatische rank-up naar {naar}")
         except discord.NotFound:
-            await self.bot.log_staff(f"⚠️ Discord-lid {discord_id} niet gevonden voor rank-up naar {naar}.", inst, niveau="waarschuwing")
+            await self._waarschuw(f"Discord-lid {discord_id} niet gevonden voor rank-up naar {naar}.", inst)
         except discord.Forbidden:
-            await self.bot.log_staff(f"⚠️ Geen rechten om rollen aan te passen voor <@{discord_id}> ({naar}).", inst, niveau="waarschuwing")
+            await self._waarschuw(f"Geen rechten om rollen aan te passen voor <@{discord_id}> ({naar}).", inst)
         except discord.HTTPException as fout:
-            await self.bot.log_staff(f"⚠️ Rol toekennen mislukt voor <@{discord_id}>: {fout}", inst, niveau="waarschuwing")
+            await self._waarschuw(f"Rol toekennen mislukt voor <@{discord_id}>: {fout}", inst)
+
+    async def _waarschuw(self, tekst: str, inst: Instellingen) -> None:
+        await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ commands
     @app_commands.command(name="sync", description="(Staff) Synchroniseer leden en levels nu met Wise Old Man")

@@ -6,18 +6,14 @@ from dataclasses import dataclass, field
 from datetime import time
 from typing import Any
 
+from src.gedeeld import laad
 from src.services.event_engine import EventFout, parse_uur_minuut
 
-KANAAL_SOORTEN = ("gz", "events", "ranks", "welkom", "bot_logs", "test")
+_GEDEELD = laad("instellingen")
+KANAAL_SOORTEN: tuple[str, ...] = tuple(_GEDEELD["kanalen"])
 
 # Functies die via het dashboard aan/uit kunnen. Standaard staat alles aan.
-FEATURES: dict[str, str] = {
-    "welkom": "Welkomstbericht voor nieuwe leden",
-    "felicitaties": "Felicitaties voor 99's en max",
-    "rankups": "Automatische rank-ups",
-    "events": "BOTW/SOTW-meldingen",
-    "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
-}
+FEATURES: dict[str, str] = dict(_GEDEELD["features"])
 
 
 @dataclass

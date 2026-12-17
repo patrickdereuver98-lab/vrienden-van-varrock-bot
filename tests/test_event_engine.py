@@ -5,8 +5,18 @@ from datetime import datetime, time, timedelta, timezone
 import pytest
 
 from src.services.event_engine import (
-    Deelnemer, EventFout, EventInfo, TriggerSoort, bepaal_triggers, bereken_stand,
-    formatteer_getal, lokale_tijd_tekst, nieuwe_status, parse_lokale_tijd, parse_uur_minuut, valideer_event,
+    Deelnemer,
+    EventFout,
+    EventInfo,
+    TriggerSoort,
+    bepaal_triggers,
+    bereken_stand,
+    formatteer_getal,
+    lokale_tijd_tekst,
+    nieuwe_status,
+    parse_lokale_tijd,
+    parse_uur_minuut,
+    valideer_event,
 )
 
 UTC = timezone.utc

@@ -1,17 +1,8 @@
-# Voor een VPS: bot en dashboard samen. Zet je geheimen in .env (staat in .gitignore).
+# Voor een VPS: de bot als container. Zet je geheimen in .env (staat in .gitignore).
 #   docker compose up -d --build
+# Het dashboard draait op Vercel (zie DEPLOY.md).
 services:
   bot:
     build: .
     env_file: .env
     restart: unless-stopped
-
-  dashboard:
-    build:
-      context: .
-      dockerfile: Dockerfile.dashboard
-    env_file: .env
-    restart: unless-stopped
-    # Alleen lokaal openen; zet er een reverse proxy met HTTPS voor (zie DEPLOY.md).
-    ports:
-      - "127.0.0.1:8501:8501"

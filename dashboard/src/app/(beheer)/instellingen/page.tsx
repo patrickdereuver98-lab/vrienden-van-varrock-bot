@@ -1,0 +1,111 @@
+import type { Metadata } from "next";
+
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Kaart, PaginaKop, Tabel } from "@/components/ui";
+import { slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
+import { vereisBeheerder } from "@/lib/auth";
+import * as data from "@/lib/data";
+import { FEATURES, KANALEN } from "@/lib/domein/instellingen";
+
+export const metadata: Metadata = { title: "Bot-instellingen" };
+
+function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: string; aan: boolean; uitleg?: string }) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4 py-2">
+      <span>
+        <span className="text-sm text-slate-200">{label}</span>
+        {uitleg && <span className="block text-xs text-slate-500">{uitleg}</span>}
+      </span>
+      <input type="checkbox" name={naam} defaultChecked={aan} className="mt-1 size-4 accent-goud" />
+    </label>
+  );
+}
+
+function Getal({ naam, label, waarde, min, max }: { naam: string; label: string; waarde: unknown; min: number; max: number }) {
+  return (
+    <div>
+      <label className="label" htmlFor={naam}>{label}</label>
+      <input id={naam} name={naam} type="number" min={min} max={max} required
+        defaultValue={Math.min(max, Math.max(min, Number(waarde) || min))} className="veld" />
+    </div>
+  );
+}
+
+export default async function InstellingenPagina() {
+  await vereisBeheerder();
+  const [inst, tiers] = await Promise.all([data.instellingen(), data.rankTiers()]);
+  const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
+
+  return (
+    <>
+      <PaginaKop titel="Bot-instellingen" uitleg="Wijzigingen gelden direct: de bot leest de instellingen bij elke actie opnieuw." />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Kaart titel="Functies">
+          <ActieFormulier actie={slaFunctiesOp}>
+            <div className="divide-y divide-paneel-rand/60">
+              <Schakelaar naam="test_mode" label="🧪 Testmodus" aan={inst.test_mode !== false}
+                uitleg="Alles naar het testkanaal, geen DM's aan nieuwe leden, geen rolwijzigingen." />
+              {Object.entries(FEATURES).map(([k, label]) => (
+                <Schakelaar key={k} naam={`feature_${k}`} label={label} aan={inst[`feature_${k}`] !== false} />
+              ))}
+            </div>
+            <div className="mt-4"><Knop>Opslaan</Knop></div>
+          </ActieFormulier>
+        </Kaart>
+
+        <Kaart titel="Kanalen en tijden" className="xl:col-span-2">
+          <p className="mb-4 text-xs text-slate-500">
+            Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’.
+          </p>
+          <ActieFormulier actie={slaKanalenOp}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {Object.entries(KANALEN).map(([k, label]) => (
+                <div key={k}>
+                  <label className="label" htmlFor={`channel_${k}`}>{label}</label>
+                  <input id={`channel_${k}`} name={`channel_${k}`} defaultValue={s(`channel_${k}`)} inputMode="numeric"
+                    placeholder="Kanaal-ID" className="veld font-mono" />
+                </div>
+              ))}
+              <div>
+                <label className="label" htmlFor="daily_update_time">Dagelijkse event-tussenstand (UU:MM)</label>
+                <input id="daily_update_time" name="daily_update_time" defaultValue={s("daily_update_time") || "10:00"} className="veld" />
+              </div>
+              <Getal naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
+              <Getal naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
+              <Getal naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />
+              <Getal naam="wom_group_id" label="Wise Old Man groep-ID" waarde={inst.wom_group_id} min={1} max={10_000_000} />
+            </div>
+            <div className="mt-4"><Knop>Opslaan</Knop></div>
+          </ActieFormulier>
+        </Kaart>
+
+        <Kaart titel="Rank-ladder" className="xl:col-span-3">
+          <p className="mb-4 text-xs text-slate-500">
+            Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt
+            een lid bij een automatische rank-up.
+          </p>
+          <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol-ID", ""]}>
+            {tiers.map((t) => (
+              <tr key={t.name}>
+                <td className="font-medium">{t.name}</td>
+                <td className="text-slate-400">{t.is_endpoint ? "eind/speciaal" : t.is_auto ? "automatisch" : "speciaal"}</td>
+                <td colSpan={3}>
+                  <ActieFormulier actie={slaRankOp} className="flex flex-wrap items-center gap-3">
+                    <input type="hidden" name="naam" value={t.name} />
+                    {t.is_auto ? (
+                      <input name="min_days" type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
+                        className="veld w-28" aria-label={`Dagen voor ${t.name}`} />
+                    ) : <span className="w-28 text-slate-500">—</span>}
+                    <input name="discord_role_id" defaultValue={t.discord_role_id ?? ""} placeholder="Rol-ID"
+                      className="veld w-56 font-mono" aria-label={`Rol-ID voor ${t.name}`} />
+                    <Knop variant="secundair">Opslaan</Knop>
+                  </ActieFormulier>
+                </td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kaart>
+      </div>
+    </>
+  );
+}

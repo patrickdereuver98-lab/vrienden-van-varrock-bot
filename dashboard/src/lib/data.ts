@@ -1,0 +1,130 @@
+import "server-only";
+
+import type { Winnaar } from "@/lib/domein/leaderboard";
+import type { RankTier } from "@/lib/domein/ranks";
+import { db } from "@/lib/supabase/admin";
+
+// Alle leesacties van het dashboard. Alleen aanroepen vanuit pagina's die eerst
+// vereisBeheerder() doen (de service-role key omzeilt RLS).
+
+export type Instellingen = Record<string, unknown>;
+
+export type Lid = {
+  id: string;
+  discord_id: string | null;
+  discord_name: string | null;
+  status: string;
+  current_rank: string | null;
+  joined_clan_at: string | null;
+  manual_override: boolean;
+  rsn: string | null;
+};
+
+export type EventRij = {
+  id: string; type: string; title: string; metric: string; starts_at: string; ends_at: string;
+  status: string; bron: string; announce_message_id: string | null; discord_event_id: string | null;
+  created_by: string | null;
+};
+
+export type LogRegel = { id: number; niveau: string; bron: string; bericht: string; created_at: string };
+
+export type Opdracht = {
+  id: number; soort: string; status: string; aangevraagd_door: string | null; resultaat: string | null;
+  created_at: string; klaar_op: string | null;
+};
+
+export type BotStatus = {
+  laatst_gezien: string; gestart_op: string | null; latency_ms: number | null; guild_naam: string | null;
+  gemini_actief: boolean | null; wom_api_key: boolean | null; aantal_commands: number | null;
+};
+
+/** Gooit bij een databasefout; anders de rijen, getypeerd door de aanroeper. */
+function check<T>(res: { data: unknown; error: { message: string } | null }): T {
+  if (res.error) throw new Error(`Database: ${res.error.message}`);
+  return res.data as T;
+}
+
+type AccountRij = { rsn: string; is_primary: boolean };
+function primaireRsn(accounts: AccountRij[] | null | undefined): string | null {
+  if (!accounts?.length) return null;
+  return (accounts.find((a) => a.is_primary) ?? accounts[0]).rsn;
+}
+
+export async function instellingen(): Promise<Instellingen> {
+  const rijen = check<{ key: string; value: unknown }[]>(await db().from("bot_settings").select("key,value"));
+  return Object.fromEntries(rijen.map((r) => [r.key, r.value]));
+}
+
+export type OpgeslagenTekst = { key: string; inhoud: string; updated_by: string | null; updated_at: string };
+
+export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
+  const rijen = check<OpgeslagenTekst[]>(await db().from("bot_texts").select("key,inhoud,updated_by,updated_at"));
+  return Object.fromEntries(rijen.map((r) => [r.key, r]));
+}
+
+export async function leden(): Promise<Lid[]> {
+  const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
+    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,member_accounts(rsn,is_primary)",
+  ).limit(2000));
+  return rijen.map(({ member_accounts, ...lid }) => ({
+    ...lid, rsn: primaireRsn(member_accounts),
+  }));
+}
+
+export async function rankTiers(): Promise<RankTier[]> {
+  return check<RankTier[]>(await db().from("rank_tiers").select("*").order("sort_order"));
+}
+
+export async function events(limiet = 100): Promise<EventRij[]> {
+  return check<EventRij[]>(await db().from("events").select("*").order("starts_at", { ascending: false }).limit(limiet));
+}
+
+export async function winnaars(): Promise<Winnaar[]> {
+  type Rij = { positie: number; rsn: string; gained: number;
+    events: { type: string; title: string; metric: string; ends_at: string } | null };
+  const rijen = check<Rij[]>(await db().from("event_winners").select("positie,rsn,gained,events(type,title,metric,ends_at)"));
+  return rijen.flatMap((r) =>
+    r.events ? [{
+      event_type: r.events.type, event_titel: r.events.title, metric: r.events.metric,
+      geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
+    }] : []);
+}
+
+export async function logboek(limiet = 200, niveau?: string, zoek?: string): Promise<LogRegel[]> {
+  let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
+  if (niveau) q = q.eq("niveau", niveau);
+  if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+  return check<LogRegel[]>(await q);
+}
+
+export async function recenteRankups(dagen = 30) {
+  const vanaf = new Date(Date.now() - dagen * 86_400_000).toISOString();
+  type Rij = { from_rank: string | null; to_rank: string; source: string; changed_at: string;
+    members: { member_accounts: AccountRij[] } | null };
+  const rijen = check<Rij[]>(await db().from("rank_history")
+    .select("from_rank,to_rank,source,changed_at,members(member_accounts(rsn,is_primary))")
+    .neq("source", "import").gte("changed_at", vanaf).order("changed_at", { ascending: false }).limit(100));
+  return rijen.map((r) => ({
+    rsn: primaireRsn(r.members?.member_accounts), van: r.from_rank, naar: r.to_rank,
+    door: r.source === "auto" ? "bot" : "staff", op: r.changed_at,
+  }));
+}
+
+export async function recenteMeldingen(limiet = 30) {
+  return check<{ kind: string; dedupe_key: string; payload: Record<string, unknown> | null; created_at: string }[]>(
+    await db().from("announcements_log").select("kind,dedupe_key,payload,created_at")
+      .eq("posted", true).order("created_at", { ascending: false }).limit(limiet));
+}
+
+export async function syncRuns(limiet = 10) {
+  return check<{ id: number; kind: string; status: string; started_at: string; details: Record<string, unknown> }[]>(
+    await db().from("sync_runs").select("*").order("started_at", { ascending: false }).limit(limiet));
+}
+
+export async function botStatus(): Promise<BotStatus | null> {
+  return check<BotStatus | null>(await db().from("bot_status").select("*").eq("id", 1).maybeSingle());
+}
+
+export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
+  return check<Opdracht[]>(await db().from("bot_opdrachten").select("*").order("created_at", { ascending: false }).limit(limiet));
+}

@@ -7,10 +7,21 @@ from src.services.event_engine import StandRegel
 from src.services.gemini_writer import Feiten99, FeitenMax, GeminiWriter, fallback_99
 from src.services.instellingen import FEATURES, uit_rijen
 from src.services.leaderboard import (
-    HofRegel, Winnaar, hall_of_fame, hof_tekst, podium, recente_tekst, recente_winnaars,
+    HofRegel,
+    Winnaar,
+    hall_of_fame,
+    hof_tekst,
+    podium,
+    recente_tekst,
+    recente_winnaars,
 )
 from src.services.teksten import (
-    DEFINITIES, PER_KEY, max_lengte, onbekende_placeholders, tekst_of_standaard, vul_in,
+    DEFINITIES,
+    PER_KEY,
+    max_lengte,
+    onbekende_placeholders,
+    tekst_of_standaard,
+    vul_in,
 )
 
 UTC = timezone.utc
@@ -115,6 +126,7 @@ def test_weergave():
 
 def test_parse_discord_id():
     import pytest
+
     from src.services.instellingen import parse_discord_id
     assert parse_discord_id("") is None
     assert parse_discord_id(" 123456789012345678 ") == "123456789012345678"

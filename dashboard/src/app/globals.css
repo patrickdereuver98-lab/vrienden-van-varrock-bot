@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-goud: #c9a227;
+  --color-goud-licht: #e4c25a;
+  --color-paneel: #151a23;
+  --color-paneel-rand: #263041;
+  --color-achtergrond: #0d1117;
+}
+
+body {
+  background: var(--color-achtergrond);
+  color: #e6e8eb;
+}
+
+/* Formuliervelden in één stijl (in de components-laag, zodat utilities zoals w-28 voorgaan). */
+@layer components {
+  .veld {
+    @apply w-full rounded-md border border-paneel-rand bg-achtergrond px-3 py-2 text-sm text-slate-100
+      placeholder:text-slate-500 focus:border-goud focus:outline-none focus:ring-1 focus:ring-goud;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400;
+  }
+}

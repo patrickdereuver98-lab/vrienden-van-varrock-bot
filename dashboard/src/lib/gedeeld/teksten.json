@@ -1,0 +1,67 @@
+{
+  "_uitleg": "Bron van waarheid voor bot (Python) en dashboard (TypeScript). Wijzig hier en kopieer naar dashboard/src/lib/gedeeld/ (test_gedeeld controleert dat ze gelijk zijn).",
+  "teksten": [
+    {
+      "key": "welkom_dm",
+      "titel": "Welkomstbericht (DM)",
+      "uitleg": "Gaat per DM naar elk nieuw lid. De clanregels komen er automatisch onder te staan.",
+      "placeholders": [
+        "mention",
+        "naam",
+        "server"
+      ],
+      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nLeuk dat je er bent. Koppel eerst je OSRS-naam met `/koppel <rsn>` in de server, dan houdt de bot je rank, je 99's en je eventscores bij.\n\nVragen? Stel ze gerust in de chat of tag iemand van staff."
+    },
+    {
+      "key": "welkom_kanaal",
+      "titel": "Welkomstbericht (kanaal, als DM's dicht staan)",
+      "uitleg": "Komt in het welkomstkanaal als de bot het nieuwe lid geen DM kan sturen.",
+      "placeholders": [
+        "mention",
+        "naam",
+        "server"
+      ],
+      "standaard": "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met `/koppel <rsn>` en lees even de regels met `/regels`. Veel plezier in de clan!"
+    },
+    {
+      "key": "clanregels",
+      "titel": "Clanregels",
+      "uitleg": "Staan onder het welkomstbericht en zijn op te vragen met /regels.",
+      "placeholders": [],
+      "standaard": "1. Doe normaal en heb respect voor elkaar.\n2. Geen scams, lures of gebedel.\n3. Houd de chat gezellig; discussies los je in DM of met staff op.\n4. Koppel je OSRS-naam met `/koppel` zodat je rank klopt.\n5. Ranks gaan op diensttijd; vraag staff als iets niet klopt."
+    },
+    {
+      "key": "felicitatie_99",
+      "titel": "Felicitatie 99 (zonder AI)",
+      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
+      "placeholders": [
+        "wie",
+        "skill",
+        "aantal_99s"
+      ],
+      "standaard": "GZ {wie} met 99 {skill}! Die cape staat je goed. 🎉"
+    },
+    {
+      "key": "felicitatie_max",
+      "titel": "Felicitatie max (zonder AI)",
+      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
+      "placeholders": [
+        "wie"
+      ],
+      "standaard": "🎉 MAX! {wie} heeft alle skills op 99 en mag de Max cape omhangen! Al die uren grinden hebben zich uitbetaald. Namens heel Vrienden van Varrock: enorm gefeliciteerd!"
+    },
+    {
+      "key": "rankup",
+      "titel": "Rank-up-melding (#ranks)",
+      "uitleg": "Melding voor staff in #ranks als iemand genoeg dagen in de clan zit.",
+      "placeholders": [
+        "rsn",
+        "wie",
+        "dagen",
+        "van",
+        "naar"
+      ],
+      "standaard": "**{rsn}** {wie} zit nu **{dagen} dagen** in de clan en gaat van **{van}** naar **{naar}**.\n\nStaff: graag de rank ook in-game toekennen. ✅ = gedaan"
+    }
+  ]
+}

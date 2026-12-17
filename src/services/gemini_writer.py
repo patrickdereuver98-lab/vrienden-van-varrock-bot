@@ -154,7 +154,7 @@ class GeminiWriter:
                 return None
             log.info("AI %s model=%s status=ok lengte=%d", functie, self.model, len(tekst))
             return tekst[:1900]
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
         except Exception as fout:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)

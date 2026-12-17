@@ -1,6 +1,0 @@
-# Alleen voor het beheerdashboard (Streamlit). De bot heeft deze niet nodig.
-streamlit>=1.50,<2
-pandas>=2.2
-supabase>=2.10
-python-dotenv>=1.0
-tzdata>=2024.1

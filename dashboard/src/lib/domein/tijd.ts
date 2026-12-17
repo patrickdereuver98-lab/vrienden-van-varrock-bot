@@ -1,0 +1,65 @@
+// Tijden: intern UTC, invoer en weergave in Nederlandse tijd (let op zomertijd).
+
+export const TZ = "Europe/Amsterdam";
+
+function offsetMs(utcMs: number, tz: string): number {
+  const delen = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(new Date(utcMs)).map((p) => [p.type, p.value]),
+  );
+  const alsUtc = Date.UTC(+delen.year, +delen.month - 1, +delen.day, +delen.hour, +delen.minute, +delen.second);
+  return alsUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** "2026-12-20T20:00" (lokale Nederlandse tijd, zoals een datetime-local-veld) → Date in UTC. */
+export function lokaalNaarUtc(waarde: string, tz: string = TZ): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(waarde.trim());
+  if (!m) throw new Error(`Ongeldige datum/tijd '${waarde}'.`);
+  const [, j, mnd, d, u, min] = m.map(Number);
+  const gok = Date.UTC(j, mnd - 1, d, u, min);
+  let utc = gok - offsetMs(gok, tz);
+  utc = gok - offsetMs(utc, tz); // tweede ronde voor de zomertijdovergang
+  return new Date(utc);
+}
+
+const formaten = {
+  kort: { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" },
+  datum: { day: "2-digit", month: "2-digit", year: "numeric" },
+  lang: { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" },
+  seconden: { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** ISO-tijd uit de database als Nederlandse tijd, bv. "20-12-2026 20:00". */
+export function toonTijd(waarde: string | Date | null | undefined, formaat: keyof typeof formaten = "lang"): string {
+  if (!waarde) return "—";
+  const datum = typeof waarde === "string" ? new Date(waarde) : waarde;
+  if (Number.isNaN(datum.getTime())) return "—";
+  return new Intl.DateTimeFormat("nl-NL", { timeZone: TZ, ...formaten[formaat] }).format(datum).replace(",", "");
+}
+
+/** Vandaag in Nederland als YYYY-MM-DD. */
+export function vandaagLokaal(nu: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(nu);
+}
+
+/** "Zo lang geleden", grof, voor statusweergave. */
+export function geleden(waarde: string | null | undefined, nu: Date = new Date()): string {
+  if (!waarde) return "nooit";
+  const sec = Math.max(0, Math.round((nu.getTime() - new Date(waarde).getTime()) / 1000));
+  if (sec < 60) return `${sec} s geleden`;
+  if (sec < 3600) return `${Math.round(sec / 60)} min geleden`;
+  if (sec < 86400) return `${Math.round(sec / 3600)} uur geleden`;
+  return `${Math.round(sec / 86400)} dagen geleden`;
+}
+
+export function plusDagen(isoDatum: string, dagen: number): string {
+  const d = new Date(`${isoDatum}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dagen);
+  return d.toISOString().slice(0, 10);
+}
+
+export function dagenTussen(vanIso: string, totIso: string): number {
+  return Math.round((Date.parse(`${totIso}T00:00:00Z`) - Date.parse(`${vanIso}T00:00:00Z`)) / 86_400_000);
+}

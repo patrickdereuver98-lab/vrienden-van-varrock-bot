@@ -35,7 +35,7 @@ def test_statussen_en_uitzonderingen():
         rij("Piet", "405107723596726273", "Hoog", "Warden", "2026-11-13", info="Te hoge rank"),
         (None,) * 12,
     ], RANKS)
-    leden = {l.rsn: l for l in r.leden}
+    leden = {lid.rsn: lid for lid in r.leden}
     assert len(leden) == 4 and r.overgeslagen == []
     assert leden["Jan Speler"].rsn_normalized == "jan speler" and leden["Jan Speler"].status == "actief"
     g = leden["geen_id"]
@@ -51,7 +51,7 @@ def test_dubbele_rsn_en_onbekende_rank_worden_overgeslagen():
         rij("B", "222222222222222222", "dubbel", "Protector", "2026-01-01"),
         rij("C", "333333333333333333", "Raar", "Keizer", "2026-01-01"),
     ], RANKS)
-    assert [l.rsn for l in r.leden] == ["Dubbel"]
+    assert [lid.rsn for lid in r.leden] == ["Dubbel"]
     assert len(r.overgeslagen) == 2
 
 

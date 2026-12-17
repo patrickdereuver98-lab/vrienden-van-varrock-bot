@@ -1,68 +1,69 @@
-# Deployen: bot en dashboard 24/7 online
+# Deployen: bot 24/7 op Railway, dashboard op Vercel
 
-Bot en dashboard draaien als twee aparte containers uit deze repo. Ze delen alleen de
-Supabase-database. **Aanbevolen: Railway** (deployt vanzelf bij elke push, geen server-onderhoud).
-Een eigen VPS met Docker kan ook, zie onderaan.
+```
+ Discord ⇄ bot (Railway, 24/7) ⇄ Supabase ⇄ dashboard (Vercel) ⇄ jij (browser, met inlog)
+```
+De bot en het dashboard praten alleen via Supabase-project `hwlissgwxvwqnfkadqqy`.
 
 ## 1. Eenmalig voorbereiden
 
 **Discord Developer Portal → je app → Bot**
-- Zet **Server Members Intent** aan. Zonder deze intent werkt het welkomstbericht niet en
-  weigert Discord de verbinding.
-- Kopieer het bottoken (dat wordt `DISCORD_TOKEN`).
+- Zet **Server Members Intent** aan (nodig voor het welkomstbericht; zonder weigert Discord de verbinding).
+- Kopieer het bottoken (`DISCORD_TOKEN`).
 
-**Supabase (project `hwlissgwxvwqnfkadqqy`)**
+**Supabase → project `hwlissgwxvwqnfkadqqy`**
 - Project Settings → API: noteer de Project URL, de `anon`/publishable key en de `service_role` key.
-- Authentication → Users → *Add user*: maak een account met jouw e-mailadres en een sterk wachtwoord.
-  Dat adres zet je straks in `DASHBOARD_ADMIN_EMAILS`.
-- Authentication → Sign In / Providers: zet **Allow new users to sign up** uit. Het dashboard
-  laat alleen adressen op de beheerderslijst binnen, maar zo kan niemand zelf een account maken.
+- Authentication → Users → *Add user → Create new user*: jouw e-mailadres met een sterk wachtwoord
+  (vink *Auto Confirm User* aan).
+- Authentication → Sign In / Providers → Email: zet **Allow new users to sign up** uit.
+  (De database bevat nog accounts van een oude app; het dashboard laat sowieso alleen adressen op
+  de toegangslijst binnen.)
+- Authentication → URL Configuration: zet de *Site URL* op het Vercel-adres zodra je dat hebt.
 
-## 2. Railway
+## 2. Bot op Railway
 
-1. Maak op [railway.com](https://railway.com) een project → *Deploy from GitHub repo* → kies deze repo.
-   Dat wordt de **bot**-service (gebruikt de `Dockerfile` in de root).
-2. Voeg in hetzelfde project een tweede service toe uit dezelfde repo: het **dashboard**.
-   Zet bij die service de variabele `RAILWAY_DOCKERFILE_PATH=Dockerfile.dashboard`.
-3. Variabelen (tab *Variables*), per service:
-
-   | Variabele | Bot | Dashboard |
-   |---|---|---|
-   | `DISCORD_TOKEN` | ✅ | |
-   | `DISCORD_GUILD_ID` | ✅ | |
-   | `SUPABASE_URL` | ✅ | ✅ |
-   | `SUPABASE_SERVICE_KEY` | ✅ | ✅ |
-   | `SUPABASE_ANON_KEY` | | ✅ |
-   | `DASHBOARD_ADMIN_EMAILS` | | ✅ |
-   | `GEMINI_API_KEY` (optioneel) | ✅ | |
-   | `WOM_API_KEY` (optioneel) | ✅ | |
-
-   Tip: zet de gedeelde Supabase-waarden als *Shared Variables* op projectniveau.
-4. Dashboard → *Settings → Networking → Generate Domain*. Dat is je beheerpagina (HTTPS).
-   De bot heeft geen domein nodig.
-5. Laat de bot-service op **1 replica** staan: twee bots tegelijk zouden dubbel posten.
+1. [railway.com](https://railway.com) → *New Project → Deploy from GitHub repo* → kies deze repo.
+   Railway gebruikt de `Dockerfile` in de root.
+2. *Variables*: `DISCORD_TOKEN`, `DISCORD_GUILD_ID`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`
+   (de service_role key) en optioneel `GEMINI_API_KEY` en `WOM_API_KEY`.
+3. Laat het op **1 replica** staan: twee bots tegelijk zouden dubbel posten. Een domein is niet nodig.
 
 Railway deployt opnieuw bij elke push naar de gekoppelde branch.
 
-## 3. Alternatief: eigen VPS met Docker
-
+**Alternatief: eigen VPS met Docker**
 ```bash
-git clone https://github.com/patrickdereuver98-lab/vrienden-van-varrock-bot.git
-cd vrienden-van-varrock-bot
-cp .env.example .env && nano .env      # vul de waarden in
-docker compose up -d --build
-docker compose logs -f bot
+git clone https://github.com/patrickdereuver98-lab/vrienden-van-varrock-bot.git && cd vrienden-van-varrock-bot
+cp .env.example .env && nano .env
+docker compose up -d --build && docker compose logs -f bot
 ```
 
-Het dashboard luistert dan alleen op `127.0.0.1:8501`. Zet er een reverse proxy met HTTPS voor,
-bijvoorbeeld Caddy: `beheer.jouwdomein.nl { reverse_proxy 127.0.0.1:8501 }`.
-Bijwerken: `git pull && docker compose up -d --build`.
+## 3. Dashboard op Vercel
+
+1. Ga naar [vercel.com/new](https://vercel.com/new) en importeer deze GitHub-repo als **nieuw project**
+   (bijvoorbeeld `vvv-dashboard`; gebruik niet het project van een andere site).
+2. **Root Directory: `dashboard`**. Framework: Next.js (wordt vanzelf herkend).
+3. *Environment Variables* (zie `dashboard/.env.example`):
+
+   | Variabele | Waarde |
+   |---|---|
+   | `SUPABASE_URL` | Project URL |
+   | `SUPABASE_ANON_KEY` | anon/publishable key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (geheim) |
+   | `DASHBOARD_ADMIN_EMAILS` | jouw e-mailadres (meerdere: komma-gescheiden) |
+
+4. *Deploy*. Daarna log je in op het `.vercel.app`-adres met het account uit stap 1.
+
+Vercel deployt opnieuw bij elke push. Voeg je later staf toe: maak een account in Supabase en zet
+het adres erbij in `DASHBOARD_ADMIN_EMAILS` (daarna *Redeploy*).
 
 ## 4. Na de eerste start
 
-1. In Discord: `/config kanaal` voor gz, events, ranks, welkom, bot_logs en test
-   (of vul de kanaal-ID's in op de dashboardpagina *Instellingen*).
-2. Laat de **testmodus** aan tot alles klopt. In testmodus gaat alles naar het testkanaal en krijgen
-   nieuwe leden nog geen DM; je ziet dan een voorbeeld in het testkanaal.
-3. Test het welkomstbericht met `/welkom_test` (komt in je eigen DM).
-4. Alles goed? Zet de testmodus uit in het dashboard of met `/testmodus aan:False`.
+1. Dashboard → **Bot-instellingen**: vul de kanaal-ID's in (gz, events, ranks, welkom, bot-logs, test)
+   en de Discord-rol-ID's bij de rank-ladder. Of in Discord met `/config kanaal` en `/config rol`.
+2. Dashboard → **Verbindingen & taken**: de bot moet op *online* staan. Start een *Testbericht*.
+3. Laat de **testmodus** aan tot alles klopt (alles gaat naar het testkanaal, nieuwe leden krijgen nog
+   geen DM). Test het welkomstbericht met `/welkom_test`.
+4. Kijk na de eerste WOM-sync in het **Logboek** welke leden "niet meer in de WOM-groep" staan. Dat zijn
+   vaak naamverschillen met de oude sheet; zulke leden krijgen geen automatische rank-ups meer. Zijn
+   het er meer dan een kwart, dan markeert de bot niemand en meldt hij dat (dan klopt er iets niet met WOM).
+5. Alles goed? Zet de testmodus uit bij Bot-instellingen.

@@ -3,7 +3,12 @@
 from datetime import date, timedelta
 
 from src.services.rank_engine import (
-    LidRankInvoer, RankActie, RankTier, beoordeel_lid, verdiende_rank, volgende_rank,
+    LidRankInvoer,
+    RankActie,
+    RankTier,
+    beoordeel_lid,
+    verdiende_rank,
+    volgende_rank,
 )
 
 TIERS = [

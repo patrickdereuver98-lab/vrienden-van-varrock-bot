@@ -79,7 +79,8 @@ class Admin(commands.Cog):
     async def testmodus(self, interaction: discord.Interaction, aan: bool) -> None:
         await self.bot.repo.zet_instelling("test_mode", aan)
         tekst = ("🧪 Testmodus staat **aan**: meldingen gaan naar het testkanaal en ik pas geen rollen aan."
-                 if aan else "✅ Testmodus staat **uit**: meldingen gaan naar de echte kanalen en rollen worden toegekend.")
+                 if aan else
+                 "✅ Testmodus staat **uit**: meldingen gaan naar de echte kanalen en rollen worden toegekend.")
         await interaction.response.send_message(tekst, ephemeral=True)
         await self.bot.log_staff(f"{interaction.user.mention} zette de testmodus {'aan' if aan else 'uit'}.")
 

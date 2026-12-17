@@ -223,8 +223,8 @@ def lokale_tijd_tekst(moment: datetime, tz_naam: str = "Europe/Amsterdam") -> st
     dagen = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
     maanden = ("januari", "februari", "maart", "april", "mei", "juni", "juli",
                "augustus", "september", "oktober", "november", "december")
-    l = moment.astimezone(ZoneInfo(tz_naam))
-    return f"{dagen[l.weekday()]} {l.day} {maanden[l.month - 1]} om {l:%H:%M}"
+    lokaal = moment.astimezone(ZoneInfo(tz_naam))
+    return f"{dagen[lokaal.weekday()]} {lokaal.day} {maanden[lokaal.month - 1]} om {lokaal:%H:%M}"
 
 
 def lokale_datum(moment: datetime, tz_naam: str = "Europe/Amsterdam") -> date:
