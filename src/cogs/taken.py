@@ -69,7 +69,7 @@ class Taken(commands.Cog):
             ok = True
         except Exception as fout:
             log.exception("Opdracht %s mislukt", soort)
-            resultaat, ok = f"Mislukt: {type(fout).__name__}", False
+            resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
         await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
         await self.bot.repo.log(f"🛠️ {label} (gevraagd door {door}): {resultaat}"[:2000],
                                 "info" if ok else "fout")
@@ -77,6 +77,8 @@ class Taken(commands.Cog):
     async def _resultaat(self, soort: str) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
+        if soort in ("wom_sync", "rankcheck") and progressie is None:
+            raise RuntimeError("de progressie-module is niet geladen")
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
         if soort == "rankcheck":
