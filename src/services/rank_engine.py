@@ -13,7 +13,7 @@ Uitgangspunten:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 
 
@@ -125,3 +125,17 @@ def beoordeel_lid(lid: LidRankInvoer, tiers: list[RankTier], vandaag: date) -> R
 
 def rank_up_dedupe_sleutel(member_id: str, naar_rank: str) -> str:
     return f"rank_up:{member_id}:{naar_rank}"
+
+
+def volgende_rankup(lid: LidRankInvoer, tiers: list[RankTier]) -> tuple[RankTier, date] | None:
+    """Volgende automatische rank van een lid en de datum waarop die verdiend is.
+
+    Geeft None voor leden die de bot niet automatisch promoveert (vertrokken,
+    handmatig vastgezet, onbekende join-datum, eind- of speciale rank, top van de ladder).
+    """
+    if lid.status == "verlaten" or lid.manual_override or lid.joined_clan_at is None:
+        return None
+    volgende, dagen = volgende_rank(lid.current_rank, tiers)
+    if volgende is None or dagen is None:
+        return None
+    return volgende, lid.joined_clan_at + timedelta(days=dagen)

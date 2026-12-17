@@ -12,8 +12,10 @@ from typing import Any
 
 from supabase import AsyncClient, acreate_client
 
-from src.services.event_engine import EventInfo
+from src.services.event_engine import EventInfo, StandRegel
 from src.services.instellingen import Instellingen, uit_rijen
+from src.services.leaderboard import Winnaar
+from src.services.osrs import normaliseer_rsn
 from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
@@ -45,7 +47,7 @@ class Repository:
         self.db = client
 
     @classmethod
-    async def verbind(cls, url: str, service_key: str) -> "Repository":
+    async def verbind(cls, url: str, service_key: str) -> Repository:
         return cls(await acreate_client(url, service_key))
 
     # ------------------------------------------------------------------ instellingen
@@ -55,6 +57,20 @@ class Repository:
 
     async def zet_instelling(self, key: str, value: Any) -> None:
         await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
+
+    # ------------------------------------------------------------------ teksten
+    async def teksten(self) -> dict[str, str]:
+        res = await self.db.table("bot_texts").select("key,inhoud").execute()
+        return {r["key"]: r["inhoud"] for r in res.data}
+
+    # ------------------------------------------------------------------ logboek
+    async def log(self, bericht: str, niveau: str = "info") -> None:
+        """Regel in `bot_log` (zichtbaar in het dashboard). Mag nooit de bot laten crashen."""
+        try:
+            await self.db.table("bot_log").insert(
+                {"bericht": bericht[:2000], "niveau": niveau, "bron": "bot"}).execute()
+        except Exception as fout:
+            log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
 
     # ------------------------------------------------------------------ ranks
     async def rank_tiers(self) -> list[RankTier]:
@@ -170,10 +186,59 @@ class Repository:
         res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def te_annuleren_events(self) -> list[dict[str, Any]]:
+        """Events die via het dashboard geannuleerd zijn en nog verwerkt moeten worden."""
+        res = await self.db.table("events").select("*").eq("status", "annuleren").execute()
+        return res.data
+
+    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel]) -> None:
+        if not regels:
+            return
+        await self.db.table("event_winners").upsert([
+            {"event_id": event_id, "positie": r.positie, "rsn": r.rsn,
+             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained}
+            for r in regels
+        ]).execute()
+
+    async def winnaars(self) -> list[Winnaar]:
+        res = await (self.db.table("event_winners")
+                     .select("positie,rsn,gained,events(type,title,metric,ends_at)").execute())
+        return [
+            Winnaar(r["events"]["type"], r["events"]["title"], r["events"]["metric"],
+                    _tijd(r["events"]["ends_at"]), r["positie"], r["rsn"], r["gained"])
+            for r in res.data if r.get("events")
+        ]
+
     async def lopende_events(self) -> list[dict[str, Any]]:
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
                      .order("starts_at").execute())
         return res.data
+
+    # ------------------------------------------------------------------ dashboard: taken en hartslag
+    async def hartslag(self, velden: dict[str, Any]) -> None:
+        await self.db.table("bot_status").upsert({"id": 1, "laatst_gezien": _nu_iso(), **velden}).execute()
+
+    async def wachtende_opdrachten(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("bot_opdrachten").select("*").eq("status", "wachtend")
+                     .order("created_at").limit(10).execute())
+        return res.data
+
+    async def claim_opdracht(self, opdracht_id: int) -> bool:
+        """Atomisch: alleen gelukt als de opdracht nog 'wachtend' was."""
+        res = await (self.db.table("bot_opdrachten").update({"status": "bezig", "gestart_op": _nu_iso()})
+                     .eq("id", opdracht_id).eq("status", "wachtend").execute())
+        return bool(res.data)
+
+    async def rond_opdracht_af(self, opdracht_id: int, ok: bool, resultaat: str) -> None:
+        await self.db.table("bot_opdrachten").update(
+            {"status": "klaar" if ok else "fout", "resultaat": resultaat[:2000], "klaar_op": _nu_iso()}
+        ).eq("id", opdracht_id).execute()
+
+    async def herstel_hangende_opdrachten(self) -> None:
+        """Na een herstart: opdrachten die op 'bezig' bleven hangen als mislukt markeren."""
+        await self.db.table("bot_opdrachten").update(
+            {"status": "fout", "resultaat": "Onderbroken door een herstart van de bot.", "klaar_op": _nu_iso()}
+        ).eq("status", "bezig").execute()
 
     # ------------------------------------------------------------------ sync-runs
     async def start_run(self, kind: str) -> int:

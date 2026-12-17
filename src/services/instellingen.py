@@ -6,9 +6,34 @@ from dataclasses import dataclass, field
 from datetime import time
 from typing import Any
 
+from src.gedeeld import laad
 from src.services.event_engine import EventFout, parse_uur_minuut
 
-KANAAL_SOORTEN = ("gz", "events", "ranks", "bot_logs", "test")
+_GEDEELD = laad("instellingen")
+KANAAL_SOORTEN: tuple[str, ...] = tuple(_GEDEELD["kanalen"])
+
+# Functies die via het dashboard aan/uit kunnen. Standaard staat alles aan.
+FEATURES: dict[str, str] = dict(_GEDEELD["features"])
+
+PREFIX_STANDAARD: str = _GEDEELD["bot"]["prefix_standaard"]
+PREFIX_MAX: int = _GEDEELD["bot"]["prefix_max"]
+BIJNAAM_MAX: int = _GEDEELD["bot"]["bijnaam_max"]
+
+
+def controleer_prefix(prefix: str) -> str | None:
+    """Foutmelding, of None als de prefix bruikbaar is (1-5 tekens, geen spaties, geen /)."""
+    if not prefix or len(prefix) > PREFIX_MAX:
+        return f"De prefix moet 1 tot {PREFIX_MAX} tekens zijn."
+    if any(t.isspace() for t in prefix) or prefix.startswith("/"):
+        return "De prefix mag geen spaties bevatten en niet met / beginnen (dat is voor slash-commando's)."
+    return None
+
+
+def controleer_bijnaam(bijnaam: str) -> str | None:
+    """Foutmelding, of None. Leeg betekent: geen bijnaam (de gewone botnaam)."""
+    if len(bijnaam) > BIJNAAM_MAX:
+        return f"De bijnaam mag maximaal {BIJNAAM_MAX} tekens zijn (grens van Discord)."
+    return None
 
 
 @dataclass
@@ -23,6 +48,12 @@ class Instellingen:
     kanalen: dict[str, int | None] = field(default_factory=lambda: {k: None for k in KANAAL_SOORTEN})
     staff_role_id: int | None = None
     last_wom_sync: str | None = None
+    features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
+    prefix: str = PREFIX_STANDAARD
+    bijnaam: str | None = None
+
+    def aan(self, feature: str) -> bool:
+        return self.features.get(feature, True)
 
     @property
     def dagelijkse_tijd(self) -> time:
@@ -66,6 +97,30 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     for soort in KANAAL_SOORTEN:
         i.kanalen[soort] = _int_of_none(rijen.get(f"channel_{soort}"))
     i.staff_role_id = _int_of_none(rijen.get("staff_role_id"))
+    for feature in FEATURES:
+        waarde = rijen.get(f"feature_{feature}")
+        if isinstance(waarde, bool):
+            i.features[feature] = waarde
+    prefix = rijen.get("bot_prefix")
+    if isinstance(prefix, str) and controleer_prefix(prefix) is None:
+        i.prefix = prefix
+    bijnaam = rijen.get("bot_bijnaam")
+    if isinstance(bijnaam, str) and bijnaam.strip() and controleer_bijnaam(bijnaam.strip()) is None:
+        i.bijnaam = bijnaam.strip()
     last = rijen.get("last_wom_sync")
     i.last_wom_sync = last if isinstance(last, str) else None
     return i
+
+
+def parse_discord_id(tekst: str | None) -> str | None:
+    """Valideer een kanaal- of rol-ID uit het dashboard. Leeg = None.
+
+    Discord-ID's (snowflakes) zijn 17 tot 20 cijfers. Geeft de ID als tekst
+    terug, zoals de bot hem in `bot_settings` verwacht.
+    """
+    schoon = (tekst or "").strip().lstrip("#<@&").rstrip(">")
+    if not schoon:
+        return None
+    if not schoon.isdigit() or not 17 <= len(schoon) <= 20:
+        raise ValueError(f"'{tekst}' is geen geldige Discord-ID (17 tot 20 cijfers).")
+    return schoon

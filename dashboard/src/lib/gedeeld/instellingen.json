@@ -1,0 +1,23 @@
+{
+  "_uitleg": "Functieschakelaars en kanaalsoorten. Bron van waarheid voor bot en dashboard.",
+  "features": {
+    "welkom": "Welkomstbericht voor nieuwe leden",
+    "felicitaties": "Felicitaties voor 99's en max",
+    "rankups": "Automatische rank-ups",
+    "events": "BOTW/SOTW-meldingen",
+    "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)"
+  },
+  "kanalen": {
+    "gz": "#gz (99's en max)",
+    "events": "#events",
+    "ranks": "#ranks (rank-ups voor staff)",
+    "welkom": "#welkom (als DM's dicht staan)",
+    "bot_logs": "#bot-logs",
+    "test": "#test (testmodus)"
+  },
+  "bot": {
+    "prefix_standaard": "!",
+    "prefix_max": 5,
+    "bijnaam_max": 32
+  }
+}

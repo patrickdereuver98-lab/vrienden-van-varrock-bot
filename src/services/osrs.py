@@ -4,36 +4,15 @@ from __future__ import annotations
 
 import re
 
-# Alle 23 skills zoals Wise Old Man ze als metric gebruikt.
-SKILLS: tuple[str, ...] = (
-    "attack", "defence", "strength", "hitpoints", "ranged", "prayer", "magic",
-    "cooking", "woodcutting", "fletching", "fishing", "firemaking", "crafting",
-    "smithing", "mining", "herblore", "agility", "thieving", "slayer",
-    "farming", "runecrafting", "hunter", "construction",
-)
+from src.gedeeld import laad
+
+# Alle 23 skills en de bosses zoals Wise Old Man ze als metric gebruikt
+# (gedeeld met het dashboard via src/gedeeld/osrs.json).
+SKILLS: tuple[str, ...] = tuple(laad("osrs")["skills"])
+BOSSES: tuple[str, ...] = tuple(laad("osrs")["bosses"])
 
 MAX_LEVEL = 99
 MAX_TOTAL_LEVEL = MAX_LEVEL * len(SKILLS)  # 2277
-
-# Bosses zoals Wise Old Man ze als metric gebruikt (voor BOTW).
-BOSSES: tuple[str, ...] = (
-    "abyssal_sire", "alchemical_hydra", "amoxliatl", "araxxor", "artio",
-    "barrows_chests", "bryophyta", "callisto", "calvarion", "cerberus",
-    "chambers_of_xeric", "chambers_of_xeric_challenge_mode", "chaos_elemental",
-    "chaos_fanatic", "commander_zilyana", "corporeal_beast", "crazy_archaeologist",
-    "dagannoth_prime", "dagannoth_rex", "dagannoth_supreme", "deranged_archaeologist",
-    "doom_of_mokhaiotl", "duke_sucellus", "general_graardor", "giant_mole",
-    "grotesque_guardians", "hespori", "kalphite_queen", "king_black_dragon",
-    "kraken", "kreearra", "kril_tsutsaroth", "lunar_chests", "mimic", "nex",
-    "nightmare", "phosanis_nightmare", "obor", "phantom_muspah", "sarachnis",
-    "scorpia", "scurrius", "skotizo", "sol_heredit", "spindel", "tempoross",
-    "the_gauntlet", "the_corrupted_gauntlet", "the_hueycoatl", "the_leviathan",
-    "the_royal_titans", "the_whisperer", "theatre_of_blood",
-    "theatre_of_blood_hard_mode", "thermonuclear_smoke_devil",
-    "tombs_of_amascut", "tombs_of_amascut_expert", "tzkal_zuk", "tztok_jad",
-    "vardorvis", "venenatis", "vetion", "vorkath", "wintertodt", "yama",
-    "zalcano", "zulrah",
-)
 
 
 def normaliseer_rsn(rsn: str | None) -> str:

@@ -3,7 +3,12 @@
 from datetime import date, timedelta
 
 from src.services.rank_engine import (
-    LidRankInvoer, RankActie, RankTier, beoordeel_lid, verdiende_rank, volgende_rank,
+    LidRankInvoer,
+    RankActie,
+    RankTier,
+    beoordeel_lid,
+    verdiende_rank,
+    volgende_rank,
 )
 
 TIERS = [
@@ -94,3 +99,13 @@ def test_verdiende_en_volgende_rank():
     assert volgende.name == "Vanguard" and dagen == 730
     assert volgende_rank("Templar", TIERS) == (None, None)
     assert volgende_rank("Nurse", TIERS) == (None, None)
+
+
+def test_volgende_rankup_datum():
+    from src.services.rank_engine import volgende_rankup
+    lid = LidRankInvoer("m1", "Protector", date(2026, 12, 1))
+    tier, datum = volgende_rankup(lid, TIERS)
+    assert tier.name == "Bulwark" and datum == date(2026, 12, 31)
+    assert volgende_rankup(LidRankInvoer("m1", "Protector", None), TIERS) is None
+    assert volgende_rankup(LidRankInvoer("m1", "Templar", date(2020, 1, 1)), TIERS) is None
+    assert volgende_rankup(LidRankInvoer("m1", "Protector", date(2026, 1, 1), manual_override=True), TIERS) is None

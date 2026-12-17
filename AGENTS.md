@@ -18,7 +18,9 @@ foutmeldingen, testnamen én git-commits. OSRS-termen (99, max, KC, XP, boss) bl
 | Domeinlogica | `src/services/*_engine.py`, `excel_import.py`, `osrs.py` | **Geen** `discord`- of netwerk-imports. Getypeerde invoer (dataclasses), gestructureerde uitvoer. 100% getest. |
 | Orkestratie | `src/services/sync_service.py`, `koppel_service.py` | Combineert repo + clients + engines, zonder Discord-code. |
 | API-clients | `src/services/wom_client.py`, `gemini_writer.py` | Timeouts, retries, rate-limits, samengevatte logging. |
-| Database | `src/db/repository.py`, `db/schema.sql` | Enige plek die Supabase aanspreekt. |
+| Database | `src/db/repository.py`, `db/schema.sql` | Enige plek waar de bot Supabase aanspreekt. |
+| Dashboard | `dashboard/` (Next.js op Vercel) | `src/lib/data.ts` (lezen) en `src/lib/acties.ts` (server actions) zijn de enige databaselaag; pure logica in `src/lib/domein/` met vitest-tests; pagina's alleen UI. Lees `dashboard/AGENTS.md`: Next.js 16 wijkt af van wat je kent. |
+| Gedeeld | `src/gedeeld/*.json` | Teksten, skills/bosses, functies en kanalen voor bot én dashboard. Kopie in `dashboard/src/lib/gedeeld/` moet gelijk blijven (test). |
 
 ## AI-regels
 - Model `gemini-2.5-flash` via `GeminiWriter`; altijd een verzorgde fallback-tekst als Gemini faalt of geen key heeft.
@@ -28,8 +30,9 @@ foutmeldingen, testnamen én git-commits. OSRS-termen (99, max, KC, XP, boss) bl
 
 ## Verificatie (verplicht na elke wijziging)
 ```bash
-python -m py_compile $(git ls-files '*.py')
+ruff check .
 python -m pytest tests/ -q
+cd dashboard && npm run lint && npm run typecheck && npm test   # bij wijzigingen in dashboard/
 ```
 
 ## Hardnekkige lessen
@@ -42,4 +45,9 @@ python -m pytest tests/ -q
 7. **Join-datums** uit de oude sheet zijn rommelig (`24-11-16`, `2026-3-12`, `Onbekend`). Onbekend = `NULL`, nooit crashen.
 8. **Tijden** intern in UTC; invoer en weergave in `Europe/Amsterdam` (let op zomertijd).
 9. **Geen secrets of persoonsgegevens committen**: `.env`, `*.xlsx` en `data/` staan in `.gitignore`.
-10. Supabase-tabellen hebben RLS aan zonder policies: alleen de service-role key (bot) heeft toegang. Een dashboard krijgt later eigen policies.
+10. Supabase-tabellen hebben RLS aan zonder policies: alleen de service-role key heeft toegang. Het dashboard gebruikt die key alleen server-side (`server-only`, geen `NEXT_PUBLIC_`-variabelen). Toegang = Supabase Auth-login **én** (goedgekeurde rij in `dashboard_gebruikers` of adres in `DASHBOARD_ADMIN_EMAILS`); de database bevat ook accounts van een oude app. `vereisBeheerder()` bovenaan elke pagina en server action, `vereisAdmin()` voor accountbeheer.
+11. **Bot ⇄ dashboard alleen via de database.** Nieuwe events (ook uit `/event nieuw`) worden aangekondigd door de trigger `aankondiging` in de event-ronde; annuleren uit het dashboard = status `annuleren`, de bot maakt er `geannuleerd` van en ruimt Discord op. Instellingen en teksten leest de bot bij elke actie opnieuw. Taken: dashboard schrijft `bot_opdrachten`, cog `taken` claimt atomisch (`wachtend` → `bezig`) en schrijft het resultaat terug; hartslag in `bot_status` elke 30 s.
+14. **Vertrokken leden:** wie niet meer in de WOM-groep zit, wordt `verlaten` (geen rank-ups meer); komt iemand terug, dan weer actief. Verdwijnt meer dan 25% tegelijk, dan markeert de bot niemand (waarschijnlijk een WOM-probleem).
+12. **Teksten** staan in `bot_texts` met een ingebouwde standaard in `services/teksten.py`. Placeholders als `{naam}`; onbekende blijven letterlijk staan, nooit crashen.
+13. **Welkomstbericht:** in testmodus geen DM naar echte leden (voorbeeld in het testkanaal). DM dicht → welkomstkanaal. Eén welkom per lid per dag (`welkom:<id>:<datum>`).
+15. **Commando's zijn hybride** (`commands.hybrid_command`/`hybrid_group`): één functie voor `/naam` én `<prefix>naam`. Staff-commando's krijgen `@staff` (uit `src/bot/commando.py`) onder de decorator. Keuzes als `str` met `@app_commands.choices` + `keuze_waarde()` (prefix-invoer). Prefix staat in-memory (`bot.prefix`) omdat `get_prefix` voor elk bericht draait; `taken` ververst prefix en bijnaam elke 30 s. Vereist de Message Content Intent.

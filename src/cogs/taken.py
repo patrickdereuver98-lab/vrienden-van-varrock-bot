@@ -1,0 +1,100 @@
+"""Koppeling met het dashboard: hartslag en de takenwachtrij (`bot_opdrachten`).
+
+Het dashboard zet een opdracht klaar; deze cog pakt hem binnen 30 seconden op,
+voert hem uit en schrijft het resultaat terug (en in het logboek).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+
+from discord.ext import commands, tasks
+
+from src.bot.vvv_bot import VvvBot
+
+log = logging.getLogger(__name__)
+
+OPDRACHT_LABELS = {
+    "wom_sync": "WOM-sync",
+    "rankcheck": "rank-check",
+    "commands_sync": "slash-commands opnieuw registreren",
+    "test_bericht": "testbericht",
+}
+
+
+class Taken(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self._hersteld = False
+        self.ronde.start()
+
+    def cog_unload(self) -> None:
+        self.ronde.cancel()
+
+    @tasks.loop(seconds=30)
+    async def ronde(self) -> None:
+        try:
+            if not self._hersteld:
+                await self.bot.repo.herstel_hangende_opdrachten()
+                self._hersteld = True
+            await self._hartslag()
+            # Prefix en bijnaam uit het dashboard binnen 30 seconden doorvoeren.
+            await self.bot.pas_identiteit_toe(await self.bot.instellingen())
+            for opdracht in await self.bot.repo.wachtende_opdrachten():
+                if await self.bot.repo.claim_opdracht(opdracht["id"]):
+                    await self._voer_uit(opdracht)
+        except Exception:
+            log.exception("Takenronde mislukt")
+
+    @ronde.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _hartslag(self) -> None:
+        guild = self.bot.guild()
+        await self.bot.repo.hartslag({
+            "gestart_op": self.bot.gestart_op.isoformat(),
+            "latency_ms": round(self.bot.latency * 1000) if math.isfinite(self.bot.latency) else None,
+            "guild_naam": guild.name if guild else None,
+            "gemini_actief": self.bot.gemini.actief,
+            "wom_api_key": bool(self.bot.config.wom_api_key),
+            "aantal_commands": len(self.bot.tree.get_commands()),
+        })
+
+    async def _voer_uit(self, opdracht: dict) -> None:
+        soort = opdracht["soort"]
+        label = OPDRACHT_LABELS.get(soort, soort)
+        door = opdracht.get("aangevraagd_door") or "dashboard"
+        try:
+            resultaat = await self._resultaat(soort)
+            ok = True
+        except Exception as fout:
+            log.exception("Opdracht %s mislukt", soort)
+            resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
+        await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
+        await self.bot.repo.log(f"🛠️ {label} (gevraagd door {door}): {resultaat}"[:2000],
+                                "info" if ok else "fout")
+
+    async def _resultaat(self, soort: str) -> str:
+        inst = await self.bot.instellingen()
+        progressie = self.bot.get_cog("Progressie")
+        if soort in ("wom_sync", "rankcheck") and progressie is None:
+            raise RuntimeError("de progressie-module is niet geladen")
+        if soort == "wom_sync":
+            return await progressie.volledige_sync(inst)
+        if soort == "rankcheck":
+            return await progressie.rankcheck(inst)
+        if soort == "commands_sync":
+            return f"{await self.bot.sync_commands()} slash-commands geregistreerd."
+        if soort == "test_bericht":
+            bericht = await self.bot.stuur("bot_logs", "👋 Testbericht vanuit het dashboard: de bot werkt.",
+                                           instellingen=inst)
+            if bericht is None:
+                raise RuntimeError("geen #bot-logs-kanaal ingesteld")
+            return f"Verstuurd naar #{getattr(bericht.channel, 'name', 'bot-logs')}."
+        raise ValueError(f"onbekende opdracht '{soort}'")
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Taken(bot))

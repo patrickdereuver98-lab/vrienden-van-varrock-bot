@@ -23,12 +23,27 @@ class RepoProtocol(Protocol):  # minimale interface, handig voor tests met een n
     async def alle_leden(self) -> list[dict[str, Any]]: ...
 
 
+# Verdwijnt in één sync meer dan dit deel van de leden uit de WOM-groep, dan is
+# er waarschijnlijk iets mis met WOM (of de groep-ID). Dan markeren we niemand
+# als vertrokken en laat de bot het aan staff zien.
+MAX_VERTREK_FRACTIE = 0.25
+
+
 @dataclass
 class LedenSyncResultaat:
     wom_leden: int = 0
     gekoppeld_aan_bestaand: int = 0
     nieuw_aangemaakt: list[str] = field(default_factory=list)
     niet_meer_in_wom: list[str] = field(default_factory=list)
+    teruggekeerd: list[str] = field(default_factory=list)
+    vertrek_overgeslagen: bool = False  # te veel vermisten: niet als vertrokken gemarkeerd
+
+
+def mag_vertrek_markeren(aantal_leden: int, aantal_vermist: int, wom_leden: int) -> bool:
+    """Alleen als WOM echt leden teruggaf en het om een klein deel van de clan gaat."""
+    if wom_leden == 0 or aantal_vermist == 0:
+        return False
+    return aantal_vermist <= max(1, int(aantal_leden * MAX_VERTREK_FRACTIE))
 
 
 @dataclass
@@ -67,6 +82,7 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
     resultaat.wom_leden = len(wom_leden)
 
     leden = await repo.alle_leden()
+    lid_per_id = {lid["id"]: lid for lid in leden}
     per_rsn: dict[str, dict[str, Any]] = {}
     per_wom_id: dict[int, dict[str, Any]] = {}
     for lid in leden:
@@ -91,6 +107,12 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
                 wijzig.update({"rsn": w.display_name, "rsn_normalized": nieuwe_norm})
             if wijzig:
                 await repo.werk_account_bij(acc["id"], wijzig)
+            eigenaar = lid_per_id.get(acc["member_id"])
+            if eigenaar and eigenaar.get("status") == "verlaten":
+                # Weer in de clan: terug naar actief (of koppeling nodig zonder Discord).
+                await repo.werk_lid_bij(eigenaar["id"], {
+                    "status": "actief" if eigenaar.get("discord_id") else "koppeling_nodig"})
+                resultaat.teruggekeerd.append(w.display_name)
             continue
 
         rank = wom_rol_naar_rank(w.role, bekende_ranks) or "Protector"
@@ -109,12 +131,19 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
         gezien.add(acc["id"])
         resultaat.nieuw_aangemaakt.append(w.display_name)
 
-    for lid in leden:
-        if lid.get("status") == "verlaten":
-            continue
-        acc = _primair_account(lid)
-        if acc and acc["id"] not in gezien:
-            resultaat.niet_meer_in_wom.append(acc["rsn"])
+    # Een lid is vertrokken als geen van zijn accounts nog in de WOM-groep zit.
+    vermist = [
+        lid for lid in leden
+        if lid.get("status") != "verlaten" and lid.get("member_accounts")
+        and not any(a["id"] in gezien for a in lid["member_accounts"])
+    ]
+    actief = sum(1 for lid in leden if lid.get("status") != "verlaten")
+    resultaat.niet_meer_in_wom = [(_primair_account(lid) or {}).get("rsn", "?") for lid in vermist]
+    if mag_vertrek_markeren(actief, len(vermist), resultaat.wom_leden):
+        for lid in vermist:
+            await repo.werk_lid_bij(lid["id"], {"status": "verlaten"})
+    elif vermist:
+        resultaat.vertrek_overgeslagen = True
 
     return resultaat
 
@@ -146,7 +175,7 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResu
     nu = datetime.now(timezone.utc).isoformat()
     op_te_slaan: list[dict[str, Any]] = []
 
-    for wom_id, (acc, lid) in acc_per_wom.items():
+    for acc, lid in acc_per_wom.values():
         levels = nieuw.get(acc["id"])
         if not levels:
             continue

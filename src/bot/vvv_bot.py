@@ -2,28 +2,38 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from datetime import datetime, timezone
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from src.config import Config
 from src.db.repository import Repository
 from src.services.gemini_writer import GeminiWriter
-from src.services.instellingen import Instellingen
+from src.services.instellingen import PREFIX_STANDAARD, Instellingen
 from src.services.wom_client import WomClient
 
 log = logging.getLogger(__name__)
 
-COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events")
+COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
+        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
 class VvvBot(commands.Bot):
     def __init__(self, config: Config, repo: Repository, wom: WomClient, gemini: GeminiWriter) -> None:
         intents = discord.Intents.default()
-        super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
+        # Nodig voor on_member_join (welkomstbericht). Zet "Server Members Intent"
+        # aan in de Discord Developer Portal, anders weigert Discord de verbinding.
+        intents.members = True
+        # Nodig voor prefix-commando's (bv. `!status`). Zet "Message Content Intent" aan.
+        intents.message_content = True
+        super().__init__(command_prefix=VvvBot._prefixen, intents=intents, help_command=None,
+                         case_insensitive=True)
+        self.prefix = PREFIX_STANDAARD  # bijgewerkt door pas_identiteit_toe()
         self.config = config
         self.repo = repo
         self.wom = wom
@@ -33,14 +43,18 @@ class VvvBot(commands.Bot):
     async def setup_hook(self) -> None:
         for cog in COGS:
             await self.load_extension(cog)
+        await self.sync_commands()
+
+    async def sync_commands(self) -> int:
+        """Registreer de slash-commands bij Discord (server-specifiek als DISCORD_GUILD_ID is gezet)."""
         if self.config.discord_guild_id:
             guild = discord.Object(id=self.config.discord_guild_id)
             self.tree.copy_global_to(guild=guild)
             gesynct = await self.tree.sync(guild=guild)
-            log.info("%d slash-commands gesynchroniseerd naar de server", len(gesynct))
         else:
             gesynct = await self.tree.sync()
-            log.info("%d slash-commands globaal gesynchroniseerd", len(gesynct))
+        log.info("%d slash-commands gesynchroniseerd", len(gesynct))
+        return len(gesynct)
 
     async def close(self) -> None:
         await self.wom.sluit()
@@ -48,6 +62,44 @@ class VvvBot(commands.Bot):
 
     async def on_ready(self) -> None:
         log.info("Ingelogd als %s", self.user)
+        await self.pas_identiteit_toe(await self.instellingen())
+
+    # ------------------------------------------------------------------ prefix en bijnaam
+    @staticmethod
+    def _prefixen(bot: VvvBot, bericht: discord.Message) -> list[str]:
+        # Synchroon en zonder database: dit draait voor elk bericht in de server.
+        return commands.when_mentioned_or(bot.prefix)(bot, bericht)
+
+    async def pas_identiteit_toe(self, inst: Instellingen) -> None:
+        """Neem de prefix over en zet de bijnaam in de server als die afwijkt."""
+        self.prefix = inst.prefix
+        guild = self.guild()
+        if guild is None or guild.me is None or guild.me.nick == inst.bijnaam:
+            return
+        try:
+            await guild.me.edit(nick=inst.bijnaam)
+            log.info("Bijnaam aangepast naar %r", inst.bijnaam)
+        except discord.HTTPException as fout:
+            log.warning("Bijnaam aanpassen mislukt (rechten?): %s", fout)
+
+    async def on_command_error(self, ctx: commands.Context, fout: commands.CommandError) -> None:
+        """Nette foutmeldingen voor slash- én prefix-commando's."""
+        if isinstance(fout, commands.CommandNotFound):
+            return
+        if isinstance(fout, commands.HybridCommandError):
+            fout = fout.original
+        if isinstance(fout, (commands.MissingPermissions, app_commands.MissingPermissions,
+                             commands.CheckFailure, app_commands.CheckFailure)):
+            tekst = "Dit commando is alleen voor staff."
+        elif isinstance(fout, commands.MissingRequiredArgument):
+            tekst = f"Er ontbreekt iets: `{fout.param.name}`. {_gebruik(ctx)}"
+        elif isinstance(fout, (commands.BadArgument, commands.BadUnionArgument, commands.ArgumentParsingError)):
+            tekst = f"Dat begreep ik niet: {fout}\n{_gebruik(ctx)}\nTip: zet tekst met spaties tussen aanhalingstekens."
+        else:
+            log.error("Fout in commando %s", ctx.command, exc_info=fout)
+            tekst = "Er ging iets mis. Probeer het later opnieuw."
+        with contextlib.suppress(discord.HTTPException):
+            await ctx.send(tekst, ephemeral=True)
 
     # ------------------------------------------------------------------ hulpfuncties
     async def instellingen(self) -> Instellingen:
@@ -88,9 +140,19 @@ class VvvBot(commands.Bot):
             log.error("Versturen naar '%s' mislukt: %s", soort, fout)
             return None
 
-    async def log_staff(self, tekst: str, instellingen: Instellingen | None = None) -> None:
-        """Korte regel in #bot-logs."""
+    async def teksten(self) -> dict[str, str]:
+        return await self.repo.teksten()
+
+    async def log_staff(self, tekst: str, instellingen: Instellingen | None = None,
+                        niveau: str = "info") -> None:
+        """Korte regel in #bot-logs én in het logboek van het dashboard."""
+        await self.repo.log(tekst, niveau)
         await self.stuur("bot_logs", tekst[:1900], instellingen=instellingen)
+
+
+def _gebruik(ctx: commands.Context) -> str:
+    commando = f"{ctx.clean_prefix}{ctx.command.qualified_name} {ctx.command.signature}".strip()
+    return f"Gebruik: `{commando}`"
 
 
 def embed(titel: str, beschrijving: str | None = None) -> discord.Embed:

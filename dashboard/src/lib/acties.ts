@@ -1,0 +1,162 @@
+"use server";
+
+import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { valideerEvent } from "@/lib/domein/events";
+import {
+  FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
+} from "@/lib/domein/instellingen";
+import { metricLabel } from "@/lib/domein/osrs";
+import { definitie, maxLengte } from "@/lib/domein/teksten";
+import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { db } from "@/lib/supabase/admin";
+
+// Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
+// (beveiligd → vereisBeheerder), valideert de invoer en schrijft een regel in het logboek.
+
+// ------------------------------------------------------------------ events
+export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/events", async (door) => {
+    const type = tekst(fd, "type");
+    const titel = tekst(fd, "titel");
+    const metric = tekst(fd, "metric");
+    const start = lokaalNaarUtc(tekst(fd, "start"));
+    const eind = lokaalNaarUtc(tekst(fd, "eind"));
+    const probleem = valideerEvent(type, titel, metric, start, eind);
+    if (probleem) return fout(probleem);
+    await schrijf(db().from("events").insert({
+      type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
+      status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
+    }));
+    await log(`Event aangemaakt: [${type}] ${titel} (${metricLabel(metric)})`, door);
+    return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);
+  });
+}
+
+export async function annuleerEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/events", async (door) => {
+    const rijen = await schrijf<{ title: string; type: string }[]>(db().from("events").update({ status: "annuleren" })
+      .eq("id", tekst(fd, "id")).in("status", ["gepland", "actief"]).select("title,type"));
+    if (!rijen?.length) return fout("Dit event is al afgelopen of geannuleerd.");
+    await log(`Event geannuleerd: [${rijen[0].type}] ${rijen[0].title}`, door);
+    return ok("Annulering doorgegeven. De bot haalt het event binnen een minuut uit Discord.");
+  });
+}
+
+// ------------------------------------------------------------------ teksten
+export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/teksten", async (door) => {
+    const key = tekst(fd, "key");
+    const d = definitie(key);
+    if (!d) return fout("Onbekende tekst.");
+    if (fd.get("herstel")) {
+      await schrijf(db().from("bot_texts").delete().eq("key", key));
+      await log(`Tekst teruggezet naar standaard: ${d.titel}`, door);
+      return ok(`${d.titel} staat weer op de standaardtekst.`);
+    }
+    const inhoud = tekst(fd, "inhoud");
+    if (!inhoud) return fout("De tekst mag niet leeg zijn. Gebruik 'Standaardtekst terugzetten' om te herstellen.");
+    if (inhoud.length > maxLengte(key)) return fout(`De tekst mag maximaal ${maxLengte(key)} tekens zijn.`);
+    await schrijf(db().from("bot_texts").upsert({ key, inhoud, updated_by: door }));
+    await log(`Tekst aangepast: ${d.titel}`, door);
+    return ok(`${d.titel} opgeslagen. De bot gebruikt hem vanaf het volgende bericht.`);
+  });
+}
+
+// ------------------------------------------------------------------ instellingen
+async function zetInstellingen(waarden: Record<string, unknown>) {
+  await schrijf(db().from("bot_settings").upsert(Object.entries(waarden).map(([key, value]) => ({ key, value }))));
+}
+
+export async function slaFunctiesOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const waarden: Record<string, boolean> = { test_mode: fd.get("test_mode") === "on" };
+    for (const k of Object.keys(FEATURES)) waarden[`feature_${k}`] = fd.get(`feature_${k}`) === "on";
+    await zetInstellingen(waarden);
+    const uit = Object.keys(FEATURES).filter((k) => !waarden[`feature_${k}`]);
+    await log(`Functies opgeslagen: testmodus ${waarden.test_mode ? "aan" : "uit"}${uit.length ? `, uit: ${uit.join(", ")}` : ", alles aan"}`, door);
+    return ok("Functies opgeslagen. De bot past ze direct toe.");
+  });
+}
+
+export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const waarden: Record<string, unknown> = {};
+    for (const k of Object.keys(KANALEN)) waarden[`channel_${k}`] = parseDiscordId(tekst(fd, `channel_${k}`));
+    waarden.daily_update_time = parseUurMinuut(tekst(fd, "daily_update_time"));
+    waarden.reminder_minutes = geheelGetal(fd.get("reminder_minutes"), 5, 1440, "Herinnering");
+    waarden.sync_interval_minutes = geheelGetal(fd.get("sync_interval_minutes"), 15, 1440, "WOM-sync");
+    waarden.rank_check_interval_minutes = geheelGetal(fd.get("rank_check_interval_minutes"), 30, 10080, "Rank-check");
+    waarden.wom_group_id = geheelGetal(fd.get("wom_group_id"), 1, 10_000_000, "WOM-groep");
+    await zetInstellingen(waarden);
+    await log("Kanalen en tijden opgeslagen", door);
+    return ok("Kanalen en tijden opgeslagen.");
+  });
+}
+
+export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const prefix = tekst(fd, "bot_prefix");
+    const bijnaam = tekst(fd, "bot_bijnaam");
+    const probleem = controleerPrefix(prefix) ?? controleerBijnaam(bijnaam);
+    if (probleem) return fout(probleem);
+    await zetInstellingen({ bot_prefix: prefix, bot_bijnaam: bijnaam || null });
+    await log(`Prefix '${prefix}' en bijnaam '${bijnaam || "—"}' opgeslagen`, door);
+    return ok("Opgeslagen. De bot neemt het binnen een halve minuut over.");
+  });
+}
+
+export async function slaRankOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const naam = tekst(fd, "naam");
+    const velden: Record<string, unknown> = { discord_role_id: parseDiscordId(tekst(fd, "discord_role_id")) };
+    if (fd.has("min_days")) velden.min_days = geheelGetal(fd.get("min_days"), 0, 10000, "Dagen");
+    // min_days alleen voor automatische ranks; eind- en speciale ranks hebben geen tijdsgrens.
+    const rijen = await schrijf<unknown[]>(db().from("rank_tiers").update(velden).eq("name", naam)
+      .eq("is_auto", fd.has("min_days")).select("name"));
+    if (!rijen?.length) return fout(`Rank ${naam} niet gevonden.`);
+    await log(`Rank ${naam} aangepast`, door);
+    return ok(`${naam} opgeslagen.`);
+  });
+}
+
+// ------------------------------------------------------------------ leden
+export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/leden", async (door) => {
+    const id = tekst(fd, "id");
+    const huidig = await schrijf<{ current_rank: string | null; joined_clan_at: string | null } | null>(
+      db().from("members").select("current_rank,joined_clan_at").eq("id", id).maybeSingle());
+    if (!huidig) return fout("Lid niet gevonden.");
+    const joined = tekst(fd, "joined_clan_at") || null;
+    if (joined && (!/^\d{4}-\d{2}-\d{2}$/.test(joined) || joined > new Date().toISOString().slice(0, 10))) {
+      return fout("Ongeldige join-datum.");
+    }
+    const rank = tekst(fd, "current_rank");
+    const vastzetten = fd.get("manual_override") === "on";
+    await schrijf(db().from("members").update({
+      joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
+      ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
+    }).eq("id", id));
+    if (rank !== huidig.current_rank) {
+      await schrijf(db().from("rank_history").insert({
+        member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
+      }));
+    }
+    await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}`, door);
+    return ok("Lid opgeslagen.");
+  });
+}
+
+// ------------------------------------------------------------------ taken
+const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht"];
+
+export async function startOpdracht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/verbindingen", async (door) => {
+    const soort = tekst(fd, "soort");
+    if (!OPDRACHTEN.includes(soort)) return fout("Onbekende opdracht.");
+    const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
+      .eq("soort", soort).in("status", ["wachtend", "bezig"]);
+    if (count) return fout("Deze taak staat al in de wachtrij.");
+    await schrijf(db().from("bot_opdrachten").insert({ soort, aangevraagd_door: door }));
+    return ok("Taak klaargezet. De bot pakt hem binnen 30 seconden op.");
+  });
+}

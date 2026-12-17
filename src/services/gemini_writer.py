@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import random
 from dataclasses import dataclass
 from typing import Any
 
 from src.services.event_engine import Stand, formatteer_getal
 from src.services.osrs import metric_label
+from src.services.teksten import PER_KEY, vul_in
 
 log = logging.getLogger(__name__)
 
@@ -81,25 +81,16 @@ def stand_tekst(f: FeitenStand, top: int = 10) -> str:
 # Fallbacks (verzorgd, zonder AI)
 # ---------------------------------------------------------------------------
 
-def fallback_99(f: Feiten99) -> str:
-    skill = metric_label(f.skill)
-    opties = [
-        f"GZ {_wie(f.mention, f.rsn)} met 99 {skill}! Die cape staat je goed. 🎉",
-        f"Daar is ie dan: 99 {skill} voor {_wie(f.mention, f.rsn)}! Dikke gz! 🎉",
-        f"{_wie(f.mention, f.rsn)} heeft 99 {skill} binnen. Mooi werk, gz! 🎉",
-    ]
-    tekst = random.choice(opties)
-    if f.aantal_99s > 1:
-        tekst += f" Dat is al 99 nummer {f.aantal_99s}."
-    return tekst
+def fallback_99(f: Feiten99, sjabloon: str | None = None) -> str:
+    """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_99`."""
+    return vul_in(sjabloon or PER_KEY["felicitatie_99"].standaard, {
+        "wie": _wie(f.mention, f.rsn), "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s,
+    })
 
 
-def fallback_max(f: FeitenMax) -> str:
-    return (
-        f"🎉 MAX! {_wie(f.mention, f.rsn)} heeft alle skills op 99 en mag de Max cape omhangen! "
-        "Wat een prestatie, al die uren grinden hebben zich uitbetaald. "
-        "Namens heel Vrienden van Varrock: enorm gefeliciteerd!"
-    )
+def fallback_max(f: FeitenMax, sjabloon: str | None = None) -> str:
+    """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_max`."""
+    return vul_in(sjabloon or PER_KEY["felicitatie_max"].standaard, {"wie": _wie(f.mention, f.rsn)})
 
 
 def fallback_stand(f: FeitenStand) -> str:
@@ -163,29 +154,35 @@ class GeminiWriter:
                 return None
             log.info("AI %s model=%s status=ok lengte=%d", functie, self.model, len(tekst))
             return tekst[:1900]
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
         except Exception as fout:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
         return None
 
-    async def schrijf_99(self, f: Feiten99) -> str:
+    async def schrijf_99(self, f: Feiten99, sjabloon: str | None = None, ai: bool = True) -> str:
+        if not ai:
+            return fallback_99(f, sjabloon)
         opdracht = (
             "Schrijf een korte felicitatie (1 tot 2 zinnen) voor een level 99.\n"
             f"Speler: {_wie(f.mention, f.rsn)}\nSkill: {metric_label(f.skill)}\n"
             f"Totaal aantal 99's van deze speler nu: {f.aantal_99s}"
         )
-        return await self._genereer("schrijf_99", opdracht, 200) or fallback_99(f)
+        return await self._genereer("schrijf_99", opdracht, 200) or fallback_99(f, sjabloon)
 
-    async def schrijf_max(self, f: FeitenMax) -> str:
+    async def schrijf_max(self, f: FeitenMax, sjabloon: str | None = None, ai: bool = True) -> str:
+        if not ai:
+            return fallback_max(f, sjabloon)
         opdracht = (
             "Schrijf een uitgebreidere, extra feestelijke felicitatie (3 tot 5 zinnen) omdat deze speler "
             "MAX is: alle 23 skills op 99.\n"
             f"Speler: {_wie(f.mention, f.rsn)}"
         )
-        return await self._genereer("schrijf_max", opdracht, 400) or fallback_max(f)
+        return await self._genereer("schrijf_max", opdracht, 400) or fallback_max(f, sjabloon)
 
-    async def schrijf_stand(self, f: FeitenStand) -> str:
+    async def schrijf_stand(self, f: FeitenStand, ai: bool = True) -> str:
+        if not ai:
+            return fallback_stand(f)
         soort = "de definitieve uitslag" if f.eindstand else "een vlotte dagelijkse tussenstand-update"
         winnaars = ", ".join(w.rsn for w in f.stand.winnaars) or "geen"
         opdracht = (

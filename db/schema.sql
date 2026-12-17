@@ -218,3 +218,118 @@ alter table public.announcements_log  enable row level security;
 alter table public.events             enable row level security;
 alter table public.bot_settings       enable row level security;
 alter table public.sync_runs          enable row level security;
+
+-- =====================================================================
+-- Uitbreiding: teksten, winnaars, logboek, feature-schakelaars, dashboard
+-- =====================================================================
+
+-- Bewerkbare standaardteksten (welkom, regels, felicitaties). De bot valt
+-- terug op de ingebouwde tekst als een rij ontbreekt of leeg is.
+create table if not exists public.bot_texts (
+    key          text primary key,
+    inhoud       text not null,
+    updated_by   text,
+    updated_at   timestamptz not null default now()
+);
+
+-- Winnaars (podium) per afgelopen event, voor /leaderboard en het dashboard.
+create table if not exists public.event_winners (
+    event_id         uuid not null references public.events(id) on delete cascade,
+    positie          int  not null check (positie >= 1),
+    rsn              text not null,
+    rsn_normalized   text not null,
+    gained           bigint not null,
+    created_at       timestamptz not null default now(),
+    primary key (event_id, rsn_normalized)
+);
+create index if not exists event_winners_rsn_idx on public.event_winners (rsn_normalized);
+
+-- Logboek van bot en dashboard.
+create table if not exists public.bot_log (
+    id          bigint generated always as identity primary key,
+    niveau      text not null default 'info' check (niveau in ('info', 'waarschuwing', 'fout')),
+    bron        text not null default 'bot' check (bron in ('bot', 'dashboard')),
+    bericht     text not null,
+    created_at  timestamptz not null default now()
+);
+create index if not exists bot_log_created_idx on public.bot_log (created_at desc);
+
+-- Events: herkomst + status 'annuleren' (dashboard vraagt, bot voert uit).
+alter table public.events add column if not exists bron text not null default 'discord';
+alter table public.events drop constraint if exists events_status_check;
+alter table public.events add constraint events_status_check
+    check (status in ('gepland', 'actief', 'afgelopen', 'annuleren', 'geannuleerd'));
+
+insert into public.bot_settings (key, value) values
+    ('channel_welkom',          'null'::jsonb),
+    ('feature_welkom',          'true'::jsonb),
+    ('feature_felicitaties',    'true'::jsonb),
+    ('feature_rankups',         'true'::jsonb),
+    ('feature_events',          'true'::jsonb),
+    ('feature_ai_teksten',      'true'::jsonb)
+on conflict (key) do nothing;
+
+do $$ begin
+    execute 'create or replace trigger bot_texts_updated_at before update on public.bot_texts
+             for each row execute function public.zet_updated_at()';
+end $$;
+
+alter table public.bot_texts      enable row level security;
+alter table public.event_winners  enable row level security;
+alter table public.bot_log        enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Dashboard-koppeling: takenwachtrij en hartslag
+-- ---------------------------------------------------------------------
+-- Takenwachtrij: het dashboard zet een opdracht klaar, de bot voert hem uit.
+create table if not exists public.bot_opdrachten (
+    id                 bigint generated always as identity primary key,
+    soort              text not null check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht')),
+    status             text not null default 'wachtend' check (status in ('wachtend', 'bezig', 'klaar', 'fout')),
+    aangevraagd_door   text,
+    resultaat          text,
+    created_at         timestamptz not null default now(),
+    gestart_op         timestamptz,
+    klaar_op           timestamptz
+);
+create index if not exists bot_opdrachten_status_idx on public.bot_opdrachten (status, created_at);
+
+-- Hartslag van de bot (één rij), voor de pagina Verbindingen in het dashboard.
+create table if not exists public.bot_status (
+    id              int primary key default 1 check (id = 1),
+    laatst_gezien   timestamptz not null default now(),
+    gestart_op      timestamptz,
+    latency_ms      int,
+    guild_naam      text,
+    gemini_actief   boolean,
+    wom_api_key     boolean,
+    aantal_commands int
+);
+
+alter table public.bot_opdrachten enable row level security;
+alter table public.bot_status     enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Dashboardaccounts met goedkeuring
+-- ---------------------------------------------------------------------
+-- Dashboardaccounts: iedereen kan zich aanmelden met gebruikersnaam + wachtwoord,
+-- een admin keurt de aanvraag goed. Het Auth-account (auth.users) heeft een intern
+-- e-mailadres; deze tabel bepaalt wie toegang heeft en met welke rol.
+create table if not exists public.dashboard_gebruikers (
+  user_id         uuid primary key references auth.users (id) on delete cascade,
+  gebruikersnaam  text not null unique check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$'),
+  methode         text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord')),
+  discord_id      text,
+  status          text not null default 'wachtend' check (status in ('wachtend', 'goedgekeurd', 'geweigerd')),
+  rol             text not null default 'beheerder' check (rol in ('beheerder', 'admin')),
+  aangevraagd_op  timestamptz not null default now(),
+  beoordeeld_door text,
+  beoordeeld_op   timestamptz
+);
+create index if not exists dashboard_gebruikers_status_idx on public.dashboard_gebruikers (status);
+alter table public.dashboard_gebruikers enable row level security;
+-- Bestaande databases: van gebruikersnaam-only naar ook Discord-login.
+alter table public.dashboard_gebruikers drop constraint if exists dashboard_gebruikers_gebruikersnaam_check;
+alter table public.dashboard_gebruikers add constraint dashboard_gebruikers_gebruikersnaam_check check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$');
+alter table public.dashboard_gebruikers add column if not exists methode text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord'));
+alter table public.dashboard_gebruikers add column if not exists discord_id text;
