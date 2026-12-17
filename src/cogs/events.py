@@ -18,6 +18,7 @@ from src.services.event_engine import (
 )
 from src.services.gemini_writer import FeitenStand, stand_tekst
 from src.services.instellingen import Instellingen
+from src.services.leaderboard import podium
 from src.services.osrs import BOSSES, SKILLS, metric_label
 from src.services.wom_client import WomFout
 
@@ -71,20 +72,12 @@ class Events(commands.Cog):
             "type": soort.value, "title": titel[:90], "metric": doel,
             "starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(),
             "status": "actief" if starts_at <= nu else "gepland",
-            "created_by": str(interaction.user.id),
+            "created_by": str(interaction.user.id), "bron": "discord",
         })
-        event = event_uit_rij(rij)
-
-        discord_event_id = await self._maak_discord_event(event, inst)
-        bericht = await self.bot.stuur("events", None, embed=self._aankondiging(event, inst), instellingen=inst)
-        await self.bot.repo.werk_event_bij(event.id, {
-            "discord_event_id": str(discord_event_id) if discord_event_id else None,
-            "announce_message_id": str(bericht.id) if bericht else None,
-        })
-        await self.bot.repo.claim_melding("event_aankondiging", f"event:{event.id}:aankondiging",
-                                          event_id=event.id)
-        extra = "" if discord_event_id else " (Discord-agenda-item kon niet worden aangemaakt, zie #bot-logs)"
-        await interaction.followup.send(f"Event **{titel}** staat gepland{extra}.", ephemeral=True)
+        # Aankondiging en Discord-agenda-item lopen via dezelfde route als
+        # events uit het dashboard; dit verwerkt ze meteen i.p.v. na een minuut.
+        await self._verwerk(event_uit_rij(rij), inst, nu)
+        await interaction.followup.send(f"Event **{titel}** staat gepland.", ephemeral=True)
 
     @nieuw.autocomplete("doel")
     async def _doel_autocomplete(self, interaction: discord.Interaction, huidig: str):
@@ -101,15 +94,7 @@ class Events(commands.Cog):
         if rij is None or rij["status"] in ("afgelopen", "geannuleerd"):
             await interaction.followup.send("Dat event bestaat niet of is al voorbij.", ephemeral=True)
             return
-        await self.bot.repo.werk_event_bij(event, {"status": "geannuleerd"})
-        guild = self.bot.guild()
-        if guild and rij.get("discord_event_id"):
-            try:
-                se = await guild.fetch_scheduled_event(int(rij["discord_event_id"]))
-                await se.delete()
-            except discord.HTTPException as fout:
-                await self.bot.log_staff(f"⚠️ Discord-agenda-item niet verwijderd: {fout}")
-        await self.bot.stuur("events", f"❌ **{rij['title']}** gaat helaas niet door.")
+        await self._annuleer(rij, await self.bot.instellingen())
         await interaction.followup.send("Event geannuleerd.", ephemeral=True)
 
     @groep.command(name="lijst", description="Toon geplande en lopende events")
@@ -180,8 +165,40 @@ class Events(commands.Cog):
             )
             return se.id
         except discord.HTTPException as fout:
-            await self.bot.log_staff(f"⚠️ Discord-agenda-item aanmaken mislukt: {fout}", inst)
+            await self.bot.log_staff(f"⚠️ Discord-agenda-item aanmaken mislukt: {fout}", inst,
+                                     niveau="waarschuwing")
             return None
+
+    async def _kondig_aan(self, ev: EventInfo, inst: Instellingen) -> discord.Message | None:
+        """Discord-agenda-item (één keer) + aankondiging in #events."""
+        rij = await self.bot.repo.event(ev.id) or {}
+        if not rij.get("discord_event_id"):
+            # Meteen opslaan: mislukt de aankondiging hierna, dan komt er bij de
+            # volgende poging geen tweede agenda-item bij.
+            discord_event_id = await self._maak_discord_event(ev, inst)
+            if discord_event_id:
+                await self.bot.repo.werk_event_bij(ev.id, {"discord_event_id": str(discord_event_id)})
+        bericht = await self.bot.stuur("events", None, embed=self._aankondiging(ev, inst), instellingen=inst)
+        if bericht:
+            await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
+            await self.bot.log_staff(f"📣 Event aangekondigd: [{ev.type}] {ev.title}", inst)
+        return bericht
+
+    async def _annuleer(self, rij: dict, inst: Instellingen) -> None:
+        """Annuleer een event: status, Discord-agenda-item weg en (als het al
+        aangekondigd was) een bericht in #events."""
+        await self.bot.repo.werk_event_bij(rij["id"], {"status": "geannuleerd"})
+        guild = self.bot.guild()
+        if guild and rij.get("discord_event_id"):
+            try:
+                se = await guild.fetch_scheduled_event(int(rij["discord_event_id"]))
+                await se.delete()
+            except discord.HTTPException as fout:
+                await self.bot.log_staff(f"⚠️ Discord-agenda-item niet verwijderd: {fout}", inst,
+                                         niveau="waarschuwing")
+        if rij.get("announce_message_id"):
+            await self.bot.stuur("events", f"❌ **{rij['title']}** gaat helaas niet door.", instellingen=inst)
+        await self.bot.log_staff(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}", inst)
 
     async def _feiten(self, ev: EventInfo, inst: Instellingen, eindstand: bool) -> FeitenStand:
         nu = datetime.now(timezone.utc)
@@ -196,6 +213,10 @@ class Events(commands.Cog):
     async def ronde(self) -> None:
         try:
             inst = await self.bot.instellingen()
+            if not inst.aan("events"):
+                return
+            for rij in await self.bot.repo.te_annuleren_events():
+                await self._annuleer(rij, inst)
             nu = datetime.now(timezone.utc)
             for rij in await self.bot.repo.lopende_events():
                 await self._verwerk(event_uit_rij(rij), inst, nu)
@@ -217,7 +238,7 @@ class Events(commands.Cog):
                 bericht = await self._post_trigger(ev, t.soort, inst, nu)
             except WomFout as fout:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
-                await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst)
+                await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst, niveau="waarschuwing")
                 return
             if bericht is None:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
@@ -232,6 +253,8 @@ class Events(commands.Cog):
     async def _post_trigger(self, ev: EventInfo, soort: TriggerSoort, inst: Instellingen,
                             nu: datetime) -> discord.Message | None:
         doel = metric_label(ev.metric)
+        if soort == TriggerSoort.AANKONDIGING:
+            return await self._kondig_aan(ev, inst)
         if soort == TriggerSoort.HERINNERING_START:
             return await self.bot.stuur("events", (
                 f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
@@ -248,7 +271,7 @@ class Events(commands.Cog):
         if soort in (TriggerSoort.DAGELIJKSE_UPDATE, TriggerSoort.EINDE):
             eind = soort == TriggerSoort.EINDE
             feiten = await self._feiten(ev, inst, eindstand=eind)
-            tekst = await self.bot.gemini.schrijf_stand(feiten)
+            tekst = await self.bot.gemini.schrijf_stand(feiten, ai=inst.aan("ai_teksten"))
             titel = f"🏆 Uitslag {ev.title}" if eind else f"📊 Tussenstand {ev.title}"
             e = embed(titel, tekst)
             e.add_field(name="Stand", value=stand_tekst(feiten)[:1024], inline=False)
@@ -256,6 +279,7 @@ class Events(commands.Cog):
                 await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
                     {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
                 ]})
+                await self.bot.repo.sla_winnaars_op(ev.id, podium(feiten.stand.regels))
             return await self.bot.stuur("events", None, embed=e, instellingen=inst)
         return None
 

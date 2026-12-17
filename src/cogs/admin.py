@@ -10,6 +10,7 @@ from discord.ext import commands
 
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.event_engine import EventFout, lokale_tijd_tekst, parse_uur_minuut
+from src.services.instellingen import FEATURES
 
 STAFF = app_commands.default_permissions(manage_guild=True)
 
@@ -17,6 +18,7 @@ KANAAL_KEUZES = [
     app_commands.Choice(name="#gz (99's en max)", value="gz"),
     app_commands.Choice(name="#events", value="events"),
     app_commands.Choice(name="#ranks", value="ranks"),
+    app_commands.Choice(name="#welkom (als DM's dicht staan)", value="welkom"),
     app_commands.Choice(name="#bot-logs", value="bot_logs"),
     app_commands.Choice(name="#test (testmodus)", value="test"),
 ]
@@ -64,6 +66,8 @@ class Admin(commands.Cog):
                    f"{inst.rank_check_interval_minutes} min · dagelijkse eventupdate om {inst.daily_update_time}"),
             inline=False,
         )
+        e.add_field(name="Functies", inline=False, value=" · ".join(
+            f"{'✅' if inst.aan(k) else '⛔'} {k}" for k in FEATURES))
         kanalen = ", ".join(f"{k}: {f'<#{v}>' if v else '—'}" for k, v in inst.kanalen.items())
         e.add_field(name="Kanalen", value=kanalen, inline=False)
         await interaction.followup.send(embed=e, ephemeral=True)
@@ -147,6 +151,8 @@ class Admin(commands.Cog):
             "`/ontkoppel` — haal je koppeling weg\n"
             "`/mijnrank` — zie je rank en wanneer de volgende komt\n"
             "`/event lijst` · `/event stand` — bekijk events en de stand\n"
+            "`/leaderboard` — wie won de meeste BOTW's en SOTW's\n"
+            "`/regels` — de clanregels\n"
             "`/status` · `/help`"
         ))
         e.add_field(name="Voor staff", inline=False, value=(
@@ -154,6 +160,7 @@ class Admin(commands.Cog):
             "`/rankcheck` — ranks nu controleren\n"
             "`/zet_joindatum` · `/zet_rank` · `/koppel_lid` — leden handmatig bijwerken\n"
             "`/event nieuw` · `/event annuleer` — BOTW/SOTW plannen of annuleren\n"
+            "`/welkom_test` — welkomstbericht naar je eigen DM\n"
             "`/testmodus` — testmodus aan/uit\n"
             "`/config kanaal|rol|dagelijkse_tijd|herinnering|wom_groep|rank_dagen`"
         ))

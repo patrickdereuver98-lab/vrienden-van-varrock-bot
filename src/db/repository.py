@@ -12,8 +12,10 @@ from typing import Any
 
 from supabase import AsyncClient, acreate_client
 
-from src.services.event_engine import EventInfo
+from src.services.event_engine import EventInfo, StandRegel
 from src.services.instellingen import Instellingen, uit_rijen
+from src.services.leaderboard import Winnaar
+from src.services.osrs import normaliseer_rsn
 from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
@@ -55,6 +57,20 @@ class Repository:
 
     async def zet_instelling(self, key: str, value: Any) -> None:
         await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
+
+    # ------------------------------------------------------------------ teksten
+    async def teksten(self) -> dict[str, str]:
+        res = await self.db.table("bot_texts").select("key,inhoud").execute()
+        return {r["key"]: r["inhoud"] for r in res.data}
+
+    # ------------------------------------------------------------------ logboek
+    async def log(self, bericht: str, niveau: str = "info") -> None:
+        """Regel in `bot_log` (zichtbaar in het dashboard). Mag nooit de bot laten crashen."""
+        try:
+            await self.db.table("bot_log").insert(
+                {"bericht": bericht[:2000], "niveau": niveau, "bron": "bot"}).execute()
+        except Exception as fout:
+            log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
 
     # ------------------------------------------------------------------ ranks
     async def rank_tiers(self) -> list[RankTier]:
@@ -169,6 +185,29 @@ class Repository:
     async def event(self, event_id: str) -> dict[str, Any] | None:
         res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
         return res.data[0] if res.data else None
+
+    async def te_annuleren_events(self) -> list[dict[str, Any]]:
+        """Events die via het dashboard geannuleerd zijn en nog verwerkt moeten worden."""
+        res = await self.db.table("events").select("*").eq("status", "annuleren").execute()
+        return res.data
+
+    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel]) -> None:
+        if not regels:
+            return
+        await self.db.table("event_winners").upsert([
+            {"event_id": event_id, "positie": r.positie, "rsn": r.rsn,
+             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained}
+            for r in regels
+        ]).execute()
+
+    async def winnaars(self) -> list[Winnaar]:
+        res = await (self.db.table("event_winners")
+                     .select("positie,rsn,gained,events(type,title,metric,ends_at)").execute())
+        return [
+            Winnaar(r["events"]["type"], r["events"]["title"], r["events"]["metric"],
+                    _tijd(r["events"]["ends_at"]), r["positie"], r["rsn"], r["gained"])
+            for r in res.data if r.get("events")
+        ]
 
     async def lopende_events(self) -> list[dict[str, Any]]:
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])

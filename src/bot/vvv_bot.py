@@ -16,13 +16,17 @@ from src.services.wom_client import WomClient
 
 log = logging.getLogger(__name__)
 
-COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events")
+COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
+        "src.cogs.welkom", "src.cogs.leaderboard")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
 class VvvBot(commands.Bot):
     def __init__(self, config: Config, repo: Repository, wom: WomClient, gemini: GeminiWriter) -> None:
         intents = discord.Intents.default()
+        # Nodig voor on_member_join (welkomstbericht). Zet "Server Members Intent"
+        # aan in de Discord Developer Portal, anders weigert Discord de verbinding.
+        intents.members = True
         super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
         self.config = config
         self.repo = repo
@@ -88,8 +92,13 @@ class VvvBot(commands.Bot):
             log.error("Versturen naar '%s' mislukt: %s", soort, fout)
             return None
 
-    async def log_staff(self, tekst: str, instellingen: Instellingen | None = None) -> None:
-        """Korte regel in #bot-logs."""
+    async def teksten(self) -> dict[str, str]:
+        return await self.repo.teksten()
+
+    async def log_staff(self, tekst: str, instellingen: Instellingen | None = None,
+                        niveau: str = "info") -> None:
+        """Korte regel in #bot-logs én in het logboek van het dashboard."""
+        await self.repo.log(tekst, niveau)
         await self.stuur("bot_logs", tekst[:1900], instellingen=instellingen)
 
 

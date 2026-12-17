@@ -18,7 +18,8 @@ foutmeldingen, testnamen én git-commits. OSRS-termen (99, max, KC, XP, boss) bl
 | Domeinlogica | `src/services/*_engine.py`, `excel_import.py`, `osrs.py` | **Geen** `discord`- of netwerk-imports. Getypeerde invoer (dataclasses), gestructureerde uitvoer. 100% getest. |
 | Orkestratie | `src/services/sync_service.py`, `koppel_service.py` | Combineert repo + clients + engines, zonder Discord-code. |
 | API-clients | `src/services/wom_client.py`, `gemini_writer.py` | Timeouts, retries, rate-limits, samengevatte logging. |
-| Database | `src/db/repository.py`, `db/schema.sql` | Enige plek die Supabase aanspreekt. |
+| Database | `src/db/repository.py`, `db/schema.sql` | Enige plek waar de bot Supabase aanspreekt. |
+| Dashboard | `dashboard/` (Streamlit) | `data.py` is de enige databaselaag; pagina's in `paginas/` alleen UI. Hergebruikt de pure engines uit `src/services`. |
 
 ## AI-regels
 - Model `gemini-2.5-flash` via `GeminiWriter`; altijd een verzorgde fallback-tekst als Gemini faalt of geen key heeft.
@@ -42,4 +43,7 @@ python -m pytest tests/ -q
 7. **Join-datums** uit de oude sheet zijn rommelig (`24-11-16`, `2026-3-12`, `Onbekend`). Onbekend = `NULL`, nooit crashen.
 8. **Tijden** intern in UTC; invoer en weergave in `Europe/Amsterdam` (let op zomertijd).
 9. **Geen secrets of persoonsgegevens committen**: `.env`, `*.xlsx` en `data/` staan in `.gitignore`.
-10. Supabase-tabellen hebben RLS aan zonder policies: alleen de service-role key (bot) heeft toegang. Een dashboard krijgt later eigen policies.
+10. Supabase-tabellen hebben RLS aan zonder policies: alleen de service-role key heeft toegang. Het dashboard draait server-side met die key; de browser krijgt hem nooit. Toegang tot het dashboard = Supabase Auth-login **én** adres in `DASHBOARD_ADMIN_EMAILS` (de database bevat ook accounts van een oude app).
+11. **Bot ⇄ dashboard alleen via de database.** Nieuwe events (ook uit `/event nieuw`) worden aangekondigd door de trigger `aankondiging` in de event-ronde; annuleren uit het dashboard = status `annuleren`, de bot maakt er `geannuleerd` van en ruimt Discord op. Instellingen en teksten leest de bot bij elke actie opnieuw.
+12. **Teksten** staan in `bot_texts` met een ingebouwde standaard in `services/teksten.py`. Placeholders als `{naam}`; onbekende blijven letterlijk staan, nooit crashen.
+13. **Welkomstbericht:** in testmodus geen DM naar echte leden (voorbeeld in het testkanaal). DM dicht → welkomstkanaal. Eén welkom per lid per dag (`welkom:<id>:<datum>`).

@@ -8,7 +8,16 @@ from typing import Any
 
 from src.services.event_engine import EventFout, parse_uur_minuut
 
-KANAAL_SOORTEN = ("gz", "events", "ranks", "bot_logs", "test")
+KANAAL_SOORTEN = ("gz", "events", "ranks", "welkom", "bot_logs", "test")
+
+# Functies die via het dashboard aan/uit kunnen. Standaard staat alles aan.
+FEATURES: dict[str, str] = {
+    "welkom": "Welkomstbericht voor nieuwe leden",
+    "felicitaties": "Felicitaties voor 99's en max",
+    "rankups": "Automatische rank-ups",
+    "events": "BOTW/SOTW-meldingen",
+    "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
+}
 
 
 @dataclass
@@ -23,6 +32,10 @@ class Instellingen:
     kanalen: dict[str, int | None] = field(default_factory=lambda: {k: None for k in KANAAL_SOORTEN})
     staff_role_id: int | None = None
     last_wom_sync: str | None = None
+    features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
+
+    def aan(self, feature: str) -> bool:
+        return self.features.get(feature, True)
 
     @property
     def dagelijkse_tijd(self) -> time:
@@ -66,6 +79,24 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     for soort in KANAAL_SOORTEN:
         i.kanalen[soort] = _int_of_none(rijen.get(f"channel_{soort}"))
     i.staff_role_id = _int_of_none(rijen.get("staff_role_id"))
+    for feature in FEATURES:
+        waarde = rijen.get(f"feature_{feature}")
+        if isinstance(waarde, bool):
+            i.features[feature] = waarde
     last = rijen.get("last_wom_sync")
     i.last_wom_sync = last if isinstance(last, str) else None
     return i
+
+
+def parse_discord_id(tekst: str | None) -> str | None:
+    """Valideer een kanaal- of rol-ID uit het dashboard. Leeg = None.
+
+    Discord-ID's (snowflakes) zijn 17 tot 20 cijfers. Geeft de ID als tekst
+    terug, zoals de bot hem in `bot_settings` verwacht.
+    """
+    schoon = (tekst or "").strip().lstrip("#<@&").rstrip(">")
+    if not schoon:
+        return None
+    if not schoon.isdigit() or not 17 <= len(schoon) <= 20:
+        raise ValueError(f"'{tekst}' is geen geldige Discord-ID (17 tot 20 cijfers).")
+    return schoon

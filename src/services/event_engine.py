@@ -28,7 +28,11 @@ class EventInfo:
     status: str = "gepland"
 
 
+AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
+
+
 class TriggerSoort(str, Enum):
+    AANKONDIGING = "aankondiging"
     HERINNERING_START = "herinnering_start"
     START = "start"
     DAGELIJKSE_UPDATE = "dagelijkse_update"
@@ -132,7 +136,7 @@ def bepaal_triggers(
     wordt overgeslagen. Verouderde herinneringen (bijv. na downtime) worden
     niet alsnog verstuurd als het moment al voorbij is.
     """
-    if event.status in ("afgelopen", "geannuleerd"):
+    if event.status in AFGESLOTEN:
         return []
 
     tz = ZoneInfo(tz_naam)
@@ -143,6 +147,11 @@ def bepaal_triggers(
         k = sleutel(event.id, soort, extra)
         if k not in al_verstuurd:
             triggers.append(Trigger(soort, k))
+
+    # Aankondiging + Discord-agenda-item: zodra het event bestaat (ook als het
+    # via het dashboard is aangemaakt), zolang het nog niet voorbij is.
+    if nu < event.ends_at:
+        voeg_toe(TriggerSoort.AANKONDIGING)
 
     # 1 uur (instelbaar) voor start
     if event.starts_at - venster <= nu < event.starts_at:
@@ -172,7 +181,7 @@ def bepaal_triggers(
 
 
 def nieuwe_status(event: EventInfo, nu: datetime) -> str:
-    if event.status in ("afgelopen", "geannuleerd"):
+    if event.status in AFGESLOTEN:
         return event.status
     if nu >= event.ends_at:
         return "afgelopen"

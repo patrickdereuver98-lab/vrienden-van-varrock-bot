@@ -13,6 +13,7 @@ UTC = timezone.utc
 START = datetime(2026, 12, 20, 19, 0, tzinfo=UTC)   # 20:00 Amsterdam
 EIND = datetime(2026, 12, 27, 19, 0, tzinfo=UTC)
 EV = EventInfo("e1", "BOTW", "Zulrah-week", "zulrah", START, EIND)
+AANGEK = "event:e1:aankondiging"  # aankondiging is al gedaan
 
 
 def soorten(triggers):
@@ -43,20 +44,20 @@ def test_valideer_event():
 
 
 def test_herinnering_een_uur_voor_start():
-    assert soorten(bepaal_triggers(EV, START - timedelta(minutes=59), set())) == [TriggerSoort.HERINNERING_START]
-    assert bepaal_triggers(EV, START - timedelta(minutes=61), set()) == []
+    assert soorten(bepaal_triggers(EV, START - timedelta(minutes=59), {AANGEK})) == [TriggerSoort.HERINNERING_START]
+    assert bepaal_triggers(EV, START - timedelta(minutes=61), {AANGEK}) == []
 
 
 def test_start_trigger_eenmalig():
-    t = bepaal_triggers(EV, START + timedelta(minutes=1), set())
+    t = bepaal_triggers(EV, START + timedelta(minutes=1), {AANGEK})
     assert soorten(t) == [TriggerSoort.START]
-    assert bepaal_triggers(EV, START + timedelta(minutes=2), {t[0].dedupe_sleutel}) == []
+    assert bepaal_triggers(EV, START + timedelta(minutes=2), {AANGEK, t[0].dedupe_sleutel}) == []
 
 
 def test_dagelijkse_update_om_tien_uur_amsterdam():
     voor = datetime(2026, 12, 21, 8, 59, tzinfo=UTC)   # 09:59 lokaal
     na = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)      # 10:00 lokaal
-    al = {"event:e1:start"}
+    al = {AANGEK, "event:e1:start"}
     assert bepaal_triggers(EV, voor, al) == []
     t = bepaal_triggers(EV, na, al)
     assert soorten(t) == [TriggerSoort.DAGELIJKSE_UPDATE]
@@ -66,19 +67,39 @@ def test_dagelijkse_update_om_tien_uur_amsterdam():
 def test_geen_dagelijkse_update_voor_start_op_startdag():
     # Event start om 20:00; 10:00 op de startdag ligt vóór de start.
     nu = datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
-    assert TriggerSoort.DAGELIJKSE_UPDATE not in soorten(bepaal_triggers(EV, nu, {"event:e1:start"}))
+    assert TriggerSoort.DAGELIJKSE_UPDATE not in soorten(bepaal_triggers(EV, nu, {AANGEK, "event:e1:start"}))
 
 
 def test_instelbare_dagelijkse_tijd():
     nu = datetime(2026, 12, 22, 17, 30, tzinfo=UTC)  # 18:30 lokaal
-    t = bepaal_triggers(EV, nu, {"event:e1:start"}, dagelijkse_tijd=time(18, 0))
+    t = bepaal_triggers(EV, nu, {AANGEK, "event:e1:start"}, dagelijkse_tijd=time(18, 0))
     assert soorten(t) == [TriggerSoort.DAGELIJKSE_UPDATE]
 
 
 def test_laatste_uur_en_einde():
-    al = {"event:e1:start", "event:e1:dagelijkse_update:2026-12-27"}
+    al = {AANGEK, "event:e1:start", "event:e1:dagelijkse_update:2026-12-27"}
     assert soorten(bepaal_triggers(EV, EIND - timedelta(minutes=30), al)) == [TriggerSoort.HERINNERING_EINDE]
     assert soorten(bepaal_triggers(EV, EIND, al | {"event:e1:herinnering_einde"})) == [TriggerSoort.EINDE]
+
+
+def test_aankondiging_voor_nieuw_event():
+    # Een event uit het dashboard heeft nog geen aankondiging: die komt als eerste.
+    t = bepaal_triggers(EV, START - timedelta(days=2), set())
+    assert soorten(t) == [TriggerSoort.AANKONDIGING]
+    assert t[0].dedupe_sleutel == AANGEK
+    # Ook als het event al loopt, eerst de aankondiging en dan de start.
+    assert soorten(bepaal_triggers(EV, START + timedelta(minutes=1), set())) == [
+        TriggerSoort.AANKONDIGING, TriggerSoort.START]
+
+
+def test_geen_aankondiging_na_einde():
+    assert TriggerSoort.AANKONDIGING not in soorten(bepaal_triggers(EV, EIND, set()))
+
+
+def test_annuleren_doet_niets():
+    for status in ("annuleren", "geannuleerd"):
+        ev = EventInfo("e1", "BOTW", "x", "zulrah", START, EIND, status=status)
+        assert nieuwe_status(ev, EIND) == status
 
 
 def test_geannuleerd_doet_niets():
