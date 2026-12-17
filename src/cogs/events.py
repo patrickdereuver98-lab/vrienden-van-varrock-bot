@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+from src.bot.commando import keuze_waarde, staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
@@ -34,6 +35,12 @@ from src.services.wom_client import WomFout
 log = logging.getLogger(__name__)
 
 
+SOORT_KEUZES = [
+    app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
+    app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
+]
+
+
 def is_uuid(tekst: str) -> bool:
     """Autocomplete geeft een event-ID, maar een lid kan ook zelf iets typen."""
     try:
@@ -52,8 +59,6 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
 
 
 class Events(commands.Cog):
-    groep = app_commands.Group(name="event", description="Boss of the Week en Skill of the Week")
-
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
         self.ronde.start()
@@ -62,40 +67,45 @@ class Events(commands.Cog):
         self.ronde.cancel()
 
     # ------------------------------------------------------------------ commands
+    @commands.hybrid_group(name="event", description="Boss of the Week en Skill of the Week")
+    async def groep(self, ctx: commands.Context) -> None:
+        # Alleen bij prefix-gebruik zonder subcommando (`!event`).
+        if ctx.invoked_subcommand is None:
+            await self.lijst(ctx)
+
     @groep.command(name="nieuw", description="(Staff) Plan een BOTW of SOTW")
     @app_commands.describe(
         doel="Boss (BOTW) of skill (SOTW)",
         start="Starttijd, bv. 2026-12-20 20:00 (Nederlandse tijd)",
         eind="Eindtijd, bv. 2026-12-27 20:00 (Nederlandse tijd)",
     )
-    @app_commands.choices(soort=[
-        app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
-        app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
-    ])
-    @app_commands.checks.has_permissions(manage_guild=True)
-    async def nieuw(self, interaction: discord.Interaction, soort: app_commands.Choice[str], titel: str,
+    @app_commands.choices(soort=SOORT_KEUZES)
+    @staff
+    async def nieuw(self, ctx: commands.Context, soort: str, titel: str,
                     doel: str, start: str, eind: str) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await ctx.defer(ephemeral=True)
         inst = await self.bot.instellingen()
         nu = datetime.now(timezone.utc)
         try:
             starts_at = parse_lokale_tijd(start, inst.timezone)
             ends_at = parse_lokale_tijd(eind, inst.timezone)
-            valideer_event(soort.value, doel, starts_at, ends_at, nu)
+            soort = keuze_waarde(soort, SOORT_KEUZES) or soort.upper()
+            doel = doel.strip().lower().replace(" ", "_")
+            valideer_event(soort, doel, starts_at, ends_at, nu)
         except EventFout as fout:
-            await interaction.followup.send(str(fout), ephemeral=True)
+            await ctx.send(str(fout), ephemeral=True)
             return
 
         rij = await self.bot.repo.maak_event({
-            "type": soort.value, "title": titel[:90], "metric": doel,
+            "type": soort, "title": titel[:90], "metric": doel,
             "starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(),
             "status": "actief" if starts_at <= nu else "gepland",
-            "created_by": str(interaction.user.id), "bron": "discord",
+            "created_by": str(ctx.author.id), "bron": "discord",
         })
         # Aankondiging en Discord-agenda-item lopen via dezelfde route als
         # events uit het dashboard; dit verwerkt ze meteen i.p.v. na een minuut.
         await self._verwerk(event_uit_rij(rij), inst, nu)
-        await interaction.followup.send(f"Event **{titel}** staat gepland.", ephemeral=True)
+        await ctx.send(f"Event **{titel}** staat gepland.", ephemeral=True)
 
     @nieuw.autocomplete("doel")
     async def _doel_autocomplete(self, interaction: discord.Interaction, huidig: str):
@@ -105,22 +115,22 @@ class Events(commands.Cog):
         return [app_commands.Choice(name=metric_label(m), value=m) for m in bron if h in m][:25]
 
     @groep.command(name="annuleer", description="(Staff) Annuleer een gepland of lopend event")
-    @app_commands.checks.has_permissions(manage_guild=True)
-    async def annuleer(self, interaction: discord.Interaction, event: str) -> None:
-        await interaction.response.defer(ephemeral=True)
-        rij = await self.bot.repo.event(event) if is_uuid(event) else None
+    @staff
+    async def annuleer(self, ctx: commands.Context, *, event: str) -> None:
+        await ctx.defer(ephemeral=True)
+        rij = await self._zoek_event(event)
         if rij is None or rij["status"] not in ("gepland", "actief"):
-            await interaction.followup.send("Dat event bestaat niet of is al voorbij.", ephemeral=True)
+            await ctx.send("Dat event bestaat niet of is al voorbij.", ephemeral=True)
             return
         await self._annuleer(rij, await self.bot.instellingen())
-        await interaction.followup.send("Event geannuleerd.", ephemeral=True)
+        await ctx.send("Event geannuleerd.", ephemeral=True)
 
     @groep.command(name="lijst", description="Toon geplande en lopende events")
-    async def lijst(self, interaction: discord.Interaction) -> None:
+    async def lijst(self, ctx: commands.Context) -> None:
         inst = await self.bot.instellingen()
         rijen = await self.bot.repo.lopende_events()
         if not rijen:
-            await interaction.response.send_message("Er staan geen events gepland.", ephemeral=True)
+            await ctx.send("Er staan geen events gepland.", ephemeral=True)
             return
         e = embed("Events")
         for r in rijen[:10]:
@@ -128,26 +138,27 @@ class Events(commands.Cog):
             e.add_field(name=f"[{ev.type}] {ev.title} — {metric_label(ev.metric)}", inline=False,
                         value=f"{lokale_tijd_tekst(ev.starts_at, inst.timezone)} t/m "
                               f"{lokale_tijd_tekst(ev.ends_at, inst.timezone)} ({ev.status})")
-        await interaction.response.send_message(embed=e, ephemeral=True)
+        await ctx.send(embed=e, ephemeral=True)
 
     @groep.command(name="stand", description="Bekijk de live stand van een event")
-    async def stand(self, interaction: discord.Interaction, event: str) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        rij = await self.bot.repo.event(event) if is_uuid(event) else None
+    async def stand(self, ctx: commands.Context, *, event: str) -> None:
+        await ctx.defer(ephemeral=True)
+        rij = await self._zoek_event(event)
         if rij is None:
-            await interaction.followup.send("Event niet gevonden. Kies er een uit de lijst.", ephemeral=True)
+            await ctx.send("Event niet gevonden. Kies er een uit de lijst of gebruik (een deel van) de titel.",
+                           ephemeral=True)
             return
         ev = event_uit_rij(rij)
         if ev.starts_at > datetime.now(timezone.utc):
-            await interaction.followup.send(f"**{ev.title}** is nog niet begonnen.", ephemeral=True)
+            await ctx.send(f"**{ev.title}** is nog niet begonnen.", ephemeral=True)
             return
         inst = await self.bot.instellingen()
         try:
             feiten = await self._feiten(ev, inst, eindstand=False)
         except WomFout as fout:
-            await interaction.followup.send(f"Wise Old Man is even niet bereikbaar: {fout}", ephemeral=True)
+            await ctx.send(f"Wise Old Man is even niet bereikbaar: {fout}", ephemeral=True)
             return
-        await interaction.followup.send(embed=embed(f"Stand {ev.title}", stand_tekst(feiten)), ephemeral=True)
+        await ctx.send(embed=embed(f"Stand {ev.title}", stand_tekst(feiten)), ephemeral=True)
 
     @annuleer.autocomplete("event")
     @stand.autocomplete("event")
@@ -156,12 +167,16 @@ class Events(commands.Cog):
         return [app_commands.Choice(name=f"[{r['type']}] {r['title']}"[:100], value=r["id"])
                 for r in rijen if huidig.lower() in r["title"].lower()][:25]
 
-    async def cog_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
-        if isinstance(error, app_commands.MissingPermissions):
-            stuur = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-            await stuur("Dit command is alleen voor staff.", ephemeral=True)
-            return
-        raise error
+    async def _zoek_event(self, invoer: str) -> dict | None:
+        """Slash levert de ID (autocomplete); met de prefix typ je (een deel van) de titel."""
+        if is_uuid(invoer):
+            return await self.bot.repo.event(invoer)
+        zoek = invoer.strip().lower()
+        rijen = await self.bot.repo.lopende_events()
+        exact = [r for r in rijen if r["title"].lower() == zoek]
+        deels = [r for r in rijen if zoek in r["title"].lower()]
+        kandidaten = exact or deels
+        return kandidaten[0] if len(kandidaten) == 1 else None
 
     # ------------------------------------------------------------------ hulpfuncties
     def _aankondiging(self, ev: EventInfo, inst: Instellingen) -> discord.Embed:

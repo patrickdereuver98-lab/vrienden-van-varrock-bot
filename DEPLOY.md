@@ -8,7 +8,9 @@ De bot en het dashboard praten alleen via Supabase-project `hwlissgwxvwqnfkadqqy
 ## 1. Eenmalig voorbereiden
 
 **Discord Developer Portal → je app → Bot**
-- Zet **Server Members Intent** aan (nodig voor het welkomstbericht; zonder weigert Discord de verbinding).
+- Zet **Server Members Intent** aan (nodig voor het welkomstbericht) en **Message Content Intent**
+  (nodig voor prefix-commando's zoals `!status`). Zonder deze twee weigert Discord de verbinding.
+- De bot heeft in de server het recht **Bijnaam wijzigen** nodig om zijn bijnaam aan te passen.
 - Kopieer het bottoken (`DISCORD_TOKEN`).
 
 **Supabase → project `hwlissgwxvwqnfkadqqy`**

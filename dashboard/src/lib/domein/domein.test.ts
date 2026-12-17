@@ -100,3 +100,17 @@ describe("leaderboard", () => {
     ]);
   });
 });
+
+describe("prefix en bijnaam", () => {
+  it("volgt dezelfde regels als de bot", async () => {
+    const { controleerBijnaam, controleerPrefix } = await import("./instellingen");
+    expect(controleerPrefix("!")).toBeNull();
+    expect(controleerPrefix("vvv!")).toBeNull();
+    expect(controleerPrefix("")).not.toBeNull();
+    expect(controleerPrefix("te-lang")).not.toBeNull();
+    expect(controleerPrefix("a b")).not.toBeNull();
+    expect(controleerPrefix("/")).not.toBeNull();
+    expect(controleerBijnaam("Varrock Bot 🍺")).toBeNull();
+    expect(controleerBijnaam("x".repeat(33))).not.toBeNull();
+  });
+});

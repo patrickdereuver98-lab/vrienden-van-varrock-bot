@@ -2,6 +2,21 @@ import gedeeld from "@/lib/gedeeld/instellingen.json";
 
 export const FEATURES: Record<string, string> = gedeeld.features;
 export const KANALEN: Record<string, string> = gedeeld.kanalen;
+export const BOT = gedeeld.bot; // { prefix_standaard, prefix_max, bijnaam_max }
+
+/** Zelfde regels als controleer_prefix in de bot. Foutmelding of null. */
+export function controleerPrefix(prefix: string): string | null {
+  if (!prefix || prefix.length > BOT.prefix_max) return `De prefix moet 1 tot ${BOT.prefix_max} tekens zijn.`;
+  if (/\s/.test(prefix) || prefix.startsWith("/")) {
+    return "De prefix mag geen spaties bevatten en niet met / beginnen (dat is voor slash-commando's).";
+  }
+  return null;
+}
+
+/** Zelfde regels als controleer_bijnaam in de bot. Leeg = geen bijnaam. */
+export function controleerBijnaam(bijnaam: string): string | null {
+  return [...bijnaam].length > BOT.bijnaam_max ? `De bijnaam mag maximaal ${BOT.bijnaam_max} tekens zijn (grens van Discord).` : null;
+}
 
 /** Kanaal- of rol-ID valideren (17 tot 20 cijfers). Leeg = null. Gooit bij ongeldige invoer. */
 export function parseDiscordId(tekst: string | null | undefined): string | null {

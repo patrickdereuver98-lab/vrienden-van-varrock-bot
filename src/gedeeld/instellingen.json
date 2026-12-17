@@ -14,5 +14,10 @@
     "welkom": "#welkom (als DM's dicht staan)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"
+  },
+  "bot": {
+    "prefix_standaard": "!",
+    "prefix_max": 5,
+    "bijnaam_max": 32
   }
 }

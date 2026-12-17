@@ -2,7 +2,9 @@
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { valideerEvent } from "@/lib/domein/events";
-import { FEATURES, KANALEN, geheelGetal, parseDiscordId, parseUurMinuut } from "@/lib/domein/instellingen";
+import {
+  FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
+} from "@/lib/domein/instellingen";
 import { metricLabel } from "@/lib/domein/osrs";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -88,6 +90,18 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
     await zetInstellingen(waarden);
     await log("Kanalen en tijden opgeslagen", door);
     return ok("Kanalen en tijden opgeslagen.");
+  });
+}
+
+export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const prefix = tekst(fd, "bot_prefix");
+    const bijnaam = tekst(fd, "bot_bijnaam");
+    const probleem = controleerPrefix(prefix) ?? controleerBijnaam(bijnaam);
+    if (probleem) return fout(probleem);
+    await zetInstellingen({ bot_prefix: prefix, bot_bijnaam: bijnaam || null });
+    await log(`Prefix '${prefix}' en bijnaam '${bijnaam || "—"}' opgeslagen`, door);
+    return ok("Opgeslagen. De bot neemt het binnen een halve minuut over.");
   });
 }
 

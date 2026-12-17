@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Kaart, PaginaKop, Tabel } from "@/components/ui";
-import { slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
+import { slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { FEATURES, KANALEN } from "@/lib/domein/instellingen";
+import { BOT, FEATURES, KANALEN } from "@/lib/domein/instellingen";
 
 export const metadata: Metadata = { title: "Bot-instellingen" };
 
@@ -50,6 +50,25 @@ export default async function InstellingenPagina() {
               ))}
             </div>
             <div className="mt-4"><Knop>Opslaan</Knop></div>
+          </ActieFormulier>
+        </Kaart>
+
+        <Kaart titel="Naam en prefix">
+          <ActieFormulier actie={slaBotIdentiteitOp} className="space-y-4">
+            <div>
+              <label className="label" htmlFor="bot_bijnaam">Bijnaam in de server</label>
+              <input id="bot_bijnaam" name="bot_bijnaam" maxLength={BOT.bijnaam_max} defaultValue={s("bot_bijnaam")}
+                placeholder="Leeg = gewone botnaam" className="veld" />
+            </div>
+            <div>
+              <label className="label" htmlFor="bot_prefix">Prefix voor commando&apos;s</label>
+              <input id="bot_prefix" name="bot_prefix" required maxLength={BOT.prefix_max}
+                defaultValue={s("bot_prefix") || BOT.prefix_standaard} className="veld max-w-24 font-mono" />
+              <p className="mt-1 text-xs text-slate-500">
+                Bijvoorbeeld <code>{s("bot_prefix") || BOT.prefix_standaard}status</code>. Slash-commando&apos;s blijven ook werken.
+              </p>
+            </div>
+            <Knop>Opslaan</Knop>
           </ActieFormulier>
         </Kaart>
 

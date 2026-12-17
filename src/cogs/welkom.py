@@ -10,9 +10,9 @@ import logging
 from datetime import datetime, timezone
 
 import discord
-from discord import app_commands
 from discord.ext import commands
 
+from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.event_engine import lokale_datum
 from src.services.instellingen import Instellingen
@@ -77,26 +77,26 @@ class Welkom(commands.Cog):
         await self.bot.log_staff(f"👋 Welkom verstuurd naar {lid.display_name} via {route}.", inst)
 
     # ------------------------------------------------------------------ commands
-    @app_commands.command(name="regels", description="Bekijk de clanregels")
-    async def regels(self, interaction: discord.Interaction) -> None:
+    @commands.hybrid_command(name="regels", description="Bekijk de clanregels")
+    async def regels(self, ctx: commands.Context) -> None:
         teksten = await self.bot.teksten()
-        await interaction.response.send_message(embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
+        await ctx.send(embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
                                                 ephemeral=True)
 
-    @app_commands.command(name="welkom_test", description="(Staff) Stuur het welkomstbericht naar je eigen DM")
-    @app_commands.default_permissions(manage_guild=True)
-    async def welkom_test(self, interaction: discord.Interaction) -> None:
+    @commands.hybrid_command(name="welkom_test", description="(Staff) Stuur het welkomstbericht naar je eigen DM")
+    @staff
+    async def welkom_test(self, ctx: commands.Context) -> None:
         teksten = await self.bot.teksten()
-        lid = interaction.user
+        lid = ctx.author
         waarden = {"mention": lid.mention, "naam": lid.display_name,
-                   "server": interaction.guild.name if interaction.guild else "de server"}
+                   "server": ctx.guild.name if ctx.guild else "de server"}
         try:
             await lid.send(vul_in(tekst_of_standaard("welkom_dm", teksten), waarden),
                            embed=regels_embed(tekst_of_standaard("clanregels", teksten)))
             antwoord = "Verstuurd, kijk in je DM's."
         except discord.HTTPException:
             antwoord = "Ik kan je geen DM sturen. Staan je DM's voor deze server uit?"
-        await interaction.response.send_message(antwoord, ephemeral=True)
+        await ctx.send(antwoord, ephemeral=True)
 
 
 async def setup(bot: VvvBot) -> None:

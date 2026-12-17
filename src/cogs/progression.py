@@ -13,9 +13,9 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import discord
-from discord import app_commands
 from discord.ext import commands, tasks
 
+from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import sync_service
 from src.services.event_engine import lokale_datum
@@ -220,19 +220,19 @@ class Progressie(commands.Cog):
         await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ commands
-    @app_commands.command(name="sync", description="(Staff) Synchroniseer leden en levels nu met Wise Old Man")
-    @app_commands.default_permissions(manage_guild=True)
-    async def sync(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
+    @commands.hybrid_command(name="sync", description="(Staff) Synchroniseer leden en levels nu met Wise Old Man")
+    @staff
+    async def sync(self, ctx: commands.Context) -> None:
+        await ctx.defer(ephemeral=True)
         tekst = await self.volledige_sync(await self.bot.instellingen())
-        await interaction.followup.send(tekst[:1900], ephemeral=True)
+        await ctx.send(tekst[:1900], ephemeral=True)
 
-    @app_commands.command(name="rankcheck", description="(Staff) Controleer nu alle tijd-ranks")
-    @app_commands.default_permissions(manage_guild=True)
-    async def rankcheck_cmd(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
+    @commands.hybrid_command(name="rankcheck", description="(Staff) Controleer nu alle tijd-ranks")
+    @staff
+    async def rankcheck_cmd(self, ctx: commands.Context) -> None:
+        await ctx.defer(ephemeral=True)
         tekst = await self.rankcheck(await self.bot.instellingen())
-        await interaction.followup.send(tekst, ephemeral=True)
+        await ctx.send(tekst, ephemeral=True)
 
 
 async def setup(bot: VvvBot) -> None:

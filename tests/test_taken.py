@@ -41,6 +41,9 @@ class NepProgressie:
         raise RuntimeError("WOM niet bereikbaar")
 
 
+toegepast: list[bool] = []
+
+
 def maak_taken(repo, progressie=None, stuur_resultaat=None):
     async def instellingen():
         return SimpleNamespace()
@@ -51,8 +54,12 @@ def maak_taken(repo, progressie=None, stuur_resultaat=None):
     async def stuur(*_a, **_k):
         return stuur_resultaat
 
+    async def pas_identiteit_toe(_inst):
+        toegepast.append(True)
+
     bot = SimpleNamespace(
-        repo=repo, instellingen=instellingen, sync_commands=sync_commands, stuur=stuur,
+        repo=repo, instellingen=instellingen, pas_identiteit_toe=pas_identiteit_toe,
+        sync_commands=sync_commands, stuur=stuur,
         get_cog=lambda naam: progressie if naam == "Progressie" else None,
         guild=lambda: SimpleNamespace(name="VvV"), latency=float("nan"),
         gestart_op=SimpleNamespace(isoformat=lambda: "2026-12-17T12:00:00+00:00"),
@@ -71,6 +78,7 @@ async def test_ronde_herstelt_eenmalig_en_voert_opdracht_uit():
     await Taken.ronde.coro(taken)
     await Taken.ronde.coro(taken)
     assert repo.hersteld == 1
+    assert toegepast  # prefix/bijnaam worden elke ronde doorgevoerd
     assert repo.hartslagen[0]["latency_ms"] is None  # NaN-latency wordt geen kapotte waarde
     assert repo.hartslagen[0]["aantal_commands"] == 3
     assert repo.afgerond[0] == (1, True, "12 leden bijgewerkt.")
