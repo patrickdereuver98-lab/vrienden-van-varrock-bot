@@ -14,11 +14,14 @@ const ITEMS = [
   { href: "/logboek", label: "Logboek", icoon: "📜" },
 ];
 
-export function Navigatie() {
+const GEBRUIKERS = { href: "/gebruikers", label: "Gebruikers", icoon: "🔑" };
+
+export function Navigatie({ admin, wachtend }: { admin: boolean; wachtend: number }) {
   const pad = usePathname();
+  const items = admin ? [...ITEMS, GEBRUIKERS] : ITEMS;
   return (
     <nav className="flex gap-1 overflow-x-auto lg:flex-col">
-      {ITEMS.map((item) => {
+      {items.map((item) => {
         const actief = item.href === "/" ? pad === "/" : pad.startsWith(item.href);
         return (
           <Link
@@ -29,6 +32,11 @@ export function Navigatie() {
           >
             <span aria-hidden>{item.icoon}</span>
             {item.label}
+            {item === GEBRUIKERS && wachtend > 0 && (
+              <span className="ml-auto rounded-full bg-goud px-1.5 text-xs font-semibold text-black" title="Openstaande aanvragen">
+                {wachtend}
+              </span>
+            )}
           </Link>
         );
       })}

@@ -56,9 +56,11 @@ recente en komende rank-ups, meldingen, syncs), **Leden** (zoeken, join-datum en
 **Events** (plannen en annuleren), **Winnaars** (hall of fame en geschiedenis), **Teksten** (welkom,
 regels, felicitaties, rank-up), **Bot-instellingen** (functies aan/uit, testmodus, kanalen, tijden,
 rank-ladder), **Verbindingen & taken** (status van Discord, Supabase, Wise Old Man en Gemini; WOM-sync,
-rank-check, commands registreren en testbericht starten) en **Logboek**.
+rank-check, commands registreren en testbericht starten), **Logboek** en **Gebruikers** (alleen admins:
+aanvragen goedkeuren, rollen, toegang intrekken).
 
-Beveiliging: inloggen via Supabase Auth, alleen voor adressen in `DASHBOARD_ADMIN_EMAILS`. Elke pagina
+Beveiliging: inloggen via Supabase Auth (Discord of gebruikersnaam/wachtwoord). Alleen goedgekeurde
+accounts (`dashboard_gebruikers`) en adressen in `DASHBOARD_ADMIN_EMAILS` komen binnen. Elke pagina
 en elke server action controleert dat opnieuw. De service-role key staat alleen op de server
 (`server-only`), nooit in de browser.
 

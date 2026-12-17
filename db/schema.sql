@@ -308,3 +308,28 @@ create table if not exists public.bot_status (
 
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Dashboardaccounts met goedkeuring
+-- ---------------------------------------------------------------------
+-- Dashboardaccounts: iedereen kan zich aanmelden met gebruikersnaam + wachtwoord,
+-- een admin keurt de aanvraag goed. Het Auth-account (auth.users) heeft een intern
+-- e-mailadres; deze tabel bepaalt wie toegang heeft en met welke rol.
+create table if not exists public.dashboard_gebruikers (
+  user_id         uuid primary key references auth.users (id) on delete cascade,
+  gebruikersnaam  text not null unique check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$'),
+  methode         text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord')),
+  discord_id      text,
+  status          text not null default 'wachtend' check (status in ('wachtend', 'goedgekeurd', 'geweigerd')),
+  rol             text not null default 'beheerder' check (rol in ('beheerder', 'admin')),
+  aangevraagd_op  timestamptz not null default now(),
+  beoordeeld_door text,
+  beoordeeld_op   timestamptz
+);
+create index if not exists dashboard_gebruikers_status_idx on public.dashboard_gebruikers (status);
+alter table public.dashboard_gebruikers enable row level security;
+-- Bestaande databases: van gebruikersnaam-only naar ook Discord-login.
+alter table public.dashboard_gebruikers drop constraint if exists dashboard_gebruikers_gebruikersnaam_check;
+alter table public.dashboard_gebruikers add constraint dashboard_gebruikers_gebruikersnaam_check check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$');
+alter table public.dashboard_gebruikers add column if not exists methode text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord'));
+alter table public.dashboard_gebruikers add column if not exists discord_id text;

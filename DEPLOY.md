@@ -13,12 +13,17 @@ De bot en het dashboard praten alleen via Supabase-project `hwlissgwxvwqnfkadqqy
 
 **Supabase → project `hwlissgwxvwqnfkadqqy`**
 - Project Settings → API: noteer de Project URL, de `anon`/publishable key en de `service_role` key.
-- Authentication → Users → *Add user → Create new user*: jouw e-mailadres met een sterk wachtwoord
-  (vink *Auto Confirm User* aan).
-- Authentication → Sign In / Providers → Email: zet **Allow new users to sign up** uit.
-  (De database bevat nog accounts van een oude app; het dashboard laat sowieso alleen adressen op
-  de toegangslijst binnen.)
-- Authentication → URL Configuration: zet de *Site URL* op het Vercel-adres zodra je dat hebt.
+- Authentication → Sign In / Providers → Email: laat **Allow new users to sign up** aan (nodig voor
+  Discord-login) en zet **Confirm email** aan. Een los Supabase-account geeft geen toegang: het
+  dashboard laat alleen goedgekeurde accounts en adressen op de toegangslijst binnen.
+- Authentication → URL Configuration: *Site URL* = het Vercel-adres; voeg bij *Redirect URLs*
+  `https://<vercel-adres>/auth/callback` toe.
+
+**Inloggen met Discord (optioneel, aanbevolen)**
+- Discord Developer Portal → je app → **OAuth2** → *Redirects*: voeg
+  `https://hwlissgwxvwqnfkadqqy.supabase.co/auth/v1/callback` toe. Kopieer de *Client ID* en
+  *Client Secret* (Reset Secret).
+- Supabase → Authentication → Sign In / Providers → **Discord**: aanzetten, Client ID en Secret plakken.
 
 ## 2. Bot op Railway
 
@@ -49,12 +54,15 @@ docker compose up -d --build && docker compose logs -f bot
    | `SUPABASE_URL` | Project URL |
    | `SUPABASE_ANON_KEY` | anon/publishable key |
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (geheim) |
-   | `DASHBOARD_ADMIN_EMAILS` | jouw e-mailadres (meerdere: komma-gescheiden) |
+   | `DASHBOARD_ADMIN_EMAILS` | e-mailadressen die altijd admin zijn (komma-gescheiden) |
 
-4. *Deploy*. Daarna log je in op het `.vercel.app`-adres met het account uit stap 1.
+4. *Deploy*.
 
-Vercel deployt opnieuw bij elke push. Voeg je later staf toe: maak een account in Supabase en zet
-het adres erbij in `DASHBOARD_ADMIN_EMAILS` (daarna *Redeploy*).
+**Accounts.** Wie in het dashboard wil, logt in met Discord of maakt op `/aanmelden` een account met
+gebruikersnaam en wachtwoord. Die aanvraag verschijnt bij **Gebruikers**, waar een admin hem goedkeurt
+of weigert. Adressen in `DASHBOARD_ADMIN_EMAILS` zijn altijd admin (handig voor de eerste admin: is je
+Discord-mailadres dat adres, dan kom je direct binnen). Rollen: *beheerder* mag alles behalve accounts
+beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
 
 ## 4. Na de eerste start
 

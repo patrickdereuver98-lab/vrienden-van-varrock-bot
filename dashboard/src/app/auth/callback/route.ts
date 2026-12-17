@@ -1,0 +1,41 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { huidigeToegang } from "@/lib/auth";
+import { naamUitDiscord, vrijeNaam } from "@/lib/domein/accounts";
+import { db } from "@/lib/supabase/admin";
+import { authClient } from "@/lib/supabase/server";
+
+// Terugkomst van "Inloggen met Discord". Nieuwe Discord-gebruikers komen als aanvraag
+// in de wachtrij; alleen goedgekeurde accounts gaan door naar het dashboard.
+export async function GET(request: NextRequest) {
+  const naarLogin = (melding: string) => NextResponse.redirect(new URL(`/login?melding=${melding}`, request.url));
+  const code = request.nextUrl.searchParams.get("code");
+  if (!code) return naarLogin("mislukt");
+
+  const supabase = await authClient();
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  const user = data.user;
+  if (error || !user) return naarLogin("mislukt");
+
+  if (user.app_metadata?.provider === "discord") {
+    const { data: rij } = await db().from("dashboard_gebruikers").select("user_id").eq("user_id", user.id).maybeSingle();
+    if (!rij) {
+      const basis = naamUitDiscord(user.user_metadata);
+      const { data: bezet } = await db().from("dashboard_gebruikers").select("gebruikersnaam").like("gebruikersnaam", `${basis}%`);
+      const naam = vrijeNaam(basis, new Set((bezet ?? []).map((r) => r.gebruikersnaam)));
+      const discordId = typeof user.user_metadata?.provider_id === "string" ? user.user_metadata.provider_id : null;
+      const { error: fout } = await db().from("dashboard_gebruikers")
+        .insert({ user_id: user.id, gebruikersnaam: naam, methode: "discord", discord_id: discordId });
+      if (!fout) {
+        await db().from("bot_log").insert({
+          bericht: `Nieuwe aanvraag voor dashboardtoegang: ${naam} (via Discord)`, niveau: "info", bron: "dashboard",
+        });
+      }
+    }
+  }
+
+  const toegang = await huidigeToegang();
+  if (toegang.soort === "toegang") return NextResponse.redirect(new URL("/", request.url));
+  await supabase.auth.signOut();
+  return naarLogin(toegang.soort);
+}

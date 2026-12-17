@@ -128,3 +128,20 @@ export async function botStatus(): Promise<BotStatus | null> {
 export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
   return check<Opdracht[]>(await db().from("bot_opdrachten").select("*").order("created_at", { ascending: false }).limit(limiet));
 }
+
+export type DashboardGebruiker = {
+  user_id: string; gebruikersnaam: string; status: "wachtend" | "goedgekeurd" | "geweigerd"; rol: "beheerder" | "admin";
+  methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
+};
+
+export async function dashboardGebruikers(): Promise<DashboardGebruiker[]> {
+  return check<DashboardGebruiker[]>(
+    await db().from("dashboard_gebruikers").select("*").order("aangevraagd_op", { ascending: false }),
+  );
+}
+
+export async function aantalWachtendeAanvragen(): Promise<number> {
+  const { count } = await db().from("dashboard_gebruikers")
+    .select("user_id", { count: "exact", head: true }).eq("status", "wachtend");
+  return count ?? 0;
+}

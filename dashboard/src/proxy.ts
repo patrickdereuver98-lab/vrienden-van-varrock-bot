@@ -22,7 +22,8 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
 
-  if (!data?.claims && !request.nextUrl.pathname.startsWith("/login")) {
+  const openbaar = ["/login", "/aanmelden", "/auth/"].some((p) => request.nextUrl.pathname.startsWith(p));
+  if (!data?.claims && !openbaar) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = "";

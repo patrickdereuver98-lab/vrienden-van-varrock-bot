@@ -1,69 +1,15 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-
-import { vereisBeheerder } from "@/lib/auth";
+import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { valideerEvent } from "@/lib/domein/events";
 import { FEATURES, KANALEN, geheelGetal, parseDiscordId, parseUurMinuut } from "@/lib/domein/instellingen";
 import { metricLabel } from "@/lib/domein/osrs";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
-import { env } from "@/lib/env";
 import { db } from "@/lib/supabase/admin";
-import { authClient } from "@/lib/supabase/server";
 
-// Alle schrijfacties van het dashboard. Elke actie controleert eerst de inlog
-// (vereisBeheerder), valideert de invoer en schrijft een regel in het logboek.
-
-export type ActieResultaat = { ok: boolean; bericht: string } | null;
-
-const tekst = (fd: FormData, naam: string) => String(fd.get(naam) ?? "").trim();
-const ok = (bericht: string): ActieResultaat => ({ ok: true, bericht });
-const fout = (bericht: string): ActieResultaat => ({ ok: false, bericht });
-
-async function log(bericht: string, door: string, niveau = "info") {
-  await db().from("bot_log").insert({ bericht: `${bericht} (door ${door})`.slice(0, 2000), niveau, bron: "dashboard" });
-}
-
-/** Voert `werk` uit na de inlogcheck; fouten worden een nette melding i.p.v. een crash. */
-async function beveiligd(pad: string, werk: (door: string) => Promise<ActieResultaat>): Promise<ActieResultaat> {
-  const door = await vereisBeheerder(); // buiten try: redirect() moet kunnen doorgooien
-  try {
-    const resultaat = await werk(door);
-    revalidatePath(pad);
-    return resultaat;
-  } catch (e) {
-    return fout(e instanceof Error ? e.message : "Er ging iets mis.");
-  }
-}
-
-async function schrijf<T = unknown>(res: PromiseLike<{ error: { message: string } | null; data: unknown }>): Promise<T> {
-  const { error, data } = await res;
-  if (error) throw new Error(`Opslaan mislukt: ${error.message}`);
-  return data as T;
-}
-
-// ------------------------------------------------------------------ inloggen
-export async function inloggen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const email = tekst(fd, "email").toLowerCase();
-  const wachtwoord = String(fd.get("wachtwoord") ?? "");
-  const mislukt = async () => {
-    await new Promise((r) => setTimeout(r, 800)); // remt raden af
-    return fout("Inloggen mislukt. Controleer je e-mailadres en wachtwoord.");
-  };
-  if (!email || !wachtwoord || !env.beheerders.has(email)) return mislukt();
-  const supabase = await authClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password: wachtwoord });
-  if (error) return mislukt();
-  redirect("/");
-}
-
-export async function uitloggen() {
-  const supabase = await authClient();
-  await supabase.auth.signOut();
-  redirect("/login");
-}
+// Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
+// (beveiligd → vereisBeheerder), valideert de invoer en schrijft een regel in het logboek.
 
 // ------------------------------------------------------------------ events
 export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
