@@ -1,0 +1,10 @@
+[project]
+name = "vrienden-van-varrock-bot"
+version = "0.1.0"
+description = "Discord-bot voor de OSRS-clan Vrienden van Varrock"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+pythonpath = ["."]

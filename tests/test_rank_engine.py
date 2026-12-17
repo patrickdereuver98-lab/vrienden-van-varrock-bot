@@ -1,0 +1,96 @@
+"""Tests voor de tijd-gebaseerde rank-logica."""
+
+from datetime import date, timedelta
+
+from src.services.rank_engine import (
+    LidRankInvoer, RankActie, RankTier, beoordeel_lid, verdiende_rank, volgende_rank,
+)
+
+TIERS = [
+    RankTier("Protector", 10, 0, True, False),
+    RankTier("Bulwark", 20, 30, True, False),
+    RankTier("Justiciar", 30, 90, True, False),
+    RankTier("Sentry", 40, 180, True, False),
+    RankTier("Guardian", 50, 270, True, False),
+    RankTier("Warden", 60, 365, True, False),
+    RankTier("Vanguard", 70, 730, True, False),
+    RankTier("Templar", 80, 1095, True, True),
+    RankTier("Nurse", 110, None, False, True),
+    RankTier("Owner", 200, None, False, True),
+]
+VANDAAG = date(2026, 12, 15)
+
+
+def lid(rank, dagen, **kw):
+    joined = None if dagen is None else VANDAAG - timedelta(days=dagen)
+    return LidRankInvoer("m1", rank, joined, **kw)
+
+
+def test_promotie_na_30_dagen():
+    b = beoordeel_lid(lid("Protector", 30), TIERS, VANDAAG)
+    assert b.actie == RankActie.PROMOVEREN
+    assert (b.van_rank, b.naar_rank, b.dagen_in_clan) == ("Protector", "Bulwark", 30)
+
+
+def test_geen_promotie_een_dag_te_vroeg():
+    assert beoordeel_lid(lid("Protector", 29), TIERS, VANDAAG).actie == RankActie.GEEN
+
+
+def test_springt_direct_naar_verdiende_rank():
+    b = beoordeel_lid(lid("Bulwark", 784), TIERS, VANDAAG)
+    assert b.naar_rank == "Vanguard"
+
+
+def test_vanguard_naar_templar_na_1095_dagen():
+    assert beoordeel_lid(lid("Vanguard", 1095), TIERS, VANDAAG).naar_rank == "Templar"
+
+
+def test_templar_is_eindpunt():
+    assert beoordeel_lid(lid("Templar", 5000), TIERS, VANDAAG).actie == RankActie.GEEN
+
+
+def test_speciale_rank_wordt_niet_aangeraakt():
+    b = beoordeel_lid(lid("Nurse", 3000), TIERS, VANDAAG)
+    assert b.actie == RankActie.GEEN and "speciale" in b.reden
+
+
+def test_nooit_downgraden():
+    b = beoordeel_lid(lid("Warden", 10), TIERS, VANDAAG)
+    assert b.actie == RankActie.GEEN and "downgraden" in b.reden
+
+
+def test_onbekende_joindatum_geen_crash():
+    b = beoordeel_lid(lid("Bulwark", None), TIERS, VANDAAG)
+    assert b.actie == RankActie.GEEN and "onbekend" in b.reden
+
+
+def test_verlaten_lid_wordt_overgeslagen():
+    assert beoordeel_lid(lid("Protector", 400, status="verlaten"), TIERS, VANDAAG).actie == RankActie.GEEN
+
+
+def test_manual_override_blokkeert():
+    assert beoordeel_lid(lid("Protector", 400, manual_override=True), TIERS, VANDAAG).actie == RankActie.GEEN
+
+
+def test_te_hoge_rank_wacht_tot_ingehaald():
+    # Sentry met 32 dagen: te hoog, geen actie
+    assert beoordeel_lid(lid("Sentry", 32, skip_auto_rank_until_eligible=True), TIERS, VANDAAG).actie == RankActie.GEEN
+    # Precies ingehaald: vlag mag weg, geen promotie
+    b = beoordeel_lid(lid("Sentry", 200, skip_auto_rank_until_eligible=True), TIERS, VANDAAG)
+    assert b.actie == RankActie.VLAG_OPHEFFEN and b.vlag_opheffen
+    # Voorbij: promotie en vlag weg
+    b = beoordeel_lid(lid("Sentry", 280, skip_auto_rank_until_eligible=True), TIERS, VANDAAG)
+    assert b.actie == RankActie.PROMOVEREN and b.naar_rank == "Guardian" and b.vlag_opheffen
+
+
+def test_koppeling_nodig_krijgt_wel_rankmelding():
+    assert beoordeel_lid(lid("Protector", 40, status="koppeling_nodig"), TIERS, VANDAAG).actie == RankActie.PROMOVEREN
+
+
+def test_verdiende_en_volgende_rank():
+    assert verdiende_rank(365, TIERS).name == "Warden"
+    assert verdiende_rank(0, TIERS).name == "Protector"
+    volgende, dagen = volgende_rank("Warden", TIERS)
+    assert volgende.name == "Vanguard" and dagen == 730
+    assert volgende_rank("Templar", TIERS) == (None, None)
+    assert volgende_rank("Nurse", TIERS) == (None, None)

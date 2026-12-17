@@ -1,0 +1,264 @@
+"""BOTW/SOTW-events: plannen, Discord-agenda, herinneringen, tussenstanden en uitslag."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from src.bot.vvv_bot import VvvBot, embed
+from src.db.repository import event_uit_rij
+from src.services.discord_events import bouw_spec
+from src.services.event_engine import (
+    Deelnemer, EventFout, EventInfo, TriggerSoort, bepaal_triggers, bereken_stand,
+    lokale_tijd_tekst, nieuwe_status, parse_lokale_tijd, valideer_event,
+)
+from src.services.gemini_writer import FeitenStand, stand_tekst
+from src.services.instellingen import Instellingen
+from src.services.osrs import BOSSES, SKILLS, metric_label
+from src.services.wom_client import WomFout
+
+log = logging.getLogger(__name__)
+
+
+def _tijd_over(einde: datetime, nu: datetime) -> str:
+    rest = einde - nu
+    if rest.days >= 1:
+        return f"nog {rest.days} dag{'en' if rest.days > 1 else ''}"
+    uren = max(1, int(rest.total_seconds() // 3600))
+    return f"nog {uren} uur"
+
+
+class Events(commands.Cog):
+    groep = app_commands.Group(name="event", description="Boss of the Week en Skill of the Week")
+
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self.ronde.start()
+
+    def cog_unload(self) -> None:
+        self.ronde.cancel()
+
+    # ------------------------------------------------------------------ commands
+    @groep.command(name="nieuw", description="(Staff) Plan een BOTW of SOTW")
+    @app_commands.describe(
+        doel="Boss (BOTW) of skill (SOTW)",
+        start="Starttijd, bv. 2026-12-20 20:00 (Nederlandse tijd)",
+        eind="Eindtijd, bv. 2026-12-27 20:00 (Nederlandse tijd)",
+    )
+    @app_commands.choices(soort=[
+        app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
+        app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
+    ])
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def nieuw(self, interaction: discord.Interaction, soort: app_commands.Choice[str], titel: str,
+                    doel: str, start: str, eind: str) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        inst = await self.bot.instellingen()
+        nu = datetime.now(timezone.utc)
+        try:
+            starts_at = parse_lokale_tijd(start, inst.timezone)
+            ends_at = parse_lokale_tijd(eind, inst.timezone)
+            valideer_event(soort.value, doel, starts_at, ends_at, nu)
+        except EventFout as fout:
+            await interaction.followup.send(str(fout), ephemeral=True)
+            return
+
+        rij = await self.bot.repo.maak_event({
+            "type": soort.value, "title": titel[:90], "metric": doel,
+            "starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(),
+            "status": "actief" if starts_at <= nu else "gepland",
+            "created_by": str(interaction.user.id),
+        })
+        event = event_uit_rij(rij)
+
+        discord_event_id = await self._maak_discord_event(event, inst)
+        bericht = await self.bot.stuur("events", None, embed=self._aankondiging(event, inst), instellingen=inst)
+        await self.bot.repo.werk_event_bij(event.id, {
+            "discord_event_id": str(discord_event_id) if discord_event_id else None,
+            "announce_message_id": str(bericht.id) if bericht else None,
+        })
+        await self.bot.repo.claim_melding("event_aankondiging", f"event:{event.id}:aankondiging",
+                                          event_id=event.id)
+        extra = "" if discord_event_id else " (Discord-agenda-item kon niet worden aangemaakt, zie #bot-logs)"
+        await interaction.followup.send(f"Event **{titel}** staat gepland{extra}.", ephemeral=True)
+
+    @nieuw.autocomplete("doel")
+    async def _doel_autocomplete(self, interaction: discord.Interaction, huidig: str):
+        soort = getattr(interaction.namespace, "soort", None)
+        bron = SKILLS if soort == "SOTW" else BOSSES if soort == "BOTW" else SKILLS + BOSSES
+        h = huidig.lower().replace(" ", "_")
+        return [app_commands.Choice(name=metric_label(m), value=m) for m in bron if h in m][:25]
+
+    @groep.command(name="annuleer", description="(Staff) Annuleer een gepland of lopend event")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def annuleer(self, interaction: discord.Interaction, event: str) -> None:
+        await interaction.response.defer(ephemeral=True)
+        rij = await self.bot.repo.event(event)
+        if rij is None or rij["status"] in ("afgelopen", "geannuleerd"):
+            await interaction.followup.send("Dat event bestaat niet of is al voorbij.", ephemeral=True)
+            return
+        await self.bot.repo.werk_event_bij(event, {"status": "geannuleerd"})
+        guild = self.bot.guild()
+        if guild and rij.get("discord_event_id"):
+            try:
+                se = await guild.fetch_scheduled_event(int(rij["discord_event_id"]))
+                await se.delete()
+            except discord.HTTPException as fout:
+                await self.bot.log_staff(f"⚠️ Discord-agenda-item niet verwijderd: {fout}")
+        await self.bot.stuur("events", f"❌ **{rij['title']}** gaat helaas niet door.")
+        await interaction.followup.send("Event geannuleerd.", ephemeral=True)
+
+    @groep.command(name="lijst", description="Toon geplande en lopende events")
+    async def lijst(self, interaction: discord.Interaction) -> None:
+        inst = await self.bot.instellingen()
+        rijen = await self.bot.repo.lopende_events()
+        if not rijen:
+            await interaction.response.send_message("Er staan geen events gepland.", ephemeral=True)
+            return
+        e = embed("Events")
+        for r in rijen[:10]:
+            ev = event_uit_rij(r)
+            e.add_field(name=f"[{ev.type}] {ev.title} — {metric_label(ev.metric)}", inline=False,
+                        value=f"{lokale_tijd_tekst(ev.starts_at, inst.timezone)} t/m "
+                              f"{lokale_tijd_tekst(ev.ends_at, inst.timezone)} ({ev.status})")
+        await interaction.response.send_message(embed=e, ephemeral=True)
+
+    @groep.command(name="stand", description="Bekijk de live stand van een event")
+    async def stand(self, interaction: discord.Interaction, event: str) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        rij = await self.bot.repo.event(event)
+        if rij is None:
+            await interaction.followup.send("Event niet gevonden.", ephemeral=True)
+            return
+        ev = event_uit_rij(rij)
+        inst = await self.bot.instellingen()
+        try:
+            feiten = await self._feiten(ev, inst, eindstand=False)
+        except WomFout as fout:
+            await interaction.followup.send(f"Wise Old Man is even niet bereikbaar: {fout}", ephemeral=True)
+            return
+        await interaction.followup.send(embed=embed(f"Stand {ev.title}", stand_tekst(feiten)), ephemeral=True)
+
+    @annuleer.autocomplete("event")
+    @stand.autocomplete("event")
+    async def _event_autocomplete(self, interaction: discord.Interaction, huidig: str):
+        rijen = await self.bot.repo.lopende_events()
+        return [app_commands.Choice(name=f"[{r['type']}] {r['title']}"[:100], value=r["id"])
+                for r in rijen if huidig.lower() in r["title"].lower()][:25]
+
+    async def cog_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, app_commands.MissingPermissions):
+            stuur = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+            await stuur("Dit command is alleen voor staff.", ephemeral=True)
+            return
+        raise error
+
+    # ------------------------------------------------------------------ hulpfuncties
+    def _aankondiging(self, ev: EventInfo, inst: Instellingen) -> discord.Embed:
+        uitleg = ("Wie haalt de meeste **kills** op" if ev.type == "BOTW" else "Wie pakt de meeste **XP** in")
+        e = embed(f"📣 [{ev.type}] {ev.title}", f"{uitleg} **{metric_label(ev.metric)}**?")
+        e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
+        e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+        e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
+        return e
+
+    async def _maak_discord_event(self, ev: EventInfo, inst: Instellingen) -> int | None:
+        guild = self.bot.guild()
+        if guild is None:
+            return None
+        spec = bouw_spec(ev, inst.timezone)
+        start = max(spec.start, datetime.now(timezone.utc) + timedelta(minutes=2))
+        try:
+            se = await guild.create_scheduled_event(
+                name=spec.naam, description=spec.omschrijving, start_time=start, end_time=spec.eind,
+                entity_type=discord.EntityType.external, privacy_level=discord.PrivacyLevel.guild_only,
+                location=spec.locatie,
+            )
+            return se.id
+        except discord.HTTPException as fout:
+            await self.bot.log_staff(f"⚠️ Discord-agenda-item aanmaken mislukt: {fout}", inst)
+            return None
+
+    async def _feiten(self, ev: EventInfo, inst: Instellingen, eindstand: bool) -> FeitenStand:
+        nu = datetime.now(timezone.utc)
+        eind = min(nu, ev.ends_at)
+        gains = await self.bot.wom.groep_gains(inst.wom_group_id, ev.metric, ev.starts_at, eind)
+        stand = bereken_stand([Deelnemer(g.display_name, g.gained) for g in gains])
+        return FeitenStand(ev.type, ev.title, ev.metric, stand, eindstand,
+                           None if eindstand else _tijd_over(ev.ends_at, nu))
+
+    # ------------------------------------------------------------------ geplande ronde
+    @tasks.loop(minutes=1)
+    async def ronde(self) -> None:
+        try:
+            inst = await self.bot.instellingen()
+            nu = datetime.now(timezone.utc)
+            for rij in await self.bot.repo.lopende_events():
+                await self._verwerk(event_uit_rij(rij), inst, nu)
+        except Exception:
+            log.exception("Event-ronde mislukt")
+
+    @ronde.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _verwerk(self, ev: EventInfo, inst: Instellingen, nu: datetime) -> None:
+        status = nieuwe_status(ev, nu)
+        al = await self.bot.repo.gelogde_sleutels(f"event:{ev.id}:")
+        triggers = bepaal_triggers(ev, nu, al, inst.reminder_minutes, inst.dagelijkse_tijd, inst.timezone)
+        for t in triggers:
+            if not await self.bot.repo.claim_melding(f"event_{t.soort.value}", t.dedupe_sleutel, event_id=ev.id):
+                continue
+            try:
+                bericht = await self._post_trigger(ev, t.soort, inst, nu)
+            except WomFout as fout:
+                await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
+                await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst)
+                return
+            if bericht is None:
+                await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
+                return
+            await self.bot.repo.bevestig_melding(t.dedupe_sleutel, bericht.channel.id, bericht.id)
+        if status != ev.status:
+            # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
+            if status != "afgelopen" or any(t.soort == TriggerSoort.EINDE for t in triggers) \
+                    or f"event:{ev.id}:einde" in al:
+                await self.bot.repo.werk_event_bij(ev.id, {"status": status})
+
+    async def _post_trigger(self, ev: EventInfo, soort: TriggerSoort, inst: Instellingen,
+                            nu: datetime) -> discord.Message | None:
+        doel = metric_label(ev.metric)
+        if soort == TriggerSoort.HERINNERING_START:
+            return await self.bot.stuur("events", (
+                f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
+                "Update je account nog even op Wise Old Man, dan telt alles mee."), instellingen=inst)
+        if soort == TriggerSoort.START:
+            return await self.bot.stuur("events", f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.",
+                                        instellingen=inst)
+        if soort == TriggerSoort.HERINNERING_EINDE:
+            feiten = await self._feiten(ev, inst, eindstand=False)
+            leider = feiten.stand.winnaars[0].rsn if feiten.stand.winnaars else "nog niemand"
+            return await self.bot.stuur("events", (
+                f"🏁 Laatste {inst.reminder_minutes} minuten van **{ev.title}**! {leider} staat nu bovenaan. "
+                "Tijd voor de eindsprint!"), instellingen=inst)
+        if soort in (TriggerSoort.DAGELIJKSE_UPDATE, TriggerSoort.EINDE):
+            eind = soort == TriggerSoort.EINDE
+            feiten = await self._feiten(ev, inst, eindstand=eind)
+            tekst = await self.bot.gemini.schrijf_stand(feiten)
+            titel = f"🏆 Uitslag {ev.title}" if eind else f"📊 Tussenstand {ev.title}"
+            e = embed(titel, tekst)
+            e.add_field(name="Stand", value=stand_tekst(feiten)[:1024], inline=False)
+            if eind:
+                await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
+                    {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
+                ]})
+            return await self.bot.stuur("events", None, embed=e, instellingen=inst)
+        return None
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Events(bot))

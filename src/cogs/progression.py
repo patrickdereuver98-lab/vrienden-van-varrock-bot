@@ -1,0 +1,206 @@
+"""WOM-sync, 99/Max-felicitaties en automatische rank-ups.
+
+De cog plant en post; alle rekenwerk zit in services/sync_service en de engines.
+Meldingen volgen het patroon: claim (idempotent) -> post -> bevestig, en bij
+een mislukte post wordt de claim vrijgegeven zodat een volgende run het
+opnieuw probeert.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from src.bot.vvv_bot import VvvBot, embed
+from src.services import sync_service
+from src.services.event_engine import lokale_datum
+from src.services.gemini_writer import Feiten99, FeitenMax
+from src.services.instellingen import Instellingen
+from src.services.osrs import metric_label
+from src.services.rank_engine import rank_up_dedupe_sleutel
+from src.services.wom_client import WomFout
+
+log = logging.getLogger(__name__)
+
+
+class Progressie(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self._sync_slot = asyncio.Lock()
+        self._laatste_rankcheck: datetime | None = None
+        self.planner.start()
+
+    def cog_unload(self) -> None:
+        self.planner.cancel()
+
+    # ------------------------------------------------------------------ planner
+    @tasks.loop(minutes=5)
+    async def planner(self) -> None:
+        try:
+            inst = await self.bot.instellingen()
+            nu = datetime.now(timezone.utc)
+            laatste = datetime.fromisoformat(inst.last_wom_sync) if inst.last_wom_sync else None
+            if laatste is None or nu - laatste >= timedelta(minutes=inst.sync_interval_minutes):
+                await self.volledige_sync(inst)
+            if (self._laatste_rankcheck is None
+                    or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
+                self._laatste_rankcheck = nu
+                await self.rankcheck(await self.bot.instellingen())
+        except Exception:
+            log.exception("Planner-ronde mislukt")
+
+    @planner.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+    # ------------------------------------------------------------------ sync
+    async def volledige_sync(self, inst: Instellingen) -> str:
+        if self._sync_slot.locked():
+            return "Er loopt al een sync."
+        async with self._sync_slot:
+            run = await self.bot.repo.start_run("wom_sync")
+            try:
+                ranks = {t.name for t in await self.bot.repo.rank_tiers()}
+                leden = await sync_service.sync_leden(self.bot.repo, self.bot.wom, inst.wom_group_id, ranks)
+                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
+            except WomFout as fout:
+                await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
+                await self.bot.log_staff(f"⚠️ WOM-sync mislukt: {fout}", inst)
+                return f"Sync mislukt: {fout}"
+            await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
+            details = {
+                "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
+                "niet_meer_in_wom": len(leden.niet_meer_in_wom),
+                "accounts": levels.accounts_bijgewerkt, "baseline": levels.baseline_vastgelegd,
+                "nieuwe_mijlpalen": len(levels.nieuwe_mijlpalen),
+            }
+            await self.bot.repo.eind_run(run, True, details)
+
+            for nm in levels.nieuwe_mijlpalen:
+                await self._post_mijlpaal(nm, inst)
+
+            samenvatting = (f"WOM-sync klaar: {leden.wom_leden} leden, {len(leden.nieuw_aangemaakt)} nieuw, "
+                            f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max, "
+                            f"{levels.baseline_vastgelegd} bestaande vastgelegd zonder melding.")
+            if leden.nieuw_aangemaakt:
+                samenvatting += f"\nNieuw (nog koppelen): {', '.join(leden.nieuw_aangemaakt[:20])}"
+            if leden.niet_meer_in_wom:
+                samenvatting += f"\nNiet meer in WOM-groep: {', '.join(leden.niet_meer_in_wom[:20])}"
+            await self.bot.log_staff(f"🔄 {samenvatting}", inst)
+            return samenvatting
+
+    async def _post_mijlpaal(self, nm: sync_service.NieuweMijlpaal, inst: Instellingen) -> None:
+        m = nm.mijlpaal
+        if not await self.bot.repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=nm.member_id,
+                                                 payload={"skill": m.skill, "rsn": nm.rsn}):
+            return
+        mention = f"<@{nm.discord_id}>" if nm.discord_id else None
+        if m.soort == "max":
+            tekst = await self.bot.gemini.schrijf_max(FeitenMax(nm.rsn, mention, m.aantal_99s))
+            e = embed(f"🏆 {nm.rsn} is MAX!", tekst)
+        else:
+            tekst = await self.bot.gemini.schrijf_99(Feiten99(nm.rsn, mention, m.skill or "", m.aantal_99s))
+            e = embed(f"🎉 99 {metric_label(m.skill or '')} voor {nm.rsn}!", tekst)
+        bericht = await self.bot.stuur("gz", mention, embed=e, instellingen=inst)
+        if bericht is None:
+            await self.bot.repo.geef_claim_vrij(m.dedupe_sleutel)
+            return
+        await self.bot.repo.bevestig_melding(m.dedupe_sleutel, bericht.channel.id, bericht.id)
+
+    # ------------------------------------------------------------------ ranks
+    async def rankcheck(self, inst: Instellingen) -> str:
+        vandaag = lokale_datum(datetime.now(timezone.utc), inst.timezone)
+        promoties, vlaggen = await sync_service.rank_kandidaten(self.bot.repo, vandaag)
+        for k in vlaggen:
+            await self.bot.repo.werk_lid_bij(k.besluit.member_id, {"skip_auto_rank_until_eligible": False})
+        tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}
+        gepost = 0
+        for k in promoties:
+            if await self._verwerk_promotie(k, tiers, inst):
+                gepost += 1
+        return f"Rank-check klaar: {gepost} rank-ups gemeld, {len(vlaggen)} 'te hoge rank'-vlaggen opgeheven."
+
+    async def _verwerk_promotie(self, k: sync_service.RankKandidaat, tiers: dict, inst: Instellingen) -> bool:
+        b = k.besluit
+        sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
+        if inst.test_mode:
+            # In testmodus niets definitiefs: aparte sleutel en de rank blijft staan,
+            # zodat de echte melding alsnog komt zodra de testmodus uit gaat.
+            sleutel = f"test:{sleutel}"
+        if not await self.bot.repo.claim_melding("rank_up", sleutel, member_id=b.member_id,
+                                                 payload={"van": b.van_rank, "naar": b.naar_rank,
+                                                          "dagen": b.dagen_in_clan}):
+            return False
+        discord_id = k.member.get("discord_id")
+        wie = f"<@{discord_id}>" if discord_id else "(nog niet gekoppeld)"
+        e = embed(f"⬆️ Rank-up: {k.rsn or 'onbekend'}",
+                  f"**{k.rsn}** {wie} zit nu **{b.dagen_in_clan} dagen** in de clan en gaat van "
+                  f"**{b.van_rank}** naar **{b.naar_rank}**.\n\nStaff: vergeet niet de rank ook in-game "
+                  "toe te kennen. ✅ = gedaan")
+        bericht = await self.bot.stuur("ranks", None, embed=e, instellingen=inst)
+        if bericht is None:
+            await self.bot.repo.geef_claim_vrij(sleutel)
+            return False
+        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+        if inst.test_mode:
+            return True
+        await self.bot.repo.werk_lid_bij(b.member_id, {
+            "current_rank": b.naar_rank, "skip_auto_rank_until_eligible": False,
+        })
+        await self.bot.repo.log_rank_wijziging(b.member_id, b.van_rank, b.naar_rank or "", "auto")
+        if discord_id:
+            await self._zet_rol(int(discord_id), b.van_rank, b.naar_rank, tiers, inst)
+        return True
+
+    async def _zet_rol(self, discord_id: int, van: str | None, naar: str | None, tiers: dict,
+                       inst: Instellingen) -> None:
+        guild = self.bot.guild()
+        nieuw = tiers.get(naar or "")
+        if guild is None or nieuw is None or not nieuw.discord_role_id:
+            return
+        try:
+            lid = guild.get_member(discord_id) or await guild.fetch_member(discord_id)
+            rol = guild.get_role(int(nieuw.discord_role_id))
+            if rol is None:
+                await self.bot.log_staff(f"⚠️ Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst)
+                return
+            if rol >= guild.me.top_role:
+                await self.bot.log_staff(
+                    f"⚠️ Kan {rol.mention} niet geven aan {lid.mention}: mijn rol staat te laag in de lijst.", inst)
+                return
+            oud = tiers.get(van or "")
+            if oud and oud.discord_role_id:
+                oude_rol = guild.get_role(int(oud.discord_role_id))
+                if oude_rol and oude_rol in lid.roles and oude_rol < guild.me.top_role:
+                    await lid.remove_roles(oude_rol, reason=f"Rank-up naar {naar}")
+            await lid.add_roles(rol, reason=f"Automatische rank-up naar {naar}")
+        except discord.NotFound:
+            await self.bot.log_staff(f"⚠️ Discord-lid {discord_id} niet gevonden voor rank-up naar {naar}.", inst)
+        except discord.Forbidden:
+            await self.bot.log_staff(f"⚠️ Geen rechten om rollen aan te passen voor <@{discord_id}> ({naar}).", inst)
+        except discord.HTTPException as fout:
+            await self.bot.log_staff(f"⚠️ Rol toekennen mislukt voor <@{discord_id}>: {fout}", inst)
+
+    # ------------------------------------------------------------------ commands
+    @app_commands.command(name="sync", description="(Staff) Synchroniseer leden en levels nu met Wise Old Man")
+    @app_commands.default_permissions(manage_guild=True)
+    async def sync(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        tekst = await self.volledige_sync(await self.bot.instellingen())
+        await interaction.followup.send(tekst[:1900], ephemeral=True)
+
+    @app_commands.command(name="rankcheck", description="(Staff) Controleer nu alle tijd-ranks")
+    @app_commands.default_permissions(manage_guild=True)
+    async def rankcheck_cmd(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        tekst = await self.rankcheck(await self.bot.instellingen())
+        await interaction.followup.send(tekst, ephemeral=True)
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Progressie(bot))
