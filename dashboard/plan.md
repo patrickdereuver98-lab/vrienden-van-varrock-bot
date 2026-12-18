@@ -162,9 +162,9 @@ VoiceOver op iPhone (stond al open), en de nieuwe dialoog.
 |---|---|---|---|
 | Knop | bezig, uit | primair, secundair, gevaar | Geen klein formaat en geen "ghost"; tabellen gebruiken volle knoppen. "Bezig…" vervangt het label, waardoor de knop verspringt |
 | Badge | ✅ | 5 soorten | Overzicht heeft een eigen `Status`-pil; dubbel |
-| Melding | — | info, waarschuwing | Geen "succes" en "fout"; `role` niet goed (zie 4.3) |
+| Melding | — | info, waarschuwing | Geen "succes" en "fout"; `role` niet goed (zie toegankelijkheid, punt 3) |
 | Schakelaar | — | — | Leeft alleen in `instellingen/page.tsx` |
-| Tabbladen | — | — | Bestaat niet, nodig voor stap 2 |
+| Tabbladen | — | — | Bestaat niet, nodig voor stap 6 tot 8 |
 | Dialoog | — | — | Bestaat niet, nodig voor bevestigen en "Nieuw event" |
 | Lege staat | ✅ | — | Standaardtekst "Nog niets om te tonen." zegt niet wat je kunt doen |
 
