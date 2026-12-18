@@ -30,8 +30,7 @@ from src.services.gemini_writer import FeitenStand, stand_tekst
 from src.services.instellingen import Instellingen
 from src.services.leaderboard import podium
 from src.services.osrs import BOSSES, SKILLS, metric_label
-from src.services.demper import Demper
-from src.services.wom_client import WomFout, WomPauze
+from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +61,6 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
-        self._demper = Demper()
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -277,10 +275,13 @@ class Events(commands.Cog):
                 bericht = await self._post_trigger(ev, t.soort, inst, nu)
             except WomFout as fout:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
-                # Volgende ronde probeert het opnieuw; meld het staff hooguit eens per half uur.
-                if not isinstance(fout, WomPauze) and self._demper.mag(f"wom:{ev.id}"):
-                    await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst,
-                                             niveau="waarschuwing")
+                # Volgende ronde probeert het opnieuw (na de WOM-pauze); staff krijgt hooguit één
+                # WOM-melding per uur, gedeeld met de sync.
+                log.warning("WOM-fout bij %s (%s): %s", ev.title, t.soort.value, fout)
+                if self.bot.wom_demper.mag("wom"):
+                    tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
+                             else f"Uitslag van {ev.title} lukt nu niet: {fout}.")
+                    await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
                 return
             if bericht is None:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
