@@ -184,7 +184,7 @@ class Admin(commands.Cog):
             "`sync` · `rankcheck` · `testmodus`\n"
             "`event nieuw` · `event bericht` · `event annuleer`\n"
             "`koppellid` · `joindatum` · `zetrank`\n"
-            "`welkomtest` · `config …`"
+            "`poll` · `welkomtest` · `config …`"
         ))
         await ctx.send(embed=e, ephemeral=True)
 

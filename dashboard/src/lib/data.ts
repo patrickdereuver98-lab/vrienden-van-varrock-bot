@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
+import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { db } from "@/lib/supabase/admin";
 
 // Alle leesacties van het dashboard. Alleen aanroepen vanuit pagina's die eerst
@@ -144,4 +145,14 @@ export async function aantalWachtendeAanvragen(): Promise<number> {
   const { count } = await db().from("dashboard_gebruikers")
     .select("user_id", { count: "exact", head: true }).eq("status", "wachtend");
   return count ?? 0;
+}
+
+export async function templates(): Promise<Template[]> {
+  return check<Template[]>(await db().from("bericht_templates").select("id,naam,soort,inhoud,reacties,volgorde")
+    .order("volgorde").order("naam"));
+}
+
+export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[]> {
+  return check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
+    .order("created_at", { ascending: false }).limit(limiet));
 }

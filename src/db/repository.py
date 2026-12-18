@@ -186,6 +186,18 @@ class Repository:
         res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    # ------------------------------------------------------------------ berichten en polls
+    async def verzonden_bericht(self, bericht_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("verzonden_berichten").select("*").eq("id", bericht_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def maak_verzonden_bericht(self, velden: dict[str, Any]) -> dict[str, Any]:
+        res = await self.db.table("verzonden_berichten").insert(velden).execute()
+        return res.data[0]
+
+    async def werk_verzonden_bericht_bij(self, bericht_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("verzonden_berichten").update(velden).eq("id", bericht_id).execute()
+
     async def te_annuleren_events(self) -> list[dict[str, Any]]:
         """Events die via het dashboard geannuleerd zijn en nog verwerkt moeten worden."""
         res = await self.db.table("events").select("*").eq("status", "annuleren").execute()

@@ -8,6 +8,7 @@ const ITEMS = [
   { href: "/leden", label: "Leden", icoon: "👥" },
   { href: "/events", label: "Events", icoon: "📅" },
   { href: "/winnaars", label: "Winnaars", icoon: "🏆" },
+  { href: "/berichten", label: "Berichten & polls", icoon: "📣" },
   { href: "/teksten", label: "Teksten", icoon: "✏️" },
   { href: "/instellingen", label: "Bot-instellingen", icoon: "⚙️" },
   { href: "/verbindingen", label: "Verbindingen & taken", icoon: "🔌" },

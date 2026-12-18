@@ -22,6 +22,8 @@ OPDRACHT_LABELS = {
     "commands_sync": "slash-commands opnieuw registreren",
     "test_bericht": "testbericht",
     "event_bericht": "eventbericht met AI",
+    "bericht_sturen": "bericht plaatsen",
+    "stemmen_tellen": "stemmen tellen",
 }
 
 
@@ -106,6 +108,12 @@ class Taken(commands.Cog):
             if bericht is None:
                 raise RuntimeError("geen kanaal ingesteld (in testmodus: #test)")
             return f"Geplaatst in #{getattr(bericht.channel, 'name', 'events')}."
+        if soort in ("bericht_sturen", "stemmen_tellen"):
+            polls = self.bot.get_cog("Polls")
+            if polls is None:
+                raise RuntimeError("de polls-module is niet geladen")
+            bericht_id = str(payload.get("bericht_id") or "")
+            return await (polls.plaats(bericht_id, inst) if soort == "bericht_sturen" else polls.tel(bericht_id))
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 
