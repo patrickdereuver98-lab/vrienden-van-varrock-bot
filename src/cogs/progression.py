@@ -107,19 +107,12 @@ class Progressie(commands.Cog):
                                                       member_id=nm.member_id, posted=False,
                                                       payload={"skill": nm.mijlpaal.skill, "rsn": nm.rsn})
 
-            samenvatting = (f"WOM-sync klaar: {leden.wom_leden} leden, {len(leden.nieuw_aangemaakt)} nieuw, "
-                            f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max, "
-                            f"{levels.baseline_vastgelegd} bestaande vastgelegd zonder melding.")
-            if leden.nieuw_aangemaakt:
-                samenvatting += f"\nNieuw (nog koppelen): {', '.join(leden.nieuw_aangemaakt[:20])}"
-            if leden.niet_meer_in_wom:
-                status = ("NIET als vertrokken gemarkeerd: te veel tegelijk, controleer WOM"
-                          if leden.vertrek_overgeslagen else "gemarkeerd als vertrokken")
-                samenvatting += (f"\nNiet meer in WOM-groep ({status}): "
-                                 f"{', '.join(leden.niet_meer_in_wom[:20])}")
-            if leden.teruggekeerd:
-                samenvatting += f"\nWeer terug in de clan: {', '.join(leden.teruggekeerd[:20])}"
-            await self.bot.log_staff(f"🔄 {samenvatting}", inst)
+            samenvatting, nieuws = sync_service.sync_samenvatting(leden, levels)
+            if nieuws:
+                await self.bot.log_staff(f"🔄 {samenvatting}", inst)
+            else:
+                # Niets nieuws: alleen in het dashboard-logboek, geen bericht in het logkanaal.
+                await self.bot.repo.log(samenvatting)
             return samenvatting
 
     async def _post_mijlpaal(self, nm: sync_service.NieuweMijlpaal, inst: Instellingen,
@@ -232,7 +225,7 @@ class Progressie(commands.Cog):
         await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_command(name="sync", description="(Staff) Nu syncen met WOM")
+    @commands.hybrid_command(name="sync", description="(Staff) Nu leden en levels ophalen bij WOM")
     @staff
     async def sync(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)

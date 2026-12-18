@@ -198,6 +198,34 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResu
     return resultaat
 
 
+def _namen(lijst: list[str], max_aantal: int = 20) -> str:
+    meer = len(lijst) - max_aantal
+    return ", ".join(lijst[:max_aantal]) + (f" en nog {meer}" if meer > 0 else "")
+
+
+def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat) -> tuple[str, bool]:
+    """Korte samenvatting van een WOM-sync en of er iets nieuws in staat.
+
+    Alleen bij nieuws (nieuwe leden, vertrek, terugkeer, nieuwe 99/max) hoort de
+    melding in het logkanaal; anders volstaat één regel in het dashboard-logboek.
+    """
+    regels: list[str] = []
+    if leden.nieuw_aangemaakt:
+        regels.append(f"Nieuw in de clan (nog koppelen): {_namen(leden.nieuw_aangemaakt)}")
+    if leden.niet_meer_in_wom:
+        status = ("niet als vertrokken gemarkeerd, te veel tegelijk; controleer WOM"
+                  if leden.vertrek_overgeslagen else "gemarkeerd als vertrokken")
+        regels.append(f"Niet meer in de WOM-groep ({status}): {_namen(leden.niet_meer_in_wom)}")
+    if leden.teruggekeerd:
+        regels.append(f"Weer terug in de clan: {_namen(leden.teruggekeerd)}")
+    if levels.nieuwe_mijlpalen:
+        regels.append(f"Nieuwe 99/max: {_namen([nm.rsn for nm in levels.nieuwe_mijlpalen])}")
+    kop = f"WOM-sync: {leden.wom_leden} leden"
+    if not regels:
+        return f"{kop}, niets nieuws.", False
+    return kop + "\n" + "\n".join(regels), True
+
+
 async def rank_kandidaten(repo: Any, vandaag: date) -> tuple[list[RankKandidaat], list[RankKandidaat]]:
     """Geeft (promoties, vlag_opheffen) terug."""
     tiers = await repo.rank_tiers()

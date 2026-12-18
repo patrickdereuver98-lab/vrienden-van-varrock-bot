@@ -68,3 +68,32 @@ def test_nieuw_lid_en_naamswijziging():
     assert repo.acc_updates["a1"] == {"rsn": "Nieuwenaam", "rsn_normalized": "nieuwenaam"}
     assert res.nieuw_aangemaakt == ["Nieuweling"]
     assert repo.nieuw[0]["status"] == "koppeling_nodig" and repo.nieuw[0]["current_rank"] == "Protector"
+
+
+def test_sync_samenvatting_zonder_nieuws_is_kort_en_stil():
+    from src.services.sync_service import LedenSyncResultaat, LevelSyncResultaat, sync_samenvatting
+    tekst, nieuws = sync_samenvatting(LedenSyncResultaat(wom_leden=343), LevelSyncResultaat(accounts_bijgewerkt=343))
+    assert not nieuws
+    assert tekst == "WOM-sync: 343 leden, niets nieuws."
+
+
+def test_sync_samenvatting_met_nieuws():
+    from src.services.progression_engine import Mijlpaal
+    from src.services.sync_service import (LedenSyncResultaat, LevelSyncResultaat, NieuweMijlpaal,
+                                           sync_samenvatting)
+    leden = LedenSyncResultaat(wom_leden=343, nieuw_aangemaakt=["Fiaresu"], teruggekeerd=["Oud Lid"])
+    m = Mijlpaal("a1", "level_99", "mining", 1)
+    levels = LevelSyncResultaat(nieuwe_mijlpalen=[NieuweMijlpaal(m, "Barteman1993", "m1", None)])
+    tekst, nieuws = sync_samenvatting(leden, levels)
+    assert nieuws
+    assert "Nieuw in de clan (nog koppelen): Fiaresu" in tekst
+    assert "Weer terug in de clan: Oud Lid" in tekst
+    assert "Nieuwe 99/max: Barteman1993" in tekst
+    assert "zonder melding" not in tekst
+
+
+def test_sync_samenvatting_kapt_lange_lijsten_af():
+    from src.services.sync_service import LedenSyncResultaat, LevelSyncResultaat, sync_samenvatting
+    namen = [f"lid{i}" for i in range(25)]
+    tekst, _ = sync_samenvatting(LedenSyncResultaat(wom_leden=25, nieuw_aangemaakt=namen), LevelSyncResultaat())
+    assert "lid19 en nog 5" in tekst and "lid20" not in tekst
