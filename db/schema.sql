@@ -379,7 +379,7 @@ alter table public.verzonden_berichten enable row level security;
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen'));
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync'));
 
 -- Standaardtemplates (van Patrick, 18-12-2026). Bestaan ze al, dan blijven ze ongemoeid.
 insert into public.bericht_templates (naam, soort, volgorde, reacties, inhoud) values

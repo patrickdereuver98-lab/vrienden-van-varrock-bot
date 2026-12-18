@@ -24,6 +24,7 @@ OPDRACHT_LABELS = {
     "event_bericht": "eventbericht met AI",
     "bericht_sturen": "bericht plaatsen",
     "stemmen_tellen": "stemmen tellen",
+    "rol_sync": "Discord-rol bijwerken",
 }
 
 
@@ -87,6 +88,11 @@ class Taken(commands.Cog):
             raise RuntimeError("de progressie-module is niet geladen")
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
+        if soort == "rol_sync":
+            if progressie is None:
+                raise RuntimeError("de progressie-module is niet geladen")
+            return await progressie.zet_rol_voor_lid(str(payload.get("member_id") or ""),
+                                                     payload.get("van") or None, inst)
         if soort == "rankcheck":
             return await progressie.rankcheck(inst)
         if soort == "commands_sync":

@@ -78,8 +78,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             <div><Knop>Opslaan</Knop></div>
           </ActieFormulier>
           <p className="mt-3 text-xs text-tekst-3">
-            Een rankwijziging komt in de rankgeschiedenis. Ken de rank ook in-game toe; de Discord-rol volgt bij de
-            volgende rank-check van de bot.
+            Een rankwijziging komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om.
+            Ken de rank ook in-game toe.
           </p>
         </Kaart>
       )}

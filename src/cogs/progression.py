@@ -199,6 +199,20 @@ class Progressie(commands.Cog):
             await self._zet_rol(int(discord_id), b.van_rank, b.naar_rank, tiers, inst)
         return True
 
+    async def zet_rol_voor_lid(self, member_id: str, van: str | None, inst: Instellingen) -> str:
+        """Discord-rol gelijkzetten met de rank in de database (na een wijziging in het dashboard)."""
+        lid = await self.bot.repo.lid(member_id)
+        if lid is None:
+            raise RuntimeError("lid niet gevonden")
+        if not lid.get("discord_id"):
+            return "Geen Discord gekoppeld; alleen de rank in de database is aangepast."
+        tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}
+        naar = lid.get("current_rank")
+        if not getattr(tiers.get(naar or ""), "discord_role_id", None):
+            return f"Aan {naar} is geen Discord-rol gekoppeld (Instellingen › rank-ladder)."
+        await self._zet_rol(int(lid["discord_id"]), van, naar, tiers, inst)
+        return f"Discord-rol bijgewerkt naar {naar}."
+
     async def _zet_rol(self, discord_id: int, van: str | None, naar: str | None, tiers: dict,
                        inst: Instellingen) -> None:
         guild = self.bot.guild()

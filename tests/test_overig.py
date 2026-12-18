@@ -105,3 +105,30 @@ def test_bossnamen_en_wikilink():
     assert wiki_url("zulrah").endswith("search=Zulrah")
     from src.services.osrs import WIKI_TITELS
     assert set(WIKI_TITELS) <= set(BOSSES)
+
+
+def test_rol_voor_lid_zonder_discord_of_rol():
+    import asyncio
+    from types import SimpleNamespace
+
+    from src.cogs.progression import Progressie
+
+    class Repo:
+        def __init__(self, lid):
+            self._lid = lid
+
+        async def lid(self, _id):
+            return self._lid
+
+        async def rank_tiers(self):
+            return [SimpleNamespace(name="Warden", discord_role_id=None)]
+
+    def cog(lid):
+        c = Progressie.__new__(Progressie)
+        c.bot = SimpleNamespace(repo=Repo(lid))
+        return c
+
+    zonder_discord = asyncio.run(cog({"current_rank": "Warden"}).zet_rol_voor_lid("x", None, None))
+    assert "Geen Discord" in zonder_discord
+    zonder_rol = asyncio.run(cog({"current_rank": "Warden", "discord_id": "1"}).zet_rol_voor_lid("x", None, None))
+    assert "geen Discord-rol" in zonder_rol

@@ -99,6 +99,10 @@ class Repository:
                      .eq("discord_id", discord_id).limit(1).execute())
         return res.data[0] if res.data else None
 
+    async def lid(self, member_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("members").select("*").eq("id", member_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
     async def account_op_rsn(self, rsn_normalized: str) -> dict[str, Any] | None:
         res = await (self.db.table("member_accounts").select("*, members(*)")
                      .eq("rsn_normalized", rsn_normalized).limit(1).execute())
