@@ -199,10 +199,11 @@ class Repository:
                      .in_("id", ids).execute())
         return res.data
 
-    async def melding_op_bericht(self, message_id: str) -> dict[str, Any] | None:
+    async def meldingen_op_bericht(self, message_id: str) -> list[dict[str, Any]]:
+        """Alle meldingen in één Discord-bericht (een rank-up-dagbericht bevat er meerdere)."""
         res = await (self.db.table("announcements_log").select("id,kind,afgevinkt_op")
-                     .eq("message_id", message_id).limit(1).execute())
-        return res.data[0] if res.data else None
+                     .eq("message_id", message_id).execute())
+        return res.data
 
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")

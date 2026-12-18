@@ -27,7 +27,11 @@ class NepRepo:
     def __init__(self):
         self.bijgewerkt: list[dict] = []
         self.concepten: list[dict] = []
-        self.logs: list[str] = []
+        self.logs: list[str] = []      # dashboard-logboek
+        self.staff: list[str] = []     # #bot-logs in Discord
+
+    async def log(self, tekst, niveau="info"):
+        self.logs.append(tekst)
 
     async def event(self, _id):
         return dict(RIJ)
@@ -63,7 +67,7 @@ def maak_cog():
         return NepBericht()
 
     async def log_staff(tekst, inst=None, niveau="info"):
-        repo.logs.append(tekst)
+        repo.staff.append(tekst)
 
     cog = Events.__new__(Events)  # zonder de taakloop te starten
     cog.bot = SimpleNamespace(repo=repo, wom=wom, stuur=stuur, log_staff=log_staff)
@@ -107,6 +111,7 @@ def test_voorstellen_per_soort_en_niet_dubbel():
     assert botw["metric"] != "zulrah" and botw["starts_at"] == datetime.fromisoformat(RIJ["ends_at"]).isoformat()
     assert botw["prijzen"] == ["10M gp", "5M gp", "2M gp"]
     assert wom.vragen == [] and len(repo.logs) == 2
+    assert repo.staff == []  # voorstellen alleen in het dashboard, niet in Discord
     cog._concepten_gecheckt = None
     asyncio.run(cog._vul_concepten(inst, NU))
     assert len(repo.concepten) == 2  # al een open voorstel per soort

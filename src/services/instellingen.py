@@ -43,7 +43,6 @@ class Instellingen:
     test_mode: bool = True
     wom_group_id: int = 24359
     timezone: str = "Europe/Amsterdam"
-    daily_update_time: str = "10:00"
     reminder_minutes: int = 60
     sync_interval_minutes: int = 1440  # één volledige WOM-sync per dag
     rank_check_interval_minutes: int = 360
@@ -76,13 +75,6 @@ class Instellingen:
             tijd = time(20, 0)
         return ConceptRegels(self.concept_startdag, tijd, self.concept_duur_dagen, self.timezone)
 
-    @property
-    def dagelijkse_tijd(self) -> time:
-        try:
-            return parse_uur_minuut(self.daily_update_time)
-        except EventFout:
-            return time(10, 0)
-
     def kanaal_voor(self, soort: str) -> int | None:
         """Kanaal waar een melding van `soort` heen moet. In testmodus gaat
         alles behalve bot-logs naar het testkanaal (als dat is ingesteld)."""
@@ -108,8 +100,6 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     i.wom_group_id = _int_of_none(rijen.get("wom_group_id")) or i.wom_group_id
     if isinstance(rijen.get("timezone"), str):
         i.timezone = rijen["timezone"]
-    if isinstance(rijen.get("daily_update_time"), str):
-        i.daily_update_time = rijen["daily_update_time"]
     i.reminder_minutes = _int_of_none(rijen.get("reminder_minutes")) or i.reminder_minutes
     i.sync_interval_minutes = _int_of_none(rijen.get("sync_interval_minutes")) or i.sync_interval_minutes
     i.rank_check_interval_minutes = (

@@ -26,8 +26,10 @@ def run(coro):
 
 def test_elke_ai_soort_heeft_een_prompt_en_stijl():
     ai = {d.key for d in DEFINITIES if d.groep == "ai"}
-    assert {"ai_stijl", "ai_99", "ai_max", "ai_tussenstand", "ai_uitslag", "ai_aankondiging",
-            "ai_herinnering_start", "ai_start", "ai_herinnering_einde", "ai_welkom", "ai_rankup"} <= ai
+    assert {"ai_stijl", "ai_99", "ai_max", "ai_uitslag", "ai_aankondiging",
+            "ai_herinnering_start", "ai_herinnering_einde", "ai_welkom"} <= ai
+    # Vervallen berichten (losse start-melding, dagelijkse tussenstand, losse rank-ups) hebben geen prompt meer.
+    assert not {"ai_start", "ai_tussenstand", "ai_rankup"} & ai
 
 
 def test_prompt_en_stijl_komen_uit_de_teksten():
@@ -42,7 +44,8 @@ def test_prompt_en_stijl_komen_uit_de_teksten():
 
 def test_standaardprompt_als_er_geen_eigen_is():
     nep = NepGemini("Top!")
-    run(GeminiWriter(api_key=None, client=nep).schrijf("start", {"titel": "Zulrah-week", "doel": "Zulrah"}, "x"))
+    run(GeminiWriter(api_key=None, client=nep).schrijf("herinnering_start",
+                                                    {"titel": "Zulrah-week", "doel": "Zulrah", "minuten": 60}, "x"))
     opdracht, stijl = nep.opdrachten[0]
     assert "Zulrah-week" in opdracht and stijl == PER_KEY["ai_stijl"].standaard
 
@@ -64,9 +67,9 @@ def test_welkom_behoudt_commandos_anders_vaste_tekst():
 
 def test_overgebleven_placeholder_en_uitgezette_ai_geven_vaste_tekst():
     w = GeminiWriter(api_key=None, client=NepGemini("Gz {wie}!"))
-    assert run(w.schrijf("rankup", {"rsn": "Jan"}, "vast")) == "vast"
+    assert run(w.schrijf("99", {"skill": "Agility"}, "vast")) == "vast"
     nep = NepGemini("mooi")
-    assert run(GeminiWriter(api_key=None, client=nep).schrijf("start", {}, "vast", ai=False)) == "vast"
+    assert run(GeminiWriter(api_key=None, client=nep).schrijf("herinnering_start", {}, "vast", ai=False)) == "vast"
     assert nep.opdrachten == []
 
 

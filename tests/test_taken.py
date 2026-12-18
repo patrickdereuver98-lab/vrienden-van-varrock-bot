@@ -145,4 +145,4 @@ async def test_rank_vinken_zonder_bericht_telt_niet():
     repo = NepRepo()
     taken = maak_taken(repo, NepProgressie())
     await taken._voer_uit({"id": 6, "soort": "rank_vinken", "payload": {"ids": [1, 2]}})
-    assert repo.afgerond == [(6, True, "✅ gezet onder 0 van 2 rank-up-berichten.")]
+    assert repo.afgerond == [(6, True, "2 rank-ups afgevinkt, ✅ gezet onder 0 Discord-bericht(en).")]

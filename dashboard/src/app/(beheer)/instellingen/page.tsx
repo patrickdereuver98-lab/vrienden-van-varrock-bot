@@ -105,10 +105,6 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             </div>
             <h3 className="mb-3 mt-8 text-sm font-semibold text-white">Tijden en ritme</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              <div>
-                <label className="label" htmlFor="daily_update_time">Dagelijkse event-tussenstand (UU:MM)</label>
-                <input id="daily_update_time" name="daily_update_time" defaultValue={s("daily_update_time") || "10:00"} className="veld" />
-              </div>
               <Getal naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
               <Getal naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
               <Getal naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />

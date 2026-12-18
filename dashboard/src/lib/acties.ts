@@ -4,7 +4,7 @@ import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat }
 import { rankTiers } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
-  FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
+  FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
 } from "@/lib/domein/instellingen";
 import { metricLabel } from "@/lib/domein/osrs";
 import { leesLadder } from "@/lib/domein/ranks";
@@ -85,7 +85,6 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
   return beveiligd("/instellingen", async (door) => {
     const waarden: Record<string, unknown> = {};
     for (const k of Object.keys(KANALEN)) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
-    waarden.daily_update_time = opVeld("daily_update_time", () => parseUurMinuut(tekst(fd, "daily_update_time")));
     waarden.reminder_minutes = opVeld("reminder_minutes", () => geheelGetal(fd.get("reminder_minutes"), 5, 1440, "Herinnering"));
     waarden.sync_interval_minutes = opVeld("sync_interval_minutes", () => geheelGetal(fd.get("sync_interval_minutes"), 15, 1440, "WOM-sync"));
     waarden.rank_check_interval_minutes = opVeld("rank_check_interval_minutes", () => geheelGetal(fd.get("rank_check_interval_minutes"), 30, 10080, "Rank-check"));

@@ -76,7 +76,7 @@ class Welkom(commands.Cog):
                                      "mogelijk en geen welkomstkanaal ingesteld.", inst, niveau="waarschuwing")
             return
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
-        await self.bot.log_staff(f"👋 Welkom verstuurd naar {lid.display_name} via {route}.", inst)
+        await self.bot.repo.log(f"👋 Welkom verstuurd naar {lid.display_name} via {route}.")
 
     # ------------------------------------------------------------------ commands
     @commands.hybrid_command(name="regels", description="De clanregels")

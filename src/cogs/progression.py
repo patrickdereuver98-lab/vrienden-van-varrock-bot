@@ -1,5 +1,8 @@
 """WOM-sync, 99/Max-felicitaties en automatische rank-ups.
 
+Rank-ups komen niet los in Discord: per dag is er één bericht in #ranks met alle
+rank-ups van die dag. De sync-samenvatting staat alleen in het dashboard-logboek.
+
 De cog plant en post; alle rekenwerk zit in services/sync_service en de engines.
 Meldingen volgen het patroon: claim (idempotent) -> post -> bevestig, en bij
 een mislukte post wordt de claim vrijgegeven zodat een volgende run het
@@ -22,11 +25,20 @@ from src.services.event_engine import lokale_datum
 from src.services.gemini_writer import Feiten99, FeitenMax
 from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
-from src.services.rank_engine import komende_rankups_tekst, rank_up_dedupe_sleutel
+from src.services.rank_engine import (
+    komende_rankups_tekst,
+    rank_up_dedupe_sleutel,
+    rankup_dag_regels,
+    rankup_dag_tekst,
+    rankup_dag_titel,
+)
 from src.services.teksten import tekst_of_standaard, vul_in
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
+
+# Bewaarde gegevens van het rank-up-bericht van vandaag (bot_settings).
+RANKUP_DAGBERICHT = "rankup_dagbericht"
 
 # Tussen de dagelijkse syncs door: elk uur alleen de skills checken waarin iemand bijna 99 is.
 SNELLE_CHECK_MINUTEN = 60
@@ -110,12 +122,10 @@ class Progressie(commands.Cog):
 
             await self._verwerk_mijlpalen(levels, inst)
 
-            samenvatting, nieuws = sync_service.sync_samenvatting(leden, levels)
-            if nieuws:
-                await self.bot.log_staff(f"🔄 {samenvatting}", inst)
-            else:
-                # Niets nieuws: alleen in het dashboard-logboek, geen bericht in het logkanaal.
-                await self.bot.repo.log(samenvatting)
+            # Alleen in het dashboard-logboek (en bij Leden: wie nog gekoppeld moet worden),
+            # niet in #bot-logs. Fouten en waarschuwingen gaan wel naar Discord.
+            samenvatting, _ = sync_service.sync_samenvatting(leden, levels)
+            await self.bot.repo.log(f"🔄 {samenvatting}")
             return samenvatting
 
     async def snelle_99_check(self, inst: Instellingen) -> str:
@@ -182,62 +192,98 @@ class Progressie(commands.Cog):
         for k in vlaggen:
             await self.bot.repo.werk_lid_bij(k.besluit.member_id, {"skip_auto_rank_until_eligible": False})
         tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}
-        teksten = await self.bot.teksten()
-        gepost = 0
-        for k in promoties:
-            if await self._verwerk_promotie(k, tiers, inst, teksten):
-                gepost += 1
+        gepost = await self._meld_promoties(promoties, tiers, inst, await self.bot.teksten(), vandaag)
         return f"Rank-check klaar: {gepost} rank-ups gemeld, {len(vlaggen)} 'te hoge rank'-vlaggen opgeheven."
 
-    async def _verwerk_promotie(self, k: sync_service.RankKandidaat, tiers: dict, inst: Instellingen,
-                                teksten: dict[str, str]) -> bool:
-        b = k.besluit
-        sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
-        if inst.test_mode:
-            # In testmodus niets definitiefs: aparte sleutel en de rank blijft staan,
-            # zodat de echte melding alsnog komt zodra de testmodus uit gaat.
-            sleutel = f"test:{sleutel}"
-        if not await self.bot.repo.claim_melding("rank_up", sleutel, member_id=b.member_id,
-                                                 payload={"van": b.van_rank, "naar": b.naar_rank,
-                                                          "dagen": b.dagen_in_clan}):
-            return False
-        discord_id = k.member.get("discord_id")
-        wie = f"<@{discord_id}>" if discord_id else "(niet in Discord)"
-        rsn = k.rsn or "onbekend"
-        melding = vul_in(tekst_of_standaard("rankup", teksten), {
-            "rsn": rsn, "wie": wie, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
-        })
-        # Een feestelijke AI-zin erboven; zonder AI blijft alleen de vaste melding.
-        felicitatie = await self.bot.gemini.schrijf(
-            "rankup", {"rsn": rsn, "dagen": b.dagen_in_clan, "naar": b.naar_rank}, "",
-            ai=inst.aan("ai_teksten"), prompts=teksten, max_tokens=120)
-        e = embed(f"⬆️ Rank-up: {rsn}", f"{felicitatie}\n\n{melding}" if felicitatie else melding)
-        bericht = await self.bot.stuur("ranks", None, embed=e, instellingen=inst)
+    async def _meld_promoties(self, promoties: list[sync_service.RankKandidaat], tiers: dict,
+                              inst: Instellingen, teksten: dict[str, str], vandaag) -> int:
+        """Alle rank-ups van deze check in één bericht. Per dag is er één bericht in #ranks:
+        komen er later die dag nog rank-ups bij, dan wordt dat bericht aangevuld."""
+        geclaimd: list[tuple[sync_service.RankKandidaat, str]] = []
+        regels: list[str] = []
+        for k in promoties:
+            b = k.besluit
+            sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
+            if inst.test_mode:
+                # In testmodus niets definitiefs: aparte sleutel en de rank blijft staan,
+                # zodat de echte melding alsnog komt zodra de testmodus uit gaat.
+                sleutel = f"test:{sleutel}"
+            if not await self.bot.repo.claim_melding("rank_up", sleutel, member_id=b.member_id,
+                                                     payload={"van": b.van_rank, "naar": b.naar_rank,
+                                                              "dagen": b.dagen_in_clan}):
+                continue
+            discord_id = k.member.get("discord_id")
+            regels.append(vul_in(tekst_of_standaard("rankup", teksten), {
+                "rsn": k.rsn or "onbekend", "wie": f"<@{discord_id}>" if discord_id else "(niet in Discord)",
+                "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
+            }).strip())
+            geclaimd.append((k, sleutel))
+        if not geclaimd:
+            return 0
+
+        bericht = await self._plaats_rankup_dagbericht(regels, vandaag, inst)
         if bericht is None:
-            await self.bot.repo.geef_claim_vrij(sleutel)
-            return False
-        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
-        if inst.test_mode:
-            return True
-        await self.bot.repo.werk_lid_bij(b.member_id, {
-            "current_rank": b.naar_rank, "skip_auto_rank_until_eligible": False,
-        })
-        await self.bot.repo.log_rank_wijziging(b.member_id, b.van_rank, b.naar_rank or "", "auto")
-        if discord_id:
-            await self._zet_rol(int(discord_id), b.van_rank, b.naar_rank, tiers, inst)
-        return True
+            for _, sleutel in geclaimd:
+                await self.bot.repo.geef_claim_vrij(sleutel)
+            return 0
+        for k, sleutel in geclaimd:
+            await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+            if inst.test_mode:
+                continue
+            b = k.besluit
+            await self.bot.repo.werk_lid_bij(b.member_id, {
+                "current_rank": b.naar_rank, "skip_auto_rank_until_eligible": False,
+            })
+            await self.bot.repo.log_rank_wijziging(b.member_id, b.van_rank, b.naar_rank or "", "auto")
+            if k.member.get("discord_id"):
+                await self._zet_rol(int(k.member["discord_id"]), b.van_rank, b.naar_rank, tiers, inst)
+        return len(geclaimd)
+
+    async def _plaats_rankup_dagbericht(self, nieuw: list[str], vandaag, inst: Instellingen
+                                        ) -> discord.Message | None:
+        kanaal_id = inst.kanaal_voor("ranks")
+        opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
+        regels, bestaand = rankup_dag_regels(opgeslagen, vandaag, kanaal_id, nieuw)
+        bericht: discord.Message | None = None
+        if bestaand:
+            kanaal = await self.bot._kanaal(kanaal_id)
+            if isinstance(kanaal, discord.TextChannel | discord.Thread):
+                try:
+                    # Mentions in een bewerkt bericht pingen niet opnieuw; alleen nieuwe namen tellen.
+                    bericht = await kanaal.get_partial_message(int(bestaand)).edit(
+                        embed=self._rankup_embed(regels, vandaag))
+                except discord.HTTPException:
+                    bericht = None  # weggehaald of geen rechten: dan een nieuw bericht
+        if bericht is None:
+            regels = list(nieuw)
+            bericht = await self.bot.stuur("ranks", None, embed=self._rankup_embed(regels, vandaag),
+                                           instellingen=inst)
+        if bericht is not None:
+            await self.bot.repo.zet_instelling(RANKUP_DAGBERICHT, {
+                "datum": vandaag.isoformat(), "kanaal": str(bericht.channel.id), "bericht": str(bericht.id),
+                "regels": regels,
+            })
+        return bericht
+
+    @staticmethod
+    def _rankup_embed(regels: list[str], vandaag) -> discord.Embed:
+        e = embed(rankup_dag_titel(vandaag, len(regels)), rankup_dag_tekst(regels))
+        e.set_footer(text="Staff: ken de ranks ook in-game toe. ✅ onder dit bericht = allemaal gedaan "
+                          "(per persoon afvinken kan in het dashboard).")
+        return e
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
-        """✅ van staff onder een rank-up-melding = in-game toegekend (zichtbaar in het dashboard)."""
+        """✅ van staff onder het rank-up-bericht = in-game toegekend (zichtbaar in het dashboard)."""
         if str(payload.emoji) != "✅" or payload.user_id == getattr(self.bot.user, "id", None):
             return
         lid = payload.member
         if lid is None or not lid.guild_permissions.manage_guild:
             return
-        melding = await self.bot.repo.melding_op_bericht(str(payload.message_id))
-        if melding and melding.get("kind") == "rank_up" and not melding.get("afgevinkt_op"):
-            await self.bot.repo.vink_melding_af(melding["id"], f"discord:{lid.display_name}")
+        # Eén dagbericht bevat meerdere rank-ups: ✅ vinkt ze allemaal af.
+        for melding in await self.bot.repo.meldingen_op_bericht(str(payload.message_id)):
+            if melding.get("kind") == "rank_up" and not melding.get("afgevinkt_op"):
+                await self.bot.repo.vink_melding_af(melding["id"], f"discord:{lid.display_name}")
 
     async def werk_rankup_overzicht_bij(self, inst: Instellingen) -> None:
         """Eén vast bericht in het rank-kanaal met de rank-ups van de komende 14 dagen; wordt bijgewerkt."""
