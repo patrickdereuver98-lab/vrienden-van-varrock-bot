@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { AandachtLijst } from "@/components/Aandacht";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { startOpdracht } from "@/lib/acties";
@@ -10,7 +9,7 @@ import * as data from "@/lib/data";
 import { geleden, toonTijd } from "@/lib/domein/tijd";
 import { checkSupabase, checkWom, type Check, type CheckStaat } from "@/lib/verbindingen";
 
-export const metadata: Metadata = { title: "Verbindingen & taken" };
+export const metadata: Metadata = { title: "Status" };
 
 const TAKEN = [
   { soort: "wom_sync", titel: "WOM-sync", uitleg: "Leden en levels nu ophalen bij Wise Old Man (meldt nieuwe 99's)." },
@@ -57,7 +56,7 @@ export default async function VerbindingenPagina() {
   await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, status, runs, online }, opdrachten, supabase] = await Promise.all([
+  const [{ inst, status, runs, online }, opdrachten, supabase] = await Promise.all([
     laadAandacht(admin), data.opdrachten(15), checkSupabase(),
   ]);
   const wom = await checkWom(Number(inst.wom_group_id) || 24359);
@@ -88,18 +87,14 @@ export default async function VerbindingenPagina() {
 
   return (
     <>
-      <PaginaKop titel="Verbindingen & taken" uitleg="Werken alle koppelingen, en wat moet er nog gebeuren? Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
+      <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
       <div className="grid gap-6 xl:grid-cols-2">
         <Kaart titel="Verbindingen">
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>
         </Kaart>
 
-        <Kaart titel={`Aandachtspunten (${punten.length})`}>
-          <AandachtLijst punten={punten} botOnline={online} />
-        </Kaart>
-
-        <Kaart titel="Taken starten" className="xl:col-span-2">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kaart titel="Taken starten" uitleg="Wat er nu aandacht nodig heeft, staat onder Nu nodig op het overzicht.">
+          <div className="grid gap-4 sm:grid-cols-2">
             {TAKEN.map((t) => (
               <ActieFormulier key={t.soort} actie={startOpdracht} className="flex flex-col rounded-lg border border-paneel-rand p-4">
                 <input type="hidden" name="soort" value={t.soort} />
