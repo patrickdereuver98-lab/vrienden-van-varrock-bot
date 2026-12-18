@@ -19,6 +19,7 @@ export type AandachtInvoer = {
   wachtendeAanvragen: number; // alleen voor admins > 0
   eventsZonderUitslag: string[]; // titels van events die voorbij zijn maar nog geen uitslag hebben
   womSleutel: boolean | null;
+  bingoTeBeoordelen?: number; // screenshots waar de AI over twijfelde
 };
 
 /** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
@@ -51,6 +52,14 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "aanvragen", ernst: "waarschuwing",
       titel: `${i.wachtendeAanvragen} ${i.wachtendeAanvragen === 1 ? "aanvraag wacht" : "aanvragen wachten"} op goedkeuring`,
       actie: { soort: "link", href: "/gebruikers", label: "Beoordelen" },
+    });
+  }
+  if (i.bingoTeBeoordelen) {
+    p.push({
+      id: "bingo", ernst: "waarschuwing",
+      titel: `${i.bingoTeBeoordelen} bingo-screenshot${i.bingoTeBeoordelen === 1 ? " wacht" : "s wachten"} op beoordeling`,
+      uitleg: "De AI twijfelde; kies het juiste vakje of keur af.",
+      actie: { soort: "link", href: "/bingo", label: "Beoordelen" },
     });
   }
   if (i.laatsteSyncMislukt) {

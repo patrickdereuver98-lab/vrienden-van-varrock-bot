@@ -473,3 +473,76 @@ De boss met de meeste stemmen wordt gekozen voor het event.
 
 Tot snel! <:OSRSwave:1084568006912385185>$t$)
 on conflict (naam) do nothing;
+
+-- ---------------------------------------------------------------------
+-- PvM-bingo
+-- ---------------------------------------------------------------------
+-- Een bingo heeft een vierkante kaart met drops en één of meer teams. Leden plaatsen een
+-- screenshot in #bingo; de bot laat Gemini de drop herkennen en de bingo-engine beslist:
+-- automatisch afvinken, twijfel (staff beoordeelt in het dashboard) of afgekeurd.
+create table if not exists public.bingos (
+  id           uuid primary key default gen_random_uuid(),
+  titel        text not null check (length(titel) between 1 and 80),
+  grootte      int not null default 5 check (grootte between 3 and 7),
+  status       text not null default 'concept' check (status in ('concept', 'actief', 'afgelopen')),
+  automatisch  boolean not null default true,         -- mag de AI zelf afvinken bij hoge zekerheid?
+  drempel      numeric not null default 0.8 check (drempel between 0 and 1),
+  door         text,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+-- Er loopt hooguit één bingo tegelijk (screenshots in #bingo horen dan altijd daarbij).
+create unique index if not exists bingos_een_actief on public.bingos ((true)) where status = 'actief';
+
+create table if not exists public.bingo_vakjes (
+  id        uuid primary key default gen_random_uuid(),
+  bingo_id  uuid not null references public.bingos (id) on delete cascade,
+  positie   int not null check (positie between 0 and 48),
+  naam      text not null check (length(naam) between 1 and 80),
+  aliassen  text[] not null default '{}',
+  unique (bingo_id, positie)
+);
+
+create table if not exists public.bingo_teams (
+  id        uuid primary key default gen_random_uuid(),
+  bingo_id  uuid not null references public.bingos (id) on delete cascade,
+  naam      text not null check (length(naam) between 1 and 40),
+  rol_id    text,                                  -- optioneel: Discord-rol van het team
+  leden     text[] not null default '{}',          -- Discord-ID's (via /bingo team)
+  unique (bingo_id, naam)
+);
+
+create table if not exists public.bingo_inzendingen (
+  id              uuid primary key default gen_random_uuid(),
+  bingo_id        uuid not null references public.bingos (id) on delete cascade,
+  team_id         uuid references public.bingo_teams (id) on delete set null,
+  vakje_id        uuid references public.bingo_vakjes (id) on delete set null,
+  status          text not null default 'nieuw' check (status in ('nieuw', 'goedgekeurd', 'twijfel', 'afgekeurd')),
+  bron            text not null default 'discord' check (bron in ('discord', 'handmatig')),
+  discord_id      text,
+  naam            text,                            -- weergavenaam van de indiener
+  hash            text,                            -- sha256 van de screenshot (dubbele inzendingen)
+  bestand         text,                            -- pad in storage-bucket 'bingo'
+  channel_id      text,
+  message_id      text,
+  ai              jsonb,                           -- wat Gemini zag (vakje, item, zekerheid, uitleg)
+  reden           text,
+  beoordeeld_door text,
+  beoordeeld_op   timestamptz,
+  created_at      timestamptz not null default now(),
+  unique (bingo_id, hash)
+);
+create index if not exists bingo_inzendingen_bingo_idx on public.bingo_inzendingen (bingo_id, status);
+
+alter table public.bingos            enable row level security;
+alter table public.bingo_vakjes      enable row level security;
+alter table public.bingo_teams       enable row level security;
+alter table public.bingo_inzendingen enable row level security;
+
+-- Privé-bucket voor screenshots (Discord-links verlopen); het dashboard maakt tijdelijke links.
+insert into storage.buckets (id, name, public) values ('bingo', 'bingo', false) on conflict (id) do nothing;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart'));

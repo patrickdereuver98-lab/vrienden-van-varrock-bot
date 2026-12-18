@@ -24,6 +24,7 @@ OPDRACHT_LABELS = {
     "event_bericht": "eventbericht met AI",
     "bericht_sturen": "bericht plaatsen",
     "stemmen_tellen": "stemmen tellen",
+    "bingo_kaart": "bingokaart plaatsen",
 }
 
 
@@ -114,6 +115,11 @@ class Taken(commands.Cog):
                 raise RuntimeError("de polls-module is niet geladen")
             bericht_id = str(payload.get("bericht_id") or "")
             return await (polls.plaats(bericht_id, inst) if soort == "bericht_sturen" else polls.tel(bericht_id))
+        if soort == "bingo_kaart":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.plaats_kaart(payload, inst)
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 
