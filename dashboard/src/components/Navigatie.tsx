@@ -15,6 +15,7 @@ const GROEPEN: { titel: string; items: Item[] }[] = [
       { href: "/leden", label: "Leden", icoon: "👥" },
       { href: "/events", label: "Events", icoon: "📅" },
       { href: "/winnaars", label: "Winnaars", icoon: "🏆" },
+      { href: "/berichten", label: "Berichten & polls", icoon: "📣" },
     ],
   },
   {

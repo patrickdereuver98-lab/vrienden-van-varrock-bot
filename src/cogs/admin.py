@@ -50,7 +50,8 @@ class Admin(commands.Cog):
                 if inst.last_wom_sync else "nog niet")
         regels = [
             f"🟢 Online · {self.bot.latency * 1000:.0f} ms · up {_duur((nu - self.bot.gestart_op).total_seconds())}",
-            f"{'🧪 Testmodus aan' if inst.test_mode else '✅ Testmodus uit'} · AI {'aan' if self.bot.gemini.actief else 'uit'}",
+            f"{'🧪 Testmodus aan' if inst.test_mode else '✅ Testmodus uit'} · "
+            f"AI {'aan' if self.bot.gemini.actief else 'uit'}",
             f"🔄 Laatste sync: {sync}",
         ]
         ontbreekt = [k for k, v in inst.kanalen.items() if not v]
@@ -184,7 +185,7 @@ class Admin(commands.Cog):
             "`sync` · `rankcheck` · `testmodus`\n"
             "`event nieuw` · `event bericht` · `event annuleer`\n"
             "`koppellid` · `joindatum` · `zetrank`\n"
-            "`welkomtest` · `config …`"
+            "`poll` · `welkomtest` · `config …`"
         ))
         await ctx.send(embed=e, ephemeral=True)
 

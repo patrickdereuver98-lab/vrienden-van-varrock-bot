@@ -10,9 +10,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.services.demper import Demper
 from src.config import Config
 from src.db.repository import Repository
+from src.services.demper import Demper
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
 from src.services.wom_client import WomClient
@@ -20,7 +20,7 @@ from src.services.wom_client import WomClient
 log = logging.getLogger(__name__)
 
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
-        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken")
+        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
@@ -133,7 +133,7 @@ class VvvBot(commands.Bot):
             log.warning("Geen kanaal ingesteld voor '%s' (testmodus=%s)", soort, inst.test_mode)
             return None
         if inst.test_mode and soort != "bot_logs" and inhoud:
-            inhoud = f"🧪 *[testmodus → #{soort}]*\n{inhoud}"
+            inhoud = f"🧪 *[testmodus → #{soort}]*\n{inhoud}"[:2000]
         try:
             return await kanaal.send(
                 content=inhoud, embed=embed,

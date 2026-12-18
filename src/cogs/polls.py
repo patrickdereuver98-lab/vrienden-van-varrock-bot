@@ -1,0 +1,116 @@
+"""Polls en berichten uit templates.
+
+- `/poll Vraag | optie | optie` plaatst direct een poll in het huidige kanaal.
+- Vanuit het dashboard (Berichten & polls) komt een opdracht binnen via de takenwachtrij;
+  deze cog plaatst het bericht, zet de reacties alvast klaar en telt later de stemmen.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+import discord
+from discord.ext import commands
+
+from src.bot.commando import staff
+from src.bot.vvv_bot import VvvBot
+from src.services.instellingen import Instellingen
+from src.services.polls import PollFout, emoji_sleutel, parse_poll, poll_tekst, tel_stemmen
+
+log = logging.getLogger(__name__)
+
+
+async def zet_reacties(bericht: discord.Message, reacties: list[str]) -> list[str]:
+    """Zet de reacties in volgorde onder het bericht. Geeft de emoji's terug die niet lukten
+    (bijv. een eigen emoji uit een server waar de bot niet in zit)."""
+    mislukt: list[str] = []
+    for r in reacties:
+        try:
+            await bericht.add_reaction(discord.PartialEmoji.from_str(r))
+        except (discord.HTTPException, ValueError) as fout:
+            log.warning("Reactie %s niet gelukt: %s", r, fout)
+            mislukt.append(r)
+    return mislukt
+
+
+def _mislukt_tekst(mislukt: list[str]) -> str:
+    if not mislukt:
+        return ""
+    return (f" {len(mislukt)} reactie(s) lukten niet ({' '.join(mislukt)}): "
+            "eigen emoji werken alleen uit een server waar de bot in zit.")
+
+
+class Polls(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+
+    # ------------------------------------------------------------------ vanuit het dashboard
+    async def plaats(self, bericht_id: str, inst: Instellingen) -> str:
+        rij = await self.bot.repo.verzonden_bericht(bericht_id)
+        if rij is None:
+            raise RuntimeError("bericht niet gevonden")
+        if rij.get("message_id"):
+            return "Dit bericht was al geplaatst."
+        bericht = await self.bot.stuur(rij.get("kanaal") or "events", rij["inhoud"], instellingen=inst)
+        if bericht is None:
+            raise RuntimeError(f"geen kanaal ingesteld voor #{rij.get('kanaal')} (in testmodus: #test)")
+        await self.bot.repo.werk_verzonden_bericht_bij(
+            bericht_id, {"channel_id": str(bericht.channel.id), "message_id": str(bericht.id)})
+        mislukt = await zet_reacties(bericht, rij.get("reacties") or [])
+        return f"Geplaatst in #{getattr(bericht.channel, 'name', rij.get('kanaal'))}.{_mislukt_tekst(mislukt)}"
+
+    async def tel(self, bericht_id: str) -> str:
+        rij = await self.bot.repo.verzonden_bericht(bericht_id)
+        if rij is None or not rij.get("message_id"):
+            raise RuntimeError("dit bericht is (nog) niet geplaatst")
+        kanaal = self.bot.get_channel(int(rij["channel_id"])) or await self.bot.fetch_channel(int(rij["channel_id"]))
+        try:
+            bericht = await kanaal.fetch_message(int(rij["message_id"]))
+        except discord.NotFound as fout:
+            raise RuntimeError("het bericht is verwijderd in Discord") from fout
+        reacties = rij.get("reacties") or []
+        sleutels = {emoji_sleutel(r): r for r in reacties}
+        tellingen: dict[str, int] = {}
+        van_bot: set[str] = set()
+        for reactie in bericht.reactions:
+            r = sleutels.get(emoji_sleutel(str(reactie.emoji)))
+            if r is None:
+                continue
+            tellingen[r] = reactie.count
+            if reactie.me:
+                van_bot.add(r)
+        stemmen = tel_stemmen(reacties, tellingen, van_bot)
+        await self.bot.repo.werk_verzonden_bericht_bij(
+            bericht_id, {"stemmen": stemmen, "geteld_op": datetime.now(timezone.utc).isoformat()})
+        totaal = sum(stemmen.values())
+        if not totaal:
+            return "Nog geen stemmen."
+        hoogste = max(stemmen.values())
+        winnaars = [r for r, n in stemmen.items() if n == hoogste]
+        return f"{totaal} stem(men). Meeste stemmen ({hoogste}): {' '.join(winnaars)}"
+
+    # ------------------------------------------------------------------ commando
+    @commands.hybrid_command(name="poll", description="(Staff) Poll: Vraag | optie | optie")
+    @staff
+    async def poll(self, ctx: commands.Context, *, tekst: str) -> None:
+        """Bijvoorbeeld: /poll Wat doen we zaterdag? | Wintertodt | Tempoross | ⚔️ Barbarian Assault"""
+        try:
+            vraag, opties = parse_poll(tekst)
+        except PollFout as fout:
+            await ctx.send(f"⚠️ {fout}", ephemeral=True)
+            return
+        inhoud = poll_tekst(vraag, opties)
+        bericht = await ctx.send(inhoud, allowed_mentions=discord.AllowedMentions.none())
+        reacties = [o.emoji for o in opties]
+        mislukt = await zet_reacties(bericht, reacties)
+        await self.bot.repo.maak_verzonden_bericht({
+            "titel": vraag[:120], "soort": "poll", "kanaal": "discord", "inhoud": inhoud, "reacties": reacties,
+            "channel_id": str(bericht.channel.id), "message_id": str(bericht.id), "door": str(ctx.author),
+        })
+        if mislukt:
+            await ctx.send(f"⚠️{_mislukt_tekst(mislukt)}", ephemeral=True)
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Polls(bot))

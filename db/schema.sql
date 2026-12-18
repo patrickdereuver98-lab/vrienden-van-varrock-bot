@@ -339,3 +339,137 @@ alter table public.dashboard_gebruikers drop constraint if exists dashboard_gebr
 alter table public.dashboard_gebruikers add constraint dashboard_gebruikers_gebruikersnaam_check check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$');
 alter table public.dashboard_gebruikers add column if not exists methode text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord'));
 alter table public.dashboard_gebruikers add column if not exists discord_id text;
+
+-- ---------------------------------------------------------------------
+-- Berichttemplates en polls
+-- ---------------------------------------------------------------------
+-- Berichttemplates en polls: het dashboard bewaart templates met [Variabelen] en
+-- emoji-reacties; de bot plaatst het bericht, zet de reacties klaar en telt stemmen.
+create table if not exists public.bericht_templates (
+  id          uuid primary key default gen_random_uuid(),
+  naam        text not null unique check (length(naam) between 1 and 60),
+  soort       text not null default 'bericht' check (soort in ('poll', 'bericht')),
+  inhoud      text not null check (length(inhoud) between 1 and 2000),
+  reacties    text[] not null default '{}' check (cardinality(reacties) <= 20),
+  volgorde    int not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create table if not exists public.verzonden_berichten (
+  id           uuid primary key default gen_random_uuid(),
+  template_id  uuid references public.bericht_templates (id) on delete set null,
+  titel        text not null,
+  soort        text not null default 'bericht' check (soort in ('poll', 'bericht')),
+  kanaal       text not null default 'events',
+  inhoud       text not null check (length(inhoud) between 1 and 2000),
+  reacties     text[] not null default '{}' check (cardinality(reacties) <= 20),
+  channel_id   text,
+  message_id   text,
+  stemmen      jsonb,
+  geteld_op    timestamptz,
+  door         text,
+  created_at   timestamptz not null default now()
+);
+create index if not exists verzonden_berichten_created_idx on public.verzonden_berichten (created_at desc);
+
+alter table public.bericht_templates   enable row level security;
+alter table public.verzonden_berichten enable row level security;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen'));
+
+-- Standaardtemplates (van Patrick, 18-12-2026). Bestaan ze al, dan blijven ze ongemoeid.
+insert into public.bericht_templates (naam, soort, volgorde, reacties, inhoud) values
+('Stempoll skilling-event', 'poll', 1,
+ array['<:wintertodt:1340317720406655037>', '<:tempoross:1340317675506761788>', '<:gotr:1284890661874569336>',
+       '<:zalcano:1340318113887158272>', '⚔️', '🏰', '<:Thieving_icon:1084307298140291163>',
+       '<:Prayer_icon:1084306353612402778>'],
+$t$Hoi Vrienden <:VVV:1081190829416263740>
+
+Het is weer tijd voor een gezamenlijk (skillig) event! Ook deze keer bepalen jullie wat we gaan doen. Breng je stem uit door onder dit bericht te reageren met het bijbehorende icoontje.
+
+🗓 **Wanneer?**
+- [Dag] + [Tijd]
+- We verzamelen in [World]
+- Locatie: [Verzamelplek]
+
+**Skilling bosses**
+<:wintertodt:1340317720406655037> Wintertodt
+<:tempoross:1340317675506761788> Tempoross
+<:gotr:1284890661874569336> Guardians of the Rift
+<:zalcano:1340318113887158272> Zalcano
+
+**Minigames & Activiteiten**
+⚔️ Barbarian Assault
+🏰 Castle Wars
+<:Thieving_icon:1084307298140291163> Rogue's chest (wilderness)
+<:Prayer_icon:1084306353612402778> Prayer (wilderness)
+
+🗒 **Aanvullende informatie**
+
+De activiteit met de meeste stemmen wordt gekozen voor het event.
+
+Tot dan! <:OSRSwave:1084568006912385185>$t$),
+('Uitslag en aanmelden', 'bericht', 2, array['✅'],
+$t$Hoi Vrienden <:VVV:1081190829416263740>
+
+De stemmen zijn geteld, en deze keer gaan we naar...... [BOSS]!
+
+🗓 **Wanneer?**
+- [Dag] + [Tijd]
+- We verzamelen in [World]
+- Locatie: [Verzamelplek]
+
+⚔️ **Requirements**
+- [Gear]
+- [Quest]
+- [Ervaring]
+
+<:coins:432849793014824970> **Loot**
+[Loot: FFA, split of aangepast]
+
+Ben jij erbij? Reageer dan met een ✅ onder dit bericht.
+
+Tot dan! <:OSRSwave:1084568006912385185>$t$),
+('Stempoll PvM-event', 'poll', 3,
+ array['<:callistocub:1284909235355783228>', '<:vetionjr:1284908273467920426>', '<:venenatis:1340319709945532419>',
+       '<:scorpia:1340320016922579025>', '<:nightmare:1340318755275931679>', '<:nex:925471543746781282>',
+       '<:hueycoatl:1340328130744811636>', '<:corp:1340318794803052575>', '<:saradomin:597873908800290826>',
+       '<:scurrius:1340336669345190000>', '<:dks:1340317819048562789>', '<:kbd:1340318162583031809>',
+       '<:ToB:1212790554673291364>', '<:Olm:1212790322942443540>', '<:ToA:1212790707870507099>',
+       '<:tfa:1567544853494112456>'],
+$t$Hoi Vrienden <:VVV:1081190829416263740>
+
+Het is weer tijd voor een PvM-event! Ook deze keer bepalen jullie naar welke boss we gaan. Stem hieronder door te reageren met het bijbehorende icoontje.
+
+🗓 **Wanneer?**
+- [Dag] + [Tijd]
+- We verzamelen in [World]
+- Locatie: [Verzamelplek]
+
+<:steelsword:1579541157707387013> **Wat willen jullie doen?**
+
+<:callistocub:1284909235355783228> Callisto
+<:vetionjr:1284908273467920426> Vet'ion
+<:venenatis:1340319709945532419> Venenatis
+<:scorpia:1340320016922579025> Scorpia
+<:nightmare:1340318755275931679> Nightmare
+<:nex:925471543746781282> Nex
+<:hueycoatl:1340328130744811636> Hueycoatl
+<:corp:1340318794803052575> Corporeal Beast
+<:saradomin:597873908800290826> Godwars
+<:scurrius:1340336669345190000> Scurrius
+<:dks:1340317819048562789> DKS
+<:kbd:1340318162583031809> KBD
+<:ToB:1212790554673291364> ToB
+<:Olm:1212790322942443540> CoX
+<:ToA:1212790707870507099> ToA
+<:tfa:1567544853494112456> TFA
+
+De boss met de meeste stemmen wordt gekozen voor het event.
+
+Tot snel! <:OSRSwave:1084568006912385185>$t$)
+on conflict (naam) do nothing;
