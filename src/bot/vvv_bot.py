@@ -10,9 +10,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.services.demper import Demper
 from src.config import Config
 from src.db.repository import Repository
+from src.services.demper import Demper
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
 from src.services.wom_client import WomClient
