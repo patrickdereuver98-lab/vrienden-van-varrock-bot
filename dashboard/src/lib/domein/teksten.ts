@@ -6,9 +6,10 @@ export type TekstDefinitie = {
   uitleg: string;
   placeholders: string[];
   standaard: string;
+  groep: "bericht" | "ai";
 };
 
-export const DEFINITIES: readonly TekstDefinitie[] = gedeeld.teksten;
+export const DEFINITIES = gedeeld.teksten as readonly TekstDefinitie[];
 export const MAX_LENGTE = 1900;
 export const MAX_LENGTE_EMBED = 4000;
 

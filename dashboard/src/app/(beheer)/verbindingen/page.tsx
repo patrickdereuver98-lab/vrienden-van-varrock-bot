@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 
+import { AandachtLijst } from "@/components/Aandacht";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { startOpdracht } from "@/lib/acties";
-import { vereisBeheerder } from "@/lib/auth";
+import { laadAandacht } from "@/lib/aandacht-laden";
+import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { volgendeRankup } from "@/lib/domein/ranks";
-import { geleden, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
-import { botOnline, syncAchter } from "@/lib/status";
+import { geleden, toonTijd } from "@/lib/domein/tijd";
 import { checkSupabase, checkWom, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Verbindingen & taken" };
@@ -18,8 +18,26 @@ const TAKEN = [
   { soort: "commands_sync", titel: "Slash-commands registreren", uitleg: "Nodig als commands in Discord ontbreken na een update." },
   { soort: "test_bericht", titel: "Testbericht", uitleg: "Stuurt een bericht naar #bot-logs om te zien of de bot werkt." },
 ];
-const LABEL = Object.fromEntries(TAKEN.map((t) => [t.soort, t.titel]));
+const LABEL: Record<string, string> = { ...Object.fromEntries(TAKEN.map((t) => [t.soort, t.titel])), event_bericht: "Eventbericht (AI)" };
 const STATUS_KLEUR: Record<string, BadgeSoort> = { wachtend: "neutraal", bezig: "waarschuwing", klaar: "goed", fout: "fout" };
+
+const RUN_SOORTEN: Record<string, string> = { wom_sync: "WOM-sync", excel_import: "Excel-import", rank_check: "Rank-check" };
+const DETAIL_LABELS: Record<string, string> = {
+  wom_leden: "leden in WOM", nieuw: "nieuw", niet_meer_in_wom: "uit WOM", teruggekeerd: "terug",
+  accounts: "accounts", baseline: "nulmeting", nieuwe_mijlpalen: "nieuwe 99's/max",
+};
+
+/** Sync-resultaat in gewone taal; een foutmelding zonder technische paden. */
+function runDetails(details: Record<string, unknown> | null): string {
+  if (!details) return "";
+  if (typeof details.fout === "string") {
+    return /429|limiet/i.test(details.fout)
+      ? "Wise Old Man had het te druk (limiet bereikt)"
+      : details.fout.replace(/WOM \/[^ ]+ /, "Wise Old Man ");
+  }
+  return Object.entries(details).filter(([, v]) => v !== 0)
+    .map(([k, v]) => `${v} ${DETAIL_LABELS[k] ?? k}`).join(" · ");
+}
 
 const STAAT: Record<CheckStaat, BadgeSoort> = { ok: "goed", probleem: "fout", optioneel: "waarschuwing", onbekend: "neutraal" };
 
@@ -37,11 +55,12 @@ function CheckRegel({ check }: { check: Check }) {
 
 export default async function VerbindingenPagina() {
   await vereisBeheerder();
-  const [inst, status, opdrachten, leden, tiers, supabase] = await Promise.all([
-    data.instellingen(), data.botStatus(), data.opdrachten(15), data.leden(), data.rankTiers(), checkSupabase(),
+  const toegang = await huidigeToegang();
+  const admin = toegang.soort === "toegang" && toegang.rol === "admin";
+  const [{ punten, inst, status, runs, online }, opdrachten, supabase] = await Promise.all([
+    laadAandacht(admin), data.opdrachten(15), checkSupabase(),
   ]);
   const wom = await checkWom(Number(inst.wom_group_id) || 24359);
-  const online = botOnline(status);
 
   const checks: Check[] = [
     {
@@ -67,14 +86,6 @@ export default async function VerbindingenPagina() {
     },
   ];
 
-  // Wat moet er gedraaid worden?
-  const laatsteSync = inst.last_wom_sync as string | null;
-  const achter = syncAchter(laatsteSync, Number(inst.sync_interval_minutes) || 60);
-  const vandaag = vandaagLokaal();
-  const wachtend = leden.filter((l) => l.status !== "verlaten")
-    .filter((l) => (volgendeRankup(l, tiers)?.datum ?? "9999") <= vandaag).length;
-  const zonderKanaal = ["events", "ranks", "gz", "bot_logs"].filter((k) => !inst[`channel_${k}`]);
-
   return (
     <>
       <PaginaKop titel="Verbindingen & taken" uitleg="Werken alle koppelingen, en wat moet er nog gebeuren? Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
@@ -83,17 +94,8 @@ export default async function VerbindingenPagina() {
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>
         </Kaart>
 
-        <Kaart titel="Aandachtspunten">
-          <ul className="space-y-3 text-sm">
-            <li>{achter ? "⚠️" : "✅"} Laatste WOM-sync: {laatsteSync ? `${toonTijd(laatsteSync)} (${geleden(laatsteSync)})` : "nog nooit"}
-              {achter && <span className="text-amber-300"> · achter op schema, start een WOM-sync</span>}</li>
-            <li>{wachtend ? "⚠️" : "✅"} {wachtend} {wachtend === 1 ? "lid wacht" : "leden wachten"} op een rank-up
-              {wachtend > 0 && <span className="text-amber-300"> · draai een rank-check</span>}</li>
-            <li>{zonderKanaal.length ? "⚠️" : "✅"} Kanalen: {zonderKanaal.length
-              ? <span className="text-amber-300">nog niet ingesteld voor {zonderKanaal.map((k) => `#${k}`).join(", ")}</span>
-              : "alles ingesteld"}</li>
-            <li>{inst.test_mode !== false ? "🧪 Testmodus staat aan" : "✅ Testmodus staat uit"}</li>
-          </ul>
+        <Kaart titel={`Aandachtspunten (${punten.length})`}>
+          <AandachtLijst punten={punten} botOnline={online} />
         </Kaart>
 
         <Kaart titel="Taken starten" className="xl:col-span-2">
@@ -119,6 +121,19 @@ export default async function VerbindingenPagina() {
                 <td className="text-slate-400">{o.aangevraagd_door ?? "—"}</td>
                 <td><Badge soort={STATUS_KLEUR[o.status]}>{o.status}</Badge></td>
                 <td className="whitespace-pre-wrap text-slate-300">{o.resultaat ?? ""}</td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kaart>
+
+        <Kaart titel="Synchronisaties met Wise Old Man" className="xl:col-span-2">
+          <Tabel koppen={["Start", "Soort", "Status", "Resultaat"]} leeg={!runs.length}>
+            {runs.map((r) => (
+              <tr key={r.id}>
+                <td className="whitespace-nowrap text-slate-400">{toonTijd(r.started_at, "kort")}</td>
+                <td>{RUN_SOORTEN[r.kind] ?? r.kind}</td>
+                <td><Badge soort={r.status === "ok" ? "goed" : r.status === "fout" ? "fout" : "waarschuwing"}>{r.status}</Badge></td>
+                <td className="text-xs text-slate-400">{runDetails(r.details)}</td>
               </tr>
             ))}
           </Tabel>
