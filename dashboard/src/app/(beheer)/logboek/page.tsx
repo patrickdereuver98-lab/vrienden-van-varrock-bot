@@ -4,26 +4,33 @@ import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
+import { Zoekbalk } from "@/components/Zoekbalk";
+import { eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
 
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
-export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ niveau?: string; zoek?: string }> }) {
+export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ q?: string; niveau?: string; bron?: string; zoek?: string }> }) {
   await vereisBeheerder();
-  const { niveau = "", zoek = "" } = await searchParams;
-  const regels = await data.logboek(300, NIVEAUS[niveau] ? niveau : undefined, zoek.trim() || undefined);
+  const p = await searchParams;
+  // Oude links met ?niveau= en ?zoek= blijven werken.
+  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron })
+    .filter(([, v]) => v)) as Record<string, string>;
+  const zoek = parseZoek(zoekUitParams(waarden, ["niveau", "bron"]), ["niveau", "bron"]);
+  const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
+  const [opgehaald, bronnen] = await Promise.all([
+    data.logboek(300, niveau, zoek.tekst.join(" ") || undefined), data.logBronnen()]);
+  const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron));
   return (
     <>
       <PaginaKop titel="Logboek" uitleg="Wat de bot deed (syncs, meldingen, fouten) en wie wat aanpaste in het dashboard." />
-      <form className="mb-4 flex flex-wrap gap-3">
-        <select name="niveau" defaultValue={niveau} className="veld max-w-48">
-          <option value="">Alle niveaus</option>
-          {Object.keys(NIVEAUS).map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <input name="zoek" defaultValue={zoek} placeholder="Zoeken" className="veld max-w-xs" />
-        <button className="rounded-md border border-paneel-rand px-4 py-2 text-sm hover:border-goud">Filteren</button>
-      </form>
+      <Zoekbalk placeholder="Zoek in berichten" waarden={waarden} aantal={regels.length}
+        eenheid="regels" filters={[
+          { naam: "niveau", label: "Niveau", opties: [
+            { waarde: "fout", label: "Fouten" }, { waarde: "waarschuwing", label: "Waarschuwingen" }, { waarde: "info", label: "Info" }] },
+          { naam: "bron", label: "Bron", opties: bronnen.map((b) => ({ waarde: b, label: b })) },
+        ]} />
       <Kaart>
         <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}>
           {regels.map((r) => (

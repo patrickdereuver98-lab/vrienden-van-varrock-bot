@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { maakEvent } from "@/lib/acties";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
+import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 
 function standaardTijd(dagenVooruit: number): string {
   const d = new Date(Date.now() + dagenVooruit * 86_400_000);
@@ -13,14 +14,17 @@ function standaardTijd(dagenVooruit: number): string {
 
 export function EventFormulier() {
   const [type, setType] = useState<"BOTW" | "SOTW">("BOTW");
-  const opties = type === "BOTW" ? BOSSES : SKILLS;
+  const [zoek, setZoek] = useState("");
+  const alle = [...(type === "BOTW" ? BOSSES : SKILLS)].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b), "nl"));
+  const woorden = normaliseer(zoek).split(" ").filter(Boolean);
+  const opties = alle.filter((m) => bevatAlles(woorden, [m, metricLabel(m)]));
   return (
     <ActieFormulier actie={maakEvent} className="space-y-4">
       <fieldset className="flex gap-2">
         {(["BOTW", "SOTW"] as const).map((t) => (
           <label key={t} className={`flex-1 cursor-pointer rounded-md border px-3 py-2 text-center text-sm ${
             type === t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-slate-300"}`}>
-            <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} className="sr-only" />
+            <input type="radio" name="type" value={t} checked={type === t} onChange={() => { setType(t); setZoek(""); }} className="sr-only" />
             {t === "BOTW" ? "Boss of the Week" : "Skill of the Week"}
           </label>
         ))}
@@ -31,9 +35,14 @@ export function EventFormulier() {
       </div>
       <div>
         <label className="label" htmlFor="metric">{type === "BOTW" ? "Boss" : "Skill"}</label>
-        <select id="metric" name="metric" key={type} className="veld">
+        <input type="search" value={zoek} onChange={(e) => setZoek(e.target.value)} className="veld mb-2"
+          placeholder={type === "BOTW" ? `Zoek in ${alle.length} bosses, bv. jad of nex` : "Zoek een skill"}
+          aria-label={type === "BOTW" ? "Zoek een boss" : "Zoek een skill"} autoComplete="off" />
+        <select id="metric" name="metric" key={`${type}-${zoek}`} required className="veld"
+          size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined} defaultValue={opties[0]}>
           {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
         </select>
+        {!opties.length && <p className="mt-1 text-xs text-amber-300">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

@@ -1,38 +1,42 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
+import { bevatAlles, eenVan, getalPast, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Winnaars" };
 
 const MEDAILLE: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
-const FILTERS = ["Alles", "BOTW", "SOTW"];
-
-export default async function WinnaarsPagina({ searchParams }: { searchParams: Promise<{ soort?: string }> }) {
+export default async function WinnaarsPagina({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; plek?: string; soort?: string }> }) {
   await vereisBeheerder();
-  const { soort = "Alles" } = await searchParams;
+  const ruw = await searchParams;
+  // Oude links met ?soort=BOTW blijven werken.
+  const p = { ...ruw, type: ruw.type ?? (ruw.soort && ruw.soort !== "Alles" ? ruw.soort : undefined), soort: undefined };
+  const q = zoekUitParams(p, ["type", "plek"]);
+  const waarden = Object.fromEntries(Object.entries(p).filter(([, v]) => v)) as Record<string, string>;
+  const zoek = parseZoek(q, ["type", "doel", "plek"]);
+  const f = zoek.filters;
   const alle = await data.winnaars();
   const winnaars = alle
-    .filter((w) => soort === "Alles" || w.event_type === soort)
+    .filter((w) => bevatAlles(zoek.tekst, [w.rsn, w.event_titel, w.metric, metricLabel(w.metric)])
+      && eenVan(f.type, w.event_type)
+      && (!f.doel || f.doel.every((d) => bevatAlles([d], [w.metric, metricLabel(w.metric)])))
+      && (!f.plek || f.plek.every((d) => getalPast(d, w.positie))))
     .sort((a, b) => b.geeindigd_op.localeCompare(a.geeindigd_op) || a.positie - b.positie);
 
   return (
     <>
-      <PaginaKop titel="Winnaars" uitleg="Hall of fame en de volledige geschiedenis van BOTW en SOTW (top 3 per event). In Discord: /leaderboard.">
-        <div className="flex gap-1">
-          {FILTERS.map((f) => (
-            <Link key={f} href={f === "Alles" ? "/winnaars" : `/winnaars?soort=${f}`}
-              className={`rounded-md px-3 py-1.5 text-sm ${soort === f ? "bg-goud/15 text-goud-licht" : "text-slate-300 hover:bg-white/5"}`}>
-              {f}
-            </Link>
-          ))}
-        </div>
-      </PaginaKop>
+      <PaginaKop titel="Winnaars" uitleg="Hall of fame en de volledige geschiedenis van BOTW en SOTW (top 3 per event). In Discord: /top." />
+      <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={waarden} aantal={winnaars.length}
+        totaal={alle.length} eenheid="podiumplekken" filters={[
+          { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }] },
+          { naam: "plek", label: "Plek", opties: [{ waarde: "1", label: "🥇 Alleen winnaars" }, { waarde: "<=3", label: "Top 3" }] },
+        ]} />
       <div className="grid gap-6 xl:grid-cols-3">
         <Kaart titel="Hall of fame">
           <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}>

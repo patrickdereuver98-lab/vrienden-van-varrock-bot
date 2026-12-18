@@ -97,6 +97,13 @@ export async function logboek(limiet = 200, niveau?: string, zoek?: string): Pro
   return check<LogRegel[]>(await q);
 }
 
+/** Alle bronnen die in het logboek voorkomen, voor het filtermenu. */
+export async function logBronnen(): Promise<string[]> {
+  const rijen = check<{ bron: string }[]>(await db().from("bot_log").select("bron")
+    .order("created_at", { ascending: false }).limit(2000));
+  return [...new Set(rijen.map((r) => r.bron).filter(Boolean))].sort();
+}
+
 export async function recenteRankups(dagen = 30) {
   const vanaf = new Date(Date.now() - dagen * 86_400_000).toISOString();
   type Rij = { from_rank: string | null; to_rank: string; source: string; changed_at: string;
