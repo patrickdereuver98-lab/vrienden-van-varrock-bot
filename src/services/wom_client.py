@@ -14,6 +14,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 BASIS_URL = "https://api.wiseoldman.net/v2"
+PAUZE_NA_429 = 15 * 60  # seconden
 
 
 class WomFout(RuntimeError):
@@ -69,6 +70,9 @@ class WomClient:
         self._min_interval = 0.7 if api_key else 3.2
         self._max_pogingen = max_pogingen
         self._laatste_verzoek = 0.0
+        # Na aanhoudende 429's even helemaal niets naar WOM sturen: blijven aankloppen
+        # verlengt de blokkade alleen maar.
+        self._pauze_tot = 0.0
         self._slot = asyncio.Lock()
         self._client = httpx.AsyncClient(
             base_url=BASIS_URL, headers=headers, timeout=timeout, transport=transport
@@ -78,6 +82,10 @@ class WomClient:
         await self._client.aclose()
 
     async def _get(self, pad: str, params: dict[str, Any] | None = None) -> Any:
+        rust = self._pauze_tot - time.monotonic()
+        if rust > 0:
+            raise WomFout(f"WOM {pad} overgeslagen: te veel verzoeken, nog {int(rust // 60) + 1} min pauze")
+        te_veel = False
         for poging in range(1, self._max_pogingen + 1):
             async with self._slot:
                 wacht = self._min_interval - (time.monotonic() - self._laatste_verzoek)
@@ -96,11 +104,15 @@ class WomClient:
                 if antwoord.status_code not in (429, 500, 502, 503, 504):
                     raise WomFout(f"WOM {pad} gaf status {antwoord.status_code}")
                 log.warning("WOM %s status %d (poging %d)", pad, antwoord.status_code, poging)
+                te_veel = antwoord.status_code == 429
                 retry_after = antwoord.headers.get("retry-after")
                 if retry_after and retry_after.isdigit():
                     await asyncio.sleep(min(int(retry_after), 60))
                     continue
             await asyncio.sleep(min(2 ** poging, 30))
+        if te_veel:
+            self._pauze_tot = time.monotonic() + PAUZE_NA_429
+            raise WomFout(f"WOM {pad} geeft 'te veel verzoeken' (429); {PAUZE_NA_429 // 60} min pauze")
         raise WomFout(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
 
     async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500) -> list[dict]:
