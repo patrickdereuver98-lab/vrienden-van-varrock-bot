@@ -50,7 +50,9 @@ class Welkom(commands.Cog):
 
         teksten = await self.bot.teksten()
         waarden = {"mention": lid.mention, "naam": lid.display_name, "server": lid.guild.name}
-        dm_tekst = vul_in(tekst_of_standaard("welkom_dm", teksten), waarden)
+        dm_tekst = await self.bot.gemini.schrijf_welkom(
+            vul_in(tekst_of_standaard("welkom_dm", teksten), waarden), lid.display_name, lid.guild.name,
+            ai=inst.aan("ai_teksten"), prompts=teksten)
         regels = regels_embed(tekst_of_standaard("clanregels", teksten))
 
         if inst.test_mode:
@@ -87,11 +89,15 @@ class Welkom(commands.Cog):
     @staff
     async def welkom_test(self, ctx: commands.Context) -> None:
         teksten = await self.bot.teksten()
+        inst = await self.bot.instellingen()
         lid = ctx.author
         waarden = {"mention": lid.mention, "naam": lid.display_name,
                    "server": ctx.guild.name if ctx.guild else "de server"}
         try:
-            await lid.send(vul_in(tekst_of_standaard("welkom_dm", teksten), waarden),
+            dm_tekst = await self.bot.gemini.schrijf_welkom(
+                vul_in(tekst_of_standaard("welkom_dm", teksten), waarden), lid.display_name, waarden["server"],
+                ai=inst.aan("ai_teksten"), prompts=teksten)
+            await lid.send(dm_tekst,
                            embed=regels_embed(tekst_of_standaard("clanregels", teksten)))
             antwoord = "Verstuurd, kijk in je DM's."
         except discord.HTTPException:

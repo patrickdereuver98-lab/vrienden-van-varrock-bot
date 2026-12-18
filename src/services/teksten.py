@@ -26,10 +26,12 @@ class TekstDefinitie:
     uitleg: str
     placeholders: tuple[str, ...]
     standaard: str
+    groep: str = "bericht"  # "bericht" (vaste tekst) of "ai" (opdracht voor Gemini)
 
 
 DEFINITIES: tuple[TekstDefinitie, ...] = tuple(
-    TekstDefinitie(d["key"], d["titel"], d["uitleg"], tuple(d["placeholders"]), d["standaard"])
+    TekstDefinitie(d["key"], d["titel"], d["uitleg"], tuple(d["placeholders"]), d["standaard"],
+                   d.get("groep", "bericht"))
     for d in laad("teksten")["teksten"]
 )
 
