@@ -17,7 +17,7 @@ const GROEPEN = [
   },
   {
     groep: "ai", titel: "AI-opdrachten (Gemini)",
-    uitleg: "Wat de bot aan Gemini vraagt voor de leuke korte berichtjes. Staat 'AI-teksten' uit bij Bot-instellingen, of lukt het niet, dan gebruikt de bot de vaste teksten. Placeholders zoals {wie} vult de bot zelf in.",
+    uitleg: "Wat de bot aan Gemini vraagt voor de leuke korte berichtjes. Staat 'AI-teksten' uit bij Instellingen, of lukt het niet, dan gebruikt de bot de vaste teksten. Placeholders zoals {wie} vult de bot zelf in.",
   },
 ] as const;
 

@@ -45,7 +45,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
       <PaginaKop titel="Events" uitleg="Plan een Boss of the Week of Skill of the Week. De bot kondigt het binnen een minuut aan in #events en zet het in de Discord-agenda." />
       {inst.feature_events === false && (
         <p className="mb-4 text-sm text-let-op">
-          Let op: BOTW/SOTW-meldingen staan uit bij Bot-instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
+          Let op: BOTW/SOTW-meldingen staan uit bij Instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </p>
       )}
       {lopend.length > 0 && (

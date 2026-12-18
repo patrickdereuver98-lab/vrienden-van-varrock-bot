@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  startTransition, useActionState, useEffect, useId, useRef, type FormEvent, type ReactNode,
+  startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -65,14 +65,38 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
 }
 
 /** Formulier dat een server action aanroept en het resultaat eronder toont. */
-export function ActieFormulier({ actie, children, className = "", stil = false }: {
+export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false }: {
   actie: Actie; children: ReactNode; className?: string;
   /** Alleen fouten tonen (bv. bij kleine knoppen in een raster). */
   stil?: boolean;
+  /** Waarschuw bij weggaan met wijzigingen die nog niet zijn opgeslagen. */
+  bewaak?: boolean;
 }) {
   const [resultaat, verstuur, bezig] = useActionState(actie, null);
   const formulier = useRef<HTMLFormElement>(null);
   const meldingId = useId();
+  const [gewijzigd, setGewijzigd] = useState(false);
+
+  // Weggaan met niet-opgeslagen wijzigingen: de browser vraagt het bij sluiten/verversen,
+  // en bij een klik op een link binnen het dashboard vragen we het zelf.
+  useEffect(() => {
+    if (!bewaak || !gewijzigd) return;
+    const bijSluiten = (e: BeforeUnloadEvent) => e.preventDefault();
+    const bijKlik = (e: MouseEvent) => {
+      const link = (e.target as HTMLElement).closest("a[href]");
+      if (!link || formulier.current?.contains(link)) return;
+      if (!window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch weggaan?")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", bijSluiten);
+    document.addEventListener("click", bijKlik, true);
+    return () => {
+      window.removeEventListener("beforeunload", bijSluiten);
+      document.removeEventListener("click", bijKlik, true);
+    };
+  }, [bewaak, gewijzigd]);
 
   // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
   useEffect(() => {
@@ -103,6 +127,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false }
     if (bezig) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const fd = new FormData(e.currentTarget, submitter);
+    // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
+    setGewijzigd(false);
     e.currentTarget.querySelectorAll("dialog[open]").forEach((d) => (d as HTMLDialogElement).close());
     startTransition(() => verstuur(fd));
   }
@@ -111,12 +137,18 @@ export function ActieFormulier({ actie, children, className = "", stil = false }
   function opInvoer(e: FormEvent<HTMLFormElement>) {
     const el = e.target as HTMLElement;
     if (el.hasAttribute("data-veldfout")) el.removeAttribute("aria-invalid");
+    if (bewaak) setGewijzigd(true);
   }
 
   return (
     <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}>
       {children}
-      {resultaat && !(stil && resultaat.ok) && (
+      {bewaak && gewijzigd && !bezig && (
+        <p className="mt-3 flex items-center gap-2 text-hulp text-let-op">
+          <span aria-hidden className="size-1.5 rounded-full bg-let-op" />Nog niet opgeslagen
+        </p>
+      )}
+      {resultaat && !(stil && resultaat.ok) && !(bewaak && gewijzigd) && (
         <p id={meldingId} role={resultaat.ok ? "status" : "alert"}
           className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-goed" : "text-fout"}`}>
           {resultaat.bericht}
