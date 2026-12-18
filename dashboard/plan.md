@@ -23,7 +23,7 @@ steeds als extra kaart onderaan een bestaande pagina gezet. Daardoor zijn drie p
 scrollpagina's geworden zonder duidelijke volgorde: **Events**, **PvM-bingo (detail)** en
 **Instellingen**. Het menu groeit naar 12 items in een indeling die niet meer klopt.
 
-De drie grootste winsten:
+De drie grootste winsten (plus een warmer palet dat beter bij het schild past, zie hoofdstuk 6):
 
 1. **Menu en indeling opnieuw ordenen** naar wat staff doet: clan bijhouden, activiteiten draaien,
    de bot instellen.
@@ -119,7 +119,7 @@ hamburgermenu, omdat staff het dashboard vooral op de telefoon gebruikt om snel 
 Eerdere axe-scan gaf 0 overtredingen. Deze review kijkt naar wat een automatische scan mist en naar de
 nieuwe pagina's.
 
-**Gevonden:** 9 · kritiek 1 · groot 4 · klein 4
+**Gevonden:** 10 · kritiek 1 · groot 5 · klein 4
 
 | # | Bevinding | Criterium | Ernst | Aanpak |
 |---|---|---|---|---|
@@ -132,6 +132,7 @@ nieuwe pagina's.
 | 7 | Veel hulptekst in 12 px (`text-xs`, 67 keer). Contrast is goed (6:1), maar klein om te lezen | 1.4.4 (leesbaarheid) | 🟢 | Hulptekst naar 13 px, `text-xs` alleen voor labels en badges |
 | 8 | Schakelaars zijn checkboxes zonder `role="switch"`; de staat "aan/uit" wordt niet zo genoemd | 4.1.2 | 🟢 | Eigen `Schakelaar`-component met `role="switch"` en `aria-checked` |
 | 9 | Bingokaart in het dashboard gebruikt het plaatje als CSS-achtergrond | 1.1.1 | 🟢 | Tegelnaam altijd als tekst in de cel (ook `sr-only` als het plaatje de naam al toont) |
+| 10 | Rand van invoervelden (`#232c3b` op `#0b0e14`) haalt 1,4:1; een veld is zonder focus slecht te zien | 1.4.11 | 🟡 | Aparte token `rand-veld` met ≥ 3:1 (zie hoofdstuk 6) |
 
 **Contrast:** alle teksttokens halen ≥ 4,5:1 op het paneel (gemeten in ronde 1). Nieuw te checken: de
 gouden tekst op `bg-goud/10` in de voorstellen-kaart en `text-orange-300` op `bg-orange-400/[0.07]`.
@@ -178,7 +179,110 @@ VoiceOver op iPhone (stond al open), en de nieuwe dialoog.
 
 ---
 
-## 6. UX-copy
+## 6. Kleur, typografie en stijl
+
+### Uitgangspunt: het schild
+Het logo is een goudrand om een diep wijnrood-bruin schild met een gouden V. Het huidige dashboard
+gebruikt alleen het goud; de vlakken zijn koel blauwgrijs (`#121722`), wat los staat van het logo en
+meer op een standaard-adminpaneel lijkt. Voorstel: de neutrale kleuren een fractie **warmer** maken
+(richting het bruin van het schild) en het **wijnrood** als tweede merkkleur gebruiken voor een paar
+vlakken met karakter. Het blijft een rustig, donker dashboard; het voelt alleen meer als VvV en
+iets meer als OSRS.
+
+### Palet
+Contrast gemeten met de WCAG-formule op het paneel (`#17130f`). Tekst moet ≥ 4,5:1, randen van
+bedieningselementen ≥ 3:1.
+
+| Token | Kleur | Gebruik | Contrast op paneel |
+|---|---|---|---|
+| `achtergrond` | `#0f0c0a` | pagina | n.v.t. |
+| `paneel` | `#17130f` | kaarten, zijbalk | n.v.t. |
+| `paneel-hoog` | `#211b16` | kaart in kaart, hover, dialoog | n.v.t. |
+| `rand` | `#3a3028` | scheidingslijnen, kaartranden (decoratief) | 1,4:1 (mag, decoratief) |
+| `rand-veld` | `#74665a` | randen van invoervelden, schakelaars, secundaire knoppen | 3,3:1 ✅ |
+| `tekst` | `#efe9e1` | gewone tekst, titels | 15,3:1 ✅ |
+| `tekst-2` | `#bcb1a3` | secundaire tekst | 8,8:1 ✅ |
+| `tekst-3` | `#9d9183` | hulptekst, labels | 6,0:1 ✅ |
+| `goud` | `#d4ae3b` | merk, primaire knop, actief menu-item, focusrand | 8,7:1 ✅ |
+| `goud-licht` | `#e8c75c` | hover primaire knop, links | 11,2:1 ✅ |
+| `schild` | `#4a1405` | merkvlak: kop van de zijbalk, kop van de inlogpagina, hero van het overzicht | tekst erop 12,5:1, goud erop 7,1:1 ✅ |
+| `reeks` | `#b8902a` | grafieken (één reeks) | 6,2:1 ✅ |
+
+Zwart (`#14100c`) op een gouden knop: 8,9:1 ✅.
+
+**Regels voor goud:** goud is voor het merk en voor *de ene* primaire actie per scherm. Niet voor
+waarschuwingen (dat is `let-op`), niet voor kopjes, niet voor gewone links in lopende tekst
+(daar `goud-licht` met onderstreping). Wijnrood nooit als statuskleur, zodat het niet met `fout`
+verward wordt.
+
+### Statuskleuren
+Vaste tokens in plaats van de 52 losse Tailwind-kleuren. Elke status heeft een tekstkleur, een zacht
+vlak (10% dekking) en altijd een icoon of woord erbij.
+
+| Token | Kleur | Betekenis | Contrast op paneel | Icoon |
+|---|---|---|---|---|
+| `goed` | `#5fcf8a` | online, gelukt, loopt, goedgekeurd | 9,5:1 | `CheckCircle2` |
+| `let-op` | `#f0a04b` | testmodus, te laat, wacht op jou | 8,7:1 | `AlertTriangle` |
+| `fout` | `#f47a80` | offline, mislukt, afgekeurd, gevaarlijke knop | 7,0:1 | `XCircle` |
+| `info` | `#72b8f0` | ter info, gepland | 8,6:1 | `Info` |
+| `neutraal` | `tekst-2` | afgelopen, nog niet, standaard | 8,8:1 | geen |
+
+De gevaarknop wordt `fout` als rand en tekst (ghost) en pas in de bevestigingsdialoog een gevuld
+rood vlak. Zo schreeuwt "Toegang intrekken" niet meer in de lijst (zie de oude screenshot van
+Gebruikers op mobiel).
+
+### Typografie
+Inter blijft (goed leesbaar, cijfers met `tabular-nums`). Een vaste schaal in plaats van losse maten:
+
+| Rol | Maat / regelhoogte | Gewicht | Gebruik |
+|---|---|---|---|
+| Paginatitel | 28 / 34 (mobiel 24) | 600 | één per pagina |
+| Sectiekop | 18 / 26 | 600 | tabbladen-inhoud, groepen |
+| Kaarttitel | 15 / 22 | 600 | `Kaart` |
+| Tekst | 14 / 22 | 400 | standaard |
+| Hulptekst | 13 / 20 | 400 | uitleg onder velden en kaarten (nu 12) |
+| Label/badge | 12 / 16 | 500 | veldlabels, badges, tabelkoppen |
+| Kerncijfer | 30 / 36 | 600 | `Kerncijfer`, met `tabular-nums` |
+
+Geen hoofdletters met letterspatiëring meer (de "LIVE TOP 5"-kop is de laatste); kopjes in gewone
+zinsvorm. Getallen altijd met `formatteerGetal` (1.234.567).
+
+### Ruimte, vorm en diepte
+- **Ruimte:** schaal van 4 px (4, 8, 12, 16, 24, 32, 48). Kaart-padding 20/24, ruimte tussen kaarten 24,
+  tussen formuliervelden 16.
+- **Radius:** `rounded-lg` (8) voor velden en knoppen, `rounded-xl` (12) voor kaarten en dialogen,
+  `rounded-full` alleen voor badges en avatars. Nu staan 8 en 12 door elkaar voor hetzelfde vlak.
+- **Diepte:** geen schaduwen op kaarten (donker thema); diepte via `paneel` → `paneel-hoog`.
+  Alleen dialogen en het zijpaneel krijgen een schaduw en een donkere overlay.
+- **Knopmaten:** `normaal` 40 px hoog (44 op mobiel), `klein` 32 px voor acties in tabellen op
+  desktop.
+
+### Iconen en beeld
+- Lucide-lijniconen, 16 px in tekst en knoppen, 20 px in het menu, lijndikte 2. Geen emoji in de UI
+  (ook niet de medailles in de live top).
+- Plaatsen 1 t/m 3 krijgen een rondje in goud, zilver (`#c0c6cc`) en brons (`#c08457`) met het
+  cijfer erin, in plaats van emoji.
+- OSRS-plaatjes (bossen, items) waar ze iets toevoegen: een klein icoon van de boss of skill bij een
+  event, uit de OSRS Wiki, met `alt`-tekst. Alleen als versiering naast de naam, nooit in plaats van.
+
+### Merkmomenten
+Op drie plekken mag het meer "VvV" zijn, verder blijft het rustig:
+1. **Inlogpagina:** schild groot, `schild`-vlak met een fijne gouden rand.
+2. **Kop van de zijbalk:** logo op een smal `schild`-vlak.
+3. **Hero van het overzicht:** begroeting en status op `schild`, de rest van de pagina neutraal.
+
+### Donker en licht
+Alleen donker. Staff gebruikt het dashboard vooral 's avonds naast Discord, en een tweede thema
+verdubbelt het testwerk. De tokens zijn zo opgezet dat een licht thema later kan door alleen de
+waarden in `globals.css` te wisselen.
+
+### Beweging
+Alleen korte overgangen (150 ms) voor hover, tabbladen en het openen van een paneel (200 ms,
+ease-out). `prefers-reduced-motion` blijft alles uitzetten.
+
+---
+
+## 7. UX-copy
 
 | Waar | Nu | Voorstel | Waarom |
 |---|---|---|---|
@@ -197,7 +301,7 @@ Toon blijft zoals nu: je-vorm, kort, OSRS-termen ongewijzigd (zie `.agents/skill
 
 ---
 
-## 7. Plan in stappen
+## 8. Plan in stappen
 
 Elke stap is één PR naar `main`, los te reviewen. Na elke stap: `npm run lint && npm run typecheck &&
 npm test` en een axe-scan op de geraakte pagina's.
@@ -205,16 +309,16 @@ npm test` en een axe-scan op de geraakte pagina's.
 ### P0: eerst, want het voorkomt fouten
 1. **Bevestigen en herstellen**: nieuwe `Bevestig`-dialoog in `components/ui.tsx` (native `<dialog>`).
    Gebruiken bij: bingo verwijderen/stoppen, plaatje verwijderen, template verwijderen, event
-   annuleren, toegang intrekken. Teksten uit tabel 6.
+   annuleren, toegang intrekken. Teksten uit hoofdstuk 7.
    *Klaar als:* geen enkele destructieve actie meer met één klik; Esc en focus werken.
 2. **Formulierfouten per veld**: `ActieResultaat` uitbreiden met `velden?: Record<string, string>`;
    `ActieFormulier` zet `aria-invalid`/`aria-describedby` en focust het eerste foute veld. `Melding`
    krijgt de juiste rol.
 
 ### P1: structuur en overzicht
-3. **Designsysteem aanvullen**: statustokens (`--color-goed`, `--color-let-op`, `--color-fout`,
-   `--color-info` + zachte varianten) in `globals.css` en alle hardcoded statuskleuren vervangen.
-   Typografie-schaal (titel, sectie, tekst, hulp). Nieuwe componenten: `Tabbladen` (links met
+3. **Designsysteem aanvullen**: palet, statuskleuren, typografie-schaal, radius en knopmaten uit
+   hoofdstuk 6 in `globals.css`, en alle hardcoded statuskleuren vervangen. Merkmomenten (inlog,
+   zijbalk, hero) in dezelfde PR, zodat de nieuwe kleuren in één keer zichtbaar zijn. Nieuwe componenten: `Tabbladen` (links met
    `?tab=`, zodat terug-knop en delen werken), `Schakelaar`, `Knop` met maat `klein` en variant
    `ghost`. `Status`-pil op het overzicht vervangen door `Badge`.
 4. **Menu opnieuw indelen**: groepen uit hoofdstuk 3, tellers per item (één query in de layout,
@@ -244,7 +348,7 @@ npm test` en een axe-scan op de geraakte pagina's.
     `error.tsx` met uitleg en "Opnieuw proberen".
 13. **Kleine toegankelijkheid**: medailles als getal + `sr-only`, hulptekst 13 px, klikzones 44 px
     op mobiel, `role`-attributen in `Tabel`, tegelnamen als tekst in de bingokaart.
-14. **Lege staten en knopteksten**: alle teksten uit hoofdstuk 6.
+14. **Lege staten en knopteksten**: alle teksten uit hoofdstuk 7.
 
 ### Wat we bewust niet doen
 - Geen licht thema: staff gebruikt het 's avonds, en het donkere thema past bij Discord.
@@ -253,7 +357,7 @@ npm test` en een axe-scan op de geraakte pagina's.
 
 ---
 
-## 8. Afhankelijkheden
+## 9. Afhankelijkheden
 
 - PR #12, #17 en #18 eerst mergen; stap 4 tot en met 9 bouwen op hun pagina's.
 - Stap 3 (componenten) vóór 6, 7 en 8 (tabbladen, schakelaar).
