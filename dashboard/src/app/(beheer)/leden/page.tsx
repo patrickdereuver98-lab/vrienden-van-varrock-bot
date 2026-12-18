@@ -7,7 +7,7 @@ import { werkLidBij } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { bevatAlles, eenVan, getalPast, jaNee, parseZoek } from "@/lib/domein/zoek";
+import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 import { volgendeRankup } from "@/lib/domein/ranks";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -19,26 +19,19 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-type Zoek = { q?: string; status?: string; bewerk?: string };
+type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; bewerk?: string };
 
 const SLEUTELS = ["rank", "status", "discord", "dagen", "vast"] as const;
 const STATUS_ALIAS: Record<string, string> = {
   koppelen: "koppeling_nodig", koppel: "koppeling_nodig", koppeling: "koppeling_nodig",
-  weg: "verlaten", vertrokken: "verlaten", };
-const VOORBEELDEN = [
-  { filter: "status:actief", uitleg: "Alleen actieve leden" },
-  { filter: "status:koppelen", uitleg: "Leden zonder Discord-koppeling" },
-  { filter: "discord:nee", uitleg: "Geen Discord-account bekend" },
-  { filter: "rank:warden", uitleg: "Op rank (begin van de naam is genoeg)" },
-  { filter: "dagen:>365", uitleg: "Langer dan een jaar lid; ook <30 of 30-90" },
-  { filter: "vast:ja", uitleg: "Rank vastgezet door staff" },
-];
+  weg: "verlaten", vertrokken: "verlaten",
+};
 
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
-  const { q: ruweQ = "", status = "", bewerk } = await searchParams;
-  // Oude links met ?status= blijven werken: die worden een filter in de zoekbalk.
-  const q = status && !ruweQ.includes("status:") ? `${ruweQ} status:${status}`.trim() : ruweQ;
+  const p = await searchParams;
+  const { bewerk } = p;
+  const q = zoekUitParams(p, SLEUTELS);
   const [leden, tiers] = await Promise.all([data.leden(), data.rankTiers()]);
   const vandaag = vandaagLokaal();
   const zoek = parseZoek(q, SLEUTELS);
@@ -54,7 +47,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))))
     .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? "", "nl"));
   const geselecteerd = leden.find((l) => l.id === bewerk);
-  const terug = `/leden?${new URLSearchParams({ q })}`;
+  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && v)) as Record<string, string>;
+  const terug = `/leden?${new URLSearchParams(filterParams)}`;
 
   return (
     <>
@@ -89,17 +83,25 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         </Kaart>
       )}
 
-      <Zoekbalk pad="/leden" q={q} placeholder="Zoek op RSN of Discord-naam, bv. zezima rank:warden"
-        voorbeelden={VOORBEELDEN} />
+      <Zoekbalk placeholder="Zoek op RSN of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
+        totaal={leden.length} eenheid="leden" filters={[
+          { naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) },
+          { naam: "rank", label: "Rank", opties: tiers.map((t) => ({ waarde: t.name, label: t.name })) },
+          { naam: "dagen", label: "Diensttijd", opties: [
+            { waarde: "<30", label: "Korter dan 30 dagen" }, { waarde: "30-90", label: "30 tot 90 dagen" },
+            { waarde: "91-365", label: "3 maanden tot 1 jaar" }, { waarde: ">365", label: "Langer dan 1 jaar" }] },
+          { naam: "discord", label: "Discord", opties: [{ waarde: "ja", label: "Gekoppeld" }, { waarde: "nee", label: "Niet gekoppeld" }] },
+          { naam: "vast", label: "Rank vast", opties: [{ waarde: "ja", label: "Vastgezet" }, { waarde: "nee", label: "Automatisch" }] },
+        ]} />
 
-      <Kaart titel={`${gefilterd.length} leden`}>
+      <Kaart>
         <Tabel koppen={["RSN", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}>
           {gefilterd.slice(0, 500).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
               <tr key={l.id} className={l.id === bewerk ? "bg-goud/5" : undefined}>
                 <td>
-                  <Link href={`/leden?${new URLSearchParams({ q, bewerk: l.id })}`}
+                  <Link href={`/leden?${new URLSearchParams({ ...filterParams, bewerk: l.id })}`}
                     className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
                 </td>
                 <td>{l.current_rank ?? "—"}{l.manual_override && " 🔒"}</td>

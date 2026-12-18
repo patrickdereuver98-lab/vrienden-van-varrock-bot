@@ -1,40 +1,109 @@
-import Link from "next/link";
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+
+export type Filter = {
+  naam: string;
+  label: string;
+  opties: { waarde: string; label: string }[];
+};
 
 /**
- * Eén zoekveld met filters (`sleutel:waarde`). Werkt zonder JavaScript: het formulier zet `?q=` in de URL.
- * De voorbeelden zijn klikbaar en voegen hun filter toe aan wat er al staat.
+ * Filterbalk: zoekveld dat filtert terwijl je typt, plus een keuzemenu per filter.
+ * Alles staat in de URL (?q=…&status=…), zodat een gefilterde lijst te delen en te bookmarken is.
  */
-export function Zoekbalk({ pad, q, placeholder, voorbeelden, extra = {} }: {
-  pad: string;
-  q: string;
+export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, eenheid }: {
   placeholder: string;
-  voorbeelden: { filter: string; uitleg: string }[];
-  extra?: Record<string, string>;
+  filters?: Filter[];
+  waarden: Record<string, string>;
+  aantal: number;
+  totaal?: number;
+  eenheid: string;
 }) {
-  const metFilter = (filter: string) => {
-    const nieuw = q.includes(filter) ? q : `${q} ${filter}`.trim();
-    return `${pad}?${new URLSearchParams({ ...extra, q: nieuw })}`;
+  const router = useRouter();
+  const pad = usePathname();
+  const [bezig, start] = useTransition();
+  const [tekst, setTekst] = useState(waarden.q ?? "");
+  const overslaan = useRef(true); // eerste render en "wissen" sturen zelf al een nieuwe URL
+
+  const ga = (wijziging: Record<string, string>) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...waarden, q: tekst.trim(), ...wijziging })) if (v && k !== "bewerk") p.set(k, v);
+    const qs = p.toString();
+    start(() => router.replace(qs ? `${pad}?${qs}` : pad, { scroll: false }));
   };
+
+  // Zoeken terwijl je typt, met een korte pauze zodat niet elke toetsaanslag een verzoek wordt.
+  useEffect(() => {
+    if (overslaan.current) { overslaan.current = false; return; }
+    const t = setTimeout(() => ga({ q: tekst.trim() }), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tekst]);
+
+  const actief = filters.filter((f) => waarden[f.naam]);
+  const ietsActief = Boolean(tekst.trim() || actief.length);
+
   return (
-    <div className="mb-4">
-      <form action={pad} className="flex gap-2">
-        {Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-        <input name="q" type="search" defaultValue={q} placeholder={placeholder} aria-label="Zoeken"
-          className="veld min-w-0 flex-1 sm:max-w-md" autoComplete="off" />
-        <button className="shrink-0 rounded-md border border-paneel-rand px-4 py-2 text-sm hover:border-goud">Zoeken</button>
-        {q && (
-          <Link href={`${pad}?${new URLSearchParams(extra)}`}
-            className="shrink-0 self-center text-sm text-slate-400 hover:text-white">Wissen</Link>
+    <div className="mb-4 space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative min-w-0 sm:w-80 sm:flex-none">
+          <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500">
+            <circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" strokeLinecap="round" />
+          </svg>
+          <input type="search" value={tekst} onChange={(e) => setTekst(e.target.value)} placeholder={placeholder}
+            aria-label="Zoeken" autoComplete="off" enterKeyHint="search"
+            className="veld pl-9 [&::-webkit-search-cancel-button]:hidden" />
+          {tekst && (
+            <button type="button" onClick={() => setTekst("")} aria-label="Zoekveld leegmaken"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-white">
+              <svg aria-hidden viewBox="0 0 20 20" className="size-4" stroke="currentColor" strokeWidth="2">
+                <path d="m5 5 10 10M15 5 5 15" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {filters.length > 0 && (
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:p-0">
+            {filters.map((f) => {
+              const gekozen = f.opties.find((o) => o.waarde === waarden[f.naam]);
+              return (
+                <label key={f.naam} className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-goud ${
+                  gekozen ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand bg-achtergrond text-slate-300 hover:border-slate-500 hover:text-white"}`}>
+                  <span className="whitespace-nowrap">
+                    {gekozen ? <><span className="opacity-70">{f.label}:</span> {gekozen.label}</> : f.label}
+                  </span>
+                  <svg aria-hidden viewBox="0 0 20 20" className="size-4 opacity-70">
+                    <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+                  </svg>
+                  {/* Het echte menu ligt onzichtbaar over de knop: zo krijg je op telefoon de native keuzelijst. */}
+                  <select value={waarden[f.naam] ?? ""} onChange={(e) => ga({ [f.naam]: e.target.value })} aria-label={f.label}
+                    className="absolute inset-0 cursor-pointer appearance-none opacity-0">
+                    <option value="">Alle</option>
+                    {f.opties.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
+                  </select>
+                </label>
+              );
+            })}
+          </div>
         )}
-      </form>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-        <span>Filters:</span>
-        {voorbeelden.map((v) => (
-          <Link key={v.filter} href={metFilter(v.filter)} title={v.uitleg}
-            className="rounded-full border border-paneel-rand px-2 py-0.5 font-mono text-slate-300 hover:border-goud hover:text-white">
-            {v.filter}
-          </Link>
-        ))}
+      </div>
+
+      <div className="flex items-center gap-3 text-sm text-slate-400" aria-live="polite">
+        <span className={bezig ? "opacity-60" : undefined}>
+          {ietsActief && totaal != null
+            ? <><span className="font-medium text-white">{aantal}</span> van {totaal} {eenheid}</>
+            : <>{totaal ?? aantal} {eenheid}</>}
+        </span>
+        {ietsActief && (
+          <button type="button" onClick={() => { if (tekst) overslaan.current = true; setTekst(""); ga(Object.fromEntries([["q", ""], ...filters.map((f) => [f.naam, ""])])); }}
+            className="text-goud-licht hover:underline">
+            Filters wissen
+          </button>
+        )}
       </div>
     </div>
   );

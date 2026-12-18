@@ -64,3 +64,10 @@ export function eenVan(filters: string[] | undefined, waarde: string | null | un
     return w === doel || w.startsWith(doel);
   });
 }
+
+/** Zoektekst plus de gekozen filters uit de URL (?status=actief) als één zoekopdracht. */
+export function zoekUitParams(p: Record<string, string | undefined>, sleutels: readonly string[]): string {
+  const delen = [p.q ?? ""];
+  for (const s of sleutels) if (p[s]) delen.push(`${s}:${p[s]}`);
+  return delen.join(" ").trim();
+}
