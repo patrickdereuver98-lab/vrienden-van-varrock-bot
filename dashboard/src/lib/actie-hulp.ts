@@ -17,7 +17,10 @@ export async function log(bericht: string, door: string, niveau = "info") {
   await db().from("bot_log").insert({ bericht: `${bericht} (door ${door})`.slice(0, 2000), niveau, bron: "dashboard" });
 }
 
-/** Voert `werk` uit na de toegangscheck; fouten worden een nette melding i.p.v. een crash. */
+/**
+ * Voert `werk` uit na de toegangscheck; fouten worden een nette melding i.p.v. een crash.
+ * `pad` is de pagina die daarna ververst; "*" ververst het hele dashboard.
+ */
 export async function beveiligd(
   pad: string,
   werk: (door: string) => Promise<ActieResultaat>,
@@ -26,7 +29,8 @@ export async function beveiligd(
   const door = await check(); // buiten try: redirect() moet kunnen doorgooien
   try {
     const resultaat = await werk(door);
-    revalidatePath(pad);
+    if (pad === "*") revalidatePath("/", "layout");
+    else revalidatePath(pad);
     return resultaat;
   } catch (e) {
     return fout(e instanceof Error ? e.message : "Er ging iets mis.");
