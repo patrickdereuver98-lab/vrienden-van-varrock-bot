@@ -24,8 +24,7 @@ from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
 from src.services.rank_engine import rank_up_dedupe_sleutel
 from src.services.teksten import tekst_of_standaard, vul_in
-from src.services.demper import Demper
-from src.services.wom_client import WomFout, WomPauze
+from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +34,6 @@ class Progressie(commands.Cog):
         self.bot = bot
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
-        self._demper = Demper()
         self.planner.start()
 
     def cog_unload(self) -> None:
@@ -75,10 +73,11 @@ class Progressie(commands.Cog):
                 levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
             except WomFout as fout:
                 await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
-                if self._demper.mag("wom_sync"):
-                    extra = (" De bot wacht nu even en probeert het daarna vanzelf opnieuw."
-                             if isinstance(fout, WomPauze) else "")
-                    await self._waarschuw(f"WOM-sync mislukt: {fout}.{extra}", inst)
+                log.warning("WOM-sync mislukt: %s", fout)
+                if self.bot.wom_demper.mag("wom"):
+                    tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
+                             else f"WOM-sync mislukt: {fout}.")
+                    await self._waarschuw(tekst, inst)
                 return f"Sync mislukt: {fout}"
             except Exception as fout:
                 # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.
@@ -87,7 +86,7 @@ class Progressie(commands.Cog):
                 await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs.",
                                          inst, niveau="fout")
                 return "Sync mislukt door een interne fout. Kijk in het logboek."
-            self._demper.reset("wom_sync")
+            self.bot.wom_demper.reset("wom")
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
             details = {
                 "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
@@ -133,12 +132,12 @@ class Progressie(commands.Cog):
         if m.soort == "max":
             tekst = await self.bot.gemini.schrijf_max(
                 FeitenMax(nm.rsn, mention, m.aantal_99s),
-                sjabloon=tekst_of_standaard("felicitatie_max", teksten), ai=inst.aan("ai_teksten"))
+                sjabloon=tekst_of_standaard("felicitatie_max", teksten), ai=inst.aan("ai_teksten"), prompts=teksten)
             e = embed(f"🏆 {nm.rsn} is MAX!", tekst)
         else:
             tekst = await self.bot.gemini.schrijf_99(
                 Feiten99(nm.rsn, mention, m.skill or "", m.aantal_99s),
-                sjabloon=tekst_of_standaard("felicitatie_99", teksten), ai=inst.aan("ai_teksten"))
+                sjabloon=tekst_of_standaard("felicitatie_99", teksten), ai=inst.aan("ai_teksten"), prompts=teksten)
             e = embed(f"🎉 99 {metric_label(m.skill or '')} voor {nm.rsn}!", tekst)
         bericht = await self.bot.stuur("gz", mention, embed=e, instellingen=inst)
         if bericht is None:
@@ -155,15 +154,15 @@ class Progressie(commands.Cog):
         for k in vlaggen:
             await self.bot.repo.werk_lid_bij(k.besluit.member_id, {"skip_auto_rank_until_eligible": False})
         tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}
-        sjabloon = tekst_of_standaard("rankup", await self.bot.teksten())
+        teksten = await self.bot.teksten()
         gepost = 0
         for k in promoties:
-            if await self._verwerk_promotie(k, tiers, inst, sjabloon):
+            if await self._verwerk_promotie(k, tiers, inst, teksten):
                 gepost += 1
         return f"Rank-check klaar: {gepost} rank-ups gemeld, {len(vlaggen)} 'te hoge rank'-vlaggen opgeheven."
 
     async def _verwerk_promotie(self, k: sync_service.RankKandidaat, tiers: dict, inst: Instellingen,
-                                sjabloon: str) -> bool:
+                                teksten: dict[str, str]) -> bool:
         b = k.besluit
         sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
         if inst.test_mode:
@@ -177,9 +176,14 @@ class Progressie(commands.Cog):
         discord_id = k.member.get("discord_id")
         wie = f"<@{discord_id}>" if discord_id else "(nog niet gekoppeld)"
         rsn = k.rsn or "onbekend"
-        e = embed(f"⬆️ Rank-up: {rsn}", vul_in(sjabloon, {
+        melding = vul_in(tekst_of_standaard("rankup", teksten), {
             "rsn": rsn, "wie": wie, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
-        }))
+        })
+        # Een feestelijke AI-zin erboven; zonder AI blijft alleen de vaste melding.
+        felicitatie = await self.bot.gemini.schrijf(
+            "rankup", {"rsn": rsn, "dagen": b.dagen_in_clan, "naar": b.naar_rank}, "",
+            ai=inst.aan("ai_teksten"), prompts=teksten, max_tokens=120)
+        e = embed(f"⬆️ Rank-up: {rsn}", f"{felicitatie}\n\n{melding}" if felicitatie else melding)
         bericht = await self.bot.stuur("ranks", None, embed=e, instellingen=inst)
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)

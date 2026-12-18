@@ -12,6 +12,7 @@ from discord.ext import commands
 
 from src.config import Config
 from src.db.repository import Repository
+from src.services.demper import Demper
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
 from src.services.wom_client import WomClient
@@ -37,6 +38,8 @@ class VvvBot(commands.Bot):
         self.config = config
         self.repo = repo
         self.wom = wom
+        # Eén demper voor alle WOM-storingsmeldingen (sync én events): hooguit één melding per uur.
+        self.wom_demper = Demper()
         self.gemini = gemini
         self.gestart_op = datetime.now(timezone.utc)
 

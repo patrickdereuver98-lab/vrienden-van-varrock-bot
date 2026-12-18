@@ -30,8 +30,7 @@ from src.services.gemini_writer import FeitenAankondiging, FeitenStand, stand_te
 from src.services.instellingen import Instellingen
 from src.services.leaderboard import podium
 from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
-from src.services.demper import Demper
-from src.services.wom_client import WomFout, WomPauze
+from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +61,6 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
-        self._demper = Demper()
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -215,9 +213,10 @@ class Events(commands.Cog):
         """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
         tekst = await self.bot.gemini.schrijf_aankondiging(
             FeitenAankondiging(ev.type, ev.title, ev.metric, wens),
-            ai=inst.aan("ai_teksten") if ai is None else ai,
+            ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
         )
-        e = embed(f"📣 [{ev.type}] {ev.title}", f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
+        e = embed(f"📣 [{ev.type}] {ev.title}",
+                  f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
         e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
@@ -255,7 +254,8 @@ class Events(commands.Cog):
             discord_event_id = await self._maak_discord_event(ev, inst)
             if discord_event_id:
                 await self.bot.repo.werk_event_bij(ev.id, {"discord_event_id": str(discord_event_id)})
-        bericht = await self.bot.stuur("events", None, embed=await self._aankondiging(ev, inst), instellingen=inst)
+        bericht = await self.bot.stuur("events", None, embed=await self._aankondiging(ev, inst),
+                                       instellingen=inst)
         if bericht:
             await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
             await self.bot.log_staff(f"📣 Event aangekondigd: [{ev.type}] {ev.title}", inst)
@@ -316,10 +316,13 @@ class Events(commands.Cog):
                 bericht = await self._post_trigger(ev, t.soort, inst, nu)
             except WomFout as fout:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
-                # Volgende ronde probeert het opnieuw; meld het staff hooguit eens per half uur.
-                if not isinstance(fout, WomPauze) and self._demper.mag(f"wom:{ev.id}"):
-                    await self.bot.log_staff(f"⚠️ WOM-fout bij {ev.title} ({t.soort.value}): {fout}", inst,
-                                             niveau="waarschuwing")
+                # Volgende ronde probeert het opnieuw (na de WOM-pauze); staff krijgt hooguit één
+                # WOM-melding per uur, gedeeld met de sync.
+                log.warning("WOM-fout bij %s (%s): %s", ev.title, t.soort.value, fout)
+                if self.bot.wom_demper.mag("wom"):
+                    tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
+                             else f"Uitslag van {ev.title} lukt nu niet: {fout}.")
+                    await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
                 return
             if bericht is None:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
@@ -335,24 +338,35 @@ class Events(commands.Cog):
         doel = metric_label(ev.metric)
         if soort == TriggerSoort.AANKONDIGING:
             return await self._kondig_aan(ev, inst)
+        teksten = await self.bot.teksten()
+        ai = inst.aan("ai_teksten")
+
+        async def kort(soort_ai: str, waarden: dict, fallback: str, emoji: str,
+                       wiki: bool = False) -> discord.Message | None:
+            tekst = await self.bot.gemini.schrijf(soort_ai, {"titel": ev.title, "doel": doel, **waarden},
+                                                  fallback, ai=ai, prompts=teksten, max_tokens=150)
+            tekst = tekst if tekst == fallback else f"{emoji} {tekst}"
+            if wiki:  # een uur van tevoren: link naar de wiki voor tips en gear
+                tekst += f"\n📖 Tips en gear: [{doel} op de OSRS Wiki](<{wiki_url(ev.metric)}>)"
+            return await self.bot.stuur("events", tekst, instellingen=inst)
+
         if soort == TriggerSoort.HERINNERING_START:
-            return await self.bot.stuur("events", (
+            return await kort("herinnering_start", {"minuten": inst.reminder_minutes}, (
                 f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
-                "Update je account nog even op Wise Old Man, dan telt alles mee.\n"
-                f"📖 Tips en gear: [{doel} op de OSRS Wiki](<{wiki_url(ev.metric)}>)"), instellingen=inst)
+                "Update je account nog even op Wise Old Man, dan telt alles mee."), "⏰",
+                wiki=True)
         if soort == TriggerSoort.START:
-            return await self.bot.stuur("events", f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.",
-                                        instellingen=inst)
+            return await kort("start", {}, f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.", "🚀")
         if soort == TriggerSoort.HERINNERING_EINDE:
             feiten = await self._feiten(ev, inst, eindstand=False)
             leider = feiten.stand.winnaars[0].rsn if feiten.stand.winnaars else "nog niemand"
-            return await self.bot.stuur("events", (
+            return await kort("herinnering_einde", {"minuten": inst.reminder_minutes, "leider": leider}, (
                 f"🏁 Laatste {inst.reminder_minutes} minuten van **{ev.title}**! {leider} staat nu bovenaan. "
-                "Tijd voor de eindsprint!"), instellingen=inst)
+                "Tijd voor de eindsprint!"), "🏁")
         if soort in (TriggerSoort.DAGELIJKSE_UPDATE, TriggerSoort.EINDE):
             eind = soort == TriggerSoort.EINDE
             feiten = await self._feiten(ev, inst, eindstand=eind)
-            tekst = await self.bot.gemini.schrijf_stand(feiten, ai=inst.aan("ai_teksten"))
+            tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
             titel = f"🏆 Uitslag {ev.title}" if eind else f"📊 Tussenstand {ev.title}"
             e = embed(titel, tekst)
             e.add_field(name="Stand", value=stand_tekst(feiten)[:1024], inline=False)
