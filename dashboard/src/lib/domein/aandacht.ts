@@ -1,0 +1,95 @@
+// Wat vraagt nu aandacht van staff? Puur rekenwerk, zodat het testbaar is en
+// Overzicht en Verbindingen dezelfde lijst tonen.
+
+export type Ernst = "fout" | "waarschuwing" | "info";
+export type AandachtActie =
+  | { soort: "taak"; taak: "wom_sync" | "rankcheck" | "test_bericht"; label: string }
+  | { soort: "link"; href: string; label: string };
+export type Aandachtspunt = { id: string; ernst: Ernst; titel: string; uitleg?: string; actie?: AandachtActie };
+
+export type AandachtInvoer = {
+  botOnline: boolean;
+  botOoitGezien: boolean;
+  testmodus: boolean;
+  syncAchter: boolean;
+  laatsteSyncMislukt: string | null; // foutmelding van de laatste sync-run, als die mislukte
+  rankupsTeLaat: number;
+  kanalenZonderId: string[];
+  wachtendeAanvragen: number; // alleen voor admins > 0
+  eventsZonderUitslag: string[]; // titels van events die voorbij zijn maar nog geen uitslag hebben
+  womSleutel: boolean | null;
+};
+
+/** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
+export function leesbareFout(fout: string): string {
+  if (/niet bereikbaar/i.test(fout)) return "Wise Old Man was niet bereikbaar. Probeer het straks opnieuw.";
+  return fout.replace(/WOM \/[^ ]+ /, "Wise Old Man ");
+}
+
+const VOLGORDE: Record<Ernst, number> = { fout: 0, waarschuwing: 1, info: 2 };
+
+export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
+  const p: Aandachtspunt[] = [];
+  if (!i.botOnline) {
+    p.push({
+      id: "bot", ernst: "fout",
+      titel: i.botOoitGezien ? "De bot is offline" : "De bot is nog nooit online geweest",
+      uitleg: "Zonder bot gebeurt er niets: geen syncs, felicitaties of events. Kijk in Railway of hij draait.",
+    });
+  }
+  if (i.wachtendeAanvragen > 0) {
+    p.push({
+      id: "aanvragen", ernst: "waarschuwing",
+      titel: `${i.wachtendeAanvragen} ${i.wachtendeAanvragen === 1 ? "aanvraag wacht" : "aanvragen wachten"} op goedkeuring`,
+      actie: { soort: "link", href: "/gebruikers", label: "Beoordelen" },
+    });
+  }
+  if (i.laatsteSyncMislukt) {
+    const limiet = /429|limiet/i.test(i.laatsteSyncMislukt);
+    p.push({
+      id: "sync-fout", ernst: "waarschuwing",
+      titel: limiet ? "Wise Old Man weigert tijdelijk (te veel verzoeken)" : "De laatste WOM-sync is mislukt",
+      uitleg: limiet
+        ? (i.womSleutel ? "De bot wacht even en probeert het daarna zelf opnieuw."
+          : "De bot probeert het zelf opnieuw. Een WOM API-sleutel in Railway voorkomt dit.")
+        : leesbareFout(i.laatsteSyncMislukt),
+      actie: limiet ? undefined : { soort: "taak", taak: "wom_sync", label: "Opnieuw proberen" },
+    });
+  } else if (i.syncAchter) {
+    p.push({
+      id: "sync", ernst: "waarschuwing", titel: "De WOM-sync loopt achter op schema",
+      actie: { soort: "taak", taak: "wom_sync", label: "Nu syncen" },
+    });
+  }
+  if (i.rankupsTeLaat > 0) {
+    p.push({
+      id: "rankups", ernst: "waarschuwing",
+      titel: `${i.rankupsTeLaat} ${i.rankupsTeLaat === 1 ? "lid heeft" : "leden hebben"} recht op een rank-up`,
+      uitleg: "Een rank-check zet ze op de juiste rank (in testmodus alleen een melding, geen rollen).",
+      actie: { soort: "taak", taak: "rankcheck", label: "Rank-check starten" },
+    });
+  }
+  for (const titel of i.eventsZonderUitslag) {
+    p.push({
+      id: `uitslag-${titel}`, ernst: "info", titel: `“${titel}” is voorbij, de uitslag volgt nog`,
+      uitleg: "De bot post de uitslag zodra Wise Old Man de stand geeft.",
+      actie: { soort: "link", href: "/events", label: "Events" },
+    });
+  }
+  if (i.kanalenZonderId.length) {
+    p.push({
+      id: "kanalen", ernst: "info",
+      titel: `Nog geen kanaal voor ${i.kanalenZonderId.map((k) => `#${k}`).join(", ")}`,
+      uitleg: "Zonder kanaal kan de bot die meldingen niet plaatsen.",
+      actie: { soort: "link", href: "/instellingen", label: "Instellen" },
+    });
+  }
+  if (i.testmodus) {
+    p.push({
+      id: "test", ernst: "info", titel: "Testmodus staat aan",
+      uitleg: "Meldingen gaan naar het testkanaal, nieuwe leden krijgen geen DM en rollen blijven ongewijzigd.",
+      actie: { soort: "link", href: "/instellingen", label: "Instellingen" },
+    });
+  }
+  return p.sort((a, b) => VOLGORDE[a.ernst] - VOLGORDE[b.ernst]);
+}
