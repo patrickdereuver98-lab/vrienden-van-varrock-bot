@@ -21,12 +21,12 @@ export async function slaTemplateOp(_: ActieResultaat, fd: FormData): Promise<Ac
     const naam = tekst(fd, "naam").slice(0, 60);
     const soort = tekst(fd, "soort") === "poll" ? "poll" : "bericht";
     const inhoud = String(fd.get("inhoud") ?? "").replace(/\r\n/g, "\n").trim();
-    if (!naam) return fout("Geef het template een naam.");
-    if (!inhoud) return fout("Het bericht is leeg.");
-    if (inhoud.length > 2000) return fout(`Het bericht is ${inhoud.length} tekens; Discord staat er 2000 toe.`);
+    if (!naam) return fout("Geef het template een naam.", "naam");
+    if (!inhoud) return fout("Het bericht is leeg.", "inhoud");
+    if (inhoud.length > 2000) return fout(`Het bericht is ${inhoud.length} tekens; Discord staat er 2000 toe.`, "inhoud");
     const { reacties, fout: reactieFout } = parseReacties(tekst(fd, "reacties"));
-    if (reactieFout) return fout(reactieFout);
-    if (soort === "poll" && reacties.length < 2) return fout("Een poll heeft minstens 2 reacties nodig om op te stemmen.");
+    if (reactieFout) return fout(reactieFout, "reacties");
+    if (soort === "poll" && reacties.length < 2) return fout("Een poll heeft minstens 2 reacties nodig om op te stemmen.", "reacties");
     const rij = { naam, soort, inhoud, reacties, updated_at: new Date().toISOString() };
     const res = id
       ? await db().from("bericht_templates").update(rij).eq("id", id)

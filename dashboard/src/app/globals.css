@@ -47,6 +47,9 @@ body {
     @apply w-full rounded-lg border border-paneel-rand bg-achtergrond px-3 py-2 text-sm text-tekst
       placeholder:text-tekst-3 transition focus:border-goud focus:outline-none focus:ring-2 focus:ring-goud/30;
   }
+  .veld[aria-invalid="true"] {
+    @apply border-rose-400 focus:border-rose-400 focus:ring-rose-400/30;
+  }
   .label {
     @apply mb-1.5 block text-xs font-medium text-tekst-2;
   }

@@ -7,11 +7,29 @@ import { db } from "@/lib/supabase/admin";
 
 // Gedeelde hulpjes voor de server actions (acties.ts en acties-accounts.ts).
 
-export type ActieResultaat = { ok: boolean; bericht: string } | null;
+/** `veld` = naam van het formulierveld waar de fout zit; het formulier zet daar de focus. */
+export type ActieResultaat = { ok: boolean; bericht: string; veld?: string } | null;
 
 export const tekst = (fd: FormData, naam: string) => String(fd.get(naam) ?? "").trim();
 export const ok = (bericht: string): ActieResultaat => ({ ok: true, bericht });
-export const fout = (bericht: string): ActieResultaat => ({ ok: false, bericht });
+export const fout = (bericht: string, veld?: string): ActieResultaat =>
+  (veld ? { ok: false, bericht, veld } : { ok: false, bericht });
+
+/** Fout die bij één formulierveld hoort. `beveiligd` maakt er een melding mét veld van. */
+export class VeldFout extends Error {
+  constructor(readonly veld: string, bericht: string) {
+    super(bericht);
+  }
+}
+
+/** Voert een controle uit en koppelt een eventuele fout aan het veld `veld`. */
+export function opVeld<T>(veld: string, werk: () => T): T {
+  try {
+    return werk();
+  } catch (e) {
+    throw new VeldFout(veld, e instanceof Error ? e.message : String(e));
+  }
+}
 
 export async function log(bericht: string, door: string, niveau = "info") {
   await db().from("bot_log").insert({ bericht: `${bericht} (door ${door})`.slice(0, 2000), niveau, bron: "dashboard" });
@@ -33,6 +51,7 @@ export async function beveiligd(
     else revalidatePath(pad);
     return resultaat;
   } catch (e) {
+    if (e instanceof VeldFout) return fout(e.message, e.veld);
     return fout(e instanceof Error ? e.message : "Er ging iets mis.");
   }
 }

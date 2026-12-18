@@ -62,9 +62,10 @@ export async function uitloggen() {
 export async function aanmelden(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const naam = normaliseerGebruikersnaam(tekst(fd, "naam"));
   const wachtwoord = String(fd.get("wachtwoord") ?? "");
-  const probleem = controleerGebruikersnaam(naam)
-    ?? controleerWachtwoord(wachtwoord, String(fd.get("herhaling") ?? ""), naam);
-  if (probleem) return fout(probleem);
+  const naamFout = controleerGebruikersnaam(naam);
+  if (naamFout) return fout(naamFout, "naam");
+  const wachtwoordFout = controleerWachtwoord(wachtwoord, String(fd.get("herhaling") ?? ""), naam);
+  if (wachtwoordFout) return fout(wachtwoordFout, "wachtwoord");
 
   try {
     const { count } = await db().from("dashboard_gebruikers")

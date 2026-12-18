@@ -128,7 +128,11 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                   {(e.status === "gepland" || e.status === "actief") && (
                     <ActieFormulier actie={annuleerEvent}>
                       <input type="hidden" name="id" value={e.id} />
-                      <Knop variant="secundair">Annuleren</Knop>
+                      <Knop variant="secundair" bevestig={{
+                        vraag: `${e.title} annuleren?`,
+                        uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+                        ja: "Event annuleren", nee: "Laten staan",
+                      }}>Annuleren</Knop>
                     </ActieFormulier>
                   )}
                 </td>

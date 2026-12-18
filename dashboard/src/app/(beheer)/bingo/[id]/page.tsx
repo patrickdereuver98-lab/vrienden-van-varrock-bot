@@ -145,7 +145,11 @@ export default async function BingoDetail({ params, searchParams }: {
             <ActieFormulier actie={bingoActie} className="flex gap-2">
               <input type="hidden" name="id" value={bingo.id} />
               <Knop naam="actie" waarde="kaarten" variant="secundair">Kaarten in Discord plaatsen</Knop>
-              <Knop naam="actie" waarde="stop" variant="gevaar">Stoppen</Knop>
+              <Knop naam="actie" waarde="stop" variant="gevaar" bevestig={{
+                vraag: `${bingo.titel} stoppen?`,
+                uitleg: "De bot verwerkt daarna geen nieuwe screenshots meer. Een gestopte bingo kun je niet opnieuw starten.",
+                ja: "Bingo stoppen", nee: "Laten lopen",
+              }}>Stoppen</Knop>
             </ActieFormulier>
           )}
         </div>
@@ -265,7 +269,11 @@ export default async function BingoDetail({ params, searchParams }: {
                 </ActieFormulier>
                 <ActieFormulier actie={slaAchtergrondOp}>
                   <input type="hidden" name="id" value={bingo.id} />
-                  <Knop naam="actie" waarde="verwijder" variant="gevaar">Plaatje verwijderen</Knop>
+                  <Knop naam="actie" waarde="verwijder" variant="gevaar" bevestig={{
+                    vraag: "Kaartplaatje verwijderen?",
+                    uitleg: "De bot tekent de kaart daarna weer zelf. De tegels blijven staan.",
+                    ja: "Plaatje verwijderen", nee: "Bewaren",
+                  }}>Plaatje verwijderen</Knop>
                 </ActieFormulier>
               </div>
             )}
@@ -292,7 +300,11 @@ export default async function BingoDetail({ params, searchParams }: {
                       <ActieFormulier actie={verwijderTeam}>
                         <input type="hidden" name="id" value={t.id} />
                         <input type="hidden" name="bingo_id" value={bingo.id} />
-                        <button type="submit" className="text-rose-300 hover:text-rose-200">Verwijderen</button>
+                        <Knop variant="gevaar" bevestig={{
+                          vraag: `${t.naam} verwijderen?`,
+                          uitleg: "Leden van dit team horen daarna bij geen team meer. Dit kun je niet terugdraaien.",
+                          ja: "Team verwijderen", nee: "Bewaren",
+                        }}>Verwijderen</Knop>
                       </ActieFormulier>
                     )}
                   </div>
@@ -333,7 +345,11 @@ export default async function BingoDetail({ params, searchParams }: {
             {bingo.status !== "actief" && (
               <ActieFormulier actie={verwijderBingo} className="mt-6 border-t border-paneel-rand pt-4">
                 <input type="hidden" name="id" value={bingo.id} />
-                <Knop variant="gevaar">Bingo verwijderen</Knop>
+                <Knop variant="gevaar" bevestig={{
+                  vraag: `${bingo.titel} verwijderen?`,
+                  uitleg: "De kaart, de teams en alle inzendingen gaan weg. Dit kun je niet terugdraaien.",
+                  ja: "Bingo verwijderen", nee: "Bewaren",
+                }}>Bingo verwijderen</Knop>
               </ActieFormulier>
             )}
           </Kaart>

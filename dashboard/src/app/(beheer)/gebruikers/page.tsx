@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop, type Bevestiging } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { beheerGebruiker } from "@/lib/acties-accounts";
 import { vereisAdmin } from "@/lib/auth";
@@ -9,14 +9,14 @@ import { toonTijd } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Gebruikers" };
 
-type Knoppen = { actie: string; label: string; variant?: "primair" | "secundair" | "gevaar" }[];
+type Knoppen = { actie: string; label: string; variant?: "primair" | "secundair" | "gevaar"; bevestig?: Bevestiging }[];
 
 function Acties({ id, knoppen }: { id: string; knoppen: Knoppen }) {
   return (
     <ActieFormulier actie={beheerGebruiker} className="flex flex-wrap gap-2">
       <input type="hidden" name="id" value={id} />
       {knoppen.map((k) => (
-        <Knop key={k.actie} naam="actie" waarde={k.actie} variant={k.variant ?? "secundair"}>{k.label}</Knop>
+        <Knop key={k.actie} naam="actie" waarde={k.actie} variant={k.variant ?? "secundair"} bevestig={k.bevestig}>{k.label}</Knop>
       ))}
     </ActieFormulier>
   );
@@ -64,7 +64,11 @@ export default async function GebruikersPagina() {
                     g.rol === "admin"
                       ? { actie: "beheerder", label: "Maak beheerder" }
                       : { actie: "admin", label: "Maak admin" },
-                    { actie: "weigeren", label: "Toegang intrekken", variant: "gevaar" },
+                    { actie: "weigeren", label: "Toegang intrekken", variant: "gevaar", bevestig: {
+                      vraag: `Toegang van ${g.gebruikersnaam} intrekken?`,
+                      uitleg: `${g.gebruikersnaam} kan dan direct niet meer inloggen. Je kunt later weer goedkeuren onder "Geweigerd of ingetrokken".`,
+                      ja: "Toegang intrekken", nee: "Toegang houden",
+                    } },
                   ]} />
                 )}</td>
               </tr>
@@ -80,7 +84,11 @@ export default async function GebruikersPagina() {
                 <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
                 <td><Acties id={g.user_id} knoppen={[
                   { actie: "goedkeuren", label: "Alsnog goedkeuren" },
-                  { actie: "verwijderen", label: "Account verwijderen", variant: "gevaar" },
+                  { actie: "verwijderen", label: "Account verwijderen", variant: "gevaar", bevestig: {
+                    vraag: `Account ${g.gebruikersnaam} verwijderen?`,
+                    uitleg: "Het account verdwijnt helemaal. Wil diegene later weer toegang, dan moet er een nieuwe aanvraag komen.",
+                    ja: "Account verwijderen", nee: "Bewaren",
+                  } },
                 ]} /></td>
               </tr>
             ))}
