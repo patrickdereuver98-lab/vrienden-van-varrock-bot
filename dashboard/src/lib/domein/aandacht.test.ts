@@ -46,3 +46,11 @@ describe("aandachtspunten", () => {
     expect(aandachtspunten({ ...rustig, rankupsTeLaat: 2 })[0].titel).toBe("2 leden hebben recht op een rank-up");
   });
 });
+
+describe("bingo", () => {
+  it("meldt screenshots die op beoordeling wachten", () => {
+    const p = aandachtspunten({ ...rustig, bingoTeBeoordelen: 2 });
+    expect(p[0].titel).toBe("2 bingo-screenshots wachten op beoordeling");
+    expect(aandachtspunten({ ...rustig, bingoTeBeoordelen: 0 })).toEqual([]);
+  });
+});

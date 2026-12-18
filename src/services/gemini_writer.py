@@ -176,6 +176,37 @@ class GeminiWriter:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
         return None
 
+    async def lees_afbeelding(self, functie: str, afbeelding: bytes, mime: str, opdracht: str,
+                              max_tokens: int = 400) -> str | None:
+        """Laat Gemini een afbeelding bekijken en JSON teruggeven. None bij geen key, fout of timeout.
+
+        Wat er met het antwoord gebeurt, beslist de aanroeper deterministisch (zie bingo_engine).
+        """
+        if self._client is None:
+            log.info("AI %s: overgeslagen (geen key)", functie)
+            return None
+        try:
+            from google.genai import types
+            config = types.GenerateContentConfig(
+                temperature=0.0,
+                max_output_tokens=max_tokens,
+                response_mime_type="application/json",
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            )
+            inhoud = [types.Part.from_bytes(data=afbeelding, mime_type=mime), opdracht]
+            antwoord = await asyncio.wait_for(
+                self._client.aio.models.generate_content(model=self.model, contents=inhoud, config=config),
+                timeout=self.timeout * 2,
+            )
+            tekst = (getattr(antwoord, "text", None) or "").strip()
+            log.info("AI %s model=%s status=%s lengte=%d", functie, self.model, "ok" if tekst else "leeg", len(tekst))
+            return tekst or None
+        except TimeoutError:
+            log.warning("AI %s model=%s status=timeout", functie, self.model)
+        except Exception as fout:
+            log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
+        return None
+
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
                       moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None) -> str:

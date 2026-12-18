@@ -226,6 +226,50 @@ class Repository:
                      .order("starts_at").execute())
         return res.data
 
+    # ------------------------------------------------------------------ bingo
+    async def actieve_bingo(self) -> dict[str, Any] | None:
+        res = await self.db.table("bingos").select("*").eq("status", "actief").limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def bingo(self, bingo_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("bingos").select("*").eq("id", bingo_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def bingo_details(self, bingo_id: str) -> tuple[list[dict], list[dict], list[dict]]:
+        """(vakjes, teams, inzendingen zonder afgekeurde) van een bingo."""
+        vakjes = await (self.db.table("bingo_vakjes").select("*").eq("bingo_id", bingo_id)
+                        .order("positie").execute())
+        teams = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
+        inz = await (self.db.table("bingo_inzendingen")
+                     .select("id,team_id,vakje_id,status,naam,created_at,channel_id,message_id")
+                     .eq("bingo_id", bingo_id).neq("status", "afgekeurd").execute())
+        return vakjes.data, teams.data, inz.data
+
+    async def maak_inzending(self, velden: dict[str, Any]) -> dict[str, Any] | None:
+        """Nieuwe inzending; None als dezelfde screenshot al eerder is ingediend (unieke hash)."""
+        res = await self.db.table("bingo_inzendingen").upsert(
+            velden, on_conflict="bingo_id,hash", ignore_duplicates=True).execute()
+        return res.data[0] if res.data else None
+
+    async def inzending(self, inzending_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("bingo_inzendingen").select("*").eq("id", inzending_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("bingo_inzendingen").update(velden).eq("id", inzending_id).execute()
+
+    async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
+        await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def upload_screenshot(self, pad: str, data: bytes, mime: str) -> bool:
+        """Screenshot in de (privé) storage-bucket `bingo`; Discord-links verlopen na een dag."""
+        try:
+            await self.db.storage.from_("bingo").upload(pad, data, {"content-type": mime, "upsert": "true"})
+            return True
+        except Exception as fout:
+            log.warning("Screenshot niet opgeslagen: %s", type(fout).__name__)
+            return False
+
     # ------------------------------------------------------------------ dashboard: taken en hartslag
     async def hartslag(self, velden: dict[str, Any]) -> None:
         await self.db.table("bot_status").upsert({"id": 1, "laatst_gezien": _nu_iso(), **velden}).execute()
