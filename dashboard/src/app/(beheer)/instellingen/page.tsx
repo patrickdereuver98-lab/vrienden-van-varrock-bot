@@ -108,15 +108,18 @@ export default async function InstellingenPagina() {
               <tr key={t.name}>
                 <td className="font-medium">{t.name}</td>
                 <td className="text-slate-400">{t.is_endpoint ? "eind/speciaal" : t.is_auto ? "automatisch" : "speciaal"}</td>
-                <td colSpan={3}>
-                  <ActieFormulier actie={slaRankOp} className="flex flex-wrap items-center gap-3">
+                <td colSpan={3} data-label="">
+                  <ActieFormulier actie={slaRankOp} className="flex flex-wrap items-center justify-end gap-3 sm:justify-start">
                     <input type="hidden" name="naam" value={t.name} />
                     {t.is_auto ? (
-                      <input name="min_days" type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
-                        className="veld w-28" aria-label={`Dagen voor ${t.name}`} />
-                    ) : <span className="w-28 text-slate-500">—</span>}
+                      <label className="flex items-center gap-2">
+                        <input name="min_days" type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
+                          className="veld w-24 sm:w-28" aria-label={`Dagen voor ${t.name}`} />
+                        <span className="text-xs text-slate-500 sm:hidden">dagen</span>
+                      </label>
+                    ) : <span className="hidden w-28 text-slate-500 sm:inline">—</span>}
                     <input name="discord_role_id" defaultValue={t.discord_role_id ?? ""} placeholder="Rol-ID"
-                      className="veld w-56 font-mono" aria-label={`Rol-ID voor ${t.name}`} />
+                      className="veld w-40 font-mono sm:w-56" aria-label={`Rol-ID voor ${t.name}`} />
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
                 </td>

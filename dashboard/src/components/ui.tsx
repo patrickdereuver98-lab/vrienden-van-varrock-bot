@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 export function PaginaKop({ titel, uitleg, children }: { titel: string; uitleg?: string; children?: ReactNode }) {
   return (
@@ -55,15 +55,38 @@ export function Badge({ soort = "neutraal", children }: { soort?: BadgeSoort; ch
   );
 }
 
+type MetKinderen = { children?: ReactNode };
+
+/** Geeft elke <td> het label van zijn kolom mee, zodat de tabel op een telefoon als kaartjes kan stapelen. */
+function metLabels(knopen: ReactNode, koppen: string[]): ReactNode {
+  return Children.map(knopen, (knoop) => {
+    if (!isValidElement<MetKinderen>(knoop)) return knoop;
+    if (knoop.type === "tr") {
+      let kolom = 0;
+      const cellen = Children.map(knoop.props.children, (cel) => {
+        if (!isValidElement<{ "data-label"?: string; colSpan?: number }>(cel) || cel.type !== "td") return cel;
+        const label = koppen[kolom] ?? "";
+        kolom += cel.props.colSpan ?? 1;
+        if (cel.props["data-label"] !== undefined) return cel; // de pagina koos zelf een label
+        return cloneElement(cel as ReactElement<{ "data-label"?: string }>, { "data-label": label });
+      });
+      return cloneElement(knoop, undefined, cellen);
+    }
+    // Fragmenten en andere wrappers: naar binnen kijken.
+    return knoop.props.children !== undefined ? cloneElement(knoop, undefined, metLabels(knoop.props.children, koppen)) : knoop;
+  });
+}
+
+/** Tabel die op brede schermen een gewone tabel is en op een telefoon per rij een kaartje wordt. */
 export function Tabel({ koppen, children, leeg }: { koppen: string[]; children: ReactNode; leeg?: boolean }) {
   if (leeg) return <p className="text-sm text-slate-500">Niets om te tonen.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+    <div className="-mx-1 overflow-x-auto px-1">
+      <table className="tabel-stapel w-full text-left text-sm">
         <thead className="border-b border-paneel-rand text-xs uppercase tracking-wide text-slate-400">
-          <tr>{koppen.map((k) => <th key={k} className="whitespace-nowrap px-3 py-2 font-medium">{k}</th>)}</tr>
+          <tr>{koppen.map((k, i) => <th key={`${k}-${i}`} className="whitespace-nowrap px-3 py-2 font-medium">{k}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-paneel-rand/60 [&_td]:px-3 [&_td]:py-2">{children}</tbody>
+        <tbody className="divide-y divide-paneel-rand/60 [&_td]:px-3 [&_td]:py-2">{metLabels(children, koppen)}</tbody>
       </table>
     </div>
   );
