@@ -23,3 +23,22 @@ body {
     @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400;
   }
 }
+
+/* Tabellen op een telefoon: elke rij wordt een kaartje met het kolomlabel links en de waarde rechts. */
+@media (max-width: 639px) {
+  .tabel-stapel thead { display: none; }
+  .tabel-stapel, .tabel-stapel tbody { display: block; }
+  .tabel-stapel tr { display: block; padding: 0.5rem 0; }
+  .tabel-stapel td {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 0.3rem 0.25rem !important; text-align: right; white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .tabel-stapel td::before {
+    content: attr(data-label); flex-shrink: 0; text-align: left;
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #94a3b8;
+  }
+  .tabel-stapel td[data-label=""]::before { content: none; }
+  .tabel-stapel td[data-label=""] { justify-content: flex-end; }
+  .tabel-stapel td:first-child { font-size: 0.95rem; }
+}

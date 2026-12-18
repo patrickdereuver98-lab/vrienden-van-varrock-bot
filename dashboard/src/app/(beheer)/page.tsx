@@ -16,6 +16,25 @@ const SOORTEN: Record<string, string> = {
   event_herinnering_einde: "Herinnering einde", event_einde: "Uitslag",
 };
 
+const RUN_SOORTEN: Record<string, string> = { wom_sync: "WOM-sync", excel_import: "Excel-import", rank_check: "Rank-check" };
+const DETAIL_LABELS: Record<string, string> = {
+  wom_leden: "leden in WOM", nieuw: "nieuw", niet_meer_in_wom: "uit WOM", teruggekeerd: "terug",
+  accounts: "accounts", baseline: "nulmeting", nieuwe_mijlpalen: "nieuwe 99's/max",
+};
+
+/** Sync-details in gewone taal; een foutmelding zonder technische paden. */
+function runDetails(details: Record<string, unknown> | null): string {
+  if (!details) return "";
+  if (typeof details.fout === "string") {
+    return details.fout.includes("429") || details.fout.includes("limiet")
+      ? "Wise Old Man had het te druk (limiet bereikt)"
+      : details.fout.replace(/WOM \/[^ ]+ /, "Wise Old Man ");
+  }
+  return Object.entries(details)
+    .filter(([, v]) => v !== 0)
+    .map(([k, v]) => `${v} ${DETAIL_LABELS[k] ?? k}`).join(" · ");
+}
+
 export default async function OverzichtPagina() {
   await vereisBeheerder();
   const [inst, leden, tiers, events, rankups, meldingen, runs, status] = await Promise.all([
@@ -45,7 +64,7 @@ export default async function OverzichtPagina() {
         </Melding>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
         <Kerncijfer label="Bot" waarde={online ? "🟢 Online" : "🔴 Offline"}
           toelichting={status ? `Laatst gezien ${geleden(status.laatst_gezien)}` : "Nog nooit gezien"} />
         <Kerncijfer label="Actieve leden" waarde={actief.length} />
@@ -55,7 +74,7 @@ export default async function OverzichtPagina() {
         <Kerncijfer label="Laatste WOM-sync" waarde={toonTijd(inst.last_wom_sync as string | null, "kort")} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
         <Kaart titel="Rank-ups (laatste 30 dagen)">
           <Tabel koppen={["Wanneer", "RSN", "Van", "Naar", "Door"]} leeg={!rankups.length}>
             {rankups.map((r, i) => (
@@ -68,13 +87,13 @@ export default async function OverzichtPagina() {
           </Tabel>
         </Kaart>
 
-        <Kaart titel="Rank-ups in de komende 14 dagen">
-          <Tabel koppen={["Datum", "RSN", "Nu", "Wordt", ""]} leeg={!binnenkort.length}>
+        <Kaart titel={`Rank-ups: te laat en komende 14 dagen (${binnenkort.length})`}>
+          <Tabel koppen={["Vanaf", "RSN", "Nu", "Wordt", ""]} leeg={!binnenkort.length}>
             {binnenkort.slice(0, 25).map((b) => (
               <tr key={b.lid.id}>
                 <td className="whitespace-nowrap text-slate-400">{toonTijd(`${b.datum}T12:00:00Z`, "datum")}</td>
                 <td className="font-medium">{b.lid.rsn ?? "?"}</td><td>{b.lid.current_rank}</td><td>{b.rank}</td>
-                <td>{b.datum <= vandaag ? <Badge soort="waarschuwing">wacht op rank-check</Badge> : null}</td>
+                <td>{b.datum <= vandaag ? <Badge soort="waarschuwing">te laat</Badge> : <Badge>gepland</Badge>}</td>
               </tr>
             ))}
           </Tabel>
@@ -86,7 +105,7 @@ export default async function OverzichtPagina() {
               <tr key={m.dedupe_key}>
                 <td className="whitespace-nowrap text-slate-400">{toonTijd(m.created_at, "kort")}</td>
                 <td>{m.dedupe_key.startsWith("test:") && "🧪 "}{SOORTEN[m.kind] ?? m.kind}</td>
-                <td>{String(m.payload?.rsn ?? m.payload?.naar ?? "")}</td>
+                <td>{String(m.payload?.rsn ?? m.payload?.naar ?? "—")}</td>
               </tr>
             ))}
           </Tabel>
@@ -97,11 +116,9 @@ export default async function OverzichtPagina() {
             {runs.map((r) => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap text-slate-400">{toonTijd(r.started_at, "kort")}</td>
-                <td>{r.kind}</td>
+                <td>{RUN_SOORTEN[r.kind] ?? r.kind}</td>
                 <td><Badge soort={r.status === "ok" ? "goed" : r.status === "fout" ? "fout" : "waarschuwing"}>{r.status}</Badge></td>
-                <td className="text-xs text-slate-400">
-                  {Object.entries(r.details ?? {}).map(([k, v]) => `${k}: ${v}`).join(" · ")}
-                </td>
+                <td className="text-xs text-slate-400">{runDetails(r.details)}</td>
               </tr>
             ))}
           </Tabel>
