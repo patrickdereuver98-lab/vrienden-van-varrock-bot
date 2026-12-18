@@ -24,8 +24,7 @@ from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
 from src.services.rank_engine import rank_up_dedupe_sleutel
 from src.services.teksten import tekst_of_standaard, vul_in
-from src.services.demper import Demper
-from src.services.wom_client import WomFout, WomPauze
+from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +34,6 @@ class Progressie(commands.Cog):
         self.bot = bot
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
-        self._demper = Demper()
         self.planner.start()
 
     def cog_unload(self) -> None:
@@ -75,10 +73,11 @@ class Progressie(commands.Cog):
                 levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
             except WomFout as fout:
                 await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
-                if self._demper.mag("wom_sync"):
-                    extra = (" De bot wacht nu even en probeert het daarna vanzelf opnieuw."
-                             if isinstance(fout, WomPauze) else "")
-                    await self._waarschuw(f"WOM-sync mislukt: {fout}.{extra}", inst)
+                log.warning("WOM-sync mislukt: %s", fout)
+                if self.bot.wom_demper.mag("wom"):
+                    tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
+                             else f"WOM-sync mislukt: {fout}.")
+                    await self._waarschuw(tekst, inst)
                 return f"Sync mislukt: {fout}"
             except Exception as fout:
                 # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.
@@ -87,7 +86,7 @@ class Progressie(commands.Cog):
                 await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs.",
                                          inst, niveau="fout")
                 return "Sync mislukt door een interne fout. Kijk in het logboek."
-            self._demper.reset("wom_sync")
+            self.bot.wom_demper.reset("wom")
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
             details = {
                 "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),

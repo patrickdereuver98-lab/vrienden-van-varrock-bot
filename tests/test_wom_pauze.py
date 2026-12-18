@@ -62,3 +62,26 @@ def test_demper_laat_eens_per_interval_door():
     assert d.mag("x")
     d.reset("x")
     assert d.mag("x")
+
+
+def test_onbereikbaar_na_alle_pogingen_start_ook_pauze(monkeypatch):
+    async def run():
+        async def geen_slaap(_):
+            return None
+        monkeypatch.setattr(asyncio, "sleep", geen_slaap)
+        c, gezien = _client([503, 503, 503, 503])
+        with pytest.raises(WomPauze):
+            await c._get("/groups/1")
+        assert len(gezien) == 4
+        assert c.pauze_resterend > 0
+        with pytest.raises(WomPauze):
+            await c._get("/groups/1/gained")
+        assert len(gezien) == 4  # ook het event-pad wacht de pauze af
+        await c.sluit()
+    asyncio.run(run())
+
+
+def test_wom_melding_is_leesbaar():
+    from src.services.wom_client import wom_melding
+    tekst = wom_melding(600)
+    assert "10 min" in tekst and "WOM_API_KEY" in tekst and "/groups" not in tekst
