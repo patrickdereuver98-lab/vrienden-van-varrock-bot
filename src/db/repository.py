@@ -137,6 +137,19 @@ class Repository:
                 return uit
             start += 1000
 
+    async def skill_ervaring(self) -> dict[str, dict[str, int]]:
+        """{account_id: {skill: experience}} voor alle accounts (gepagineerd)."""
+        uit: dict[str, dict[str, int]] = {}
+        start = 0
+        while True:
+            res = await (self.db.table("skill_levels").select("account_id,skill,experience")
+                         .range(start, start + 999).execute())
+            for r in res.data:
+                uit.setdefault(r["account_id"], {})[r["skill"]] = int(r["experience"] or 0)
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
     async def sla_levels_op(self, rijen: list[dict[str, Any]]) -> None:
         for i in range(0, len(rijen), 500):
             await self.db.table("skill_levels").upsert(rijen[i:i + 500]).execute()

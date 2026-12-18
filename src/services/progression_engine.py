@@ -31,6 +31,20 @@ def skills_op_99(levels: dict[str, int]) -> set[str]:
     return {s for s in SKILLS if levels.get(s, 0) >= MAX_LEVEL}
 
 
+XP_99 = 13_034_431
+
+
+def skills_dicht_bij_99(xp_per_account: dict[str, dict[str, int]], marge: int = 500_000) -> list[str]:
+    """Skills waarin minstens één account minder dan `marge` XP van 99 af zit.
+
+    Alleen die skills hoeven tussen de dagelijkse syncs door vaker gecheckt te worden;
+    wie verder weg zit, haalt 99 niet binnen een uur en wordt door de dagelijkse sync gezien.
+    """
+    dichtbij = {skill for xp in xp_per_account.values() for skill, ervaring in xp.items()
+                if XP_99 - marge <= ervaring < XP_99}
+    return [s for s in SKILLS if s in dichtbij]
+
+
 def is_max(levels: dict[str, int]) -> bool:
     return all(levels.get(s, 0) >= MAX_LEVEL for s in SKILLS)
 
