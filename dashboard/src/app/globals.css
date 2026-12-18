@@ -1,24 +1,40 @@
 @import "tailwindcss";
 
 /*
- * Designsysteem VvV-dashboard (donker thema).
- * - Oppervlakken: achtergrond < paneel < paneel-hoog (oplopend licht).
- * - Tekst: tekst (primair), tekst-2 (secundair, 8:1), tekst-3 (hulptekst, 6:1) — alle >= 4.5:1 op paneel.
- * - Goud is merk + primaire actie. Status gaat via vaste statuskleuren mét tekst of icoon.
- * - Reeks: gevalideerde grafiekkleur (dataviz-validator, donker vlak #121722).
+ * Designsysteem VvV-dashboard (donker thema, warm, afgeleid van het schild in het logo).
+ * Zie dashboard/plan.md, hoofdstuk 6. Contrast gemeten op paneel (#17130f).
+ * - Oppervlakken: achtergrond < paneel < paneel-hoog. Randen: rand (decoratief), rand-veld (>= 3:1, bedieningselementen).
+ * - Tekst: tekst 15:1, tekst-2 8,8:1, tekst-3 6:1.
+ * - Goud = merk + de ene primaire actie per scherm. Schild (wijnrood) alleen voor merkvlakken, nooit als status.
+ * - Status: goed, let-op, fout, info (alle >= 7:1), altijd met icoon of woord erbij.
+ * - Reeks: grafiekkleur (>= 3:1 op het donkere vlak).
  */
 @theme {
   --color-goud: #d4ae3b;
   --color-goud-licht: #e8c75c;
+  --color-schild: #4a1405;
+  --color-schild-donker: #2a0a03;
   --color-reeks: #b8902a;
-  --color-reeks-zacht: #3a3220;
-  --color-achtergrond: #0b0e14;
-  --color-paneel: #121722;
-  --color-paneel-hoog: #18202d;
-  --color-paneel-rand: #232c3b;
-  --color-tekst: #e8eaee;
-  --color-tekst-2: #a7b0bf;
-  --color-tekst-3: #8b96a8;
+  --color-reeks-zacht: #3a2f1c;
+  --color-achtergrond: #0f0c0a;
+  --color-paneel: #17130f;
+  --color-paneel-hoog: #211b16;
+  --color-paneel-rand: #3a3028;
+  --color-rand-veld: #74665a;
+  --color-tekst: #efe9e1;
+  --color-tekst-2: #bcb1a3;
+  --color-tekst-3: #9d9183;
+  --color-goed: #5fcf8a;
+  --color-let-op: #f0a04b;
+  --color-fout: #f47a80;
+  --color-fout-vlak: #a92f37;
+  --color-info: #72b8f0;
+  --color-brons: #c08457;
+  --color-zilver: #c0c6cc;
+
+  --text-hulp: 0.8125rem;
+  --text-hulp--line-height: 1.25rem;
+
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -37,18 +53,19 @@ body {
   outline-offset: 2px;
 }
 
+/* Knoppen: 44 px hoog op een telefoon (vingers), 40 px op desktop. */
 @utility knop {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
-    disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
+    sm:min-h-10 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @layer components {
   .veld {
-    @apply w-full rounded-lg border border-paneel-rand bg-achtergrond px-3 py-2 text-sm text-tekst
+    @apply min-h-11 w-full rounded-lg border border-rand-veld bg-achtergrond sm:min-h-10 px-3 py-2 text-sm text-tekst
       placeholder:text-tekst-3 transition focus:border-goud focus:outline-none focus:ring-2 focus:ring-goud/30;
   }
   .veld[aria-invalid="true"] {
-    @apply border-rose-400 focus:border-rose-400 focus:ring-rose-400/30;
+    @apply border-fout focus:border-fout focus:ring-fout/30;
   }
   .label {
     @apply mb-1.5 block text-xs font-medium text-tekst-2;
@@ -57,10 +74,21 @@ body {
     @apply knop bg-goud text-black hover:bg-goud-licht;
   }
   .knop-secundair {
-    @apply knop border border-paneel-rand bg-paneel-hoog text-tekst hover:border-tekst-3;
+    @apply knop border border-rand-veld bg-paneel-hoog text-tekst hover:border-tekst-3;
   }
+  /* In een lijst: rustig, met rode tekst. Pas in de bevestiging een gevuld rood vlak (knop-gevaar-vol). */
   .knop-gevaar {
-    @apply knop bg-rose-600 text-white hover:bg-rose-500;
+    @apply knop border border-fout/50 text-fout hover:border-fout hover:bg-fout/10;
+  }
+  .knop-gevaar-vol {
+    @apply knop bg-fout-vlak text-white hover:bg-fout-vlak/85;
+  }
+  .knop-ghost {
+    @apply knop text-tekst-2 hover:bg-white/5 hover:text-white;
+  }
+  /* Kleine knop voor acties in tabellen op desktop; op een telefoon blijft hij 44 px. */
+  .knop-klein {
+    @apply px-3 py-1 sm:min-h-8;
   }
 }
 

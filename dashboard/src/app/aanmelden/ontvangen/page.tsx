@@ -13,7 +13,7 @@ export default async function AanvraagOntvangen({ searchParams }: { searchParams
     <AuthKader uitleg="Bedankt voor je aanvraag!">
       <div className="space-y-4 text-center">
         <div className="text-4xl" aria-hidden>✅</div>
-        <p className="text-sm text-slate-200">
+        <p className="text-sm text-tekst-2">
           {geldig ? <>Je account <strong className="text-white">{naam}</strong> is aangemaakt</> : "Je account is aangemaakt"}{" "}
           en wacht op goedkeuring van een admin.
         </p>

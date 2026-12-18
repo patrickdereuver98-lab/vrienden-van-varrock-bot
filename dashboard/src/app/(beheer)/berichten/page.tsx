@@ -25,7 +25,7 @@ function Stemmen({ bericht }: { bericht: VerzondenBericht }) {
           <Emoji tekst={r.emoji} /> {r.stemmen}
         </span>
       ))}
-      <span className="text-xs text-tekst-3">{u.totaal} totaal</span>
+      <span className="text-hulp text-tekst-3">{u.totaal} totaal</span>
     </span>
   );
 }
@@ -99,7 +99,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
                 {b.message_id && b.reacties.length > 0 && (
                   <ActieFormulier actie={telStemmen}>
                     <input type="hidden" name="id" value={b.id} />
-                    <Knop variant="secundair">Stemmen tellen</Knop>
+                    <Knop variant="secundair" klein>Stemmen tellen</Knop>
                   </ActieFormulier>
                 )}
               </td>

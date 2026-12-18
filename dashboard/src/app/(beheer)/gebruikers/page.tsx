@@ -16,7 +16,7 @@ function Acties({ id, knoppen }: { id: string; knoppen: Knoppen }) {
     <ActieFormulier actie={beheerGebruiker} className="flex flex-wrap gap-2">
       <input type="hidden" name="id" value={id} />
       {knoppen.map((k) => (
-        <Knop key={k.actie} naam="actie" waarde={k.actie} variant={k.variant ?? "secundair"} bevestig={k.bevestig}>{k.label}</Knop>
+        <Knop key={k.actie} naam="actie" waarde={k.actie} variant={k.variant ?? "secundair"} bevestig={k.bevestig} klein>{k.label}</Knop>
       ))}
     </ActieFormulier>
   );
@@ -59,7 +59,7 @@ export default async function GebruikersPagina() {
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
                 <td><Badge soort={g.rol === "admin" ? "goud" : "neutraal"}>{g.rol}</Badge></td>
                 <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
-                <td>{g.user_id === ik.userId ? <span className="text-xs text-tekst-3">dit ben jij</span> : (
+                <td>{g.user_id === ik.userId ? <span className="text-hulp text-tekst-3">dit ben jij</span> : (
                   <Acties id={g.user_id} knoppen={[
                     g.rol === "admin"
                       ? { actie: "beheerder", label: "Maak beheerder" }

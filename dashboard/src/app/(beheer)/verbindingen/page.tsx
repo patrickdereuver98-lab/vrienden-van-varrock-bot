@@ -109,7 +109,7 @@ export default async function VerbindingenPagina() {
               </ActieFormulier>
             ))}
           </div>
-          {!online && <p className="mt-3 text-sm text-orange-300">De bot is offline; taken starten kan zodra hij weer draait.</p>}
+          {!online && <p className="mt-3 text-sm text-let-op">De bot is offline; taken starten kan zodra hij weer draait.</p>}
         </Kaart>
 
         <Kaart titel="Recente taken" className="xl:col-span-2">
@@ -133,7 +133,7 @@ export default async function VerbindingenPagina() {
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.started_at, "kort")}</td>
                 <td>{RUN_SOORTEN[r.kind] ?? r.kind}</td>
                 <td><Badge soort={r.status === "ok" ? "goed" : r.status === "fout" ? "fout" : "waarschuwing"}>{r.status}</Badge></td>
-                <td className="text-xs text-tekst-2">{runDetails(r.details)}</td>
+                <td className="text-hulp text-tekst-2">{runDetails(r.details)}</td>
               </tr>
             ))}
           </Tabel>

@@ -23,11 +23,11 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
     <section className="rounded-lg border border-paneel-rand bg-paneel p-5">
       <div className="mb-1 flex items-center justify-between gap-2">
         <h2 className="font-semibold text-white">{definitie.titel}</h2>
-        <span className="text-xs text-tekst-3">{info}</span>
+        <span className="text-hulp text-tekst-3">{info}</span>
       </div>
       <p className="mb-3 text-sm text-tekst-2">{definitie.uitleg}</p>
       {definitie.placeholders.length > 0 && (
-        <p className="mb-3 flex flex-wrap gap-1 text-xs text-tekst-2">
+        <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2">
           Invullen:
           {definitie.placeholders.map((p) => (
             <button key={p} type="button" onClick={() => setInhoud((t) => `${t}{${p}}`)}
@@ -39,9 +39,9 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
         <input type="hidden" name="key" value={definitie.key} />
         <textarea name="inhoud" value={inhoud} onChange={(e) => setInhoud(e.target.value)} maxLength={limiet} rows={8}
           className="veld font-mono" aria-label={definitie.titel} />
-        <div className="mt-1 text-right text-xs text-tekst-3">{inhoud.length} / {limiet}</div>
+        <div className="mt-1 text-right text-hulp text-tekst-3">{inhoud.length} / {limiet}</div>
         {onbekend.length > 0 && (
-          <p className="mt-2 text-sm text-orange-300">
+          <p className="mt-2 text-sm text-let-op">
             Deze placeholders kent de bot niet en blijven letterlijk staan: {onbekend.map((p) => `{${p}}`).join(", ")}
           </p>
         )}

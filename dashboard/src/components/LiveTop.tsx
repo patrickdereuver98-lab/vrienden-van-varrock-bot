@@ -11,8 +11,8 @@ export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: Live
   }
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-tekst-3">
-        <span className="font-medium uppercase tracking-wide text-tekst-2">{liveKop(stand.regels.length)}</span>
+      <div className="mb-2 flex items-baseline justify-between gap-2 text-hulp text-tekst-3">
+        <span className="font-medium text-tekst-2">{liveKop(stand.regels.length)}</span>
         <span>bijgewerkt {geleden(bijgewerkt)}</span>
       </div>
       {stand.regels.length ? (

@@ -59,14 +59,14 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
         const af = !!stand?.af;
         const plaatje = achtergrond ? uitsnede(achtergrond.url, grootte, achtergrond.kop, positie) : undefined;
         const klasse = `relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
-          af ? "border-emerald-500/70 bg-emerald-500/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
+          af ? "border-goed/70 bg-goed/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
         const titel = vakje ? `${vakje.naam}${eisOmschrijving(vakje) ? ` (${eisOmschrijving(vakje)})` : ""}` : "";
         const inhoud = (
           <>
             {plaatje && <span aria-hidden className={`absolute inset-0 ${af ? "opacity-60" : ""}`} style={plaatje} />}
-            {af && plaatje && <span aria-hidden className="absolute inset-0 bg-emerald-500/30" />}
+            {af && plaatje && <span aria-hidden className="absolute inset-0 bg-goed/30" />}
             <span className={`absolute left-1.5 top-1 hidden text-[0.65rem] sm:block ${plaatje ? "rounded bg-black/60 px-1 text-white" : "text-tekst-3"}`}>{positie + 1}</span>
-            {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-emerald-600 p-0.5 text-white" />}
+            {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-goed p-0.5 text-white" />}
             {plaatje
               ? <span className="sr-only">{titel}</span>
               : <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>}
@@ -76,7 +76,7 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
               </span>
             )}
             {af && stand?.door.length ? (
-              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-emerald-950/80 px-1 text-emerald-100" : "text-emerald-200/80"}`}>
+              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-emerald-950/80 px-1 text-goed" : "text-goed/80"}`}>
                 {stand.door.join(", ")}
               </span>
             ) : null}

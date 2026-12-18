@@ -44,7 +44,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
     <>
       <PaginaKop titel="Events" uitleg="Plan een Boss of the Week of Skill of the Week. De bot kondigt het binnen een minuut aan in #events en zet het in de Discord-agenda." />
       {inst.feature_events === false && (
-        <p className="mb-4 text-sm text-orange-300">
+        <p className="mb-4 text-sm text-let-op">
           Let op: BOTW/SOTW-meldingen staan uit bij Bot-instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </p>
       )}
@@ -57,7 +57,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 uitleg={`${metricLabel(e.metric)} · t/m ${toonTijd(e.ends_at, "kort")} · in Discord elk ${Number(inst.stand_interval_minuten ?? 60)} min bijgewerkt`}>
                 <LiveTop type={e.type} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
                 {prijzen.length > 0 && (
-                  <p className="mt-3 text-xs text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
+                  <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
               </Kaart>
             );
@@ -119,16 +119,16 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
           <Tabel koppen={["Event", "Doel", "Periode", "Status", "In Discord", ""]} leeg={!gefilterd.length}>
             {gefilterd.map((e) => (
               <tr key={e.id}>
-                <td><span className="text-xs text-tekst-2">[{e.type}]</span> <span className="font-medium text-white">{e.title}</span></td>
+                <td><span className="text-hulp text-tekst-2">[{e.type}]</span> <span className="font-medium text-white">{e.title}</span></td>
                 <td>{metricLabel(e.metric)}</td>
-                <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-xs text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-hulp text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
                 <td><Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge></td>
                 <td>{e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : <Badge>nog niet</Badge>}</td>
                 <td className="text-right">
                   {(e.status === "gepland" || e.status === "actief") && (
                     <ActieFormulier actie={annuleerEvent}>
                       <input type="hidden" name="id" value={e.id} />
-                      <Knop variant="secundair" bevestig={{
+                      <Knop variant="gevaar" klein bevestig={{
                         vraag: `${e.title} annuleren?`,
                         uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
                         ja: "Event annuleren", nee: "Laten staan",

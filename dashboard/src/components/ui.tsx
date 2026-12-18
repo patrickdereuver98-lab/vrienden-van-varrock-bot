@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
@@ -9,7 +9,7 @@ export function PaginaKop({ titel, uitleg, children }: { titel: string; uitleg?:
   return (
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{titel}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem] sm:leading-[2.125rem]">{titel}</h1>
         {uitleg && <p className="mt-2 max-w-3xl text-sm leading-relaxed text-tekst-2">{uitleg}</p>}
       </div>
       {children}
@@ -25,8 +25,8 @@ export function Kaart({ titel, uitleg, children, className = "", actie }: {
       {(titel || actie) && (
         <div className="mb-5 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {titel && <h2 className="text-base font-semibold text-white">{titel}</h2>}
-            {uitleg && <p className="mt-1 text-sm text-tekst-3">{uitleg}</p>}
+            {titel && <h2 className="text-[0.9375rem] font-semibold text-white">{titel}</h2>}
+            {uitleg && <p className="mt-1 text-hulp text-tekst-3">{uitleg}</p>}
           </div>
           {actie && <div className="shrink-0">{actie}</div>}
         </div>
@@ -58,14 +58,15 @@ export function Kerncijfer({ label, waarde, toelichting, icoon: Icoon, children 
 }
 
 const BADGE_KLEUREN = {
-  goed: "bg-emerald-400/10 text-emerald-300 ring-emerald-400/25",
-  waarschuwing: "bg-orange-400/10 text-orange-300 ring-orange-400/25",
-  fout: "bg-rose-400/10 text-rose-300 ring-rose-400/25",
-  neutraal: "bg-slate-400/10 text-slate-300 ring-slate-400/20",
+  goed: "bg-goed/10 text-goed ring-goed/25",
+  waarschuwing: "bg-let-op/10 text-let-op ring-let-op/25",
+  fout: "bg-fout/10 text-fout ring-fout/25",
+  neutraal: "bg-tekst-3/10 text-tekst-2 ring-tekst-3/20",
+  info: "bg-info/10 text-info ring-info/25",
   goud: "bg-goud/10 text-goud-licht ring-goud/25",
 };
 const BADGE_STIP = {
-  goed: "bg-emerald-400", waarschuwing: "bg-orange-400", fout: "bg-rose-400", neutraal: "bg-slate-400", goud: "bg-goud",
+  goed: "bg-goed", waarschuwing: "bg-let-op", fout: "bg-fout", neutraal: "bg-tekst-3", info: "bg-info", goud: "bg-goud",
 };
 export type BadgeSoort = keyof typeof BADGE_KLEUREN;
 
@@ -109,7 +110,7 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
       <table className="tabel-stapel w-full text-left text-sm tabular-nums">
-        <thead className="border-b border-paneel-rand text-xs text-tekst-3">
+        <thead className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr>
             {koppen.map((k, i) => (
               <th key={`${k}-${i}`} scope="col" className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
@@ -134,14 +135,82 @@ export function LegeStaat({ children }: { children: ReactNode }) {
   );
 }
 
-export function Melding({ soort, children }: { soort: "info" | "waarschuwing"; children: ReactNode }) {
-  const [kleur, Icoon] = soort === "waarschuwing"
-    ? ["border-orange-400/30 bg-orange-400/[0.07] text-orange-100", AlertTriangle]
-    : ["border-sky-400/30 bg-sky-400/[0.07] text-sky-100", Info];
+const MELDING = {
+  info: ["border-info/30 bg-info/[0.07]", "text-info", Info],
+  waarschuwing: ["border-let-op/30 bg-let-op/[0.07]", "text-let-op", AlertTriangle],
+  fout: ["border-fout/30 bg-fout/[0.07]", "text-fout", XCircle],
+  goed: ["border-goed/30 bg-goed/[0.07]", "text-goed", CheckCircle2],
+} as const;
+
+/** Vaste melding bovenaan een pagina of kaart. Geen live-rol: hij staat er al bij het laden. */
+export function Melding({ soort, children }: { soort: keyof typeof MELDING; children: ReactNode }) {
+  const [vlak, kleur, Icoon] = MELDING[soort];
   return (
-    <div className={`mb-6 flex gap-3 rounded-xl border px-4 py-3 text-sm leading-relaxed ${kleur}`}>
-      <Icoon aria-hidden className="mt-0.5 size-4 shrink-0" />
+    <div className={`mb-6 flex gap-3 rounded-xl border px-4 py-3 text-sm leading-relaxed text-tekst ${vlak}`}>
+      <Icoon aria-hidden className={`mt-0.5 size-4 shrink-0 ${kleur}`} />
       <div>{children}</div>
     </div>
+  );
+}
+
+export type Tab = { sleutel: string; label: string; teller?: number };
+
+/**
+ * Tabbladen als links (`?tab=…`), zodat de terugknop, verversen en delen werken.
+ * Het eerste tabblad is de standaard en krijgt geen parameter.
+ */
+export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen" }: {
+  tabs: Tab[]; actief: string; basis: string; extra?: Record<string, string>; label?: string;
+}) {
+  return (
+    <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto border-b border-paneel-rand px-4 sm:mx-0 sm:px-0">
+      <ul className="flex min-w-max gap-1">
+        {tabs.map((t, i) => {
+          const params = new URLSearchParams(extra);
+          if (i > 0) params.set("tab", t.sleutel);
+          const href = params.size ? `${basis}?${params}` : basis;
+          const isActief = t.sleutel === actief;
+          return (
+            <li key={t.sleutel}>
+              <Link href={href} aria-current={isActief ? "page" : undefined} scroll={false}
+                className={`relative flex min-h-11 items-center gap-2 px-3 text-sm transition ${
+                  isActief ? "font-medium text-white" : "text-tekst-2 hover:text-white"}`}>
+                {t.label}
+                {!!t.teller && (
+                  <span className="rounded-full bg-goud/15 px-1.5 text-xs font-semibold text-goud-licht">
+                    {t.teller}<span className="sr-only"> open</span>
+                  </span>
+                )}
+                {isActief && <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-goud" />}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Kies het actieve tabblad uit de zoekparameter; onbekend of leeg = het eerste. */
+export function kiesTab(tabs: Tab[], waarde: string | undefined): string {
+  return tabs.some((t) => t.sleutel === waarde) ? waarde! : tabs[0].sleutel;
+}
+
+/** Aan/uit-schakelaar: een checkbox met role="switch", zodat schermlezers "aan" of "uit" zeggen. */
+export function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: string; aan: boolean; uitleg?: string }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 py-2">
+      <span>
+        <span className="text-sm text-tekst">{label}</span>
+        {uitleg && <span className="block text-hulp text-tekst-3">{uitleg}</span>}
+      </span>
+      <span className="relative inline-flex shrink-0">
+        <input type="checkbox" role="switch" name={naam} defaultChecked={aan} className="peer sr-only" />
+        <span aria-hidden className="h-6 w-11 rounded-full border border-rand-veld bg-achtergrond transition
+          peer-checked:border-goud peer-checked:bg-goud/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-goud" />
+        <span aria-hidden className="pointer-events-none absolute left-1 top-1 size-4 rounded-full bg-tekst-3 transition
+          peer-checked:translate-x-5 peer-checked:bg-black" />
+      </span>
+    </label>
   );
 }

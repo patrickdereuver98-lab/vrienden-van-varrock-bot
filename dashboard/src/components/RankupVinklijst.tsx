@@ -45,7 +45,7 @@ export function RankupVinklijst({ meldingen, datums }: { meldingen: RankupMeldin
                     {m.van ?? "?"} → <span className="text-goud">{m.naar ?? "?"}</span>
                   </span>
                 </span>
-                <span className="shrink-0 text-xs text-tekst-3">{datums[m.id]}</span>
+                <span className="shrink-0 text-hulp text-tekst-3">{datums[m.id]}</span>
               </label>
             </li>
           );

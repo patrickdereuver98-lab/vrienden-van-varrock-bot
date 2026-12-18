@@ -84,11 +84,11 @@ export function Navigatie({ admin, wachtend, kop, voet }: {
 
   return (
     <>
-      <div className="flex items-center justify-between border-b border-paneel-rand bg-paneel px-4 py-3 lg:hidden">
+      <div className="flex items-center justify-between border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker px-4 py-3 lg:hidden">
         {kop}
         <button
           type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="mobiel-menu"
-          className="relative rounded-lg p-2 text-tekst-2 hover:bg-white/5 hover:text-white"
+          className="relative grid size-11 place-items-center rounded-lg text-tekst hover:bg-white/10 hover:text-white"
         >
           {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
           <span className="sr-only">{open ? "Menu sluiten" : "Menu openen"}</span>
@@ -103,7 +103,7 @@ export function Navigatie({ admin, wachtend, kop, voet }: {
       )}
 
       <aside className="hidden border-r border-paneel-rand bg-paneel lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col">
-        <div className="px-5 pb-6 pt-5">{kop}</div>
+        <div className="mb-4 border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker px-5 pb-5 pt-5">{kop}</div>
         <nav aria-label="Hoofdmenu" className="flex-1 overflow-y-auto px-3">
           <Lijst admin={admin} wachtend={wachtend} pad={pad} />
         </nav>

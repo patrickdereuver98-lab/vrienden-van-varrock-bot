@@ -42,7 +42,7 @@ export function EventFormulier() {
           size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined} defaultValue={opties[0]}>
           {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
         </select>
-        {!opties.length && <p className="mt-1 text-xs text-orange-300">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
+        {!opties.length && <p className="mt-1 text-xs text-let-op">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -57,7 +57,7 @@ export function EventFormulier() {
       <div>
         <label className="label" htmlFor="prijzen">Prijzen (optioneel)</label>
         <input id="prijzen" name="prijzen" maxLength={600} placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
-        <p className="mt-1 text-xs text-tekst-3">Per plek, gescheiden door komma&apos;s. Komen in de aankondiging en de uitslag.</p>
+        <p className="mt-1 text-hulp text-tekst-3">Per plek, gescheiden door komma&apos;s. Komen in de aankondiging en de uitslag.</p>
       </div>
       <Knop>Event aanmaken</Knop>
     </ActieFormulier>

@@ -51,7 +51,7 @@ export default async function BingoPagina() {
                   <Link href={`/bingo/${b.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-white">
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-white">{b.titel}</span>
-                      <span className="text-xs text-tekst-3">{b.grootte} × {b.grootte} · aangemaakt {toonTijd(b.created_at, "kort")}</span>
+                      <span className="text-hulp text-tekst-3">{b.grootte} × {b.grootte} · aangemaakt {toonTijd(b.created_at, "kort")}</span>
                     </span>
                     <BingoStatus status={b.status} />
                   </Link>

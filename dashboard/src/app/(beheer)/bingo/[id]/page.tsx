@@ -57,13 +57,13 @@ function Beoordelen({ inz, bingoId, vakjes, teams, url }: {
         <input type="hidden" name="bingo_id" value={bingoId} />
         <div className="text-sm">
           <div className="font-medium text-white">{inz.naam ?? "Onbekend"}</div>
-          <div className="text-xs text-tekst-3">{toonTijd(inz.created_at, "kort")}</div>
+          <div className="text-hulp text-tekst-3">{toonTijd(inz.created_at, "kort")}</div>
         </div>
         <p className="flex gap-2 rounded-lg bg-black/20 px-3 py-2 text-sm text-tekst-2">
           <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud" />
           <span>
             {inz.reden}
-            {ai?.uitleg && <span className="mt-1 block text-xs text-tekst-3">AI: “{ai.uitleg}” ({Math.round(ai.zekerheid * 100)}% zeker)</span>}
+            {ai?.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round(ai.zekerheid * 100)}% zeker)</span>}
           </span>
         </p>
         <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
@@ -229,7 +229,7 @@ export default async function BingoDetail({ params, searchParams }: {
             </Kaart>
           )}
           <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Gebruik de itemnamen van de OSRS Wiki.`}>
-            <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-xs text-tekst-2">
+            <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
               <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
               <li><code className="text-tekst">7. Dragon axe / Dragon dagger</code>: een van (Or, Any, Any Piece)</li>
               <li><code className="text-tekst">2. Berserker ring + Archers ring</code>: allemaal nodig (+, Set)</li>
@@ -257,7 +257,7 @@ export default async function BingoDetail({ params, searchParams }: {
                 <input id="b-plaatje" name="plaatje" type="file" accept="image/png,image/jpeg,image/webp" className="veld" /></div>
               <label className="flex items-start gap-3 text-sm text-tekst">
                 <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
-                <span>Bovenaan staat een kopregel (bv. B I N G O)<span className="block text-xs text-tekst-3">Dan telt de bovenste rij niet als tegels.</span></span>
+                <span>Bovenaan staat een kopregel (bv. B I N G O)<span className="block text-hulp text-tekst-3">Dan telt de bovenste rij niet als tegels.</span></span>
               </label>
               <Knop variant="secundair">{achtergrond ? "Opslaan" : "Uploaden"}</Knop>
             </ActieFormulier>
@@ -294,13 +294,13 @@ export default async function BingoDetail({ params, searchParams }: {
                       <input id={`rol-${t.id}`} name="rol_id" defaultValue={t.rol_id ?? ""} inputMode="numeric" placeholder="optioneel" className="veld" /></div>
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-tekst-3">
+                  <div className="mt-2 flex items-center justify-between gap-2 text-hulp text-tekst-3">
                     <span>{t.leden.length ? `${t.leden.length} ${t.leden.length === 1 ? "lid" : "leden"} toegevoegd via /bingo team` : "Nog niemand toegevoegd via /bingo team"}</span>
                     {teams.length > 1 && (
                       <ActieFormulier actie={verwijderTeam}>
                         <input type="hidden" name="id" value={t.id} />
                         <input type="hidden" name="bingo_id" value={bingo.id} />
-                        <Knop variant="gevaar" bevestig={{
+                        <Knop variant="gevaar" klein bevestig={{
                           vraag: `${t.naam} verwijderen?`,
                           uitleg: "Leden van dit team horen daarna bij geen team meer. Dit kun je niet terugdraaien.",
                           ja: "Team verwijderen", nee: "Bewaren",
@@ -336,7 +336,7 @@ export default async function BingoDetail({ params, searchParams }: {
               </div>
               <label className="flex items-start gap-3 text-sm text-tekst">
                 <input type="checkbox" name="automatisch" defaultChecked={bingo.automatisch} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
-                <span>AI mag zelf afvinken<span className="block text-xs text-tekst-3">Uit: elke screenshot komt bij Te beoordelen.</span></span>
+                <span>AI mag zelf afvinken<span className="block text-hulp text-tekst-3">Uit: elke screenshot komt bij Te beoordelen.</span></span>
               </label>
               <div><label className="label" htmlFor="b-drempel">Minimale zekerheid van de AI (%)</label>
                 <input id="b-drempel" name="drempel" type="number" min={50} max={100} step={5} defaultValue={Math.round(bingo.drempel * 100)} className="veld max-w-32" /></div>
@@ -365,9 +365,9 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="font-medium">{i.naam ?? "—"}{i.bron === "handmatig" && <div className="text-xs font-normal text-tekst-3">met de hand</div>}</td>
               <td className="text-tekst-2">{(i.team_id && teamNaam.get(i.team_id)) ?? "—"}</td>
               <td>{(i.vakje_id && vakjeNaam.get(i.vakje_id)) ?? "—"}
-                {i.item && <div className="text-xs text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
+                {i.item && <div className="text-hulp text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
               <td><InzendingStatusBadge status={i.status} /></td>
-              <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-xs text-tekst-3">door {i.beoordeeld_door}</div>}</td>
+              <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="text-right">
                 {screenshots[i.id] ? (
                   <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">

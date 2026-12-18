@@ -21,7 +21,7 @@ export function ConceptKaart({ c }: { c: ConceptWaarden }) {
         <span className="text-sm font-semibold text-goud-licht">
           {c.type === "BOTW" ? "Boss of the Week" : "Skill of the Week"}
         </span>
-        <span className="text-xs text-tekst-3">voorstel van de bot</span>
+        <span className="text-hulp text-tekst-3">voorstel van de bot</span>
       </div>
       {c.reden && <p className="mb-3 text-sm text-tekst-2">{c.reden}</p>}
       <ActieFormulier actie={keurConceptGoed} className="grid gap-3">
