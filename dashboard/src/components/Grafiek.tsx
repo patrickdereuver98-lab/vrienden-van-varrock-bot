@@ -23,7 +23,7 @@ function TabelWeergave({ punten, kop, eenheid }: { punten: Punt[]; kop: string; 
     <details className="mt-4 text-sm">
       <summary className="cursor-pointer select-none text-tekst-3 hover:text-tekst-2">Toon als tabel</summary>
       <table className="mt-2 w-full text-left tabular-nums">
-        <thead className="text-xs text-tekst-3">
+        <thead className="text-hulp text-tekst-3">
           <tr><th scope="col" className="py-1 font-medium">{kop}</th><th scope="col" className="py-1 text-right font-medium">{eenheid}</th></tr>
         </thead>
         <tbody className="divide-y divide-paneel-rand/70">
@@ -74,7 +74,7 @@ export function Staafgrafiek({ punten, eenheid, beschrijving, tabelKop = "Period
               ))}
             </ul>
           </div>
-          <div aria-hidden className="mt-2 flex gap-0.5 text-xs text-tekst-3">
+          <div aria-hidden className="mt-2 flex gap-0.5 text-hulp text-tekst-3">
             {punten.map((p, i) => (
               <span key={p.detail} className="flex-1 truncate text-center">
                 {(punten.length - 1 - i) % elkeLabel === 0 ? p.label : ""}
@@ -110,7 +110,7 @@ export function Balklijst({ punten, eenheid, beschrijving }: {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-xs text-tekst-3">Totaal {totaal} {totaal === 1 ? eenheid[0] : eenheid[1]}</p>
+      <p className="mt-4 text-hulp text-tekst-3">Totaal {totaal} {totaal === 1 ? eenheid[0] : eenheid[1]}</p>
     </figure>
   );
 }

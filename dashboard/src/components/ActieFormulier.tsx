@@ -8,9 +8,11 @@ import { useFormStatus } from "react-dom";
 import type { ActieResultaat } from "@/lib/actie-hulp";
 
 type Actie = (vorige: ActieResultaat, fd: FormData) => Promise<ActieResultaat>;
-type Variant = "primair" | "secundair" | "gevaar";
+type Variant = "primair" | "secundair" | "gevaar" | "ghost";
 
-const STIJL: Record<Variant, string> = { primair: "knop-primair", secundair: "knop-secundair", gevaar: "knop-gevaar" };
+const STIJL: Record<Variant, string> = {
+  primair: "knop-primair", secundair: "knop-secundair", gevaar: "knop-gevaar", ghost: "knop-ghost",
+};
 
 /**
  * Vraag vóór een actie die je niet kunt terugdraaien. `vraag` noemt wat er gebeurt ("Winterbingo verwijderen?"),
@@ -18,9 +20,12 @@ const STIJL: Record<Variant, string> = { primair: "knop-primair", secundair: "kn
  */
 export type Bevestiging = { vraag: string; uitleg?: string; ja: string; nee?: string };
 
-export function Knop({ children, variant = "primair", naam, waarde, uit, bevestig }: {
+export function Knop({ children, variant = "primair", naam, waarde, uit, bevestig, klein }: {
   children: ReactNode; variant?: Variant; naam?: string; waarde?: string; uit?: boolean; bevestig?: Bevestiging;
+  /** Compacte knop voor in tabellen (op een telefoon blijft hij 44 px hoog). */
+  klein?: boolean;
 }) {
+  const stijl = `${STIJL[variant]}${klein ? " knop-klein" : ""}`;
   const { pending } = useFormStatus();
   const dialoog = useRef<HTMLDialogElement>(null);
   const titelId = useId();
@@ -28,7 +33,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
 
   if (!bevestig) {
     return (
-      <button type="submit" name={naam} value={waarde} disabled={pending || uit} className={STIJL[variant]}>
+      <button type="submit" name={naam} value={waarde} disabled={pending || uit} className={stijl}>
         {pending ? "Bezig…" : children}
       </button>
     );
@@ -37,7 +42,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
   // Native <dialog> met showModal(): focus blijft erin, Esc sluit, en de focus gaat daarna terug naar deze knop.
   return (
     <>
-      <button type="button" disabled={pending || uit} className={STIJL[variant]} aria-haspopup="dialog"
+      <button type="button" disabled={pending || uit} className={stijl} aria-haspopup="dialog"
         onClick={() => dialoog.current?.showModal()}>
         {children}
       </button>
@@ -50,7 +55,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
           <button type="button" autoFocus className="knop-secundair" onClick={() => dialoog.current?.close()}>
             {bevestig.nee ?? "Niet doen"}
           </button>
-          <button type="submit" name={naam} value={waarde} className={variant === "primair" ? STIJL.primair : STIJL.gevaar}>
+          <button type="submit" name={naam} value={waarde} className={variant === "primair" ? "knop-primair" : "knop-gevaar-vol"}>
             {bevestig.ja}
           </button>
         </div>
@@ -113,7 +118,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false }
       {children}
       {resultaat && !(stil && resultaat.ok) && (
         <p id={meldingId} role={resultaat.ok ? "status" : "alert"}
-          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-emerald-300" : "text-rose-300"}`}>
+          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-goed" : "text-fout"}`}>
           {resultaat.bericht}
         </p>
       )}

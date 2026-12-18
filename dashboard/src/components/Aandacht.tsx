@@ -5,7 +5,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { startOpdracht } from "@/lib/acties";
 import type { Aandachtspunt, Ernst } from "@/lib/domein/aandacht";
 
-const STIP: Record<Ernst, string> = { fout: "bg-rose-500", waarschuwing: "bg-orange-400", info: "bg-sky-400" };
+const STIP: Record<Ernst, string> = { fout: "bg-fout", waarschuwing: "bg-let-op", info: "bg-info" };
 
 /** Eén knop die een bot-taak klaarzet (WOM-sync, rank-check, testbericht). */
 export function TaakKnop({ taak, label, variant = "secundair", uit }: {
@@ -22,7 +22,7 @@ export function TaakKnop({ taak, label, variant = "secundair", uit }: {
 export function AandachtLijst({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
   if (!punten.length) {
     return (
-      <p className="flex items-center gap-2 text-sm text-emerald-300">
+      <p className="flex items-center gap-2 text-sm text-goed">
         <CheckCircle2 aria-hidden className="size-4" /> Alles loopt. Er is nu niets dat je aandacht nodig heeft.
       </p>
     );

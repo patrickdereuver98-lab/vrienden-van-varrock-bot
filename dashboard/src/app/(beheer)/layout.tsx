@@ -17,14 +17,14 @@ export default async function BeheerLayout({ children }: { children: React.React
       <Image src="/logo.png" alt="" width={138} height={160} className="h-9 w-auto" priority />
       <div className="leading-tight">
         <div className="font-semibold text-white">Vrienden van Varrock</div>
-        <div className="text-xs text-tekst-3">Bot-beheer</div>
+        <div className="text-xs text-goud-licht/80">Bot-beheer</div>
       </div>
     </div>
   );
   const voet = (
     <div className="flex items-center justify-between gap-2 text-sm">
       <div className="min-w-0">
-        <div className="text-xs text-tekst-3">Ingelogd als</div>
+        <div className="text-hulp text-tekst-3">Ingelogd als</div>
         <div className="truncate text-tekst" title={naam}>{naam}</div>
       </div>
       <form action={uitloggen}>

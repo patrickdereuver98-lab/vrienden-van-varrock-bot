@@ -21,12 +21,12 @@ export default async function AanmeldPagina() {
             id="naam" name="naam" autoComplete="username" autoCapitalize="none" required minLength={3} maxLength={24}
             pattern="[A-Za-z0-9_.\-]{3,24}" title="3 tot 24 tekens: letters, cijfers, punt, streepje of underscore" className="veld"
           />
-          <p className="mt-1 text-xs text-tekst-3">Bijvoorbeeld je RSN of Discord-naam, zonder spaties.</p>
+          <p className="mt-1 text-hulp text-tekst-3">Bijvoorbeeld je RSN of Discord-naam, zonder spaties.</p>
         </div>
         <div>
           <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
           <input id="wachtwoord" name="wachtwoord" type="password" autoComplete="new-password" required minLength={MIN_WACHTWOORD} maxLength={72} className="veld" />
-          <p className="mt-1 text-xs text-tekst-3">Minstens {MIN_WACHTWOORD} tekens.</p>
+          <p className="mt-1 text-hulp text-tekst-3">Minstens {MIN_WACHTWOORD} tekens.</p>
         </div>
         <div>
           <label className="label" htmlFor="herhaling">Wachtwoord herhalen</label>

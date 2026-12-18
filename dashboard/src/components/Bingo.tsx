@@ -40,13 +40,13 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, af, bewerkbaar }
         const vakje = perPositie.get(positie);
         const inz = vakje ? af.get(vakje.id) : undefined;
         const klasse = `relative flex aspect-square w-full flex-col items-center justify-center rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
-          inz ? "border-emerald-500/60 bg-emerald-500/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
+          inz ? "border-goed/60 bg-goed/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
         const inhoud = (
           <>
             <span className="absolute left-1.5 top-1 hidden text-[0.65rem] text-tekst-3 sm:block">{positie + 1}</span>
-            {inz && <Check aria-hidden className="absolute right-1 top-1 hidden size-3.5 text-emerald-300 sm:block" />}
+            {inz && <Check aria-hidden className="absolute right-1 top-1 hidden size-3.5 text-goed sm:block" />}
             <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>
-            {inz && <span className="mt-1 line-clamp-1 text-[0.65rem] text-emerald-200/80">{inz.naam}</span>}
+            {inz && <span className="mt-1 line-clamp-1 text-[0.65rem] text-goed/80">{inz.naam}</span>}
           </>
         );
         return (

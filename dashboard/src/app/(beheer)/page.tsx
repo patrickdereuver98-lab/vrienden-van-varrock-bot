@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { AandachtLijst, TaakKnop } from "@/components/Aandacht";
 import { Balklijst, Staafgrafiek } from "@/components/Grafiek";
-import { Badge, Kaart, KaartLink, Kerncijfer, LegeStaat, PaginaKop } from "@/components/ui";
+import { Badge, Kaart, KaartLink, Kerncijfer, LegeStaat } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -27,16 +27,6 @@ const SOORTEN: Record<string, string> = {
 function begroeting(nu = new Date()): string {
   const uur = Number(new Intl.DateTimeFormat("nl-NL", { hour: "numeric", timeZone: "Europe/Amsterdam" }).format(nu));
   return uur < 6 ? "Goedenacht" : uur < 12 ? "Goedemorgen" : uur < 18 ? "Goedemiddag" : "Goedenavond";
-}
-
-/** Een klein statuslabel in de kop: bolletje + tekst. */
-function Status({ kleur, children }: { kleur: "groen" | "rood" | "geel"; children: React.ReactNode }) {
-  const stip = { groen: "bg-emerald-400", rood: "bg-rose-500", geel: "bg-orange-400" }[kleur];
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-paneel-rand bg-paneel px-3 py-1.5 text-xs text-tekst">
-      <span aria-hidden className={`size-2 rounded-full ${stip}`} />{children}
-    </span>
-  );
 }
 
 export default async function OverzichtPagina() {
@@ -69,13 +59,16 @@ export default async function OverzichtPagina() {
 
   return (
     <>
-      <PaginaKop titel={`${begroeting()}, ${naam}`}>
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-goud/25 bg-gradient-to-br from-schild to-schild-donker px-5 py-5 sm:px-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem] sm:leading-[2.125rem]">
+          {begroeting()}, {naam}
+        </h1>
         <div className="flex flex-wrap gap-2">
-          <Status kleur={online ? "groen" : "rood"}>Bot {online ? "online" : "offline"}</Status>
-          <Status kleur={laatsteSync ? "groen" : "geel"}>Sync {laatsteSync ? geleden(laatsteSync) : "nog nooit"}</Status>
-          {testmodus && <Status kleur="geel">Testmodus</Status>}
+          <Badge soort={online ? "goed" : "fout"}>Bot {online ? "online" : "offline"}</Badge>
+          <Badge soort={laatsteSync ? "goed" : "waarschuwing"}>WOM-sync {laatsteSync ? geleden(laatsteSync) : "nog nooit"}</Badge>
+          {testmodus && <Badge soort="waarschuwing">Testmodus</Badge>}
         </div>
-      </PaginaKop>
+      </header>
 
       {/* 1. Wat moet er nu gebeuren, en wat kan ik meteen doen? */}
       <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
@@ -98,7 +91,7 @@ export default async function OverzichtPagina() {
               <TaakKnop taak="rankcheck" label="Rank-check" uit={!online} />
               <TaakKnop taak="test_bericht" label="Testbericht" uit={!online} />
             </div>
-            {!online && <p className="text-xs text-orange-300">De bot is offline; taken kunnen pas als hij weer draait.</p>}
+            {!online && <p className="text-xs text-let-op">De bot is offline; taken kunnen pas als hij weer draait.</p>}
           </div>
         </Kaart>
       </div>
@@ -145,9 +138,9 @@ export default async function OverzichtPagina() {
                   <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="min-w-0">
                       <div className="truncate font-medium text-white">
-                        <span className="mr-1.5 text-xs text-tekst-3">{e.type}</span>{e.title}
+                        <span className="mr-1.5 text-hulp text-tekst-3">{e.type}</span>{e.title}
                       </div>
-                      <div className="text-xs text-tekst-2">
+                      <div className="text-hulp text-tekst-2">
                         {metricLabel(e.metric)} · {loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
                       </div>
                     </div>
@@ -177,7 +170,7 @@ export default async function OverzichtPagina() {
                       <span className="text-tekst-2"> · {String(m.payload?.rsn ?? m.payload?.naar)}</span>
                     )}
                   </span>
-                  <span className="shrink-0 text-xs text-tekst-3">{geleden(m.created_at)}</span>
+                  <span className="shrink-0 text-hulp text-tekst-3">{geleden(m.created_at)}</span>
                 </li>
               ))}
             </ul>
@@ -199,7 +192,7 @@ export default async function OverzichtPagina() {
                     <span className="text-tekst-2"> · {lid.current_rank} → {r.rank}</span>
                   </span>
                   {laat ? <Badge soort="waarschuwing">te laat</Badge>
-                    : <span className="shrink-0 text-xs text-tekst-3">{toonTijd(`${r.datum}T12:00:00Z`, "datum")}</span>}
+                    : <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(`${r.datum}T12:00:00Z`, "datum")}</span>}
                 </Link>
               ))}
             </div>

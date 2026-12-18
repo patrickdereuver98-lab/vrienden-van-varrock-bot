@@ -47,7 +47,7 @@ export function BerichtOpsteller({ template }: { template: Template }) {
         <div>
           <div className="label">Voorbeeld</div>
           <DiscordTekst tekst={tekst} reacties={template.reacties} />
-          <p className="mt-1 text-right text-xs text-tekst-3">{tekst.length} / 2000</p>
+          <p className="mt-1 text-right text-hulp text-tekst-3">{tekst.length} / 2000</p>
         </div>
       </div>
     </ActieFormulier>
