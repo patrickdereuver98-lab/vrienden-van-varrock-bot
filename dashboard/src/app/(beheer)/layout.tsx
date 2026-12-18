@@ -4,18 +4,14 @@ import Image from "next/image";
 import { Navigatie } from "@/components/Navigatie";
 import { uitloggen } from "@/lib/acties-accounts";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
-import { aantalTeBeoordelen, aantalWachtendeAanvragen } from "@/lib/data";
+import { menuTellers } from "@/lib/data";
 
 export default async function BeheerLayout({ children }: { children: React.ReactNode }) {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   // Tellers in het menu: hetzelfde werk dat ook onder "Nu nodig" op het overzicht staat.
-  const [wachtend, bingo] = await Promise.all([
-    admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
-    aantalTeBeoordelen().catch(() => 0),
-  ]);
-  const tellers: Record<string, number> = { "/gebruikers": wachtend, "/bingo": bingo };
+  const tellers = await menuTellers(admin);
 
   const kop = (
     <div className="flex items-center gap-3">
@@ -47,7 +43,7 @@ export default async function BeheerLayout({ children }: { children: React.React
         Naar de inhoud
       </a>
       <Navigatie admin={admin} tellers={tellers} kop={kop} voet={voet} />
-      <main id="inhoud" className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+      <main id="inhoud" className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
     </div>
   );
 }

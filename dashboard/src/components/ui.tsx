@@ -92,10 +92,11 @@ function metLabels(knopen: ReactNode, koppen: string[]): ReactNode {
         if (!isValidElement<{ "data-label"?: string; colSpan?: number }>(cel) || cel.type !== "td") return cel;
         const label = koppen[kolom] ?? "";
         kolom += cel.props.colSpan ?? 1;
-        if (cel.props["data-label"] !== undefined) return cel; // de pagina koos zelf een label
-        return cloneElement(cel as ReactElement<{ "data-label"?: string }>, { "data-label": label });
+        // Expliciete rollen: op een telefoon is de tabel display:block en verliest hij anders zijn tabelbetekenis.
+        const extra = cel.props["data-label"] !== undefined ? { role: "cell" } : { role: "cell", "data-label": label };
+        return cloneElement(cel as ReactElement<{ "data-label"?: string; role?: string }>, extra);
       });
-      return cloneElement(knoop, undefined, cellen);
+      return cloneElement(knoop as ReactElement<MetKinderen & { role?: string }>, { role: "row" }, cellen);
     }
     // Fragmenten en andere wrappers: naar binnen kijken.
     return knoop.props.children !== undefined ? cloneElement(knoop, undefined, metLabels(knoop.props.children, koppen)) : knoop;
@@ -109,17 +110,17 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
   if (leeg) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table className="tabel-stapel w-full text-left text-sm tabular-nums">
-        <thead className="border-b border-paneel-rand text-hulp text-tekst-3">
-          <tr>
+      <table role="table" className="tabel-stapel w-full text-left text-sm tabular-nums">
+        <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
+          <tr role="row">
             {koppen.map((k, i) => (
-              <th key={`${k}-${i}`} scope="col" className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
+              <th key={`${k}-${i}`} scope="col" role="columnheader" className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
                 {k || <span className="sr-only">Acties</span>}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-paneel-rand/70 [&_td]:px-3 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 sm:[&_td:first-child]:pl-6 sm:[&_td:last-child]:pr-6 [&_tr]:transition-colors [&_tr:hover]:bg-white/[0.02]">
+        <tbody role="rowgroup" className="divide-y divide-paneel-rand/70 [&_td]:px-3 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 sm:[&_td:first-child]:pl-6 sm:[&_td:last-child]:pr-6 [&_tr]:transition-colors [&_tr:hover]:bg-white/[0.02]">
           {metLabels(children, koppen)}
         </tbody>
       </table>
@@ -157,17 +158,20 @@ export type Tab = { sleutel: string; label: string; teller?: number };
 
 /**
  * Tabbladen als links (`?tab=…`), zodat de terugknop, verversen en delen werken.
- * Het eerste tabblad is de standaard en krijgt geen parameter.
+ * Het standaardtabblad krijgt geen parameter.
  */
-export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen" }: {
+export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen", standaard }: {
   tabs: Tab[]; actief: string; basis: string; extra?: Record<string, string>; label?: string;
+  /** Tabblad zonder parameter in de link; standaard het eerste. */
+  standaard?: string;
 }) {
+  const zonder = standaard ?? tabs[0].sleutel;
   return (
     <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto border-b border-paneel-rand px-4 sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-1">
-        {tabs.map((t, i) => {
+        {tabs.map((t) => {
           const params = new URLSearchParams(extra);
-          if (i > 0) params.set("tab", t.sleutel);
+          if (t.sleutel !== zonder) params.set("tab", t.sleutel);
           const href = params.size ? `${basis}?${params}` : basis;
           const isActief = t.sleutel === actief;
           return (
@@ -212,5 +216,21 @@ export function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: 
           peer-checked:translate-x-5 peer-checked:bg-black" />
       </span>
     </label>
+  );
+}
+
+const PLEK_KLEUR: Record<number, string> = {
+  1: "border-goud/60 bg-goud/15 text-goud-licht",
+  2: "border-tekst-3/60 bg-tekst-3/15 text-tekst",
+  3: "border-let-op/50 bg-let-op/10 text-let-op",
+};
+
+/** Plek in een ranglijst: een getal in een rondje, goud/zilver/brons voor de top 3. Geen emoji, zodat schermlezers "1e plek" zeggen. */
+export function Plek({ positie }: { positie: number }) {
+  return (
+    <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums ${
+      PLEK_KLEUR[positie] ?? "border-transparent text-tekst-3"}`}>
+      <span aria-hidden>{positie}</span><span className="sr-only">{positie}e plek</span>
+    </span>
   );
 }

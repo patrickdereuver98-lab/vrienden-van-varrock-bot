@@ -1,11 +1,13 @@
 "use server";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { rankTiers } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
 } from "@/lib/domein/instellingen";
 import { metricLabel } from "@/lib/domein/osrs";
+import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
@@ -121,17 +123,19 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
   });
 }
 
-export async function slaRankOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+/** De hele rank-ladder in één keer; alleen ranks die echt veranderen worden geschreven. */
+export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
-    const naam = tekst(fd, "naam");
-    const velden: Record<string, unknown> = { discord_role_id: opVeld("discord_role_id", () => parseDiscordId(tekst(fd, "discord_role_id"))) };
-    if (fd.has("min_days")) velden.min_days = opVeld("min_days", () => geheelGetal(fd.get("min_days"), 0, 10000, "Dagen"));
-    // min_days alleen voor automatische ranks; eind- en speciale ranks hebben geen tijdsgrens.
-    const rijen = await schrijf<unknown[]>(db().from("rank_tiers").update(velden).eq("name", naam)
-      .eq("is_auto", fd.has("min_days")).select("name"));
-    if (!rijen?.length) return fout(`Rank ${naam} niet gevonden.`);
-    await log(`Rank ${naam} aangepast`, door);
-    return ok(`${naam} opgeslagen.`);
+    const tiers = await rankTiers();
+    const uitkomst = leesLadder(tiers, (veld) => (fd.has(veld) ? String(fd.get(veld)) : null), parseDiscordId);
+    if ("fout" in uitkomst) return fout(uitkomst.fout.bericht, uitkomst.fout.veld);
+    if (!uitkomst.wijzigingen.length) return ok("Er was niets veranderd.");
+    for (const { naam, ...velden } of uitkomst.wijzigingen) {
+      await schrijf(db().from("rank_tiers").update(velden).eq("name", naam));
+    }
+    const namen = uitkomst.wijzigingen.map((w) => w.naam);
+    await log(`Rank-ladder aangepast: ${namen.join(", ")}`, door);
+    return ok(`Opgeslagen: ${namen.join(", ")}.`);
   });
 }
 

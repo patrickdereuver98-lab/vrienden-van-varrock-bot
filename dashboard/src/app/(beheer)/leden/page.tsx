@@ -96,7 +96,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         ]} />
 
       <Kaart>
-        <Tabel koppen={["RSN", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}>
+        <Tabel koppen={["RSN", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}
+          leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan.">
           {gefilterd.slice(0, 500).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (

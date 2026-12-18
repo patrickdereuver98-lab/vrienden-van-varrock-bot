@@ -37,7 +37,8 @@ export default async function GebruikersPagina() {
       />
       <div className="grid gap-6">
         <Kaart titel={`Aanvragen (${wachtend.length})`}>
-          <Tabel koppen={["Gebruikersnaam", "Via", "Aangevraagd", ""]} leeg={!wachtend.length}>
+          <Tabel koppen={["Gebruikersnaam", "Via", "Aangevraagd", ""]} leeg={!wachtend.length}
+            leegTekst="Niemand wacht op toegang.">
             {wachtend.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
@@ -53,7 +54,8 @@ export default async function GebruikersPagina() {
         </Kaart>
 
         <Kaart titel={`Met toegang (${actief.length})`}>
-          <Tabel koppen={["Gebruikersnaam", "Rol", "Goedgekeurd door", ""]} leeg={!actief.length}>
+          <Tabel koppen={["Gebruikersnaam", "Rol", "Goedgekeurd door", ""]} leeg={!actief.length}
+            leegTekst="Nog geen goedgekeurde accounts.">
             {actief.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
@@ -77,7 +79,8 @@ export default async function GebruikersPagina() {
         </Kaart>
 
         <Kaart titel={`Geweigerd of ingetrokken (${geweigerd.length})`}>
-          <Tabel koppen={["Gebruikersnaam", "Door", ""]} leeg={!geweigerd.length}>
+          <Tabel koppen={["Gebruikersnaam", "Door", ""]} leeg={!geweigerd.length}
+            leegTekst="Niemand geweigerd.">
             {geweigerd.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>

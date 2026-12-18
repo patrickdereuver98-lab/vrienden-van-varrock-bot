@@ -87,7 +87,8 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
       </div>
 
       <Kaart titel="Geplaatste berichten" className="mt-6">
-        <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!verzonden.length}>
+        <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!verzonden.length}
+          leegTekst="Nog niets geplaatst. Kies hierboven een template of schrijf een bericht of poll.">
           {verzonden.map((b) => (
             <tr key={b.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>

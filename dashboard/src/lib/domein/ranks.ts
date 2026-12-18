@@ -27,3 +27,47 @@ export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[]): { rank: str
   if (!volgende) return null;
   return { rank: volgende.name, datum: plusDagen(lid.joined_clan_at.slice(0, 10), volgende.min_days!) };
 }
+
+export type LadderWijziging = { naam: string; min_days?: number; discord_role_id: string | null };
+export type LadderFout = { veld: string; bericht: string };
+
+/** Veldnamen in het ladderformulier; één formulier voor alle ranks. */
+export const ladderVeld = {
+  dagen: (naam: string) => `dagen:${naam}`,
+  rol: (naam: string) => `rol:${naam}`,
+};
+
+/**
+ * Leest het ladderformulier en geeft alleen de ranks terug die echt veranderen.
+ * `lees(veld)` geeft de ruwe invoer (of null als het veld er niet is). Gooit niet: een fout
+ * komt terug met het veld erbij, zodat het formulier daar de focus kan zetten.
+ */
+export function leesLadder(
+  tiers: RankTier[], lees: (veld: string) => string | null, parseRol: (tekst: string) => string | null,
+): { wijzigingen: LadderWijziging[] } | { fout: LadderFout } {
+  const wijzigingen: LadderWijziging[] = [];
+  for (const t of tiers) {
+    const rolVeld = ladderVeld.rol(t.name);
+    let rol: string | null;
+    try {
+      rol = parseRol(lees(rolVeld) ?? "");
+    } catch (e) {
+      return { fout: { veld: rolVeld, bericht: `${t.name}: ${e instanceof Error ? e.message : String(e)}` } };
+    }
+    const w: LadderWijziging = { naam: t.name, discord_role_id: rol };
+    let anders = rol !== (t.discord_role_id ?? null);
+    // Dagen alleen voor automatische ranks; eind- en speciale ranks hebben geen tijdsgrens.
+    if (t.is_auto) {
+      const dagVeld = ladderVeld.dagen(t.name);
+      const ruw = (lees(dagVeld) ?? "").trim();
+      const dagen = Number(ruw);
+      if (!ruw || !Number.isInteger(dagen) || dagen < 0 || dagen > 10000) {
+        return { fout: { veld: dagVeld, bericht: `${t.name}: dagen moet een heel getal tussen 0 en 10000 zijn.` } };
+      }
+      w.min_days = dagen;
+      anders ||= dagen !== t.min_days;
+    }
+    if (anders) wijzigingen.push(w);
+  }
+  return { wijzigingen };
+}

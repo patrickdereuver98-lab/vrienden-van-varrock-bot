@@ -54,3 +54,23 @@ describe("bingo", () => {
     expect(aandachtspunten({ ...rustig, bingoTeBeoordelen: 0 })).toEqual([]);
   });
 });
+
+describe("werk dat wacht", () => {
+  const basis: AandachtInvoer = {
+    botOnline: true, botOoitGezien: true, testmodus: false, testkanaal: true, syncAchter: false,
+    laatsteSyncMislukt: null, rankupsTeLaat: 0, kanalenZonderId: [], wachtendeAanvragen: 0,
+    eventsZonderUitslag: [], womSleutel: true,
+  };
+
+  it("rank-ups afvinken, voorstellen en prijzen krijgen elk een punt met een link", () => {
+    const p = aandachtspunten({ ...basis, rankupsAfvinken: 2, voorstellen: 1, prijzenOpen: 3 });
+    expect(p.map((x) => x.id)).toEqual(["afvinken", "voorstellen", "prijzen"]);
+    expect(p[0].titel).toBe("2 rank-ups wachten op afvinken");
+    expect(p[1].actie).toEqual({ soort: "link", href: "/events?tab=voorstellen", label: "Bekijken" });
+    expect(p[2].titel).toBe("3 prijzen moeten nog uitgekeerd worden");
+  });
+
+  it("niets te doen = geen punten", () => {
+    expect(aandachtspunten({ ...basis, rankupsAfvinken: 0, voorstellen: 0, prijzenOpen: 0 })).toEqual([]);
+  });
+});

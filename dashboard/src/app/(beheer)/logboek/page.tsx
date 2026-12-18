@@ -32,7 +32,8 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
           { naam: "bron", label: "Bron", opties: bronnen.map((b) => ({ waarde: b, label: b })) },
         ]} />
       <Kaart>
-        <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}>
+        <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}
+          leegTekst="Geen logregels gevonden. Pas je zoekopdracht aan; de bot schrijft hier fouten en belangrijke acties.">
           {regels.map((r) => (
             <tr key={r.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.created_at, "seconden")}</td>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { maakEvent } from "@/lib/acties";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
@@ -45,14 +46,8 @@ export function EventFormulier() {
         {!opties.length && <p className="mt-1 text-xs text-let-op">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="start">Start (NL-tijd)</label>
-          <input id="start" name="start" type="datetime-local" required defaultValue={standaardTijd(1)} className="veld" />
-        </div>
-        <div>
-          <label className="label" htmlFor="eind">Einde (NL-tijd)</label>
-          <input id="eind" name="eind" type="datetime-local" required defaultValue={standaardTijd(8)} className="veld" />
-        </div>
+        <DatumTijdVeld id="start" name="start" label="Start (NL-tijd)" required defaultValue={standaardTijd(1)} />
+        <DatumTijdVeld id="eind" name="eind" label="Einde (NL-tijd)" required defaultValue={standaardTijd(8)} />
       </div>
       <div>
         <label className="label" htmlFor="prijzen">Prijzen (optioneel)</label>

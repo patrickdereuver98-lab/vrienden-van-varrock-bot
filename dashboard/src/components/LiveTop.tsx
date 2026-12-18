@@ -2,7 +2,8 @@ import { eenheid, liveKop, type LiveStand } from "@/lib/domein/events";
 import { formatteerGetal } from "@/lib/domein/osrs";
 import { geleden } from "@/lib/domein/tijd";
 
-const MEDAILLE: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
+import { Plek } from "./ui";
+
 
 /** Dezelfde live top als het bericht in Discord (alleen leden met voortgang, max 10). */
 export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: LiveStand | null; bijgewerkt: string | null }) {
@@ -20,7 +21,7 @@ export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: Live
           {stand.regels.map((r) => (
             <li key={`${r.positie}-${r.rsn}`} className="flex items-center justify-between gap-3 py-1.5">
               <span className="flex min-w-0 items-center gap-2">
-                <span className="w-6 shrink-0 text-center text-tekst-3">{MEDAILLE[r.positie] ?? `${r.positie}.`}</span>
+                <Plek positie={r.positie} />
                 <span className="truncate font-medium text-white">{r.rsn}</span>
               </span>
               <span className="shrink-0 text-tekst-2">{formatteerGetal(r.gained)} {eenheid(type)}</span>

@@ -1,68 +1,86 @@
-import { AlarmClock, CalendarDays, Link2, Plus, Search, Users } from "lucide-react";
+import { CalendarPlus, ChevronRight, Grid3x3, Megaphone, Search, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { AandachtLijst, TaakKnop } from "@/components/Aandacht";
-import { Balklijst, Staafgrafiek } from "@/components/Grafiek";
-import { Badge, Kaart, KaartLink, Kerncijfer, LegeStaat } from "@/components/ui";
+import { AandachtLijst } from "@/components/Aandacht";
+import { Balklijst } from "@/components/Grafiek";
+import { Badge, Kaart, KaartLink, LegeStaat } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS } from "@/lib/domein/events";
 import { metricLabel } from "@/lib/domein/osrs";
 import { volgendeRankup } from "@/lib/domein/ranks";
-import { perRank, perWeek } from "@/lib/domein/statistiek";
+import { perRank } from "@/lib/domein/statistiek";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Overzicht" };
 
-const WEKEN = 12;
-
-const SOORTEN: Record<string, string> = {
-  rank_up: "Rank-up", level_99: "99", max: "Max", welkom: "Welkom", event_aankondiging: "Event aangekondigd",
-  event_start: "Event gestart", event_dagelijkse_update: "Tussenstand", event_herinnering_start: "Herinnering start",
-  event_herinnering_einde: "Herinnering einde", event_einde: "Uitslag",
-};
+// Het overzicht is een startpunt, geen rapport: wat wacht er op je, en wat wil je snel doen?
+// Alles daarbuiten (logboek, grafieken, lange lijsten) staat op de eigen pagina's.
 
 function begroeting(nu = new Date()): string {
   const uur = Number(new Intl.DateTimeFormat("nl-NL", { hour: "numeric", timeZone: "Europe/Amsterdam" }).format(nu));
   return uur < 6 ? "Goedenacht" : uur < 12 ? "Goedemorgen" : uur < 18 ? "Goedemiddag" : "Goedenavond";
 }
 
+/** Eén tegel in "Snel aanmaken": icoon, wat je maakt, en waar het heen gaat. */
+function Snelkoppeling({ href, icoon: Icoon, titel, uitleg }: { href: string; icoon: LucideIcon; titel: string; uitleg: string }) {
+  return (
+    <Link href={href}
+      className="group flex min-h-16 items-center gap-3 rounded-xl border border-paneel-rand bg-paneel px-4 py-3 transition hover:border-goud/50 hover:bg-paneel-hoog">
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-goud/10 text-goud">
+        <Icoon aria-hidden className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-white">{titel}</span>
+        <span className="block truncate text-hulp text-tekst-3">{uitleg}</span>
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-tekst-3 transition group-hover:text-goud" />
+    </Link>
+  );
+}
+
+/** Klein kerncijfer in een kaart: getal boven, label eronder. */
+function Cijfer({ waarde, label, nadruk }: { waarde: ReactNode; label: string; nadruk?: boolean }) {
+  return (
+    <div className="min-w-0 rounded-lg bg-paneel-hoog px-3 py-2.5">
+      <div className={`text-xl font-semibold tabular-nums ${nadruk ? "text-let-op" : "text-white"}`}>{waarde}</div>
+      <div className="truncate text-hulp text-tekst-3">{label}</div>
+    </div>
+  );
+}
+
 export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online }, meldingen] = await Promise.all([
-    laadAandacht(admin), data.recenteMeldingen(8),
+  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups] = await Promise.all([
+    laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
   ]);
-  const rankups = await data.recenteRankups(WEKEN * 7);
 
-  const actief = leden.filter((l) => l.status === "actief");
-  const koppelen = leden.filter((l) => l.status === "koppeling_nodig").length;
   const vandaag = vandaagLokaal();
   const grens = plusDagen(vandaag, 14);
-  const binnenkort = leden
-    .filter((l) => l.status !== "verlaten")
-    .flatMap((l) => {
-      const r = volgendeRankup(l, tiers);
-      return r && r.datum > vandaag && r.datum <= grens ? [{ ...r, lid: l }] : [];
-    })
-    .sort((a, b) => a.datum.localeCompare(b.datum));
+  const inClan = leden.filter((l) => l.status !== "verlaten");
+  const binnenkort = inClan.filter((l) => {
+    const d = volgendeRankup(l, tiers)?.datum;
+    return d && d > vandaag && d <= grens;
+  }).length;
+  const gekoppeld = inClan.filter((l) => l.discord_id).length;
+  const verdeling = perRank(inClan.map((l) => l.current_rank), tiers).filter((p) => p.waarde > 0);
   const laatsteSync = inst.last_wom_sync as string | null;
   const testmodus = inst.test_mode !== false;
-  const inClan = leden.filter((l) => l.status !== "verlaten");
-  const gekoppeld = inClan.filter((l) => l.discord_id).length;
-  const perWeekPunten = perWeek(rankups.map((r) => r.op), WEKEN);
-  const rankupsTotaal = perWeekPunten.reduce((s, p) => s + p.waarde, 0);
-  const verdeling = perRank(inClan.map((l) => l.current_rank), tiers).filter((p) => p.waarde > 0);
+  // De testmodus staat al als label in de kop; in de lijst zou hij dubbel staan.
+  const nodig = punten.filter((p) => p.id !== "test");
 
   return (
     <>
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-goud/25 bg-gradient-to-br from-schild to-schild-donker px-5 py-5 sm:px-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem] sm:leading-[2.125rem]">
+      <h1 className="sr-only">Overzicht</h1>
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-goud/25 bg-gradient-to-br from-schild to-schild-donker px-5 py-5 sm:px-6">
+        <p className="text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem] sm:leading-[2.125rem]">
           {begroeting()}, {naam}
-        </h1>
+        </p>
         <div className="flex flex-wrap gap-2">
           <Badge soort={online ? "goed" : "fout"}>Bot {online ? "online" : "offline"}</Badge>
           <Badge soort={laatsteSync ? "goed" : "waarschuwing"}>WOM-sync {laatsteSync ? geleden(laatsteSync) : "nog nooit"}</Badge>
@@ -70,134 +88,99 @@ export default async function OverzichtPagina() {
         </div>
       </header>
 
-      {/* 1. Wat moet er nu gebeuren, en wat kan ik meteen doen? */}
-      <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
-        <Kaart titel={punten.length ? `Nu nodig (${punten.length})` : "Nu nodig"} className="lg:col-span-2">
-          <AandachtLijst punten={punten} botOnline={online} />
-        </Kaart>
-
-        <Kaart titel="Snelle acties">
-          <div className="grid gap-3">
-            <Link href="/events" className="knop-primair">
-              <Plus aria-hidden className="size-4" /> Nieuw event
-            </Link>
-            <Link href="/berichten" className="knop-secundair">Poll of bericht plaatsen</Link>
-            <form action="/leden" className="flex gap-2">
-              <input name="q" placeholder="Lid zoeken (RSN of Discord)" aria-label="Lid zoeken" className="veld" />
+      <div className="grid gap-6">
+        {/* 1. Snel iets aanmaken of opzoeken */}
+        <section aria-labelledby="snel-titel">
+          <h2 id="snel-titel" className="mb-3 text-[0.9375rem] font-semibold text-white">Snel aanmaken</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="BOTW of SOTW plannen" />
+            <Snelkoppeling href="/bingo" icoon={Grid3x3} titel="Nieuwe bingo" uitleg="Kaart en teams opzetten" />
+            <Snelkoppeling href="/berichten" icoon={Megaphone} titel="Bericht of poll" uitleg="Plaatsen in Discord" />
+            <form action="/leden" role="search" className="flex min-h-16 items-center gap-2 rounded-xl border border-paneel-rand bg-paneel px-3 py-3">
+              <label htmlFor="snel-zoek" className="sr-only">Lid zoeken</label>
+              <input id="snel-zoek" name="q" placeholder="Lid zoeken (RSN of Discord)" className="veld" />
               <button className="knop-secundair px-3" aria-label="Zoeken"><Search aria-hidden className="size-4" /></button>
             </form>
-            <div className="grid grid-cols-3 gap-2 [&_button]:w-full [&_button]:whitespace-nowrap [&_button]:px-2">
-              <TaakKnop taak="wom_sync" label="WOM-sync" uit={!online} />
-              <TaakKnop taak="rankcheck" label="Rank-check" uit={!online} />
-              <TaakKnop taak="test_bericht" label="Testbericht" uit={!online} />
+          </div>
+        </section>
+
+        {/* 2. Wat er nu op je wacht */}
+        <Kaart titel={nodig.length ? `Nu nodig (${nodig.length})` : "Nu nodig"}>
+          <AandachtLijst punten={nodig} botOnline={online} />
+        </Kaart>
+
+        {/* 3. Status: rank-ups, events en de clan. Drie gelijke kolommen, gelijke hoogte. */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Kaart titel="Rank-ups" className="flex flex-col" actie={<KaartLink href="/rankups">Alle rank-ups</KaartLink>}>
+            <div className="mb-4 grid grid-cols-3 gap-2">
+              <Cijfer waarde={tellers.afvinken} label="afvinken" nadruk={tellers.afvinken > 0} />
+              <Cijfer waarde={teLaat.length} label="te laat" nadruk={teLaat.length > 0} />
+              <Cijfer waarde={binnenkort} label="binnenkort" />
             </div>
-            {!online && <p className="text-xs text-let-op">De bot is offline; taken kunnen pas als hij weer draait.</p>}
-          </div>
-        </Kaart>
-      </div>
+            {rankups.open.length ? (
+              <ul className="divide-y divide-paneel-rand/60 text-sm">
+                {rankups.open.slice(0, 4).map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium text-white">{m.rsn ?? "Onbekend lid"}</span>
+                      <span className="text-tekst-2"> → {m.naar ?? "?"}</span>
+                    </span>
+                    <span className="shrink-0 text-hulp text-tekst-3">{geleden(m.geplaatst)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-tekst-3">Niets af te vinken. Nieuwe rank-ups verschijnen hier vanzelf.</p>
+            )}
+            {rankups.open.length > 0 && (
+              <div className="mt-auto pt-4">
+                <Link href="/rankups" className="knop-primair w-full">Afvinken</Link>
+              </div>
+            )}
+          </Kaart>
 
-      {/* 2. De clan in cijfers */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Kerncijfer icoon={Users} label="Actieve leden" waarde={actief.length}
-          toelichting={`${actief.filter((l) => l.discord_id).length} met Discord`} />
-        <Kerncijfer icoon={Link2} label="Gekoppeld aan Discord"
-          waarde={<>{gekoppeld}<span className="text-base font-normal text-tekst-3"> / {inClan.length}</span></>}
-          toelichting={koppelen ? `${koppelen} zonder Discord (dat mag)` : "Iedereen is gekoppeld"}>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-reeks-zacht" role="meter" aria-label="Gekoppeld aan Discord"
-            aria-valuemin={0} aria-valuemax={inClan.length || 1} aria-valuenow={gekoppeld}>
-            <div className="h-full rounded-full bg-reeks" style={{ width: `${inClan.length ? (gekoppeld / inClan.length) * 100 : 0}%` }} />
-          </div>
-        </Kerncijfer>
-        <Kerncijfer icoon={CalendarDays} label="Events" waarde={komendeEvents.length} toelichting="gepland of bezig" />
-        <Kerncijfer icoon={AlarmClock} label="Rank-ups te laat" waarde={teLaat.length}
-          toelichting={binnenkort.length ? `${binnenkort.length} komende 14 dagen` : "geen in de komende 14 dagen"} />
-      </div>
-
-      {/* 3. Ontwikkeling: rank-ups over tijd en de opbouw van de clan */}
-      <div className="mb-6 grid gap-6 xl:grid-cols-3">
-        <Kaart className="xl:col-span-2" titel="Rank-ups per week"
-          uitleg={`${rankupsTotaal} in de laatste ${WEKEN} weken, door bot en staff samen.`}>
-          <Staafgrafiek punten={perWeekPunten} eenheid={["rank-up", "rank-ups"]} tabelKop="Week"
-            beschrijving={`Staafgrafiek: rank-ups per week over de laatste ${WEKEN} weken.`} />
-        </Kaart>
-        <Kaart titel="Leden per rank" uitleg="Iedereen die nog in de clan zit.">
-          {verdeling.length
-            ? <Balklijst punten={verdeling} eenheid={["lid", "leden"]} beschrijving="Aantal leden per rank, in volgorde van de rank-ladder." />
-            : <LegeStaat>Nog geen leden.</LegeStaat>}
-        </Kaart>
-      </div>
-
-      {/* 4. Wat staat er op de planning, en wat gebeurde er? */}
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Kaart titel="Events" actie={<KaartLink href="/events">Alle events</KaartLink>}>
-          {komendeEvents.length ? (
-            <ul className="divide-y divide-paneel-rand/60">
-              {komendeEvents.slice(0, 5).map((e) => {
-                const loopt = e.loopt;
-                return (
-                  <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+          <Kaart titel="Events" className="flex flex-col" actie={<KaartLink href="/events">Alle events</KaartLink>}>
+            {komendeEvents.length ? (
+              <ul className="divide-y divide-paneel-rand/60">
+                {komendeEvents.slice(0, 4).map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-white">
-                        <span className="mr-1.5 text-hulp text-tekst-3">{e.type}</span>{e.title}
+                      <div className="flex items-center gap-2">
+                        <Badge soort="neutraal">{e.type}</Badge>
+                        <span className="truncate font-medium text-white">{e.title}</span>
                       </div>
-                      <div className="text-hulp text-tekst-2">
-                        {metricLabel(e.metric)} · {loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
+                      <div className="mt-0.5 truncate text-hulp text-tekst-3">
+                        {metricLabel(e.metric)} · {e.loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
                       </div>
                     </div>
-                    <Badge soort={loopt ? "goed" : "neutraal"}>{loopt ? STATUS_LABELS.actief : STATUS_LABELS.gepland}</Badge>
+                    <Badge soort={e.loopt ? "goed" : "info"}>{e.loopt ? STATUS_LABELS.actief : STATUS_LABELS.gepland}</Badge>
                   </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-sm text-tekst-3">
-              Geen events gepland. <Link href="/events" className="text-goud-licht hover:underline">Plan een BOTW of SOTW</Link>.
-            </p>
-          )}
-        </Kaart>
-
-        <Kaart titel="Recent gepost door de bot"
-          actie={<KaartLink href="/logboek">Logboek</KaartLink>}>
-          {meldingen.length ? (
-            <ul className="divide-y divide-paneel-rand/60 text-sm">
-              {meldingen.map((m) => (
-                <li key={m.dedupe_key} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                  <span>
-                    
-                    {SOORTEN[m.kind] ?? m.kind}
-                    {m.dedupe_key.startsWith("test:") && <span className="ml-2"><Badge>test</Badge></span>}
-                    {!!(m.payload?.rsn || m.payload?.naar) && (
-                      <span className="text-tekst-2"> · {String(m.payload?.rsn ?? m.payload?.naar)}</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-hulp text-tekst-3">{geleden(m.created_at)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-tekst-2">De bot heeft nog niets gepost.</p>
-          )}
-        </Kaart>
-
-        {(teLaat.length > 0 || binnenkort.length > 0) && (
-          <Kaart titel="Rank-ups" className="xl:col-span-2"
-            actie={<KaartLink href="/leden">Alle leden</KaartLink>}>
-            <div className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
-              {[...teLaat.map((l) => ({ lid: l, r: volgendeRankup(l, tiers)!, laat: true })),
-                ...binnenkort.map((b) => ({ lid: b.lid, r: b, laat: false }))].slice(0, 12).map(({ lid, r, laat }) => (
-                <Link key={lid.id} href={`/leden?q=${encodeURIComponent(lid.rsn ?? "")}&bewerk=${lid.id}`}
-                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-white/5">
-                  <span className="min-w-0 truncate">
-                    <span className="font-medium text-white">{lid.rsn ?? "?"}</span>
-                    <span className="text-tekst-2"> · {lid.current_rank} → {r.rank}</span>
-                  </span>
-                  {laat ? <Badge soort="waarschuwing">te laat</Badge>
-                    : <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(`${r.datum}T12:00:00Z`, "datum")}</span>}
+                ))}
+              </ul>
+            ) : (
+              <LegeStaat>Geen events gepland.</LegeStaat>
+            )}
+            <div className="mt-auto flex flex-wrap gap-2 pt-4">
+              {tellers.voorstellen > 0 && (
+                <Link href="/events?tab=voorstellen" className="knop-secundair flex-1">
+                  {tellers.voorstellen} {tellers.voorstellen === 1 ? "voorstel" : "voorstellen"} bekijken
                 </Link>
-              ))}
+              )}
+              <Link href="/events?nieuw=1" className="knop-secundair flex-1">Nieuw event</Link>
             </div>
           </Kaart>
-        )}
+
+          <Kaart titel="Clan" className="flex flex-col" actie={<KaartLink href="/leden">Alle leden</KaartLink>}>
+            <div className="mb-4 grid grid-cols-2 gap-2">
+              <Cijfer waarde={inClan.length} label="leden in de clan" />
+              <Cijfer waarde={<>{gekoppeld}<span className="text-sm font-normal text-tekst-3"> / {inClan.length}</span></>} label="met Discord" />
+            </div>
+            <h3 className="mb-2 text-hulp font-medium text-tekst-2">Leden per rank</h3>
+            {verdeling.length
+              ? <Balklijst punten={verdeling} eenheid={["lid", "leden"]} beschrijving="Aantal leden per rank, in volgorde van de rank-ladder." />
+              : <LegeStaat>Nog geen leden.</LegeStaat>}
+          </Kaart>
+        </div>
       </div>
     </>
   );
