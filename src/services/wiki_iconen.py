@@ -29,11 +29,11 @@ class WikiIconen:
         self._timeout = timeout
         self._cache: dict[str, bytes | None] = {}
 
-    async def _haal(self, client: httpx.AsyncClient, item: str) -> bytes | None:
+    async def _haal(self, client: httpx.AsyncClient, item: str, bestand: str | None = None) -> bytes | None:
         sleutel = item.strip().lower()
         if sleutel in self._cache:
             return self._cache[sleutel]
-        bestand = wiki_bestandsnaam(item)
+        bestand = (bestand or wiki_bestandsnaam(item)).replace(" ", "_")
         data: bytes | None = None
         if bestand:
             try:
@@ -46,9 +46,15 @@ class WikiIconen:
         self._cache[sleutel] = data
         return data
 
-    async def iconen(self, items: dict[int, str]) -> dict[int, bytes]:
-        """{positie: itemnaam} → {positie: png} voor de iconen die gevonden zijn."""
+    async def iconen(self, items: dict[int, str], bestanden: dict[str, str] | None = None) -> dict[int, bytes]:
+        """{positie: itemnaam} → {positie: png} voor de iconen die gevonden zijn.
+
+        `bestanden` (itemnaam in kleine letters → bestandsnaam) komt uit de itemcache van het
+        dashboard; ontbreekt een naam daar, dan geldt de wiki-conventie.
+        """
+        bestanden = bestanden or {}
         async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=True,
                                      headers={"User-Agent": self._ua}) as client:
-            resultaten = await asyncio.gather(*(self._haal(client, naam) for naam in items.values()))
+            resultaten = await asyncio.gather(
+                *(self._haal(client, naam, bestanden.get(naam.strip().lower())) for naam in items.values()))
         return {pos: data for pos, data in zip(items, resultaten, strict=True) if data}

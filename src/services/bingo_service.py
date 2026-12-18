@@ -175,7 +175,11 @@ class BingoService:
         iconen: dict[int, bytes] = {}
         if self.iconen is not None and achtergrond is None:
             try:
-                iconen = await self.iconen.iconen({v.positie: v.vereist.items[0].naam for v in staat.vakjes})
+                namen = {v.positie: v.vereist.items[0].naam for v in staat.vakjes}
+                bestanden: dict[str, str] = {}
+                if hasattr(self.repo, "item_iconen"):
+                    bestanden = await self.repo.item_iconen(list(namen.values()))
+                iconen = await self.iconen.iconen(namen, bestanden)
             except Exception as fout:  # iconen zijn een extraatje
                 log.info("Iconen niet geladen: %s", type(fout).__name__)
         info = KaartInfo(titel=str(staat.bingo.get("titel") or "PvM-bingo"), team=team.naam, grootte=staat.grootte,

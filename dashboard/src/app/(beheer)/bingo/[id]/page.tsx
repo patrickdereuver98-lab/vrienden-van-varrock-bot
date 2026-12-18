@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
+import { ItemZoeker } from "@/components/ItemZoeker";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import {
   beoordeel, bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
@@ -17,7 +18,9 @@ import {
   voortgangTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "@/lib/domein/bingo";
+import { BOSSES, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
+import { icoonUrl } from "@/lib/domein/wiki";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
 
@@ -142,6 +145,11 @@ export default async function BingoDetail({ params, searchParams }: {
   const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
   if (!detail) notFound();
   const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
+  const bekend = achtergrond ? new Map<string, string>() : await data.itemIconen(vakjes.map((v) => itemsVan(v)[0]?.naam ?? ""));
+  const iconen = Object.fromEntries(vakjes.flatMap((v) => {
+    const url = icoonUrl(bekend.get((itemsVan(v)[0]?.naam ?? "").toLowerCase()));
+    return url ? [[v.id, url]] : [];
+  }));
 
   const teBeoordelen = inzendingen.filter((i) => i.status === "twijfel").reverse();
   const stand = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
@@ -233,7 +241,7 @@ export default async function BingoDetail({ params, searchParams }: {
           )}
           {team && vakjes.length ? (
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
-              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"}
+              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"} iconen={iconen}
               achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
           ) : <LegeStaat>Nog geen tegels. Vul ze in bij <Link href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</Link>.</LegeStaat>}
         </Kaart>
@@ -297,7 +305,11 @@ export default async function BingoDetail({ params, searchParams }: {
               </ActieFormulier>
             </Kaart>
           )}
-          <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Gebruik de itemnamen van de OSRS Wiki.`}>
+          <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Zoek items hieronder of typ ze zelf, met de namen van de OSRS Wiki.`}>
+            {bingo.status !== "afgelopen" && (
+              <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
+                bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
+            )}
             <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
               <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
               <li><code className="text-tekst">7. Dragon axe / Dragon dagger</code>: een van (Or, Any, Any Piece)</li>
@@ -308,7 +320,7 @@ export default async function BingoDetail({ params, searchParams }: {
             </ul>
             <ActieFormulier actie={slaVakjesOp} className="space-y-3">
               <input type="hidden" name="id" value={bingo.id} />
-              <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
+              <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
                 aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
                 className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />
               {bingo.status !== "afgelopen" && <Knop>Tegels opslaan</Knop>}

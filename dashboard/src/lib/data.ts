@@ -242,6 +242,15 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
 }
 
+/** itemnaam (kleine letters) → bestandsnaam van het wiki-icoon, voor de namen die in osrs_items staan. */
+export async function itemIconen(namen: string[]): Promise<Map<string, string>> {
+  const uniek = [...new Set(namen.filter(Boolean))].slice(0, 300);
+  if (!uniek.length) return new Map();
+  const { data, error } = await db().from("osrs_items").select("naam,icoon").in("naam", uniek);
+  if (error) return new Map(); // tabel nog niet gemigreerd: dan gewoon geen iconen
+  return new Map((data ?? []).filter((r) => r.icoon).map((r) => [String(r.naam).toLowerCase(), String(r.icoon)]));
+}
+
 export async function aantalTeBeoordelen(): Promise<number> {
   const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
   return count ?? 0;

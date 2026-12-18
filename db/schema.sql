@@ -572,4 +572,24 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen'));
 
+-- Itemlijst van de OSRS Wiki voor de zoekbalk in de bingo-editor (cache: weinig wiki-verzoeken).
+-- bron 'ge' = uit de prijzen-mapping (alle verhandelbare items), 'drop' = uit een droptabel
+-- (ook niet-verhandelbare uniques en pets). icoon = bestandsnaam op de wiki.
+create table if not exists public.osrs_items (
+  naam          text primary key check (length(naam) between 1 and 80),
+  item_id       int,
+  icoon         text,
+  members       boolean,
+  bron          text not null default 'ge' check (bron in ('ge', 'drop')),
+  bijgewerkt_op timestamptz not null default now()
+);
+-- Opgehaalde droptabellen per wikipagina (boss), een week geldig.
+create table if not exists public.osrs_droptabellen (
+  pagina       text primary key,
+  drops        jsonb not null default '[]'::jsonb,
+  opgehaald_op timestamptz not null default now()
+);
+alter table public.osrs_items        enable row level security;
+alter table public.osrs_droptabellen enable row level security;
+
 -- ==============================================================
