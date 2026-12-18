@@ -32,6 +32,9 @@ class NepRepo:
     async def log(self, bericht, niveau="info"):
         self.logs.append((bericht, niveau))
 
+    async def meldingen(self, ids):
+        return [{"id": i, "channel_id": None, "message_id": None} for i in ids]
+
 
 class NepProgressie:
     async def volledige_sync(self, _inst):
@@ -134,3 +137,8 @@ async def test_rol_sync_uit_dashboard():
     taken = maak_taken(repo, NepProgressie())
     await taken._voer_uit({"id": 5, "soort": "rol_sync", "payload": {"member_id": "abc", "van": "Guardian"}})
     assert repo.afgerond == [(5, True, "rol abc van Guardian")]
+async def test_rank_vinken_zonder_bericht_telt_niet():
+    repo = NepRepo()
+    taken = maak_taken(repo, NepProgressie())
+    await taken._voer_uit({"id": 6, "soort": "rank_vinken", "payload": {"ids": [1, 2]}})
+    assert repo.afgerond == [(6, True, "✅ gezet onder 0 van 2 rank-up-berichten.")]

@@ -18,7 +18,7 @@ const TAKEN = [
   { soort: "commands_sync", titel: "Slash-commands registreren", uitleg: "Nodig als commands in Discord ontbreken na een update." },
   { soort: "test_bericht", titel: "Testbericht", uitleg: "Stuurt een bericht naar #bot-logs om te zien of de bot werkt." },
 ];
-const LABEL: Record<string, string> = { ...Object.fromEntries(TAKEN.map((t) => [t.soort, t.titel])), event_bericht: "Eventbericht (AI)", rol_sync: "Discord-rol bijwerken" };
+const LABEL: Record<string, string> = { ...Object.fromEntries(TAKEN.map((t) => [t.soort, t.titel])), event_bericht: "Eventbericht (AI)", rol_sync: "Discord-rol bijwerken", rank_vinken: "Rank-ups afvinken" };
 const STATUS_KLEUR: Record<string, BadgeSoort> = { wachtend: "neutraal", bezig: "waarschuwing", klaar: "goed", fout: "fout" };
 
 const RUN_SOORTEN: Record<string, string> = { wom_sync: "WOM-sync", excel_import: "Excel-import", rank_check: "Rank-check" };

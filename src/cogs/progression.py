@@ -22,7 +22,7 @@ from src.services.event_engine import lokale_datum
 from src.services.gemini_writer import Feiten99, FeitenMax
 from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
-from src.services.rank_engine import rank_up_dedupe_sleutel
+from src.services.rank_engine import komende_rankups_tekst, rank_up_dedupe_sleutel
 from src.services.teksten import tekst_of_standaard, vul_in
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
@@ -53,7 +53,9 @@ class Progressie(commands.Cog):
             if (self._laatste_rankcheck is None
                     or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
                 self._laatste_rankcheck = nu
-                await self.rankcheck(await self.bot.instellingen())
+                inst = await self.bot.instellingen()
+                await self.rankcheck(inst)
+                await self.werk_rankup_overzicht_bij(inst)
         except Exception:
             log.exception("Planner-ronde mislukt")
 
@@ -198,6 +200,41 @@ class Progressie(commands.Cog):
         if discord_id:
             await self._zet_rol(int(discord_id), b.van_rank, b.naar_rank, tiers, inst)
         return True
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
+        """✅ van staff onder een rank-up-melding = in-game toegekend (zichtbaar in het dashboard)."""
+        if str(payload.emoji) != "✅" or payload.user_id == getattr(self.bot.user, "id", None):
+            return
+        lid = payload.member
+        if lid is None or not lid.guild_permissions.manage_guild:
+            return
+        melding = await self.bot.repo.melding_op_bericht(str(payload.message_id))
+        if melding and melding.get("kind") == "rank_up" and not melding.get("afgevinkt_op"):
+            await self.bot.repo.vink_melding_af(melding["id"], f"discord:{lid.display_name}")
+
+    async def werk_rankup_overzicht_bij(self, inst: Instellingen) -> None:
+        """Eén vast bericht in het rank-kanaal met de rank-ups van de komende 14 dagen; wordt bijgewerkt."""
+        if not inst.aan("rankups"):
+            return
+        vandaag = lokale_datum(datetime.now(timezone.utc), inst.timezone)
+        regels = await sync_service.komende_rankups_lijst(self.bot.repo, vandaag, binnen_dagen=14)
+        e = embed("📅 Rank-ups de komende 2 weken", komende_rankups_tekst(regels))
+        e.set_footer(text="Zelf kijken: /mijnrank · zoeken: /rankups dagen:90 rank:Warden")
+        opgeslagen = await self.bot.repo.instelling("rank_overzicht_bericht") or {}
+        kanaal_id = inst.kanaal_voor("ranks")
+        if kanaal_id and str(opgeslagen.get("kanaal")) == str(kanaal_id) and opgeslagen.get("bericht"):
+            kanaal = self.bot.get_channel(int(kanaal_id))
+            try:
+                if isinstance(kanaal, discord.abc.Messageable):
+                    await kanaal.get_partial_message(int(opgeslagen["bericht"])).edit(embed=e)
+                    return
+            except discord.HTTPException:
+                pass  # weggehaald of geen rechten: dan een nieuw bericht
+        nieuw = await self.bot.stuur("ranks", None, embed=e, instellingen=inst)
+        if nieuw:
+            await self.bot.repo.zet_instelling("rank_overzicht_bericht",
+                                               {"kanaal": str(nieuw.channel.id), "bericht": str(nieuw.id)})
 
     async def zet_rol_voor_lid(self, member_id: str, van: str | None, inst: Instellingen) -> str:
         """Discord-rol gelijkzetten met de rank in de database (na een wijziging in het dashboard)."""

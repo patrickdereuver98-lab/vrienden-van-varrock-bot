@@ -473,3 +473,12 @@ De boss met de meeste stemmen wordt gekozen voor het event.
 
 Tot snel! <:OSRSwave:1084568006912385185>$t$)
 on conflict (naam) do nothing;
+
+-- Rank-ups afvinken (in-game toegekend): vanuit het dashboard of met ✅ in Discord.
+alter table public.announcements_log add column if not exists afgevinkt_op   timestamptz;
+alter table public.announcements_log add column if not exists afgevinkt_door text;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken'));
