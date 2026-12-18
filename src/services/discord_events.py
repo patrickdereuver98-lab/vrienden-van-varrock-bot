@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from src.services.event_engine import EventInfo, lokale_tijd_tekst
-from src.services.osrs import metric_label
+from src.services.osrs import metric_label, wiki_url
 
 MAX_NAAM = 100
 MAX_OMSCHRIJVING = 1000
@@ -38,7 +38,8 @@ def bouw_spec(event: EventInfo, tz_naam: str = "Europe/Amsterdam") -> GeplandEve
         f"Start: {lokale_tijd_tekst(event.starts_at, tz_naam)}\n"
         f"Einde: {lokale_tijd_tekst(event.ends_at, tz_naam)}\n\n"
         "De stand wordt bijgehouden via Wise Old Man. Zorg dat je account daar "
-        "geüpdatet is vóór de start, anders telt je voortgang niet mee."
+        "geüpdatet is vóór de start, anders telt je voortgang niet mee.\n\n"
+        f"OSRS Wiki: {wiki_url(event.metric)}"
     )
     naam = f"[{event.type}] {event.title}"
     return GeplandEventSpec(

@@ -93,3 +93,11 @@ def test_aankondiging_met_ai_neemt_wens_mee_en_valt_terug():
     # Zonder AI of zonder key: vaste tekst met het doel erin.
     assert asyncio.run(GeminiWriter(api_key=None).schrijf_aankondiging(f)) == fallback_aankondiging(f)
     assert "kills" in fallback_aankondiging(f) and "Zulrah" in fallback_aankondiging(f)
+
+
+def test_bossnamen_en_wikilink():
+    from src.services.osrs import BOSSES, metric_label, wiki_url
+    assert {"brutus", "shellbane_gryphon", "the_fractured_archive"} <= set(BOSSES)
+    assert metric_label("kreearra") == "Kree'arra" and metric_label("giant_mole") == "Giant Mole"
+    assert wiki_url("tztok_jad").endswith("search=TzTok-Jad")
+    assert wiki_url("chambers_of_xeric_challenge_mode").endswith("search=Chambers+of+Xeric")

@@ -29,7 +29,7 @@ from src.services.event_engine import (
 from src.services.gemini_writer import FeitenAankondiging, FeitenStand, stand_tekst
 from src.services.instellingen import Instellingen
 from src.services.leaderboard import podium
-from src.services.osrs import BOSSES, SKILLS, metric_label
+from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
 from src.services.demper import Demper
 from src.services.wom_client import WomFout, WomPauze
 
@@ -113,8 +113,10 @@ class Events(commands.Cog):
     async def _doel_autocomplete(self, interaction: discord.Interaction, huidig: str):
         soort = getattr(interaction.namespace, "soort", None)
         bron = SKILLS if soort == "SOTW" else BOSSES if soort == "BOTW" else SKILLS + BOSSES
-        h = huidig.lower().replace(" ", "_")
-        return [app_commands.Choice(name=metric_label(m), value=m) for m in bron if h in m][:25]
+        # Discord toont max. 25 opties: typ een deel van de naam om verder te zoeken.
+        h = huidig.lower().strip()
+        treffers = [m for m in bron if h.replace(" ", "_") in m or h in metric_label(m).lower()]
+        return [app_commands.Choice(name=metric_label(m), value=m) for m in treffers][:25]
 
     @groep.command(name="annuleer", description="(Staff) Event annuleren")
     @staff
@@ -215,7 +217,7 @@ class Events(commands.Cog):
             FeitenAankondiging(ev.type, ev.title, ev.metric, wens),
             ai=inst.aan("ai_teksten") if ai is None else ai,
         )
-        e = embed(f"📣 [{ev.type}] {ev.title}", tekst)
+        e = embed(f"📣 [{ev.type}] {ev.title}", f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
         e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
@@ -336,7 +338,8 @@ class Events(commands.Cog):
         if soort == TriggerSoort.HERINNERING_START:
             return await self.bot.stuur("events", (
                 f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
-                "Update je account nog even op Wise Old Man, dan telt alles mee."), instellingen=inst)
+                "Update je account nog even op Wise Old Man, dan telt alles mee.\n"
+                f"📖 Tips en gear: [{doel} op de OSRS Wiki](<{wiki_url(ev.metric)}>)"), instellingen=inst)
         if soort == TriggerSoort.START:
             return await self.bot.stuur("events", f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.",
                                         instellingen=inst)
