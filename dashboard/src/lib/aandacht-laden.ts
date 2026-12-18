@@ -24,7 +24,7 @@ export async function laadAandacht(admin: boolean) {
     botOoitGezien: !!status,
     testmodus: inst.test_mode !== false,
     testkanaal: !!inst.channel_test,
-    syncAchter: syncAchter(inst.last_wom_sync as string | null, Number(inst.sync_interval_minutes) || 60),
+    syncAchter: syncAchter(inst.last_wom_sync as string | null, Number(inst.sync_interval_minutes) || 1440),
     laatsteSyncMislukt: laatsteSync?.status === "fout" ? String(laatsteSync.details?.fout ?? "onbekende fout") : null,
     rankupsTeLaat: teLaat.length,
     kanalenZonderId: KANALEN_NODIG.filter((k) => !inst[`channel_${k}`]),
