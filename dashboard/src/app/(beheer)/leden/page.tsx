@@ -53,7 +53,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt hij zich met /koppel, of staff met /koppellid." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid." />
 
       {geselecteerd && (
         <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
