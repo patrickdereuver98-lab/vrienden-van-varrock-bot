@@ -12,7 +12,7 @@ from typing import Any
 
 from supabase import AsyncClient, acreate_client
 
-from src.services.event_engine import EventInfo, StandRegel
+from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.leaderboard import Winnaar
 from src.services.osrs import normaliseer_rsn
@@ -39,6 +39,7 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
     return EventInfo(
         id=rij["id"], type=rij["type"], title=rij["title"], metric=rij["metric"],
         starts_at=_tijd(rij["starts_at"]), ends_at=_tijd(rij["ends_at"]), status=rij["status"],
+        prijzen=tuple(schone_prijzen(rij.get("prijzen"))),
     )
 
 
@@ -54,6 +55,10 @@ class Repository:
     async def instellingen(self) -> Instellingen:
         res = await self.db.table("bot_settings").select("key,value").execute()
         return uit_rijen({r["key"]: r["value"] for r in res.data})
+
+    async def instelling(self, key: str) -> Any:
+        res = await self.db.table("bot_settings").select("value").eq("key", key).limit(1).execute()
+        return res.data[0]["value"] if res.data else None
 
     async def zet_instelling(self, key: str, value: Any) -> None:
         await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
@@ -97,6 +102,10 @@ class Repository:
     async def lid_op_discord(self, discord_id: str) -> dict[str, Any] | None:
         res = await (self.db.table("members").select("*, member_accounts(*)")
                      .eq("discord_id", discord_id).limit(1).execute())
+        return res.data[0] if res.data else None
+
+    async def lid(self, member_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("members").select("*").eq("id", member_id).limit(1).execute()
         return res.data[0] if res.data else None
 
     async def account_op_rsn(self, rsn_normalized: str) -> dict[str, Any] | None:
@@ -183,6 +192,23 @@ class Repository:
              "message_id": str(message_id) if message_id else None}
         ).eq("dedupe_key", dedupe_key).execute()
 
+    async def meldingen(self, ids: list[int]) -> list[dict[str, Any]]:
+        if not ids:
+            return []
+        res = await (self.db.table("announcements_log").select("id,kind,channel_id,message_id,afgevinkt_op")
+                     .in_("id", ids).execute())
+        return res.data
+
+    async def melding_op_bericht(self, message_id: str) -> dict[str, Any] | None:
+        res = await (self.db.table("announcements_log").select("id,kind,afgevinkt_op")
+                     .eq("message_id", message_id).limit(1).execute())
+        return res.data[0] if res.data else None
+
+    async def vink_melding_af(self, melding_id: int, door: str) -> None:
+        await (self.db.table("announcements_log")
+               .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
+               .eq("id", melding_id).is_("afgevinkt_op", "null").execute())
+
     async def geef_claim_vrij(self, dedupe_key: str) -> None:
         """Bij een mislukte post: claim weghalen zodat een volgende run het opnieuw probeert."""
         await self.db.table("announcements_log").delete().eq("dedupe_key", dedupe_key).execute()
@@ -216,14 +242,41 @@ class Repository:
         res = await self.db.table("events").select("*").eq("status", "annuleren").execute()
         return res.data
 
-    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel]) -> None:
+    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel],
+                              prijzen: dict[str, str] | None = None) -> None:
+        """Podium en prijswinnaars; `prijzen` = {rsn: prijs}."""
         if not regels:
             return
+        prijzen = prijzen or {}
         await self.db.table("event_winners").upsert([
             {"event_id": event_id, "positie": r.positie, "rsn": r.rsn,
-             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained}
+             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained, "prijs": prijzen.get(r.rsn)}
             for r in regels
         ]).execute()
+
+    # ------------------------------------------------------------------ voorstellen (concepten)
+    async def open_concept_soorten(self) -> set[str]:
+        res = await self.db.table("event_concepten").select("type").eq("status", "open").execute()
+        return {r["type"] for r in res.data}
+
+    async def concept_geschiedenis(self, type_: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Recente events (niet geannuleerd) en afgewezen voorstellen van één soort."""
+        events = await (self.db.table("events").select("metric,starts_at,ends_at,status").eq("type", type_)
+                        .in_("status", ["gepland", "actief", "afgelopen"])
+                        .order("starts_at", desc=True).limit(40).execute())
+        afgewezen = await (self.db.table("event_concepten").select("metric,starts_at,ends_at")
+                           .eq("type", type_).eq("status", "afgewezen")
+                           .order("created_at", desc=True).limit(20).execute())
+        return events.data, afgewezen.data
+
+    async def maak_concept(self, velden: dict[str, Any]) -> bool:
+        """False als er intussen al een open voorstel van deze soort is (unieke index)."""
+        try:
+            await self.db.table("event_concepten").insert(velden).execute()
+            return True
+        except Exception as fout:  # noqa: BLE001 - dubbele open rij: niets aan de hand
+            log.info("Voorstel niet opgeslagen: %s", type(fout).__name__)
+            return False
 
     async def winnaars(self) -> list[Winnaar]:
         res = await (self.db.table("event_winners")
@@ -254,7 +307,7 @@ class Repository:
                         .order("positie").execute())
         teams = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
         inz = await (self.db.table("bingo_inzendingen")
-                     .select("id,team_id,vakje_id,status,naam,created_at,channel_id,message_id")
+                     .select("id,team_id,vakje_id,status,naam,item,aantal,created_at,channel_id,message_id")
                      .eq("bingo_id", bingo_id).neq("status", "afgekeurd").execute())
         return vakjes.data, teams.data, inz.data
 
@@ -280,6 +333,18 @@ class Repository:
 
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def zet_bingo_voorstel(self, bingo_id: str, voorstel: str) -> None:
+        await (self.db.table("bingos").update({"voorstel": voorstel, "updated_at": _nu_iso()})
+               .eq("id", bingo_id).execute())
+
+    async def download_bestand(self, pad: str) -> bytes | None:
+        """Bestand uit de privé-bucket `bingo` (bv. het kaartplaatje). None als het niet lukt."""
+        try:
+            return await self.db.storage.from_("bingo").download(pad)
+        except Exception as fout:
+            log.warning("Bestand %s niet geladen: %s", pad, type(fout).__name__)
+            return None
 
     async def upload_screenshot(self, pad: str, data: bytes, mime: str) -> bool:
         """Screenshot in de (privé) storage-bucket `bingo`; Discord-links verlopen na een dag."""

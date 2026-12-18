@@ -22,3 +22,41 @@ export function valideerEvent(
 export const STATUS_LABELS: Record<string, string> = {
   gepland: "Gepland", actief: "Loopt", afgelopen: "Afgelopen", annuleren: "Wordt geannuleerd", geannuleerd: "Geannuleerd",
 };
+
+export const MAX_PRIJZEN = 10;
+
+/** "10M gp, 5M gp, 2M gp" of één prijs per regel → ["10M gp", "5M gp", "2M gp"] (max 10, elk max 60 tekens). */
+export function parsePrijzen(tekst: string): string[] {
+  const delen = tekst.split(/[\n,;]/).map((p) => p.trim().slice(0, 60)).filter(Boolean);
+  return delen.slice(0, MAX_PRIJZEN);
+}
+
+/** Prijzen uit de database (jsonb) als lijst teksten; alles wat geen tekst is valt weg. */
+export function prijzenUit(waarde: unknown): string[] {
+  return Array.isArray(waarde) ? waarde.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
+}
+
+/** SOTW telt XP, BOTW telt kc. */
+export function eenheid(type: string): string {
+  return type === "BOTW" ? "kc" : "XP";
+}
+
+export type LiveRegel = { positie: number; rsn: string; gained: number };
+export type LiveStand = { regels: LiveRegel[]; deelnemers: number; eind: boolean };
+
+/** Live stand uit de database (door de bot geschreven), robuust tegen ontbrekende velden. */
+export function liveStandUit(waarde: unknown): LiveStand | null {
+  if (!waarde || typeof waarde !== "object") return null;
+  const w = waarde as Partial<LiveStand>;
+  const regels = Array.isArray(w.regels)
+    ? w.regels.filter((r) => r && typeof r.rsn === "string" && typeof r.gained === "number" && r.gained > 0).slice(0, 10)
+    : [];
+  return { regels, deelnemers: typeof w.deelnemers === "number" ? w.deelnemers : regels.length, eind: !!w.eind };
+}
+
+/** "Live top 4" groeit mee met het aantal leden met voortgang (max 10). */
+export function liveKop(aantal: number): string {
+  return aantal ? `Live top ${aantal}` : "Live stand";
+}
+
+export const DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"] as const;

@@ -7,12 +7,14 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabel } from "@/components/ui";
 import {
-  beoordeel, bingoActie, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
+  beoordeel, bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
+  wisVoorstel,
 } from "@/lib/acties-bingo";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import {
-  MAX_GROOTTE, MIN_GROOTTE, afgevinkt, ranglijst, startProblemen, vakjesAlsTekst, voortgangTekst,
+  MAX_GROOTTE, MIN_GROOTTE, eisOmschrijving, itemsVan, ranglijst, startProblemen, tegelStanden, vakjesAlsTekst,
+  voortgangTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "@/lib/domein/bingo";
 import { toonTijd } from "@/lib/domein/tijd";
@@ -33,6 +35,14 @@ function Screenshot({ url, klein = false }: { url?: string; klein?: boolean }) {
       <img src={url} alt="Screenshot van de inzending" className={klein ? "size-10 object-cover" : "max-h-72 w-full object-contain bg-black/40 transition group-hover:opacity-90"} />
     </a>
   );
+}
+
+/** Voorselectie in "Tegel en item": wat de AI vond, of de hele tegel als die maar één item vraagt. */
+function standaardKeuze(inz: Inzending, vakjes: BingoVakje[]): string {
+  const vakje = vakjes.find((v) => v.id === inz.vakje_id);
+  if (!vakje) return "";
+  const eenvoudig = itemsVan(vakje).length === 1 && !eisOmschrijving(vakje);
+  return `${vakje.id}::${eenvoudig ? "" : inz.item ?? ""}`;
 }
 
 function Beoordelen({ inz, bingoId, vakjes, teams, url }: {
@@ -56,12 +66,30 @@ function Beoordelen({ inz, bingoId, vakjes, teams, url }: {
             {ai?.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round(ai.zekerheid * 100)}% zeker)</span>}
           </span>
         </p>
-        <div>
-          <label className="label" htmlFor={`vakje-${inz.id}`}>Vakje</label>
-          <select id={`vakje-${inz.id}`} name="vakje_id" defaultValue={inz.vakje_id ?? ""} className="veld">
-            <option value="">Kies een vakje…</option>
-            {vakjes.map((v) => <option key={v.id} value={v.id}>{v.positie + 1}. {v.naam}</option>)}
-          </select>
+        <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+          <div>
+            <label className="label" htmlFor={`keuze-${inz.id}`}>Tegel en item</label>
+            <select id={`keuze-${inz.id}`} name="keuze" className="veld"
+              defaultValue={standaardKeuze(inz, vakjes)}>
+              <option value="">Kies een tegel…</option>
+              {vakjes.map((v) => {
+                const items = itemsVan(v);
+                if (items.length === 1 && !eisOmschrijving(v)) {
+                  return <option key={v.id} value={`${v.id}::`}>{v.positie + 1}. {v.naam}</option>;
+                }
+                return (
+                  <optgroup key={v.id} label={`${v.positie + 1}. ${v.naam}`}>
+                    {items.map((i) => <option key={i.naam} value={`${v.id}::${i.naam}`}>{i.naam}</option>)}
+                    <option value={`${v.id}::`}>Hele tegel in één keer af</option>
+                  </optgroup>
+                );
+              })}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor={`aantal-${inz.id}`}>Aantal</label>
+            <input id={`aantal-${inz.id}`} name="aantal" type="number" min={1} max={1000} defaultValue={inz.aantal ?? inz.ai?.aantal ?? 1} className="veld" />
+          </div>
         </div>
         {teams.length > 1 && (
           <div>
@@ -88,13 +116,13 @@ export default async function BingoDetail({ params, searchParams }: {
   const [{ id }, { team: teamParam }] = await Promise.all([params, searchParams]);
   const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
   if (!detail) notFound();
-  const { bingo, vakjes, teams, inzendingen, screenshots } = detail;
+  const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
 
   const teBeoordelen = inzendingen.filter((i) => i.status === "twijfel").reverse();
   const stand = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
   const team = teams.find((t) => t.id === teamParam) ?? stand[0]?.team;
   const problemen = startProblemen(bingo, vakjes, teams);
-  const vakjeNaam = new Map(vakjes.map((v) => [v.id, v.naam]));
+  const vakjeNaam = new Map(vakjes.map((v) => [v.id, `${v.positie + 1}. ${v.naam}`]));
   const teamNaam = new Map(teams.map((t) => [t.id, t.naam]));
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
@@ -140,7 +168,7 @@ export default async function BingoDetail({ params, searchParams }: {
       )}
 
       {teBeoordelen.length > 0 && (
-        <Kaart titel={`Te beoordelen (${teBeoordelen.length})`} uitleg="De AI twijfelde. Kies het juiste vakje en keur goed, of keur af. De bot antwoordt onder de screenshot in Discord." className="mb-6">
+        <Kaart titel={`Te beoordelen (${teBeoordelen.length})`} uitleg="De AI twijfelde. Kies de juiste tegel en het item en keur goed, of keur af. De bot antwoordt onder de screenshot in Discord." className="mb-6">
           <ul className="grid gap-4">
             {teBeoordelen.map((i) => (
               <Beoordelen key={i.id} inz={i} bingoId={bingo.id} vakjes={vakjes} teams={teams} url={screenshots[i.id]} />
@@ -164,8 +192,9 @@ export default async function BingoDetail({ params, searchParams }: {
           )}
           {team && vakjes.length ? (
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
-              af={afgevinkt(inzendingen, team.id)} bewerkbaar={bingo.status === "actief"} />
-          ) : <LegeStaat>Vul eerst de drops in (hieronder).</LegeStaat>}
+              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"}
+              achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
+          ) : <LegeStaat>Vul eerst de tegels in (hieronder).</LegeStaat>}
         </Kaart>
 
         <Kaart titel="Stand" className="xl:self-start">
@@ -183,15 +212,73 @@ export default async function BingoDetail({ params, searchParams }: {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Kaart titel="Drops op de kaart" uitleg={`Eén drop per regel, rij voor rij (${bingo.grootte * bingo.grootte} in totaal). Andere namen na een |, bv. "Twisted bow | tbow". Gebruik de itemnaam van de wiki: dan krijgt het vakje een icoon.`}>
-          <ActieFormulier actie={slaVakjesOp} className="space-y-3">
-            <input type="hidden" name="id" value={bingo.id} />
-            <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
-              aria-label="Drops, één per regel" placeholder={"Twisted bow | tbow\nTanzanite fang\nDragon warhammer | dwh"}
-              className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />
-            {bingo.status !== "afgelopen" && <Knop>Drops opslaan</Knop>}
-          </ActieFormulier>
-        </Kaart>
+        <div className="flex flex-col gap-6">
+          {bingo.voorstel && bingo.status !== "afgelopen" && (
+            <Kaart titel="Voorstel van de AI" uitleg="Gemini las deze tegels uit het kaartplaatje. Kijk vooral de regels met '# controleren' na: kleine plaatjes worden makkelijk verwisseld. Opslaan vervangt de tegels hiernaast.">
+              <ActieFormulier actie={slaVakjesOp} className="space-y-3">
+                <input type="hidden" name="id" value={bingo.id} />
+                <input type="hidden" name="voorstel_wissen" value="ja" />
+                <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={bingo.voorstel}
+                  aria-label="Voorstel voor de tegels" className="veld font-mono text-xs leading-relaxed" />
+                <Knop>Voorstel als tegels opslaan</Knop>
+              </ActieFormulier>
+              <ActieFormulier actie={wisVoorstel} className="mt-2">
+                <input type="hidden" name="id" value={bingo.id} />
+                <button type="submit" className="text-sm text-tekst-3 hover:text-white">Voorstel weggooien</button>
+              </ActieFormulier>
+            </Kaart>
+          )}
+          <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Gebruik de itemnamen van de OSRS Wiki.`}>
+            <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
+              <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
+              <li><code className="text-tekst">7. Dragon axe / Dragon dagger</code>: een van (Or, Any, Any Piece)</li>
+              <li><code className="text-tekst">2. Berserker ring + Archers ring</code>: allemaal nodig (+, Set)</li>
+              <li><code className="text-tekst">13. Mix set: Helm A / Helm B + Body A / Body B</code>: titel voor de dubbele punt</li>
+              <li><code className="text-tekst">19. Any set: A + B ; C + D</code>: een complete set naar keuze</li>
+              <li><code className="text-tekst">Twisted bow | tbow</code>: andere naam; alles na <code className="text-tekst">#</code> is commentaar</li>
+            </ul>
+            <ActieFormulier actie={slaVakjesOp} className="space-y-3">
+              <input type="hidden" name="id" value={bingo.id} />
+              <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
+                aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
+                className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />
+              {bingo.status !== "afgelopen" && <Knop>Tegels opslaan</Knop>}
+            </ActieFormulier>
+          </Kaart>
+
+          <Kaart titel="Kaartplaatje" uitleg="Optioneel. Upload je eigen bingokaart; de bot tekent de voortgang er dan overheen, en Gemini kan de tegels voor je voorstellen.">
+            {achtergrond && (
+              // eslint-disable-next-line @next/next/no-img-element -- tijdelijke Supabase-link
+              <img src={achtergrond} alt="Geüpload kaartplaatje" className="mb-3 max-h-80 rounded-lg border border-paneel-rand object-contain" />
+            )}
+            <ActieFormulier actie={slaAchtergrondOp} className="space-y-3">
+              <input type="hidden" name="id" value={bingo.id} />
+              <div><label className="label" htmlFor="b-plaatje">{achtergrond ? "Ander plaatje" : "Plaatje"} (PNG, JPG of WebP, max. 3,5 MB)</label>
+                <input id="b-plaatje" name="plaatje" type="file" accept="image/png,image/jpeg,image/webp" className="veld" /></div>
+              <label className="flex items-start gap-3 text-sm text-tekst">
+                <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
+                <span>Bovenaan staat een kopregel (bv. B I N G O)<span className="block text-hulp text-tekst-3">Dan telt de bovenste rij niet als tegels.</span></span>
+              </label>
+              <Knop variant="secundair">{achtergrond ? "Opslaan" : "Uploaden"}</Knop>
+            </ActieFormulier>
+            {achtergrond && (
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-paneel-rand pt-4">
+                <ActieFormulier actie={leesKaart}>
+                  <input type="hidden" name="id" value={bingo.id} />
+                  <Knop variant="secundair"><Sparkles aria-hidden className="size-4" />Tegels laten voorstellen door AI</Knop>
+                </ActieFormulier>
+                <ActieFormulier actie={slaAchtergrondOp}>
+                  <input type="hidden" name="id" value={bingo.id} />
+                  <Knop naam="actie" waarde="verwijder" variant="gevaar" bevestig={{
+                    vraag: "Kaartplaatje verwijderen?",
+                    uitleg: "De bot tekent de kaart daarna weer zelf. De tegels blijven staan.",
+                    ja: "Plaatje verwijderen", nee: "Bewaren",
+                  }}>Plaatje verwijderen</Knop>
+                </ActieFormulier>
+              </div>
+            )}
+          </Kaart>
+        </div>
 
         <div className="flex flex-col gap-6">
           <Kaart titel="Teams" uitleg="Leden horen bij een team via de Discord-rol, of via /bingo team in Discord. Met één team hoort iedereen erbij.">
@@ -213,7 +300,11 @@ export default async function BingoDetail({ params, searchParams }: {
                       <ActieFormulier actie={verwijderTeam}>
                         <input type="hidden" name="id" value={t.id} />
                         <input type="hidden" name="bingo_id" value={bingo.id} />
-                        <button type="submit" className="text-fout hover:text-fout">Verwijderen</button>
+                        <Knop variant="gevaar" klein bevestig={{
+                          vraag: `${t.naam} verwijderen?`,
+                          uitleg: "Leden van dit team horen daarna bij geen team meer. Dit kun je niet terugdraaien.",
+                          ja: "Team verwijderen", nee: "Bewaren",
+                        }}>Verwijderen</Knop>
                       </ActieFormulier>
                     )}
                   </div>
@@ -273,7 +364,8 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.created_at, "kort")}</td>
               <td className="font-medium">{i.naam ?? "—"}{i.bron === "handmatig" && <div className="text-xs font-normal text-tekst-3">met de hand</div>}</td>
               <td className="text-tekst-2">{(i.team_id && teamNaam.get(i.team_id)) ?? "—"}</td>
-              <td>{(i.vakje_id && vakjeNaam.get(i.vakje_id)) ?? "—"}</td>
+              <td>{(i.vakje_id && vakjeNaam.get(i.vakje_id)) ?? "—"}
+                {i.item && <div className="text-hulp text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
               <td><InzendingStatusBadge status={i.status} /></td>
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="text-right">

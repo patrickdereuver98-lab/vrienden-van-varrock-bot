@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { vereisBeheerder } from "@/lib/auth";
-import { MAX_GROOTTE, MIN_GROOTTE, parseVakjes, startProblemen, type Bingo } from "@/lib/domein/bingo";
+import {
+  MAX_GROOTTE, MIN_GROOTTE, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoVakje,
+} from "@/lib/domein/bingo";
 import { db } from "@/lib/supabase/admin";
 
 const pad = (id: string) => `/bingo/${id}`;
@@ -75,11 +77,67 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
     if (melding) return fout(melding);
     // Upsert op positie: bestaande vakjes houden hun id, dus afgevinkte vakjes blijven afgevinkt.
     await schrijf(db().from("bingo_vakjes").upsert(
-      vakjes.map((v, positie) => ({ bingo_id: id, positie, naam: v.naam, aliassen: v.aliassen })),
+      vakjes.map((v, positie) => ({ bingo_id: id, positie, naam: v.naam, aliassen: v.aliassen, eis: v.eis })),
       { onConflict: "bingo_id,positie" },
     ));
-    await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} drops)`, door);
-    return ok(`${vakjes.length} drops opgeslagen.`);
+    if (fd.get("voorstel_wissen") === "ja") await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
+    await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} tegels)`, door);
+    return ok(`${vakjes.length} tegels opgeslagen.`);
+  });
+}
+
+const PLAATJE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const MAX_PLAATJE = 3.5 * 1024 * 1024;
+
+/** Kaartplaatje uploaden (de bot tekent de voortgang eroverheen), de kopregel-instelling wijzigen of verwijderen. */
+export async function slaAchtergrondOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    if (tekst(fd, "actie") === "verwijder") {
+      if (bingo.achtergrond) await db().storage.from("bingo").remove([bingo.achtergrond]);
+      await schrijf(db().from("bingos").update({ achtergrond: null }).eq("id", id));
+      await log(`Kaartplaatje verwijderd: ${bingo.titel}`, door);
+      return ok("Plaatje verwijderd; de bot tekent weer een eigen kaart.");
+    }
+    const velden: Record<string, unknown> = { achtergrond_kop: fd.get("kop") === "on", updated_at: new Date().toISOString() };
+    const bestand = fd.get("plaatje");
+    if (bestand instanceof File && bestand.size > 0) {
+      const ext = PLAATJE_TYPES[bestand.type];
+      if (!ext) return fout("Kies een PNG-, JPG- of WebP-plaatje.");
+      if (bestand.size > MAX_PLAATJE) return fout("Het plaatje is te groot (maximaal 3,5 MB).");
+      const nieuw = `${id}/kaart-${Date.now()}.${ext}`;
+      const { error } = await db().storage.from("bingo").upload(nieuw, await bestand.arrayBuffer(), { contentType: bestand.type });
+      if (error) return fout(`Uploaden mislukt: ${error.message}`);
+      if (bingo.achtergrond) await db().storage.from("bingo").remove([bingo.achtergrond]);
+      velden.achtergrond = nieuw;
+    } else if (!bingo.achtergrond) {
+      return fout("Kies eerst een plaatje.");
+    }
+    await schrijf(db().from("bingos").update(velden).eq("id", id));
+    await log(`Kaartplaatje bijgewerkt: ${bingo.titel}`, door);
+    return ok(velden.achtergrond ? "Plaatje opgeslagen." : "Opgeslagen.");
+  });
+}
+
+/** De bot laat Gemini de tegels uit het kaartplaatje lezen; het voorstel verschijnt hier om na te kijken. */
+export async function leesKaart(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    if (!bingo.achtergrond) return fout("Upload eerst een kaartplaatje.");
+    await schrijf(db().from("bot_opdrachten").insert({ soort: "bingo_lezen", aangevraagd_door: door, payload: { bingo_id: id } }));
+    return ok("De bot leest de kaart. Ververs de pagina over een halve minuut voor het voorstel.");
+  });
+}
+
+export async function wisVoorstel(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async () => {
+    await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
+    return ok("Voorstel weggegooid.");
   });
 }
 
@@ -169,17 +227,25 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     const { data: inz } = await db().from("bingo_inzendingen").select("*").eq("id", id).eq("bingo_id", bingoId).maybeSingle();
     if (!inz) return fout("Inzending niet gevonden.");
     const goed = tekst(fd, "besluit") === "goed";
-    const vakjeId = tekst(fd, "vakje_id") || null;
+    // Keuze "vakje::item"; zonder item telt de inzending voor de hele tegel.
+    const [vakjeId = "", item = ""] = tekst(fd, "keuze").split("::");
+    const aantal = Math.max(1, Math.min(1000, Math.round(Number(tekst(fd, "aantal")) || 1)));
     const teamId = tekst(fd, "team_id") || inz.team_id;
-    if (goed && (!vakjeId || !teamId)) return fout("Kies het vakje en het team.");
+    if (goed && (!vakjeId || !teamId)) return fout("Kies de tegel en het team.");
     if (goed) {
-      const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true })
-        .eq("team_id", teamId).eq("vakje_id", vakjeId!).eq("status", "goedgekeurd").neq("id", id);
-      if (count) return fout("Dat vakje is voor dit team al afgevinkt.");
+      const [{ data: vakje }, { data: eerder }] = await Promise.all([
+        db().from("bingo_vakjes").select("*").eq("id", vakjeId).eq("bingo_id", bingoId).maybeSingle(),
+        db().from("bingo_inzendingen").select("item,aantal,naam").eq("team_id", teamId).eq("vakje_id", vakjeId)
+          .eq("status", "goedgekeurd").neq("id", id),
+      ]);
+      if (!vakje) return fout("Tegel niet gevonden.");
+      const stand = tegelStand(vakje as BingoVakje, (eerder ?? []).map((e) => ({ item: e.item, aantal: e.aantal ?? 1, naam: e.naam ?? "" })));
+      if (stand.af) return fout("Die tegel is voor dit team al af.");
     }
     const reden = goed ? "Goedgekeurd door staff." : (tekst(fd, "reden").slice(0, 200) || "Afgekeurd door staff.");
     await schrijf(db().from("bingo_inzendingen").update({
       status: goed ? "goedgekeurd" : "afgekeurd", vakje_id: goed ? vakjeId : inz.vakje_id, team_id: teamId, reden,
+      item: goed ? item || null : inz.item, aantal: goed ? aantal : inz.aantal ?? 1,
       beoordeeld_door: door, beoordeeld_op: new Date().toISOString(),
     }).eq("id", id));
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });

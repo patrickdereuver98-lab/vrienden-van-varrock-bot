@@ -26,6 +26,7 @@ class EventInfo:
     starts_at: datetime   # timezone-aware (UTC)
     ends_at: datetime
     status: str = "gepland"
+    prijzen: tuple[str, ...] = ()       # prijs per plek: ("10M gp", "5M gp", ...)
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
@@ -229,3 +230,77 @@ def lokale_tijd_tekst(moment: datetime, tz_naam: str = "Europe/Amsterdam") -> st
 
 def lokale_datum(moment: datetime, tz_naam: str = "Europe/Amsterdam") -> date:
     return moment.astimezone(ZoneInfo(tz_naam)).date()
+
+
+# ---------------------------------------------------------------------------
+# Live top 10 en prijzen
+# ---------------------------------------------------------------------------
+
+LIVE_TOP = 10
+
+
+def live_top(deelnemers: list[Deelnemer]) -> list[StandRegel]:
+    """Dynamische top: alleen leden met voortgang, maximaal 10. Twee leden met
+    kc geeft een top 2, niemand geeft een lege lijst."""
+    return bereken_stand(deelnemers, top=LIVE_TOP).regels
+
+
+def stand_verversen(laatst: datetime | None, nu: datetime, interval_minuten: int) -> bool:
+    """Moet de live stand opnieuw bij Wise Old Man opgehaald worden?"""
+    return laatst is None or nu - laatst >= timedelta(minutes=max(15, interval_minuten))
+
+
+@dataclass(frozen=True)
+class PrijsRegel:
+    positie: int
+    rsn: str
+    gained: int
+    prijs: str
+
+
+def schone_prijzen(prijzen: object) -> list[str]:
+    """Prijzen uit de database (lijst met teksten per plek). Lege plekken aan het eind vallen weg."""
+    if not isinstance(prijzen, list):
+        return []
+    uit = [str(p).strip()[:60] if p is not None else "" for p in prijzen[:LIVE_TOP]]
+    while uit and not uit[-1]:
+        uit.pop()
+    return uit
+
+
+def prijzenlijst(regels: list[StandRegel], prijzen: list[str]) -> list[PrijsRegel]:
+    """Wie krijgt welke prijs? Prijs n hoort bij positie n; een gedeelde plek
+    krijgt allebei de prijs van die plek (1, 2, 2 → de twee tweedes krijgen
+    allebei prijs 2, plek 4 krijgt prijs 4)."""
+    uit: list[PrijsRegel] = []
+    for r in regels:
+        if r.positie <= len(prijzen) and prijzen[r.positie - 1]:
+            uit.append(PrijsRegel(r.positie, r.rsn, r.gained, prijzen[r.positie - 1]))
+    return uit
+
+
+_MEDAILLES = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+
+def eenheid(type_: str) -> str:
+    """SOTW telt XP, BOTW telt kc."""
+    return "kc" if type_ == "BOTW" else "XP"
+
+
+def live_kop(type_: str, titel: str, aantal: int, eind: bool) -> str:
+    """'📊 Live top 5 · Zulrah-week' (het getal groeit mee tot 10), na afloop de eindstand."""
+    if eind:
+        return f"🏆 Eindstand · {titel}"
+    if aantal == 0:
+        return f"📊 Live stand · {titel}"
+    return f"📊 Live top {aantal} · {titel}"
+
+
+def prijzen_tekst(type_: str, prijzen: list[str], winnaars: list[PrijsRegel] | None = None) -> str:
+    """Prijzen per plek; met `winnaars` de prijzenlijst na afloop (wie krijgt wat)."""
+    if winnaars is not None:
+        if not winnaars:
+            return "Niemand heeft een prijs gewonnen."
+        return "\n".join(f"{_MEDAILLES.get(w.positie, f'{w.positie}.')} **{w.rsn}** krijgt {w.prijs} "
+                         f"({formatteer_getal(w.gained)} {eenheid(type_)})" for w in winnaars)
+    return "\n".join(f"{_MEDAILLES.get(i, f'{i}.')} {p}" for i, p in enumerate(prijzen, start=1) if p)

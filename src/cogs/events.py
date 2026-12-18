@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
@@ -14,16 +16,24 @@ from src.bot.commando import keuze_waarde, staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
+from src.services.event_concepten import Eerder, stel_voor
 from src.services.event_engine import (
+    EVENT_TYPES,
     Deelnemer,
     EventFout,
     EventInfo,
+    Stand,
     TriggerSoort,
     bepaal_triggers,
     bereken_stand,
+    live_kop,
+    live_top,
     lokale_tijd_tekst,
     nieuwe_status,
     parse_lokale_tijd,
+    prijzen_tekst,
+    prijzenlijst,
+    stand_verversen,
     valideer_event,
 )
 from src.services.gemini_writer import FeitenAankondiging, FeitenStand, stand_tekst
@@ -33,6 +43,9 @@ from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
+
+# Eén WOM-verzoek per event: de top 50 is ruim genoeg voor de live top 10 en de uitslag.
+WOM_TOP = 50
 
 
 SOORT_KEUZES = [
@@ -50,6 +63,10 @@ def is_uuid(tekst: str) -> bool:
         return False
 
 
+def _iso(waarde: str) -> datetime:
+    return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
+
+
 def _tijd_over(einde: datetime, nu: datetime) -> str:
     rest = einde - nu
     if rest.days >= 1:
@@ -61,6 +78,10 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
+        # Laatst opgehaalde stand per event, zodat een tussenstand of /event stand vlak na
+        # een live-update geen tweede WOM-verzoek kost.
+        self._standen: dict[str, tuple[datetime, Stand]] = {}
+        self._concepten_gecheckt: datetime | None = None
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -219,6 +240,8 @@ class Events(commands.Cog):
                   f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+        if ev.prijzen:
+            e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
         e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
 
@@ -278,12 +301,109 @@ class Events(commands.Cog):
         await self.bot.log_staff(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}", inst)
 
     async def _feiten(self, ev: EventInfo, inst: Instellingen, eindstand: bool) -> FeitenStand:
+        """Stand van een event. Werkt meteen het live-bericht en het dashboard bij.
+
+        Een stand die jonger is dan 5 minuten wordt hergebruikt (geen tweede WOM-verzoek);
+        de eindstand wordt altijd vers opgehaald."""
         nu = datetime.now(timezone.utc)
-        eind = min(nu, ev.ends_at)
-        gains = await self.bot.wom.groep_gains(inst.wom_group_id, ev.metric, ev.starts_at, eind)
-        stand = bereken_stand([Deelnemer(g.display_name, g.gained) for g in gains])
+        bewaard = self._standen.get(ev.id)
+        if not eindstand and bewaard and nu - bewaard[0] < timedelta(minutes=5):
+            stand = bewaard[1]
+        else:
+            gains = await self.bot.wom.groep_gains(inst.wom_group_id, ev.metric, ev.starts_at,
+                                                   min(nu, ev.ends_at), max_aantal=WOM_TOP)
+            stand = bereken_stand([Deelnemer(g.display_name, g.gained) for g in gains])
+            self._standen[ev.id] = (nu, stand)
+            await self._toon_live(ev, stand, inst, nu, eindstand)
         return FeitenStand(ev.type, ev.title, ev.metric, stand, eindstand,
                            None if eindstand else _tijd_over(ev.ends_at, nu))
+
+    # ------------------------------------------------------------------ live top 10
+    def _live_embed(self, ev: EventInfo, stand: Stand, inst: Instellingen, nu: datetime,
+                    eind: bool) -> discord.Embed:
+        top = live_top([Deelnemer(r.rsn, r.gained) for r in stand.regels])
+        feiten = FeitenStand(ev.type, ev.title, ev.metric, Stand(regels=top), eind)
+        e = embed(live_kop(ev.type, ev.title, len(top), eind), stand_tekst(feiten))
+        if ev.prijzen:
+            e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
+        tijd = nu.astimezone(ZoneInfo(inst.timezone))
+        if eind:
+            e.set_footer(text=f"Afgelopen · {metric_label(ev.metric)}")
+        else:
+            e.set_footer(text=f"{metric_label(ev.metric)} · bijgewerkt {tijd:%H:%M} · {_tijd_over(ev.ends_at, nu)}"
+                              " · telt je voortgang niet? Update op Wise Old Man")
+        return e
+
+    async def _toon_live(self, ev: EventInfo, stand: Stand, inst: Instellingen, nu: datetime,
+                         eind: bool) -> None:
+        """Eén Discord-bericht per event dat steeds wordt bijgewerkt, plus een kopie voor het dashboard."""
+        top = live_top([Deelnemer(r.rsn, r.gained) for r in stand.regels])
+        velden: dict = {"live_stand": {"regels": [{"positie": r.positie, "rsn": r.rsn, "gained": r.gained}
+                                                  for r in top],
+                                       "deelnemers": len(stand.regels), "eind": eind},
+                        "stand_bijgewerkt_op": nu.isoformat()}
+        rij = await self.bot.repo.event(ev.id) or {}
+        e = self._live_embed(ev, stand, inst, nu, eind)
+        kanaal_id = inst.kanaal_voor("events")
+        bericht: discord.Message | None = None
+        if rij.get("stand_bericht_id") and rij.get("stand_kanaal_id") == str(kanaal_id):
+            kanaal = await self.bot._kanaal(kanaal_id)
+            if isinstance(kanaal, discord.TextChannel | discord.Thread):
+                try:
+                    bericht = await kanaal.get_partial_message(int(rij["stand_bericht_id"])).edit(embed=e)
+                except discord.HTTPException:
+                    bericht = None  # weggehaald: dan een nieuw bericht
+        if bericht is None and not eind:
+            bericht = await self.bot.stuur("events", None, embed=e, instellingen=inst)
+            if bericht is not None:
+                velden.update(stand_kanaal_id=str(bericht.channel.id), stand_bericht_id=str(bericht.id))
+                with contextlib.suppress(discord.HTTPException):  # geen pinrecht: werkt ook zonder
+                    await bericht.pin(reason=f"Live stand {ev.title}")
+        elif bericht is not None and eind:
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.unpin(reason=f"{ev.title} is afgelopen")
+        await self.bot.repo.werk_event_bij(ev.id, velden)
+
+    async def _ververs_live(self, rij: dict, inst: Instellingen, nu: datetime) -> None:
+        """Elk `stand_interval_minuten` per lopend event: één WOM-verzoek, alleen deze metric."""
+        ev = event_uit_rij(rij)
+        if not (ev.starts_at <= nu < ev.ends_at):
+            return
+        laatst = rij.get("stand_bijgewerkt_op")
+        laatst_dt = datetime.fromisoformat(str(laatst).replace("Z", "+00:00")) if laatst else None
+        if not stand_verversen(laatst_dt, nu, inst.stand_interval_minuten):
+            return
+        try:
+            await self._feiten(ev, inst, eindstand=False)
+        except WomFout as fout:
+            log.warning("Live stand %s niet bijgewerkt: %s", ev.title, fout)
+
+    # ------------------------------------------------------------------ voorstellen
+    async def _vul_concepten(self, inst: Instellingen, nu: datetime) -> None:
+        """Zorg dat er per soort één open voorstel klaarstaat (hooguit één check per uur)."""
+        if self._concepten_gecheckt and nu - self._concepten_gecheckt < timedelta(hours=1):
+            return
+        self._concepten_gecheckt = nu
+        open_ = await self.bot.repo.open_concept_soorten()
+        for soort in EVENT_TYPES:
+            if soort in open_:
+                continue
+            events, afgewezen = await self.bot.repo.concept_geschiedenis(soort)
+            eerder = [Eerder(r["metric"], _iso(r["starts_at"]), _iso(r["ends_at"]),
+                             bezet=r["status"] in ("gepland", "actief")) for r in events]
+            eerder += [Eerder(r["metric"], _iso(r["starts_at"]), _iso(r["ends_at"]), bezet=False, afgewezen=True)
+                       for r in afgewezen]
+            c = stel_voor(soort, eerder, nu, inst.event_prijzen, inst.concept_regels)
+            if c is None:
+                continue
+            if await self.bot.repo.maak_concept({
+                "type": c.type, "metric": c.metric, "title": c.title, "starts_at": c.starts_at.isoformat(),
+                "ends_at": c.ends_at.isoformat(), "prijzen": c.prijzen, "reden": c.reden,
+            }):
+                await self.bot.log_staff(
+                    f"💡 Nieuw voorstel: [{c.type}] {metric_label(c.metric)}, "
+                    f"{lokale_tijd_tekst(c.starts_at, inst.timezone)}. Keur het goed in het dashboard bij Events.",
+                    inst)
 
     # ------------------------------------------------------------------ geplande ronde
     @tasks.loop(minutes=1)
@@ -298,6 +418,10 @@ class Events(commands.Cog):
             nu = datetime.now(timezone.utc)
             for rij in await self.bot.repo.lopende_events():
                 await self._verwerk(event_uit_rij(rij), inst, nu)
+                await self._ververs_live(rij, inst, nu)
+            self._standen = {k: v for k, v in self._standen.items() if nu - v[0] < timedelta(hours=1)}
+            if inst.aan("event_concepten"):
+                await self._vul_concepten(inst, nu)
         except Exception:
             log.exception("Event-ronde mislukt")
 
@@ -371,10 +495,17 @@ class Events(commands.Cog):
             e = embed(titel, tekst)
             e.add_field(name="Stand", value=stand_tekst(feiten)[:1024], inline=False)
             if eind:
+                gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen))
+                if ev.prijzen:
+                    e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen)[:1024], inline=False)
                 await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
                     {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
                 ]})
-                await self.bot.repo.sla_winnaars_op(ev.id, podium(feiten.stand.regels))
+                prijswinnaars = {w.rsn for w in gewonnen}
+                op_podium = podium(feiten.stand.regels)
+                await self.bot.repo.sla_winnaars_op(
+                    ev.id, [r for r in feiten.stand.regels if r in op_podium or r.rsn in prijswinnaars],
+                    {w.rsn: w.prijs for w in gewonnen})
             return await self.bot.stuur("events", None, embed=e, instellingen=inst)
         return None
 
