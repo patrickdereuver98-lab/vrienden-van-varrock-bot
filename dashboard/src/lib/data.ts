@@ -25,7 +25,12 @@ export type Lid = {
 export type EventRij = {
   id: string; type: string; title: string; metric: string; starts_at: string; ends_at: string;
   status: string; bron: string; announce_message_id: string | null; discord_event_id: string | null;
-  created_by: string | null;
+  created_by: string | null; prijzen: unknown; live_stand: unknown; stand_bijgewerkt_op: string | null;
+};
+
+export type Concept = {
+  id: string; type: string; metric: string; title: string; starts_at: string; ends_at: string;
+  prijzen: unknown; reden: string | null; status: string; created_at: string;
 };
 
 export type LogRegel = { id: number; niveau: string; bron: string; bericht: string; created_at: string };
@@ -82,14 +87,21 @@ export async function events(limiet = 100): Promise<EventRij[]> {
 }
 
 export async function winnaars(): Promise<Winnaar[]> {
-  type Rij = { positie: number; rsn: string; gained: number;
-    events: { type: string; title: string; metric: string; ends_at: string } | null };
-  const rijen = check<Rij[]>(await db().from("event_winners").select("positie,rsn,gained,events(type,title,metric,ends_at)"));
+  type Rij = { event_id: string; positie: number; rsn: string; gained: number; prijs: string | null;
+    prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
+  const rijen = check<Rij[]>(await db().from("event_winners")
+    .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)"));
   return rijen.flatMap((r) =>
     r.events ? [{
       event_type: r.events.type, event_titel: r.events.title, metric: r.events.metric,
       geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
+      event_id: r.event_id, prijs: r.prijs, prijs_uitgekeerd: r.prijs_uitgekeerd,
     }] : []);
+}
+
+/** Open voorstellen van de bot (hooguit één per soort). */
+export async function concepten(): Promise<Concept[]> {
+  return check<Concept[]>(await db().from("event_concepten").select("*").eq("status", "open").order("type"));
 }
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string): Promise<LogRegel[]> {

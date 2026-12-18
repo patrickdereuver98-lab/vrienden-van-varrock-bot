@@ -12,7 +12,7 @@ from typing import Any
 
 from supabase import AsyncClient, acreate_client
 
-from src.services.event_engine import EventInfo, StandRegel
+from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.leaderboard import Winnaar
 from src.services.osrs import normaliseer_rsn
@@ -39,6 +39,7 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
     return EventInfo(
         id=rij["id"], type=rij["type"], title=rij["title"], metric=rij["metric"],
         starts_at=_tijd(rij["starts_at"]), ends_at=_tijd(rij["ends_at"]), status=rij["status"],
+        prijzen=tuple(schone_prijzen(rij.get("prijzen"))),
     )
 
 
@@ -241,14 +242,41 @@ class Repository:
         res = await self.db.table("events").select("*").eq("status", "annuleren").execute()
         return res.data
 
-    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel]) -> None:
+    async def sla_winnaars_op(self, event_id: str, regels: list[StandRegel],
+                              prijzen: dict[str, str] | None = None) -> None:
+        """Podium en prijswinnaars; `prijzen` = {rsn: prijs}."""
         if not regels:
             return
+        prijzen = prijzen or {}
         await self.db.table("event_winners").upsert([
             {"event_id": event_id, "positie": r.positie, "rsn": r.rsn,
-             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained}
+             "rsn_normalized": normaliseer_rsn(r.rsn), "gained": r.gained, "prijs": prijzen.get(r.rsn)}
             for r in regels
         ]).execute()
+
+    # ------------------------------------------------------------------ voorstellen (concepten)
+    async def open_concept_soorten(self) -> set[str]:
+        res = await self.db.table("event_concepten").select("type").eq("status", "open").execute()
+        return {r["type"] for r in res.data}
+
+    async def concept_geschiedenis(self, type_: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Recente events (niet geannuleerd) en afgewezen voorstellen van één soort."""
+        events = await (self.db.table("events").select("metric,starts_at,ends_at,status").eq("type", type_)
+                        .in_("status", ["gepland", "actief", "afgelopen"])
+                        .order("starts_at", desc=True).limit(40).execute())
+        afgewezen = await (self.db.table("event_concepten").select("metric,starts_at,ends_at")
+                           .eq("type", type_).eq("status", "afgewezen")
+                           .order("created_at", desc=True).limit(20).execute())
+        return events.data, afgewezen.data
+
+    async def maak_concept(self, velden: dict[str, Any]) -> bool:
+        """False als er intussen al een open voorstel van deze soort is (unieke index)."""
+        try:
+            await self.db.table("event_concepten").insert(velden).execute()
+            return True
+        except Exception as fout:  # noqa: BLE001 - dubbele open rij: niets aan de hand
+            log.info("Voorstel niet opgeslagen: %s", type(fout).__name__)
+            return False
 
     async def winnaars(self) -> list[Winnaar]:
         res = await (self.db.table("event_winners")

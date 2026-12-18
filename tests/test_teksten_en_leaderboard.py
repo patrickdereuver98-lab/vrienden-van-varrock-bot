@@ -121,7 +121,7 @@ def test_weergave():
     assert "🥇 Anna — 2 winsten, 3× podium" in hof_tekst(hall_of_fame(WINNAARS))
     assert "1 winst," in hof_tekst([HofRegel(1, "X", 1, 1)])
     tekst = recente_tekst([_w("Week 1", 1, 1, "Anna", gained=1234)])
-    assert "**Anna** met 1.234 kills · 01-12-2026" in tekst
+    assert "**Anna** met 1.234 kc · 01-12-2026" in tekst
 
 
 def test_parse_discord_id():
