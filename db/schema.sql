@@ -592,4 +592,26 @@ create table if not exists public.osrs_droptabellen (
 alter table public.osrs_items        enable row level security;
 alter table public.osrs_droptabellen enable row level security;
 
+-- Speelsterkte per actief lid voor de teamindeling van de bingo (dashboard rekent combat en niveau uit).
+-- security_invoker: de RLS van de onderliggende tabellen geldt, dus alleen de service-role leest dit.
+create or replace view public.lid_stats with (security_invoker = true) as
+select m.id as member_id,
+       m.discord_id,
+       coalesce(a.rsn, m.discord_name) as naam,
+       m.discord_name,
+       m.ehb,
+       sum(s.level)::int as totaal,
+       max(s.level) filter (where s.skill = 'attack')    as attack,
+       max(s.level) filter (where s.skill = 'strength')  as strength,
+       max(s.level) filter (where s.skill = 'defence')   as defence,
+       max(s.level) filter (where s.skill = 'hitpoints') as hitpoints,
+       max(s.level) filter (where s.skill = 'ranged')    as ranged,
+       max(s.level) filter (where s.skill = 'magic')     as magic,
+       max(s.level) filter (where s.skill = 'prayer')    as prayer
+from public.members m
+left join public.member_accounts a on a.member_id = m.id and a.is_primary
+left join public.skill_levels s on s.account_id = a.id
+where m.status = 'actief'
+group by m.id, a.rsn;
+
 -- ==============================================================

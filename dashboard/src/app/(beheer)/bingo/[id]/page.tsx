@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
 import { ItemZoeker } from "@/components/ItemZoeker";
+import { TeamIndeler } from "@/components/TeamIndeler";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import {
   beoordeel, bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/domein/bingo";
 import { BOSSES, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
+import { kandidaten } from "@/lib/domein/teamindeling";
 import { icoonUrl } from "@/lib/domein/wiki";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
@@ -165,6 +167,7 @@ export default async function BingoDetail({ params, searchParams }: {
   ];
   const standaard = bingo.status === "concept" ? "opzet" : teBeoordelen.length ? "beoordelen" : "kaart";
   const tab = tabs.some((t) => t.sleutel === tabParam) ? tabParam! : standaard;
+  const leden = tab === "opzet" ? kandidaten(await data.lidStats()) : [];
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
   return (
@@ -362,7 +365,7 @@ export default async function BingoDetail({ params, searchParams }: {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Kaart titel="Teams" uitleg="Leden horen bij een team via de Discord-rol, of via /bingo team in Discord. Met één team hoort iedereen erbij.">
+          <Kaart titel="Teams" uitleg="Leden horen bij een team via Teamleden hieronder, /bingo team in Discord, of de Discord-rol. Met één team hoort iedereen erbij.">
             <ul className="flex flex-col gap-3">
               {teams.map((t) => (
                 <li key={t.id} className="rounded-lg border border-paneel-rand p-3">
@@ -376,7 +379,7 @@ export default async function BingoDetail({ params, searchParams }: {
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
                   <div className="mt-2 flex items-center justify-between gap-2 text-hulp text-tekst-3">
-                    <span>{t.leden.length ? `${t.leden.length} ${t.leden.length === 1 ? "lid" : "leden"} toegevoegd via /bingo team` : "Nog niemand toegevoegd via /bingo team"}</span>
+                    <span>{t.leden.length ? `${t.leden.length} ${t.leden.length === 1 ? "lid" : "leden"} (zie Teamleden)` : "Nog geen leden; voeg ze toe bij Teamleden of via /bingo team"}</span>
                     {teams.length > 1 && (
                       <ActieFormulier actie={verwijderTeam}>
                         <input type="hidden" name="id" value={t.id} />
@@ -402,6 +405,12 @@ export default async function BingoDetail({ params, searchParams }: {
                 <Knop>Toevoegen</Knop>
               </ActieFormulier>
             )}
+          </Kaart>
+
+          <Kaart titel="Teamleden" uitleg="Zoek leden of plak de inschrijflijst, en laat ze eerlijk verdelen: elk team krijgt evenveel beginners, midgamers en endgamers. Het niveau komt uit combat, totaal level en EHB.">
+            <TeamIndeler key={teams.map((t) => `${t.id}:${t.leden.join(",")}`).join("|")} bingoId={bingo.id}
+              teams={teams.map((t) => ({ id: t.id, naam: t.naam, leden: t.leden }))} kandidaten={leden}
+              bewerkbaar={bingo.status !== "afgelopen"} />
           </Kaart>
 
           <Kaart titel="Instellingen">

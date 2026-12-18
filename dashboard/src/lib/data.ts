@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
+import type { LidStats } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
@@ -240,6 +241,12 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
     achtergrond = link?.signedUrl ?? null;
   }
   return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
+}
+
+/** Actieve leden met hun stats, voor de teamindeling van de bingo. Leeg als de view nog ontbreekt. */
+export async function lidStats(): Promise<LidStats[]> {
+  const { data, error } = await db().from("lid_stats").select("*").range(0, 1999);
+  return error ? [] : (data as LidStats[]);
 }
 
 /** itemnaam (kleine letters) → bestandsnaam van het wiki-icoon, voor de namen die in osrs_items staan. */
