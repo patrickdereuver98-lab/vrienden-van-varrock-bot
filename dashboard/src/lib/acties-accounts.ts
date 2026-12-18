@@ -96,7 +96,7 @@ export async function aanmelden(_: ActieResultaat, fd: FormData): Promise<ActieR
   } catch {
     return fout("Aanmelden mislukt, probeer het later opnieuw.");
   }
-  return ok("Aanvraag verstuurd. Je kunt inloggen zodra een admin je heeft goedgekeurd.");
+  redirect(`/aanmelden/ontvangen?naam=${encodeURIComponent(naam)}`); // buiten try: redirect gooit door
 }
 
 // ------------------------------------------------------------------ gebruikersbeheer (admin)
