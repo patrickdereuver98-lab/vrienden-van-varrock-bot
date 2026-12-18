@@ -386,7 +386,7 @@ alter table public.verzonden_berichten enable row level security;
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen'));
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync'));
 
 -- Standaardtemplates (van Patrick, 18-12-2026). Bestaan ze al, dan blijven ze ongemoeid.
 insert into public.bericht_templates (naam, soort, volgorde, reacties, inhoud) values
@@ -481,6 +481,10 @@ De boss met de meeste stemmen wordt gekozen voor het event.
 Tot snel! <:OSRSwave:1084568006912385185>$t$)
 on conflict (naam) do nothing;
 
+-- Rank-ups afvinken (in-game toegekend): vanuit het dashboard of met ✅ in Discord.
+alter table public.announcements_log add column if not exists afgevinkt_op   timestamptz;
+alter table public.announcements_log add column if not exists afgevinkt_door text;
+
 -- ---------------------------------------------------------------------
 -- PvM-bingo
 -- ---------------------------------------------------------------------
@@ -549,56 +553,24 @@ alter table public.bingo_inzendingen enable row level security;
 -- Privé-bucket voor screenshots (Discord-links verlopen); het dashboard maakt tijdelijke links.
 insert into storage.buckets (id, name, public) values ('bingo', 'bingo', false) on conflict (id) do nothing;
 
+-- Tegels met een eis: aantal (3x), een-van (/), allemaal (+) en sets (;). Zie bingo_engine.Eis:
+-- {"aantal": 3, "sets": [[[{"naam": "Black mask", "aliassen": []}]]]}. Null = alleen de naam telt.
+alter table public.bingo_vakjes add column if not exists eis jsonb;
+-- Welk item een inzending bewijst en hoeveel (null-item = de hele tegel in één keer, door staff).
+alter table public.bingo_inzendingen add column if not exists item text;
+alter table public.bingo_inzendingen add column if not exists aantal int not null default 1;
+alter table public.bingo_inzendingen drop constraint if exists bingo_inzendingen_aantal_check;
+alter table public.bingo_inzendingen add constraint bingo_inzendingen_aantal_check check (aantal between 1 and 1000);
+-- Geüpload kaartplaatje (pad in bucket 'bingo'); de bot tekent de voortgang eroverheen.
+alter table public.bingos add column if not exists achtergrond text;
+alter table public.bingos add column if not exists achtergrond_kop boolean not null default false;
+-- Voorstel voor de tegels dat Gemini uit het kaartplaatje las (opdracht bingo_lezen).
+alter table public.bingos add column if not exists voorstel text;
+
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart'));
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen'));
 
--- =====================================================================
--- Live top 10, prijzen en automatische SOTW/BOTW-voorstellen
--- =====================================================================
--- Live stand per event: de bot haalt hem elk `stand_interval_minuten` op (één WOM-call per
--- event), bewaart hem hier voor het dashboard en werkt één Discord-bericht bij.
-alter table public.events add column if not exists prijzen             jsonb not null default '[]'::jsonb;
-alter table public.events add column if not exists live_stand          jsonb;
-alter table public.events add column if not exists stand_bijgewerkt_op timestamptz;
-alter table public.events add column if not exists stand_kanaal_id     text;
-alter table public.events add column if not exists stand_bericht_id    text;
-
--- Prijzenlijst: wie krijgt wat, en is het al uitgekeerd?
-alter table public.event_winners add column if not exists prijs            text;
-alter table public.event_winners add column if not exists prijs_uitgekeerd boolean not null default false;
-
--- Voorstellen van de bot. Staff keurt goed (wordt een event), past aan of wijst af.
-create table if not exists public.event_concepten (
-    id              uuid primary key default gen_random_uuid(),
-    type            text not null check (type in ('BOTW', 'SOTW')),
-    metric          text not null,
-    title           text not null,
-    starts_at       timestamptz not null,
-    ends_at         timestamptz not null,
-    prijzen         jsonb not null default '[]'::jsonb,
-    reden           text,
-    status          text not null default 'open' check (status in ('open', 'goedgekeurd', 'afgewezen')),
-    event_id        uuid references public.events(id) on delete set null,
-    beoordeeld_door text,
-    created_at      timestamptz not null default now(),
-    updated_at      timestamptz not null default now(),
-    constraint event_concepten_eind_na_start check (ends_at > starts_at)
-);
--- Per soort hooguit één open voorstel.
-create unique index if not exists event_concepten_een_open on public.event_concepten (type) where status = 'open';
-alter table public.event_concepten enable row level security;
-do $$ begin
-    execute 'create or replace trigger event_concepten_updated_at before update on public.event_concepten
-             for each row execute function public.zet_updated_at()';
-end $$;
-
-insert into public.bot_settings (key, value) values
-    ('feature_event_concepten', 'true'::jsonb),
-    ('stand_interval_minuten',  '60'::jsonb),
-    ('event_prijzen',           '["10M gp", "5M gp", "2M gp"]'::jsonb),
-    ('concept_startdag',        '6'::jsonb),
-    ('concept_starttijd',       '"20:00"'::jsonb),
-    ('concept_duur_dagen',      '7'::jsonb)
-on conflict (key) do nothing;
+-- ==============================================================

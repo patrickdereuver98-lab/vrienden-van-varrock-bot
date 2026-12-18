@@ -1,9 +1,12 @@
 import { Check } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { ActieFormulier } from "@/components/ActieFormulier";
 import { Badge, type BadgeSoort } from "@/components/ui";
 import { wisselVakje } from "@/lib/acties-bingo";
-import type { BingoStatus as Status, BingoVakje, Inzending, InzendingStatus } from "@/lib/domein/bingo";
+import {
+  eisOmschrijving, type BingoStatus as Status, type BingoVakje, type InzendingStatus, type TegelStand,
+} from "@/lib/domein/bingo";
 
 const STATUS: Record<Status, { soort: BadgeSoort; label: string }> = {
   concept: { soort: "neutraal", label: "concept" },
@@ -26,27 +29,57 @@ export function InzendingStatusBadge({ status }: { status: InzendingStatus }) {
   return <Badge soort={INZENDING[status].soort}>{INZENDING[status].label}</Badge>;
 }
 
+/** CSS om één tegel uit het geüploade kaartplaatje te knippen (raster van grootte × grootte, plus eventueel een kopregel). */
+function uitsnede(url: string, grootte: number, kop: boolean, positie: number): CSSProperties {
+  const rijen = grootte + (kop ? 1 : 0);
+  const rij = Math.floor(positie / grootte) + (kop ? 1 : 0);
+  const kolom = positie % grootte;
+  return {
+    backgroundImage: `url("${url}")`,
+    backgroundSize: `${grootte * 100}% ${rijen * 100}%`,
+    backgroundPosition: `${grootte > 1 ? (kolom / (grootte - 1)) * 100 : 0}% ${rijen > 1 ? (rij / (rijen - 1)) * 100 : 0}%`,
+  };
+}
+
 /**
- * De kaart van één team. Elk vakje is een knop: klikken vinkt aan of uit.
- * `bewerkbaar` = false (bingo afgelopen) toont alleen de stand.
+ * De kaart van één team. Elk vakje is een knop: klikken vinkt de hele tegel aan of uit.
+ * Tegels die meer nodig hebben (3x, +, sets) tonen hun stand, bv. 2/3.
+ * Met een kaartplaatje zie je per tegel het plaatje; anders de naam.
  */
-export function KaartRaster({ bingoId, teamId, grootte, vakjes, af, bewerkbaar }: {
-  bingoId: string; teamId: string; grootte: number; vakjes: BingoVakje[]; af: Map<string, Inzending>; bewerkbaar: boolean;
+export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkbaar, achtergrond }: {
+  bingoId: string; teamId: string; grootte: number; vakjes: BingoVakje[]; standen: Map<string, TegelStand>;
+  bewerkbaar: boolean; achtergrond?: { url: string; kop: boolean } | null;
 }) {
   const perPositie = new Map(vakjes.map((v) => [v.positie, v]));
   return (
     <ol className="grid max-w-3xl gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${grootte}, minmax(0, 1fr))` }}>
       {Array.from({ length: grootte * grootte }, (_, positie) => {
         const vakje = perPositie.get(positie);
-        const inz = vakje ? af.get(vakje.id) : undefined;
-        const klasse = `relative flex aspect-square w-full flex-col items-center justify-center rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
-          inz ? "border-emerald-500/60 bg-emerald-500/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
+        const stand = vakje ? standen.get(vakje.id) : undefined;
+        const af = !!stand?.af;
+        const plaatje = achtergrond ? uitsnede(achtergrond.url, grootte, achtergrond.kop, positie) : undefined;
+        const klasse = `relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
+          af ? "border-emerald-500/70 bg-emerald-500/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
+        const titel = vakje ? `${vakje.naam}${eisOmschrijving(vakje) ? ` (${eisOmschrijving(vakje)})` : ""}` : "";
         const inhoud = (
           <>
-            <span className="absolute left-1.5 top-1 hidden text-[0.65rem] text-tekst-3 sm:block">{positie + 1}</span>
-            {inz && <Check aria-hidden className="absolute right-1 top-1 hidden size-3.5 text-emerald-300 sm:block" />}
-            <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>
-            {inz && <span className="mt-1 line-clamp-1 text-[0.65rem] text-emerald-200/80">{inz.naam}</span>}
+            {plaatje && <span aria-hidden className={`absolute inset-0 ${af ? "opacity-60" : ""}`} style={plaatje} />}
+            {af && plaatje && <span aria-hidden className="absolute inset-0 bg-emerald-500/30" />}
+            <span className={`absolute left-1.5 top-1 hidden text-[0.65rem] sm:block ${plaatje ? "rounded bg-black/60 px-1 text-white" : "text-tekst-3"}`}>{positie + 1}</span>
+            {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-emerald-600 p-0.5 text-white" />}
+            {plaatje
+              ? <span className="sr-only">{titel}</span>
+              : <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>}
+            {stand && !af && stand.nodig > 1 && (
+              <span className={`absolute bottom-1 right-1 rounded-full border px-1.5 text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-black/70 text-goud-licht" : "border-paneel-rand bg-black/50 text-tekst-2"}`}>
+                {stand.gehaald}/{stand.nodig}
+              </span>
+            )}
+            {af && stand?.door.length ? (
+              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-emerald-950/80 px-1 text-emerald-100" : "text-emerald-200/80"}`}>
+                {stand.door.join(", ")}
+              </span>
+            ) : null}
           </>
         );
         return (
@@ -56,14 +89,14 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, af, bewerkbaar }
                 <input type="hidden" name="bingo_id" value={bingoId} />
                 <input type="hidden" name="team_id" value={teamId} />
                 <input type="hidden" name="vakje_id" value={vakje.id} />
-                <input type="hidden" name="naar" value={inz ? "uit" : "aan"} />
+                <input type="hidden" name="naar" value={af ? "uit" : "aan"} />
                 <button type="submit" className={`${klasse} hover:border-goud`}
-                  title={inz ? `${vakje.naam}: klik om uit te vinken` : `${vakje.naam}: klik om met de hand af te vinken`}>
+                  title={af ? `${titel}: klik om uit te vinken` : `${titel}: klik om de hele tegel met de hand af te vinken`}>
                   {inhoud}
-                  <span className="sr-only">{inz ? "uitvinken" : "afvinken"}</span>
+                  <span className="sr-only">{af ? "uitvinken" : "afvinken"}</span>
                 </button>
               </ActieFormulier>
-            ) : <div className={klasse}>{inhoud}</div>}
+            ) : <div className={klasse} title={titel}>{inhoud}</div>}
           </li>
         );
       })}

@@ -109,7 +109,7 @@ export default async function OverzichtPagina() {
           toelichting={`${actief.filter((l) => l.discord_id).length} met Discord`} />
         <Kerncijfer icoon={Link2} label="Gekoppeld aan Discord"
           waarde={<>{gekoppeld}<span className="text-base font-normal text-tekst-3"> / {inClan.length}</span></>}
-          toelichting={koppelen ? `${koppelen} nog koppelen` : "Iedereen is gekoppeld"}>
+          toelichting={koppelen ? `${koppelen} zonder Discord (dat mag)` : "Iedereen is gekoppeld"}>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-reeks-zacht" role="meter" aria-label="Gekoppeld aan Discord"
             aria-valuemin={0} aria-valuemax={inClan.length || 1} aria-valuenow={gekoppeld}>
             <div className="h-full rounded-full bg-reeks" style={{ width: `${inClan.length ? (gekoppeld / inClan.length) * 100 : 0}%` }} />

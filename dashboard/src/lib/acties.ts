@@ -155,9 +155,15 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       await schrijf(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
       }));
+      // De bot zet binnen een minuut ook de Discord-rol om.
+      await schrijf(db().from("bot_opdrachten").insert({
+        soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
+      }));
     }
     await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}`, door);
-    return ok("Lid opgeslagen.");
+    return ok(rank !== huidig.current_rank
+      ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
+      : "Lid opgeslagen.");
   });
 }
 

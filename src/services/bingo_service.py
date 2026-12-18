@@ -14,17 +14,23 @@ from src.services.bingo_engine import (
     STANDAARD_DREMPEL,
     TWIJFEL,
     Beslissing,
+    Bijdrage,
     Team,
+    TegelStand,
     Vakje,
     Voortgang,
-    afgevinkt,
     beslis,
+    bijdragen,
     bingo_prompt,
     dagstart,
+    eis_uit_json,
+    kaart_lees_prompt,
     kies_team,
     lees_ai_antwoord,
+    lees_kaart_antwoord,
     limiet_tekst,
     ranglijst,
+    tegel_standen,
     voortgang,
 )
 from src.services.bingo_kaart import KaartInfo, teken_kaart
@@ -36,7 +42,8 @@ TOEGESTANE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 
 
 def vakje_uit_rij(r: dict[str, Any]) -> Vakje:
-    return Vakje(id=str(r["id"]), positie=int(r["positie"]), naam=r["naam"], aliassen=tuple(r.get("aliassen") or ()))
+    return Vakje(id=str(r["id"]), positie=int(r["positie"]), naam=r["naam"], aliassen=tuple(r.get("aliassen") or ()),
+                 eis=eis_uit_json(r.get("eis")))
 
 
 def team_uit_rij(r: dict[str, Any]) -> Team:
@@ -61,12 +68,15 @@ class BingoStaat:
         naam = naam.strip().lower()
         return next((t for t in self.teams if t.naam.lower() == naam), None)
 
-    def af_voor(self, team_id: str) -> dict[str, dict]:
-        return afgevinkt(self.inzendingen, team_id)
+    def bijdragen(self, team_id: str) -> dict[str, list[Bijdrage]]:
+        return bijdragen(self.inzendingen, team_id)
+
+    def standen(self, team_id: str) -> dict[str, TegelStand]:
+        return tegel_standen(self.vakjes, self.inzendingen, team_id)
 
     def voortgang(self, team_id: str) -> Voortgang:
-        pos = {v.id: v.positie for v in self.vakjes}
-        return voortgang(self.grootte, {pos[v] for v in self.af_voor(team_id) if v in pos})
+        standen = self.standen(team_id)
+        return voortgang(self.grootte, {v.positie for v in self.vakjes if standen[v.id].af})
 
     def ranglijst(self) -> list[tuple[Team, Voortgang]]:
         return ranglijst(self.grootte, self.teams, self.vakjes, self.inzendingen)
@@ -80,6 +90,8 @@ class Uitkomst:
     team: Team | None = None
     vakje: Vakje | None = None
     inzending_id: str | None = None
+    item: str | None = None
+    stand: TegelStand | None = None
 
 
 class BingoService:
@@ -87,6 +99,7 @@ class BingoService:
         self.repo = repo
         self.gemini = gemini
         self.iconen = iconen
+        self._achtergronden: dict[str, bytes | None] = {}
 
     async def staat(self, bingo: dict[str, Any]) -> BingoStaat:
         vakjes, teams, inz = await self.repo.bingo_details(str(bingo["id"]))
@@ -122,16 +135,17 @@ class BingoService:
         antwoord = await self.gemini.lees_afbeelding("bingo", data, mime, bingo_prompt(staat.vakjes))
         lezing = lees_ai_antwoord(antwoord)
         besluit: Beslissing = beslis(
-            lezing, staat.vakjes, set(staat.af_voor(team.id)),
+            lezing, staat.vakjes, staat.bijdragen(team.id),
             drempel=float(staat.bingo.get("drempel") or STANDAARD_DREMPEL),
             automatisch=staat.bingo.get("automatisch") is not False,
         )
         velden: dict[str, Any] = {
             "status": besluit.status, "vakje_id": besluit.vakje_id, "reden": besluit.reden[:300],
+            "item": besluit.item, "aantal": besluit.aantal,
             "bestand": pad if opgeslagen else None,
             "ai": None if lezing is None else {
                 "vakje": lezing.vakje, "item": lezing.item, "zekerheid": lezing.zekerheid,
-                "uitleg": lezing.uitleg, "geen_drop": lezing.geen_drop,
+                "uitleg": lezing.uitleg, "geen_drop": lezing.geen_drop, "aantal": lezing.aantal,
             },
         }
         if besluit.status != TWIJFEL:
@@ -140,20 +154,51 @@ class BingoService:
         if besluit.status != AFGEKEURD:
             staat.inzendingen.append({"id": inzending_id, "team_id": team.id, "vakje_id": besluit.vakje_id,
                                       "status": besluit.status, "naam": naam,
+                                      "item": besluit.item, "aantal": besluit.aantal,
                                       "created_at": datetime.now(timezone.utc).isoformat()})
         vakje = next((v for v in staat.vakjes if v.id == besluit.vakje_id), None)
         log.info("Bingo-inzending %s: %s", inzending_id, besluit.status)
-        return Uitkomst(besluit.status, besluit.reden, team, vakje, inzending_id)
+        stand = staat.standen(team.id).get(vakje.id) if vakje else None
+        return Uitkomst(besluit.status, besluit.reden, team, vakje, inzending_id, besluit.item, stand)
+
+    async def _achtergrond(self, pad: str | None) -> bytes | None:
+        if not pad:
+            return None
+        if pad not in self._achtergronden:
+            self._achtergronden[pad] = await self.repo.download_bestand(pad)
+        return self._achtergronden[pad]
 
     async def kaart(self, staat: BingoStaat, team: Team) -> bytes:
-        pos = {v.id: v.positie for v in staat.vakjes}
-        af = {pos[vid]: str(i.get("naam") or "") for vid, i in staat.af_voor(team.id).items() if vid in pos}
+        standen = staat.standen(team.id)
+        per_positie = {v.positie: standen[v.id] for v in staat.vakjes}
+        achtergrond = await self._achtergrond(staat.bingo.get("achtergrond"))
         iconen: dict[int, bytes] = {}
-        if self.iconen is not None:
+        if self.iconen is not None and achtergrond is None:
             try:
-                iconen = await self.iconen.iconen({v.positie: v.naam for v in staat.vakjes})
+                iconen = await self.iconen.iconen({v.positie: v.vereist.items[0].naam for v in staat.vakjes})
             except Exception as fout:  # iconen zijn een extraatje
                 log.info("Iconen niet geladen: %s", type(fout).__name__)
         info = KaartInfo(titel=str(staat.bingo.get("titel") or "PvM-bingo"), team=team.naam, grootte=staat.grootte,
-                         vakjes=staat.vakjes, af=af, voortgang=staat.voortgang(team.id))
-        return teken_kaart(info, iconen)
+                         vakjes=staat.vakjes, standen=per_positie, voortgang=staat.voortgang(team.id),
+                         kop=bool(staat.bingo.get("achtergrond_kop")))
+        return teken_kaart(info, iconen, achtergrond)
+
+    async def lees_kaart(self, bingo: dict[str, Any]) -> tuple[list[str], int]:
+        """Laat Gemini de tegels van het geüploade kaartplaatje voorstellen.
+
+        Geeft (regels in dashboard-schrijfwijze, aantal twijfelgevallen). Het voorstel wordt
+        alleen opgeslagen; de staff neemt het over of past het aan.
+        """
+        pad = bingo.get("achtergrond")
+        data = await self._achtergrond(pad)
+        if not data:
+            raise RuntimeError("deze bingo heeft nog geen kaartplaatje")
+        mime = "image/png" if data.startswith(b"\x89PNG") else "image/webp" if data[8:12] == b"WEBP" else "image/jpeg"
+        grootte = int(bingo.get("grootte") or 5)
+        antwoord = await self.gemini.lees_afbeelding(
+            "bingo_kaart", data, mime, kaart_lees_prompt(grootte, bool(bingo.get("achtergrond_kop"))), max_tokens=3000)
+        regels, twijfel = lees_kaart_antwoord(antwoord, grootte)
+        if not regels:
+            raise RuntimeError("de AI kon de kaart niet lezen (geen key of geen antwoord)")
+        await self.repo.zet_bingo_voorstel(str(bingo["id"]), "\n".join(regels))
+        return regels, twijfel

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  afgevinkt, lijnen, parseVakjes, ranglijst, startProblemen, vakjesAlsTekst, voortgang, voortgangTekst,
+  eisOmschrijving, lijnen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
+  vakjesAlsTekst, voortgang, voortgangTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "./bingo";
 
@@ -9,16 +10,62 @@ describe("parseVakjes", () => {
   it("leest drops met aliassen en slaat lege regels over", () => {
     const { vakjes, fout } = parseVakjes("Twisted bow | tbow\n\nElder maul\nDWH|dragon warhammer | \nZenyte shard", 2);
     expect(fout).toBeUndefined();
-    expect(vakjes[0]).toEqual({ naam: "Twisted bow", aliassen: ["tbow"] });
-    expect(vakjes[2]).toEqual({ naam: "DWH", aliassen: ["dragon warhammer"] });
+    expect(vakjes[0].naam).toBe("Twisted bow");
+    expect(vakjes[0].eis).toEqual({ aantal: 1, sets: [[[{ naam: "Twisted bow", aliassen: ["tbow"] }]]] });
+    expect(vakjes[2].aliassen).toEqual(["DWH", "dragon warhammer"]);
   });
   it("meldt een verkeerd aantal of een regel zonder naam", () => {
-    expect(parseVakjes("a\nb", 2).fout).toMatch(/4 drops nodig; je hebt er 2/);
+    expect(parseVakjes("a\nb", 2).fout).toMatch(/4 tegels nodig; je hebt er 2/);
     expect(parseVakjes(" | alias\nb\nc\nd", 2).fout).toMatch(/Regel 1/);
+    expect(parseVakjes("1. a\nb\n3. c\n4. d", 2).fout).toMatch(/alle tegels een nummer/);
+    expect(parseVakjes("1. a\n1. b\n3. c\n4. d", 2).fout).toMatch(/Tegel 1 staat er twee keer/);
+    expect(parseVakjes("1. a\n2. ?  # niet gelezen\n3. c\n4. d", 2).fout).toMatch(/Tegel 2: geen item/);
+  });
+  it("leest aantallen, of, plus en sets met genummerde tegels in willekeurige volgorde", () => {
+    const tekst = [
+      "4. Any set: Ahrim's hood + Ahrim's robetop ; Dharok's helm + Dharok's platebody",
+      "1. 3x Black mask",
+      "# commentaar telt niet",
+      "2. Dragon axe / Dragon dagger  # nog checken",
+      "3. Berserker ring + Archers ring",
+    ].join("\n");
+    const { vakjes, fout } = parseVakjes(tekst, 2);
+    expect(fout).toBeUndefined();
+    expect(vakjes.map((v) => v.naam)).toEqual(["3x Black mask", "Dragon axe / Dragon dagger", "Berserker ring + Archers ring", "Any set"]);
+    expect(vakjes[0].eis.aantal).toBe(3);
+    expect(vakjes[3].eis.sets).toHaveLength(2);
+    expect(parseTegel("Ancient shard 9x").tegel?.eis.aantal).toBe(9);
+    expect(parseTegel("Ancient shard x9").tegel?.eis.aantal).toBe(9);
+    expect(parseTegel("Item 3").tegel?.naam).toBe("Item 3");
   });
   it("tekst en terug", () => {
-    const tekst = vakjesAlsTekst([{ positie: 1, naam: "B", aliassen: [] }, { positie: 0, naam: "A", aliassen: ["x"] }]);
-    expect(tekst).toBe("A | x\nB");
+    const tekst = vakjesAlsTekst([
+      { positie: 1, naam: "B", aliassen: [], eis: null },
+      { positie: 0, naam: "A", aliassen: ["x"], eis: null },
+    ]);
+    expect(tekst).toBe("1. A | x\n2. B");
+    const regel = "5. Mix set: Helm A / Helm B + Body | b";
+    const { tegel } = parseTegel(regel);
+    expect(tegelAlsTekst({ positie: 4, ...tegel! })).toBe(regel);
+    expect(tegelAlsTekst({ positie: 0, ...parseTegel("3x Black mask").tegel! })).toBe("1. 3x Black mask");
+  });
+});
+
+describe("tegelStand", () => {
+  const tegel = (regel: string) => parseTegel(regel).tegel!;
+  const b = (item: string | null, aantal = 1, naam = "") => ({ item, aantal, naam });
+  it("telt aantallen, of, plus en sets", () => {
+    expect(tegelStand(tegel("3x Black mask"), [b("black mask", 2)])).toMatchObject({ gehaald: 2, nodig: 3, af: false });
+    expect(tegelStand(tegel("Dragon axe / Dragon dagger"), [b("Dragon dagger")]).af).toBe(true);
+    expect(tegelStand(tegel("A ring + B ring"), [b("A ring"), b("A ring")])).toMatchObject({ gehaald: 1, nodig: 2 });
+    const sets = tegel("Any: A + B ; C + D + E");
+    expect(tegelStand(sets, [])).toMatchObject({ gehaald: 0, nodig: 2 });
+    expect(tegelStand(sets, [b("C"), b("D")])).toMatchObject({ gehaald: 2, nodig: 3 });
+    expect(tegelStand(sets, [b(null, 1, "staff")])).toMatchObject({ af: true, door: ["staff"] });
+  });
+  it("eisOmschrijving alleen bij meer dan één item", () => {
+    expect(eisOmschrijving(tegel("Dragon warhammer"))).toBeNull();
+    expect(eisOmschrijving(tegel("Any: A / B"))).toBe("A / B");
   });
 });
 
@@ -32,22 +79,23 @@ describe("voortgang", () => {
   });
 });
 
-const vakje = (id: string, positie: number): BingoVakje => ({ id, bingo_id: "b", positie, naam: id, aliassen: [] });
+const vakje = (id: string, positie: number): BingoVakje => ({ id, bingo_id: "b", positie, naam: id, aliassen: [], eis: null });
 const team = (id: string, naam: string): BingoTeam => ({ id, bingo_id: "b", naam, rol_id: null, leden: [] });
 const inz = (team_id: string, vakje_id: string, status: Inzending["status"], created_at: string, naam = "x"): Inzending => ({
   id: `${team_id}${vakje_id}${created_at}`, bingo_id: "b", team_id, vakje_id, status, bron: "discord", naam,
-  bestand: null, channel_id: null, message_id: null, ai: null, reden: null, beoordeeld_door: null, created_at,
+  bestand: null, channel_id: null, message_id: null, ai: null, reden: null, beoordeeld_door: null, item: null, aantal: 1,
+  created_at,
 });
 
-describe("afgevinkt en ranglijst", () => {
+describe("standen en ranglijst", () => {
   const inzendingen = [
     inz("t1", "a", "goedgekeurd", "2", "Piet"), inz("t1", "a", "goedgekeurd", "1", "Jan"),
     inz("t1", "b", "twijfel", "3"), inz("t2", "a", "goedgekeurd", "4"), inz("t2", "b", "goedgekeurd", "5"),
   ];
-  it("eerste goedgekeurde telt", () => {
-    const af = afgevinkt(inzendingen, "t1");
-    expect([...af.keys()]).toEqual(["a"]);
-    expect(af.get("a")?.naam).toBe("Jan");
+  it("goedgekeurde inzendingen maken een tegel af", () => {
+    const standen = tegelStanden([vakje("a", 0), vakje("b", 1)], inzendingen, "t1");
+    expect(standen.get("a")).toMatchObject({ af: true, door: ["Jan", "Piet"] });
+    expect(standen.get("b")?.af).toBe(false);
   });
   it("sorteert op lijnen en vakjes", () => {
     const stand = ranglijst(2, [team("t1", "Rood"), team("t2", "Blauw")], [vakje("a", 0), vakje("b", 1)], inzendingen);

@@ -72,3 +72,10 @@ def test_overgebleven_placeholder_en_uitgezette_ai_geven_vaste_tekst():
 
 def test_zonder_key_lege_fallback_voor_extraatjes():
     assert run(GeminiWriter(api_key=None).schrijf("rankup", {"rsn": "Jan"}, "")) == ""
+
+
+def test_nep_mentions_worden_naam():
+    from src.services.gemini_writer import zonder_nep_mentions
+    assert zonder_nep_mentions("Gz <@Freggle2525>, top!") == "Gz Freggle2525, top!"
+    assert zonder_nep_mentions("Gz <@iron bendja>!") == "Gz iron bendja!"
+    assert zonder_nep_mentions("Gz <@123456789>!") == "Gz <@123456789>!"
