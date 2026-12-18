@@ -43,7 +43,7 @@ class Instellingen:
     timezone: str = "Europe/Amsterdam"
     daily_update_time: str = "10:00"
     reminder_minutes: int = 60
-    sync_interval_minutes: int = 60
+    sync_interval_minutes: int = 1440  # één volledige WOM-sync per dag
     rank_check_interval_minutes: int = 360
     kanalen: dict[str, int | None] = field(default_factory=lambda: {k: None for k in KANAAL_SOORTEN})
     staff_role_id: int | None = None
