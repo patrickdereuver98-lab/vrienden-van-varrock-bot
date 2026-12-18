@@ -201,6 +201,8 @@ export type BingoDetail = {
   bingo: Bingo; vakjes: BingoVakje[]; teams: BingoTeam[]; inzendingen: Inzending[];
   /** inzending-id → tijdelijke link (1 uur) naar de screenshot */
   screenshots: Record<string, string>;
+  /** tijdelijke link naar het geüploade kaartplaatje */
+  achtergrond: string | null;
 };
 
 export async function bingoDetail(id: string): Promise<BingoDetail | null> {
@@ -220,7 +222,12 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
     const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
     for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
   }
-  return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots };
+  let achtergrond: string | null = null;
+  if (bingo.achtergrond) {
+    const { data: link } = await db().storage.from("bingo").createSignedUrl(bingo.achtergrond, 3600);
+    achtergrond = link?.signedUrl ?? null;
+  }
+  return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
 }
 
 export async function aantalTeBeoordelen(): Promise<number> {
