@@ -1,8 +1,10 @@
-"""Gemini-wrapper die alleen tekst schrijft op basis van aangeleverde feiten.
+"""Gemini-wrapper die korte clanberichtjes schrijft op basis van aangeleverde feiten.
 
-- Model: gemini-2.5-flash (instelbaar via GEMINI_MODEL).
-- Expliciete timeout; bij fout, timeout of ontbrekende key valt de bot terug
-  op een verzorgde standaardtekst.
+- De opdrachten (prompts) staan als bewerkbare teksten `ai_*` in `bot_texts`, met de
+  standaardversie in `src/gedeeld/teksten.json`; `ai_stijl` is de algemene schrijfstijl.
+- Model: gemini-2.5-flash (instelbaar via GEMINI_MODEL), met een expliciete timeout.
+- Bij een fout, timeout, lege of ongeldige uitvoer, of zonder key valt de bot terug op
+  de vaste tekst. AI is dus altijd een extraatje, nooit een vereiste.
 - Logt alleen functie, model, status en lengte; nooit keys of ruwe prompts.
 """
 
@@ -10,26 +12,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from src.services.event_engine import Stand, formatteer_getal
 from src.services.osrs import metric_label
-from src.services.teksten import PER_KEY, vul_in
+from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
 
 log = logging.getLogger(__name__)
 
-STIJLGIDS = """Je schrijft Discord-berichten voor de Nederlandse OSRS-clan Vrienden van Varrock.
-Toon: gezellig, warm, licht grappig, zoals een clanmaat die het écht leuk vindt voor je.
-Schrijf in natuurlijk spreektaal-Nederlands. OSRS-termen (99, max, cape, grind, KC, XP, boss) mogen gewoon.
-Regels:
-- Gebruik ALLEEN de feiten en getallen die je krijgt. Verzin geen extra cijfers, ranks of gebeurtenissen.
-- Geen AI-clichés zoals "in de wereld van", "een reis", "niet zomaar", "laten we", "het is geen geheim".
-- Geen opsommingstekens tenzij uitdrukkelijk gevraagd. Geen kopjes.
-- Maximaal 2 emoji's.
-- Gebruik de Discord-mention letterlijk zoals aangeleverd (bijv. <@123>), anders de RSN.
-- Geen aanhalingstekens rond het hele bericht.
-"""
+STIJLGIDS = PER_KEY["ai_stijl"].standaard  # standaard; overschrijfbaar via de tekst `ai_stijl`
+_COMMANDO = re.compile(r"(?<![\w<>/:.])/[a-z_]+")
+_PLACEHOLDER_OVER = re.compile(r"\{\w+\}")
+
+
+def commandos_in(tekst: str) -> set[str]:
+    """Slash-commando's in een tekst (bv. {'/koppel', '/regels'})."""
+    return set(_COMMANDO.findall(tekst))
 
 
 @dataclass(frozen=True)
@@ -147,14 +148,14 @@ class GeminiWriter:
     def actief(self) -> bool:
         return self._client is not None
 
-    async def _genereer(self, functie: str, opdracht: str, max_tokens: int) -> str | None:
+    async def _genereer(self, functie: str, opdracht: str, stijl: str, max_tokens: int) -> str | None:
         if self._client is None:
             log.info("AI %s: overgeslagen (geen key), fallback gebruikt", functie)
             return None
         try:
             from google.genai import types
             config = types.GenerateContentConfig(
-                system_instruction=STIJLGIDS,
+                system_instruction=stijl,
                 temperature=0.9,
                 max_output_tokens=max_tokens,
                 thinking_config=types.ThinkingConfig(thinking_budget=0),
@@ -163,7 +164,7 @@ class GeminiWriter:
                 self._client.aio.models.generate_content(model=self.model, contents=opdracht, config=config),
                 timeout=self.timeout,
             )
-            tekst = (getattr(antwoord, "text", None) or "").strip()
+            tekst = (getattr(antwoord, "text", None) or "").strip().strip('"').strip()
             if not tekst:
                 log.warning("AI %s model=%s status=leeg", functie, self.model)
                 return None
@@ -175,51 +176,66 @@ class GeminiWriter:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
         return None
 
-    async def schrijf_99(self, f: Feiten99, sjabloon: str | None = None, ai: bool = True) -> str:
-        if not ai:
-            return fallback_99(f, sjabloon)
-        opdracht = (
-            "Schrijf een korte felicitatie (1 tot 2 zinnen) voor een level 99.\n"
-            f"Speler: {_wie(f.mention, f.rsn)}\nSkill: {metric_label(f.skill)}\n"
-            f"Totaal aantal 99's van deze speler nu: {f.aantal_99s}"
-        )
-        return await self._genereer("schrijf_99", opdracht, 200) or fallback_99(f, sjabloon)
+    async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
+                      prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
+                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None) -> str:
+        """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
 
-    async def schrijf_max(self, f: FeitenMax, sjabloon: str | None = None, ai: bool = True) -> str:
-        if not ai:
-            return fallback_max(f, sjabloon)
-        opdracht = (
-            "Schrijf een uitgebreidere, extra feestelijke felicitatie (3 tot 5 zinnen) omdat deze speler "
-            "MAX is: alle 23 skills op 99.\n"
-            f"Speler: {_wie(f.mention, f.rsn)}"
-        )
-        return await self._genereer("schrijf_max", opdracht, 400) or fallback_max(f, sjabloon)
+        `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
+        of een mention); ontbreekt er één, dan gaat de vaste tekst. Zo kan AI nooit
+        belangrijke info weglaten.
+        """
+        if not ai or self._client is None:
+            return fallback
+        prompts = prompts or {}
+        opdracht = vul_in(tekst_of_standaard(f"ai_{soort}", dict(prompts)), dict(waarden), limiet=6000)
+        if extra:
+            opdracht += "\n" + extra
+        stijl = tekst_of_standaard("ai_stijl", dict(prompts))
+        tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
+        if tekst is None:
+            return fallback
+        ontbreekt = [m for m in moet_bevatten if m not in tekst]
+        if ontbreekt or _PLACEHOLDER_OVER.search(tekst):
+            log.warning("AI %s status=afgekeurd (mist %d verplichte delen)", soort, len(ontbreekt))
+            return fallback
+        return tekst
 
-    async def schrijf_stand(self, f: FeitenStand, ai: bool = True) -> str:
-        if not ai:
-            return fallback_stand(f)
-        soort = "de definitieve uitslag" if f.eindstand else "een vlotte dagelijkse tussenstand-update"
-        winnaars = ", ".join(w.rsn for w in f.stand.winnaars) or "geen"
-        opdracht = (
-            f"Schrijf {soort} (2 tot 4 zinnen) voor een clan-event. De ranglijst zelf staat al in een "
-            "embed eronder, dus herhaal niet de hele lijst; noem hooguit de top 3.\n"
-            f"Event: {f.type} — {f.titel}\nDoel: {metric_label(f.metric)} ({_eenheid(f.type)})\n"
-            f"Tijd over: {'afgelopen' if f.eindstand else (f.tijd_over or 'onbekend')}\n"
-            f"Winnaar(s)/koplopers: {winnaars}\nStand:\n{stand_tekst(f, top=5)}"
-        )
-        return await self._genereer("schrijf_stand", opdracht, 400) or fallback_stand(f)
+    # ------------------------------------------------------------------ per berichtsoort
+    async def schrijf_99(self, f: Feiten99, sjabloon: str | None = None, ai: bool = True,
+                         prompts: Mapping[str, str] | None = None) -> str:
+        waarden = {"wie": _wie(f.mention, f.rsn), "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s}
+        return await self.schrijf("99", waarden, fallback_99(f, sjabloon), ai=ai, prompts=prompts,
+                                  moet_bevatten={f.mention} if f.mention else set())
 
-    async def schrijf_aankondiging(self, f: FeitenAankondiging, ai: bool = True) -> str:
-        if not ai:
-            return fallback_aankondiging(f)
-        eenheid = "de meeste kills" if f.type == "BOTW" else "de meeste XP"
-        opdracht = (
-            "Schrijf een enthousiaste aankondiging (2 tot 4 zinnen) voor een clan-event in #events. "
-            "Start- en eindtijd staan al in de embed eronder, noem die niet. Roep op om mee te doen.\n"
-            f"Event: {'Boss of the Week' if f.type == 'BOTW' else 'Skill of the Week'} — {f.titel}\n"
-            f"Doel: {metric_label(f.metric)} (wie haalt {eenheid})"
-        )
-        if f.wens:
-            opdracht += ("\nWens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, "
-                         f"prijzen of regels die hier niet staan): {f.wens[:300]}")
-        return await self._genereer("schrijf_aankondiging", opdracht, 300) or fallback_aankondiging(f)
+    async def schrijf_max(self, f: FeitenMax, sjabloon: str | None = None, ai: bool = True,
+                          prompts: Mapping[str, str] | None = None) -> str:
+        return await self.schrijf("max", {"wie": _wie(f.mention, f.rsn)}, fallback_max(f, sjabloon), ai=ai,
+                                  prompts=prompts, max_tokens=400,
+                                  moet_bevatten={f.mention} if f.mention else set())
+
+    async def schrijf_stand(self, f: FeitenStand, ai: bool = True, prompts: Mapping[str, str] | None = None) -> str:
+        waarden = {
+            "type": f.type, "titel": f.titel, "doel": metric_label(f.metric), "eenheid": _eenheid(f.type),
+            "tijd_over": f.tijd_over or "onbekend",
+            "koplopers": ", ".join(w.rsn for w in f.stand.winnaars) or "nog niemand",
+            "stand": stand_tekst(f, top=5),
+        }
+        soort = "uitslag" if f.eindstand else "tussenstand"
+        return await self.schrijf(soort, waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400)
+
+    async def schrijf_welkom(self, tekst: str, naam: str, server: str, ai: bool = True,
+                             prompts: Mapping[str, str] | None = None) -> str:
+        """Persoonlijke versie van het (al ingevulde) welkomstbericht; commando's blijven verplicht."""
+        return await self.schrijf("welkom", {"naam": naam, "server": server, "tekst": tekst}, tekst, ai=ai,
+                                  prompts=prompts, max_tokens=400, moet_bevatten=commandos_in(tekst))
+
+    async def schrijf_aankondiging(self, f: FeitenAankondiging, ai: bool = True,
+                                   prompts: Mapping[str, str] | None = None) -> str:
+        """Eventaankondiging (prompt `ai_aankondiging`), optioneel met een wens van de staff."""
+        waarden = {"type": f.type, "titel": f.titel, "doel": metric_label(f.metric),
+                   "eenheid": "kills" if f.type == "BOTW" else "XP"}
+        extra = ("Wens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, prijzen of "
+                 f"regels die hier niet staan): {f.wens[:300]}") if f.wens else None
+        return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
+                                  max_tokens=300, extra=extra)

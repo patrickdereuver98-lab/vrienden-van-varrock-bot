@@ -9,7 +9,7 @@ from collections.abc import Callable
 class Demper:
     """Laat per sleutel hooguit één melding door binnen `interval` seconden."""
 
-    def __init__(self, interval: float = 30 * 60, klok: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, interval: float = 60 * 60, klok: Callable[[], float] = time.monotonic) -> None:
         self._interval = interval
         self._klok = klok
         self._laatst: dict[str, float] = {}

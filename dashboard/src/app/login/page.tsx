@@ -41,9 +41,14 @@ export default async function LoginPagina({ searchParams }: { searchParams: Prom
         </div>
         <Knop>Inloggen</Knop>
       </ActieFormulier>
-      <p className="mt-6 text-center text-sm text-slate-400">
-        Geen Discord? <Link href="/aanmelden" className="text-goud-licht hover:underline">Maak een account aan</Link>
-      </p>
+      <div className="mt-6 border-t border-paneel-rand pt-5 text-center">
+        <p className="mb-3 text-sm text-slate-400">Nog geen account?</p>
+        <Link href="/aanmelden"
+          className="block w-full rounded-md border border-goud/60 px-4 py-2 text-sm font-medium text-goud-licht transition hover:border-goud hover:bg-goud/10">
+          Account aanmaken
+        </Link>
+        <p className="mt-2 text-xs text-slate-500">Een admin keurt je aanvraag goed voordat je erin kunt.</p>
+      </div>
     </AuthKader>
   );
 }

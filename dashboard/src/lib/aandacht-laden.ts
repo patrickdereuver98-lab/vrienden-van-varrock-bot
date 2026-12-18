@@ -1,0 +1,42 @@
+import "server-only";
+
+import * as data from "@/lib/data";
+import { aandachtspunten, type Aandachtspunt } from "@/lib/domein/aandacht";
+import { volgendeRankup } from "@/lib/domein/ranks";
+import { vandaagLokaal } from "@/lib/domein/tijd";
+import { botOnline, syncAchter } from "@/lib/status";
+
+export const KANALEN_NODIG = ["events", "ranks", "gz", "bot_logs"];
+
+/** Haalt alles op wat Overzicht en Verbindingen nodig hebben om "wat vraagt aandacht" te tonen. */
+export async function laadAandacht(admin: boolean) {
+  const [inst, status, leden, tiers, events, runs, wachtend] = await Promise.all([
+    data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
+    admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
+  ]);
+  const vandaag = vandaagLokaal();
+  const teLaat = leden.filter((l) => l.status !== "verlaten")
+    .filter((l) => (volgendeRankup(l, tiers)?.datum ?? "9999") <= vandaag);
+  const laatsteSync = runs.find((r) => r.kind === "wom_sync" && r.status !== "bezig");
+  const nu = Date.now();
+  const punten: Aandachtspunt[] = aandachtspunten({
+    botOnline: botOnline(status),
+    botOoitGezien: !!status,
+    testmodus: inst.test_mode !== false,
+    testkanaal: !!inst.channel_test,
+    syncAchter: syncAchter(inst.last_wom_sync as string | null, Number(inst.sync_interval_minutes) || 60),
+    laatsteSyncMislukt: laatsteSync?.status === "fout" ? String(laatsteSync.details?.fout ?? "onbekende fout") : null,
+    rankupsTeLaat: teLaat.length,
+    kanalenZonderId: KANALEN_NODIG.filter((k) => !inst[`channel_${k}`]),
+    wachtendeAanvragen: wachtend,
+    eventsZonderUitslag: events
+      .filter((e) => (e.status === "gepland" || e.status === "actief") && new Date(e.ends_at).getTime() < nu)
+      .map((e) => e.title),
+    womSleutel: status?.wom_api_key ?? null,
+  });
+  const komendeEvents = events
+    .filter((e) => (e.status === "gepland" || e.status === "actief") && new Date(e.ends_at).getTime() >= nu)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .map((e) => ({ ...e, loopt: new Date(e.starts_at).getTime() <= nu }));
+  return { punten, inst, status, leden, tiers, komendeEvents, runs, teLaat, online: botOnline(status) };
+}

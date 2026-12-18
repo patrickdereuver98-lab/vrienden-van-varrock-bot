@@ -21,10 +21,19 @@ class WomFout(RuntimeError):
 
 
 class WomPauze(WomFout):
-    """De client houdt pauze na een rate limit (429); er is geen verzoek verstuurd."""
+    """De client houdt pauze na een rate limit of storing; er is geen verzoek verstuurd."""
 
 
-# Na een 429 stopt de client even helemaal met verzoeken. Elke volgende 429 verdubbelt de pauze.
+def wom_melding(pauze_seconden: float) -> str:
+    """Begrijpelijke staffmelding bij een WOM-storing (één tekst voor sync én events)."""
+    minuten = max(1, round(pauze_seconden / 60))
+    return (f"Wise Old Man reageert even niet. De bot pauzeert {minuten} min en probeert het daarna zelf "
+            "opnieuw; events en ranks lopen gewoon door zodra WOM terug is. Blijft dit terugkomen? "
+            "Zet een `WOM_API_KEY` in Railway.")
+
+
+# Na een 429, of als WOM na alle pogingen niet reageert, stopt de client even helemaal met
+# verzoeken. Elke volgende keer verdubbelt de pauze.
 PAUZE_START = 5 * 60
 PAUZE_MAX = 60 * 60
 
@@ -97,7 +106,7 @@ class WomClient:
         self._pauze_duur = min(PAUZE_MAX, self._pauze_duur * 2 if self._pauze_duur else PAUZE_START)
         duur = max(self._pauze_duur, retry_after or 0)
         self._pauze_tot = time.monotonic() + duur
-        log.warning("WOM rate limit: %d minuten pauze voor alle verzoeken", round(duur / 60))
+        log.warning("WOM onbereikbaar of limiet: %d minuten pauze voor alle verzoeken", round(duur / 60))
 
     async def _get(self, pad: str, params: dict[str, Any] | None = None) -> Any:
         for poging in range(1, self._max_pogingen + 1):
@@ -123,6 +132,9 @@ class WomClient:
                 log.warning("WOM %s status %d (poging %d)", pad, antwoord.status_code, poging)
                 retry_after = antwoord.headers.get("retry-after")
                 if antwoord.status_code == 429:
+                    # Wat WOM zelf zegt, zodat we de oorzaak in de logs kunnen terugzien.
+                    log.warning("WOM 429: %s | retry-after=%s reset=%s", antwoord.text[:200], retry_after,
+                                antwoord.headers.get("ratelimit-reset") or antwoord.headers.get("x-ratelimit-reset"))
                     # Doorproberen maakt een rate limit alleen erger: meteen pauze voor alle verzoeken.
                     self._start_pauze(int(retry_after) if retry_after and retry_after.isdigit() else None)
                     raise WomPauze(f"WOM-limiet bereikt (429) bij {pad}")
@@ -130,7 +142,9 @@ class WomClient:
                     await asyncio.sleep(min(int(retry_after), 60))
                     continue
             await asyncio.sleep(min(2 ** poging, 30))
-        raise WomFout(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
+        # Na alle pogingen nog steeds niets: ook dan pauze, anders probeert elke taak het meteen weer.
+        self._start_pauze(None)
+        raise WomPauze(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
 
     async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500) -> list[dict]:
         resultaten: list[dict] = []
