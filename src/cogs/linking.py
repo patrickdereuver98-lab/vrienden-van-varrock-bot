@@ -22,7 +22,7 @@ class Koppelen(commands.Cog):
         inst = await self.bot.instellingen()
         return lokale_datum(datetime.now().astimezone(), inst.timezone)
 
-    @commands.hybrid_command(name="koppel", description="Koppel je OSRS-naam (RSN) aan je Discord-account")
+    @commands.hybrid_command(name="koppel", description="Koppel je RSN aan je Discord")
     @app_commands.describe(rsn="Je in-game naam, precies zoals in de clan")
     async def koppel(self, ctx: commands.Context, *, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
@@ -32,7 +32,7 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde RSN `{rsn}`.")
 
-    @commands.hybrid_command(name="ontkoppel", description="Haal de koppeling tussen je Discord en RSN weg")
+    @commands.hybrid_command(name="ontkoppel", description="Haal je RSN-koppeling weg")
     async def ontkoppel(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
         uitkomst = await koppel_service.ontkoppel(self.bot.repo, str(ctx.author.id))
@@ -40,7 +40,7 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             await self.bot.log_staff(f"✂️ {ctx.author.mention} heeft zich ontkoppeld.")
 
-    @commands.hybrid_command(name="mijnrank", description="Zie je rank en wanneer de volgende komt")
+    @commands.hybrid_command(name="mijnrank", aliases=["rank"], description="Je rank en de volgende")
     async def mijnrank(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
         uitkomst = await koppel_service.rank_overzicht(self.bot.repo, str(ctx.author.id),
@@ -48,7 +48,7 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap, ephemeral=True)
 
     # ------------------------------------------------------------------ staff
-    @commands.hybrid_command(name="koppel_lid", description="(Staff) Koppel een Discord-lid aan een RSN")
+    @commands.hybrid_command(name="koppellid", aliases=["koppel_lid"], description="(Staff) Koppel lid aan RSN")
     @staff
     async def koppel_lid(self, ctx: commands.Context, lid: discord.Member, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
@@ -58,7 +58,7 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde {lid.mention} aan `{rsn}`.")
 
-    @commands.hybrid_command(name="zet_joindatum", description="(Staff) Pas de join-datum van een lid aan")
+    @commands.hybrid_command(name="joindatum", aliases=["zet_joindatum"], description="(Staff) Join-datum aanpassen")
     @app_commands.describe(datum="Bijvoorbeeld 2024-11-16")
     @staff
     async def zet_joindatum(self, ctx: commands.Context, rsn: str, datum: str) -> None:
@@ -68,7 +68,7 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             await self.bot.log_staff(f"📅 {ctx.author.mention}: {uitkomst.boodschap}")
 
-    @commands.hybrid_command(name="zet_rank", description="(Staff) Zet handmatig de rank van een lid")
+    @commands.hybrid_command(name="zetrank", aliases=["zet_rank"], description="(Staff) Rank handmatig zetten")
     @app_commands.describe(vastzetten="Ja = de bot past deze rank nooit meer automatisch aan")
     @staff
     async def zet_rank(self, ctx: commands.Context, rsn: str, rank: str,

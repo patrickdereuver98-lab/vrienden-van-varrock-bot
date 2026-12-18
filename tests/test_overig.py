@@ -69,3 +69,27 @@ def test_gemini_fout_valt_terug():
     assert asyncio.run(w.schrijf_stand(f)) == fallback_stand(f)
     assert "Jan wint" in fallback_stand(f)
     assert "1.000 XP" in stand_tekst(f)
+
+
+def test_aankondiging_met_ai_neemt_wens_mee_en_valt_terug():
+    from src.services.gemini_writer import FeitenAankondiging, fallback_aankondiging
+    gezien = {}
+
+    class Nep:
+        class aio:
+            class models:
+                @staticmethod
+                async def generate_content(**kw):
+                    gezien["prompt"] = kw["contents"]
+
+                    class A:
+                        text = "Zulrah-week! Wie pakt de meeste kills?"
+                    return A()
+
+    f = FeitenAankondiging("BOTW", "Slangenweek", "zulrah", wens="noem de pet")
+    tekst = asyncio.run(GeminiWriter(api_key=None, client=Nep()).schrijf_aankondiging(f))
+    assert tekst.startswith("Zulrah-week")
+    assert "noem de pet" in gezien["prompt"] and "Zulrah" in gezien["prompt"]
+    # Zonder AI of zonder key: vaste tekst met het doel erin.
+    assert asyncio.run(GeminiWriter(api_key=None).schrijf_aankondiging(f)) == fallback_aankondiging(f)
+    assert "kills" in fallback_aankondiging(f) and "Zulrah" in fallback_aankondiging(f)

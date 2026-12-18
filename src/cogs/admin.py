@@ -39,45 +39,37 @@ class Admin(commands.Cog):
         self.bot = bot
 
     # ------------------------------------------------------------------ /status
-    @commands.hybrid_command(name="status", description="Toon de status van de bot")
+    @commands.hybrid_command(name="status", description="Status van de bot")
     async def status(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
         inst = await self.bot.instellingen()
         events = await self.bot.repo.lopende_events()
         nu = datetime.now(timezone.utc)
 
-        e = embed("Status Vrienden van Varrock-bot")
-        e.add_field(name="Uptime", value=_duur((nu - self.bot.gestart_op).total_seconds()))
-        e.add_field(name="Latency", value=f"{self.bot.latency * 1000:.0f} ms")
-        e.add_field(name="Testmodus", value="🧪 aan" if inst.test_mode else "✅ uit")
-        e.add_field(name="Laatste WOM-sync",
-                    value=lokale_tijd_tekst(datetime.fromisoformat(inst.last_wom_sync), inst.timezone)
-                    if inst.last_wom_sync else "nog niet")
-        e.add_field(name="Gemini", value="actief" if self.bot.gemini.actief else "uit (standaardteksten)")
-        e.add_field(name="WOM-groep", value=str(inst.wom_group_id))
-        e.add_field(name="Prefix", value=f"`{inst.prefix}`")
-        e.add_field(name="Bijnaam", value=inst.bijnaam or "—")
+        sync = (lokale_tijd_tekst(datetime.fromisoformat(inst.last_wom_sync), inst.timezone)
+                if inst.last_wom_sync else "nog niet")
+        regels = [
+            f"🟢 Online · {self.bot.latency * 1000:.0f} ms · up {_duur((nu - self.bot.gestart_op).total_seconds())}",
+            f"{'🧪 Testmodus aan' if inst.test_mode else '✅ Testmodus uit'} · AI {'aan' if self.bot.gemini.actief else 'uit'}",
+            f"🔄 Laatste sync: {sync}",
+        ]
+        ontbreekt = [k for k, v in inst.kanalen.items() if not v]
+        if inst.test_mode and "test" in ontbreekt:
+            regels.append("⚠️ Geen testkanaal: de bot post nu nergens. Zet het met `config kanaal`.")
+        elif ontbreekt:
+            regels.append(f"⚠️ Geen kanaal voor: {', '.join(ontbreekt)}")
+        uit = [k for k in FEATURES if not inst.aan(k)]
+        if uit:
+            regels.append(f"⛔ Uit: {', '.join(uit)}")
+        e = embed("Status", "\n".join(regels))
         if events:
-            regels = [f"**[{ev['type']}] {ev['title']}** ({ev['status']}) — eindigt "
-                      f"{lokale_tijd_tekst(datetime.fromisoformat(ev['ends_at']), inst.timezone)}"
-                      for ev in events[:10]]
-            e.add_field(name="Events", value="\n".join(regels), inline=False)
-        else:
-            e.add_field(name="Events", value="Geen actieve of geplande events", inline=False)
-        e.add_field(
-            name="Taken",
-            value=(f"WOM-sync elke {inst.sync_interval_minutes} min · rank-check elke "
-                   f"{inst.rank_check_interval_minutes} min · dagelijkse eventupdate om {inst.daily_update_time}"),
-            inline=False,
-        )
-        e.add_field(name="Functies", inline=False, value=" · ".join(
-            f"{'✅' if inst.aan(k) else '⛔'} {k}" for k in FEATURES))
-        kanalen = ", ".join(f"{k}: {f'<#{v}>' if v else '—'}" for k, v in inst.kanalen.items())
-        e.add_field(name="Kanalen", value=kanalen, inline=False)
+            e.add_field(name="Events", inline=False, value="\n".join(
+                f"**{ev['title']}** · eindigt {lokale_tijd_tekst(datetime.fromisoformat(ev['ends_at']), inst.timezone)}"
+                for ev in events[:5]))
         await ctx.send(embed=e, ephemeral=True)
 
     # ------------------------------------------------------------------ /testmodus
-    @commands.hybrid_command(name="testmodus", description="Zet de testmodus aan of uit")
+    @commands.hybrid_command(name="testmodus", description="(Staff) Testmodus aan/uit")
     @app_commands.describe(aan="Aan: meldingen naar het testkanaal en geen rolwijzigingen")
     @staff
     async def testmodus(self, ctx: commands.Context, aan: bool) -> None:
@@ -89,7 +81,7 @@ class Admin(commands.Cog):
         await self.bot.log_staff(f"{ctx.author.mention} zette de testmodus {'aan' if aan else 'uit'}.")
 
     # ------------------------------------------------------------------ /config
-    @commands.hybrid_group(name="config", description="Instellingen van de bot aanpassen")
+    @commands.hybrid_group(name="config", description="(Staff) Instellingen")
     @staff
     async def config(self, ctx: commands.Context) -> None:
         # Alleen bij prefix-gebruik zonder subcommando (`!config`).
@@ -97,7 +89,7 @@ class Admin(commands.Cog):
             await ctx.send(f"Gebruik: `{ctx.clean_prefix}config kanaal|rol|dagelijkse_tijd|herinnering|wom_groep|"
                            "rank_dagen|prefix|bijnaam`", ephemeral=True)
 
-    @config.command(name="kanaal", description="Koppel een kanaal aan een soort melding")
+    @config.command(name="kanaal", description="Kanaal per soort melding")
     @app_commands.choices(soort=KANAAL_KEUZES)
     async def config_kanaal(self, ctx: commands.Context, soort: str, kanaal: discord.TextChannel) -> None:
         waarde = keuze_waarde(soort, KANAAL_KEUZES)
@@ -109,7 +101,7 @@ class Admin(commands.Cog):
         await self.bot.repo.zet_instelling(f"channel_{waarde}", str(kanaal.id))
         await ctx.send(f"{label} is nu {kanaal.mention}.", ephemeral=True)
 
-    @config.command(name="rol", description="Koppel een Discord-rol aan een rank")
+    @config.command(name="rol", description="Discord-rol per rank")
     async def config_rol(self, ctx: commands.Context, rank: str, rol: discord.Role) -> None:
         ok = await self.bot.repo.zet_rank_rol(rank, str(rol.id))
         tekst = f"Rank **{rank}** hoort nu bij {rol.mention}." if ok else f"Rank '{rank}' bestaat niet."
@@ -121,7 +113,7 @@ class Admin(commands.Cog):
         return [app_commands.Choice(name=t.name, value=t.name)
                 for t in tiers if huidig.lower() in t.name.lower()][:25]
 
-    @config.command(name="dagelijkse_tijd", description="Tijd van de dagelijkse event-tussenstand (UU:MM)")
+    @config.command(name="tijd", aliases=["dagelijkse_tijd"], description="Tijd dagelijkse tussenstand (UU:MM)")
     async def config_tijd(self, ctx: commands.Context, tijd: str) -> None:
         try:
             t = parse_uur_minuut(tijd)
@@ -131,18 +123,18 @@ class Admin(commands.Cog):
         await self.bot.repo.zet_instelling("daily_update_time", f"{t:%H:%M}")
         await ctx.send(f"Dagelijkse tussenstand komt nu om {t:%H:%M}.", ephemeral=True)
 
-    @config.command(name="herinnering", description="Minuten vóór start/einde van een event voor de herinnering")
+    @config.command(name="herinnering", description="Herinnering: minuten vooraf")
     async def config_herinnering(self, ctx: commands.Context, minuten: commands.Range[int, 5, 1440]) -> None:
         await self.bot.repo.zet_instelling("reminder_minutes", minuten)
         await ctx.send(f"Herinneringen komen nu {minuten} minuten van tevoren.",
                                                 ephemeral=True)
 
-    @config.command(name="wom_groep", description="Wise Old Man groep-ID")
+    @config.command(name="wom", aliases=["wom_groep"], description="WOM-groep-ID")
     async def config_wom(self, ctx: commands.Context, group_id: commands.Range[int, 1]) -> None:
         await self.bot.repo.zet_instelling("wom_group_id", group_id)
         await ctx.send(f"WOM-groep is nu {group_id}.", ephemeral=True)
 
-    @config.command(name="rank_dagen", description="Aantal dagen in de clan nodig voor een automatische rank")
+    @config.command(name="dagen", aliases=["rank_dagen"], description="Dagen nodig per rank")
     async def config_rank_dagen(self, ctx: commands.Context, rank: str, dagen: commands.Range[int, 0, 10000]) -> None:
         ok = await self.bot.repo.zet_rank_dagen(rank, dagen)
         tekst = (f"**{rank}** vraagt nu {dagen} dagen." if ok
@@ -155,7 +147,7 @@ class Admin(commands.Cog):
         return [app_commands.Choice(name=f"{t.name} ({t.min_days} d)", value=t.name)
                 for t in tiers if t.is_auto and huidig.lower() in t.name.lower()][:25]
 
-    @config.command(name="prefix", description="Teken(s) voor prefix-commando's, bijvoorbeeld !")
+    @config.command(name="prefix", description="Prefix, bv. !")
     @app_commands.describe(prefix="1 tot 5 tekens zonder spaties")
     async def config_prefix(self, ctx: commands.Context, prefix: str) -> None:
         if fout := controleer_prefix(prefix):
@@ -166,7 +158,7 @@ class Admin(commands.Cog):
         await ctx.send(f"De prefix is nu `{prefix}`. Probeer `{prefix}help`.", ephemeral=True)
         await self.bot.log_staff(f"{ctx.author.mention} zette de prefix op `{prefix}`.")
 
-    @config.command(name="bijnaam", description="Bijnaam van de bot in deze server (leeg = gewone naam)")
+    @config.command(name="bijnaam", description="Bijnaam van de bot")
     @app_commands.describe(naam="Nieuwe bijnaam; laat leeg om de bijnaam weg te halen")
     async def config_bijnaam(self, ctx: commands.Context, *, naam: str = "") -> None:
         naam = naam.strip()
@@ -179,29 +171,20 @@ class Admin(commands.Cog):
         await self.bot.log_staff(f"{ctx.author.mention} zette de bijnaam van de bot op '{naam or '—'}'.")
 
     # ------------------------------------------------------------------ /help
-    @commands.hybrid_command(name="help", description="Uitleg over alle commands")
+    @commands.hybrid_command(name="help", description="Alle commands")
     async def help(self, ctx: commands.Context) -> None:
-        e = embed("Hulp bij de Vrienden van Varrock-bot",
-                  f"Elk commando werkt met `/` én met de prefix `{self.bot.prefix}` "
-                  f"(bijvoorbeeld `{self.bot.prefix}mijnrank`). Tekst met spaties bij de prefix tussen "
-                  "aanhalingstekens.")
-        e.add_field(name="Voor leden", inline=False, value=(
-            "`/koppel <rsn>` — koppel je OSRS-naam aan je Discord\n"
-            "`/ontkoppel` — haal je koppeling weg\n"
-            "`/mijnrank` — zie je rank en wanneer de volgende komt\n"
-            "`/event lijst` · `/event stand` — bekijk events en de stand\n"
-            "`/leaderboard` — wie won de meeste BOTW's en SOTW's\n"
-            "`/regels` — de clanregels\n"
-            "`/status` · `/help`"
+        p = self.bot.prefix
+        e = embed("Commands", f"Werkt met `/` en met `{p}` (bv. `{p}mijnrank`).")
+        e.add_field(name="Leden", inline=False, value=(
+            "`koppel` · `ontkoppel` · `mijnrank`\n"
+            "`event lijst` · `event stand`\n"
+            "`top` · `regels` · `status`"
         ))
-        e.add_field(name="Voor staff", inline=False, value=(
-            "`/sync` — WOM-leden en levels nu synchroniseren\n"
-            "`/rankcheck` — ranks nu controleren\n"
-            "`/zet_joindatum` · `/zet_rank` · `/koppel_lid` — leden handmatig bijwerken\n"
-            "`/event nieuw` · `/event annuleer` — BOTW/SOTW plannen of annuleren\n"
-            "`/welkom_test` — welkomstbericht naar je eigen DM\n"
-            "`/testmodus` — testmodus aan/uit\n"
-            "`/config kanaal|rol|dagelijkse_tijd|herinnering|wom_groep|rank_dagen|prefix|bijnaam`"
+        e.add_field(name="Staff", inline=False, value=(
+            "`sync` · `rankcheck` · `testmodus`\n"
+            "`event nieuw` · `event bericht` · `event annuleer`\n"
+            "`koppellid` · `joindatum` · `zetrank`\n"
+            "`welkomtest` · `config …`"
         ))
         await ctx.send(embed=e, ephemeral=True)
 

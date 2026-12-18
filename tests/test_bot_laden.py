@@ -19,5 +19,5 @@ def test_alle_cogs_laden_en_commands_bestaan():
         return namen
 
     namen = asyncio.run(laad())
-    for verwacht in ("leaderboard", "regels", "welkom_test", "event", "status", "config", "koppel", "sync"):
+    for verwacht in ("top", "regels", "welkomtest", "event", "status", "config", "koppel", "sync"):
         assert verwacht in namen

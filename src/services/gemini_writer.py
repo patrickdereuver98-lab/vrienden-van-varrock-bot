@@ -57,6 +57,14 @@ class FeitenStand:
     tijd_over: str | None = None  # bv. "nog 3 dagen"
 
 
+@dataclass(frozen=True)
+class FeitenAankondiging:
+    type: str        # BOTW / SOTW
+    titel: str
+    metric: str
+    wens: str | None = None  # optionele wens van staff over toon of inhoud
+
+
 def _wie(mention: str | None, rsn: str) -> str:
     return f"{mention} ({rsn})" if mention else rsn
 
@@ -91,6 +99,13 @@ def fallback_99(f: Feiten99, sjabloon: str | None = None) -> str:
 def fallback_max(f: FeitenMax, sjabloon: str | None = None) -> str:
     """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_max`."""
     return vul_in(sjabloon or PER_KEY["felicitatie_max"].standaard, {"wie": _wie(f.mention, f.rsn)})
+
+
+def fallback_aankondiging(f: FeitenAankondiging) -> str:
+    doel = metric_label(f.metric)
+    if f.type == "BOTW":
+        return f"Wie haalt de meeste **kills** op **{doel}**? Pak je gear en doe mee met {f.titel}!"
+    return f"Wie pakt de meeste **XP** in **{doel}**? Doe mee met {f.titel} en grind er lekker op los!"
 
 
 def fallback_stand(f: FeitenStand) -> str:
@@ -193,3 +208,18 @@ class GeminiWriter:
             f"Winnaar(s)/koplopers: {winnaars}\nStand:\n{stand_tekst(f, top=5)}"
         )
         return await self._genereer("schrijf_stand", opdracht, 400) or fallback_stand(f)
+
+    async def schrijf_aankondiging(self, f: FeitenAankondiging, ai: bool = True) -> str:
+        if not ai:
+            return fallback_aankondiging(f)
+        eenheid = "de meeste kills" if f.type == "BOTW" else "de meeste XP"
+        opdracht = (
+            "Schrijf een enthousiaste aankondiging (2 tot 4 zinnen) voor een clan-event in #events. "
+            "Start- en eindtijd staan al in de embed eronder, noem die niet. Roep op om mee te doen.\n"
+            f"Event: {'Boss of the Week' if f.type == 'BOTW' else 'Skill of the Week'} — {f.titel}\n"
+            f"Doel: {metric_label(f.metric)} (wie haalt {eenheid})"
+        )
+        if f.wens:
+            opdracht += ("\nWens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, "
+                         f"prijzen of regels die hier niet staan): {f.wens[:300]}")
+        return await self._genereer("schrijf_aankondiging", opdracht, 300) or fallback_aankondiging(f)
