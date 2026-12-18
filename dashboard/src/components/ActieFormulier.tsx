@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import {
   startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode,
 } from "react";
@@ -33,8 +34,9 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
 
   if (!bevestig) {
     return (
-      <button type="submit" name={naam} value={waarde} disabled={pending || uit} className={stijl}>
-        {pending ? "Bezig…" : children}
+      <button type="submit" name={naam} value={waarde} disabled={pending || uit} aria-busy={pending || undefined} className={stijl}>
+        {pending && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+        {children}
       </button>
     );
   }

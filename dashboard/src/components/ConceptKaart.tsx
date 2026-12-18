@@ -3,6 +3,7 @@
 import { Check, X } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { keurConceptGoed, wijsConceptAf } from "@/lib/acties-events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 
@@ -37,14 +38,8 @@ export function ConceptKaart({ c }: { c: ConceptWaarden }) {
               {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
             </select>
           </div>
-          <div>
-            <label className="label" htmlFor={veld("start")}>Start (NL-tijd)</label>
-            <input id={veld("start")} name="start" type="datetime-local" required defaultValue={c.start} className="veld" />
-          </div>
-          <div>
-            <label className="label" htmlFor={veld("eind")}>Einde (NL-tijd)</label>
-            <input id={veld("eind")} name="eind" type="datetime-local" required defaultValue={c.eind} className="veld" />
-          </div>
+          <DatumTijdVeld id={veld("start")} name="start" label="Start (NL-tijd)" required defaultValue={c.start} />
+          <DatumTijdVeld id={veld("eind")} name="eind" label="Einde (NL-tijd)" required defaultValue={c.eind} />
         </div>
         <div>
           <label className="label" htmlFor={veld("prijzen")}>Prijzen per plek</label>
@@ -55,7 +50,7 @@ export function ConceptKaart({ c }: { c: ConceptWaarden }) {
       </ActieFormulier>
       <ActieFormulier actie={wijsConceptAf} className="mt-2">
         <input type="hidden" name="id" value={c.id} />
-        <Knop variant="secundair"><X aria-hidden className="size-4" /> Ander voorstel</Knop>
+        <Knop variant="secundair"><X aria-hidden className="size-4" /> Overslaan</Knop>
       </ActieFormulier>
     </div>
   );

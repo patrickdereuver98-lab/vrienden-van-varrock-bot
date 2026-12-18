@@ -108,7 +108,8 @@ export default async function VerbindingenPagina() {
         </Kaart>
 
         <Kaart titel="Recente taken" className="xl:col-span-2">
-          <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}>
+          <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}
+            leegTekst="Nog geen opdrachten. Die ontstaan als je in het dashboard iets door de bot laat doen, zoals een bericht plaatsen.">
             {opdrachten.map((o) => (
               <tr key={o.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(o.created_at, "seconden")}</td>
@@ -122,7 +123,8 @@ export default async function VerbindingenPagina() {
         </Kaart>
 
         <Kaart titel="Synchronisaties met Wise Old Man" className="xl:col-span-2">
-          <Tabel koppen={["Start", "Soort", "Status", "Resultaat"]} leeg={!runs.length}>
+          <Tabel koppen={["Start", "Soort", "Status", "Resultaat"]} leeg={!runs.length}
+            leegTekst="Nog geen taken gedraaid. De bot vult dit na de eerste WOM-sync.">
             {runs.map((r) => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.started_at, "kort")}</td>

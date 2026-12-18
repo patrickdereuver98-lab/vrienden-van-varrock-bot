@@ -1,11 +1,11 @@
-import { ExternalLink, ImageOff, Sparkles } from "lucide-react";
+import { Check, ExternalLink, ImageOff, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
-import { Kaart, LegeStaat, Melding, PaginaKop, Tabel } from "@/components/ui";
+import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import {
   beoordeel, bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
   wisVoorstel,
@@ -109,11 +109,36 @@ function Beoordelen({ inz, bingoId, vakjes, teams, url }: {
   );
 }
 
+const STAPPEN = [
+  { status: "concept", label: "Opzetten" },
+  { status: "actief", label: "Loopt" },
+  { status: "afgelopen", label: "Afgelopen" },
+] as const;
+
+/** Waar de bingo staat: opzetten, loopt of afgelopen. */
+function Stappen({ status }: { status: string }) {
+  const nu = STAPPEN.findIndex((s) => s.status === status);
+  return (
+    <ol aria-label="Voortgang van de bingo" className="mb-6 flex items-center gap-2 text-sm">
+      {STAPPEN.map((s, i) => (
+        <li key={s.status} aria-current={i === nu ? "step" : undefined} className="flex items-center gap-2">
+          {i > 0 && <span aria-hidden className={`h-px w-6 sm:w-10 ${i <= nu ? "bg-goud" : "bg-paneel-rand"}`} />}
+          <span className={`flex size-6 items-center justify-center rounded-full border text-xs font-semibold ${
+            i < nu ? "border-goud bg-goud text-achtergrond" : i === nu ? "border-goud text-goud-licht" : "border-paneel-rand text-tekst-3"}`}>
+            {i < nu ? <Check aria-hidden className="size-3.5" /> : i + 1}
+          </span>
+          <span className={i === nu ? "font-medium text-white" : "text-tekst-2"}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default async function BingoDetail({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string; tab?: string }>;
 }) {
   await vereisBeheerder();
-  const [{ id }, { team: teamParam }] = await Promise.all([params, searchParams]);
+  const [{ id }, { team: teamParam, tab: tabParam }] = await Promise.all([params, searchParams]);
   const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
   if (!detail) notFound();
   const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
@@ -124,6 +149,14 @@ export default async function BingoDetail({ params, searchParams }: {
   const problemen = startProblemen(bingo, vakjes, teams);
   const vakjeNaam = new Map(vakjes.map((v) => [v.id, `${v.positie + 1}. ${v.naam}`]));
   const teamNaam = new Map(teams.map((t) => [t.id, t.naam]));
+  const tabs: Tab[] = [
+    ...(bingo.status !== "concept" ? [{ sleutel: "beoordelen", label: "Beoordelen", teller: teBeoordelen.length }] : []),
+    { sleutel: "kaart", label: "Kaart en stand" },
+    ...(bingo.status !== "concept" ? [{ sleutel: "inzendingen", label: "Inzendingen" }] : []),
+    { sleutel: "opzet", label: "Opzet" },
+  ];
+  const standaard = bingo.status === "concept" ? "opzet" : teBeoordelen.length ? "beoordelen" : "kaart";
+  const tab = tabs.some((t) => t.sleutel === tabParam) ? tabParam! : standaard;
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
   return (
@@ -132,7 +165,7 @@ export default async function BingoDetail({ params, searchParams }: {
       <PaginaKop titel={bingo.titel}
         uitleg={bingo.status === "concept"
           ? "Vul de kaart en de teams en start de bingo. De bot plaatst dan de kaarten in #bingo."
-          : "Screenshots in #bingo worden automatisch gelezen. Klik op een vakje om het met de hand aan of uit te vinken."}>
+          : "Screenshots in #bingo worden automatisch gelezen. Bij Kaart en stand vink je een vakje met de hand aan of uit."}>
         <div className="flex flex-wrap items-center gap-2">
           <BingoStatus status={bingo.status} />
           {bingo.status === "concept" && (
@@ -167,23 +200,31 @@ export default async function BingoDetail({ params, searchParams }: {
         </Melding>
       )}
 
-      {teBeoordelen.length > 0 && (
-        <Kaart titel={`Te beoordelen (${teBeoordelen.length})`} uitleg="De AI twijfelde. Kies de juiste tegel en het item en keur goed, of keur af. De bot antwoordt onder de screenshot in Discord." className="mb-6">
+      <Stappen status={bingo.status} />
+
+      <Tabbladen tabs={tabs} actief={tab} basis={`/bingo/${bingo.id}`} standaard={standaard}
+        extra={teamParam && tab === "kaart" ? { team: teamParam } : {}} label="Onderdelen van de bingo" />
+
+      {tab === "beoordelen" && (
+        teBeoordelen.length ? (
+          <Kaart titel={`Te beoordelen (${teBeoordelen.length})`} uitleg="De AI twijfelde. Kies de juiste tegel en het item en keur goed, of keur af. De bot antwoordt onder de screenshot in Discord.">
           <ul className="grid gap-4">
             {teBeoordelen.map((i) => (
               <Beoordelen key={i.id} inz={i} bingoId={bingo.id} vakjes={vakjes} teams={teams} url={screenshots[i.id]} />
             ))}
           </ul>
-        </Kaart>
+          </Kaart>
+        ) : <LegeStaat>Niets te beoordelen. Twijfelt de AI over een screenshot, dan zie je die hier.</LegeStaat>
       )}
 
+      {tab === "kaart" && (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Kaart titel={team ? `Kaart van team ${team.naam}` : "Kaart"}
           uitleg={team ? voortgangTekst(stand.find((s) => s.team.id === team.id)!.voortgang) : undefined}>
           {teams.length > 1 && (
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">
               {teams.map((t) => (
-                <Link key={t.id} href={`/bingo/${bingo.id}?team=${t.id}`} aria-current={t.id === team?.id ? "page" : undefined}
+                <Link key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
                   className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst hover:text-white"}`}>
                   {t.naam}
                 </Link>
@@ -194,7 +235,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
               standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"}
               achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
-          ) : <LegeStaat>Vul eerst de tegels in (hieronder).</LegeStaat>}
+          ) : <LegeStaat>Nog geen tegels. Vul ze in bij <Link href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</Link>.</LegeStaat>}
         </Kaart>
 
         <Kaart titel="Stand" className="xl:self-start">
@@ -210,11 +251,39 @@ export default async function BingoDetail({ params, searchParams }: {
           ) : <LegeStaat>Nog geen teams.</LegeStaat>}
         </Kaart>
       </div>
+      )}
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      {tab === "inzendingen" && (
+      <Kaart titel="Inzendingen" uitleg={inzendingen.length > 100 ? "De laatste 100 screenshots." : undefined}>
+        <Tabel koppen={["Wanneer", "Wie", "Team", "Vakje", "Status", "Toelichting", ""]} leeg={!inzendingen.length}
+          leegTekst="Nog geen screenshots ingediend.">
+          {inzendingen.slice(0, 100).map((i) => (
+            <tr key={i.id}>
+              <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.created_at, "kort")}</td>
+              <td className="font-medium">{i.naam ?? "—"}{i.bron === "handmatig" && <div className="text-xs font-normal text-tekst-3">met de hand</div>}</td>
+              <td className="text-tekst-2">{(i.team_id && teamNaam.get(i.team_id)) ?? "—"}</td>
+              <td>{(i.vakje_id && vakjeNaam.get(i.vakje_id)) ?? "—"}
+                {i.item && <div className="text-hulp text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
+              <td><InzendingStatusBadge status={i.status} /></td>
+              <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
+              <td className="text-right">
+                {screenshots[i.id] ? (
+                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
+                    Screenshot <ExternalLink aria-hidden className="size-3.5" />
+                  </a>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </Tabel>
+      </Kaart>
+      )}
+
+      {tab === "opzet" && (
+      <div className="grid gap-6 xl:grid-cols-2">
         <div className="flex flex-col gap-6">
           {bingo.voorstel && bingo.status !== "afgelopen" && (
-            <Kaart titel="Voorstel van de AI" uitleg="Gemini las deze tegels uit het kaartplaatje. Kijk vooral de regels met '# controleren' na: kleine plaatjes worden makkelijk verwisseld. Opslaan vervangt de tegels hiernaast.">
+            <Kaart titel="Voorstel van de AI" uitleg="Gemini las deze tegels uit het kaartplaatje. Kijk vooral de regels met '# controleren' na: kleine plaatjes worden makkelijk verwisseld. Opslaan vervangt de huidige tegels.">
               <ActieFormulier actie={slaVakjesOp} className="space-y-3">
                 <input type="hidden" name="id" value={bingo.id} />
                 <input type="hidden" name="voorstel_wissen" value="ja" />
@@ -355,30 +424,7 @@ export default async function BingoDetail({ params, searchParams }: {
           </Kaart>
         </div>
       </div>
-
-      <Kaart titel="Inzendingen" className="mt-6">
-        <Tabel koppen={["Wanneer", "Wie", "Team", "Vakje", "Status", "Toelichting", ""]} leeg={!inzendingen.length}
-          leegTekst="Nog geen screenshots ingediend.">
-          {inzendingen.slice(0, 100).map((i) => (
-            <tr key={i.id}>
-              <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.created_at, "kort")}</td>
-              <td className="font-medium">{i.naam ?? "—"}{i.bron === "handmatig" && <div className="text-xs font-normal text-tekst-3">met de hand</div>}</td>
-              <td className="text-tekst-2">{(i.team_id && teamNaam.get(i.team_id)) ?? "—"}</td>
-              <td>{(i.vakje_id && vakjeNaam.get(i.vakje_id)) ?? "—"}
-                {i.item && <div className="text-hulp text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
-              <td><InzendingStatusBadge status={i.status} /></td>
-              <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
-              <td className="text-right">
-                {screenshots[i.id] ? (
-                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
-                    Screenshot <ExternalLink aria-hidden className="size-3.5" />
-                  </a>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </Tabel>
-      </Kaart>
+      )}
     </>
   );
 }

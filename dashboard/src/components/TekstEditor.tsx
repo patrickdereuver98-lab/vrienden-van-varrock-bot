@@ -1,13 +1,15 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Badge } from "@/components/ui";
 import { slaTekstOp } from "@/lib/acties";
 import { VOORBEELD, maxLengte, onbekendePlaceholders, vulIn, type TekstDefinitie } from "@/lib/domein/teksten";
 
-export function TekstEditor({ definitie, huidig, aangepast, info }: {
-  definitie: TekstDefinitie; huidig: string; aangepast: boolean; info: string;
+export function TekstEditor({ definitie, huidig, aangepast, info, open = false }: {
+  definitie: TekstDefinitie; huidig: string; aangepast: boolean; info: string; open?: boolean;
 }) {
   const [inhoud, setInhoud] = useState(huidig);
   // Na opslaan of terugzetten komt er een nieuwe tekst van de server: neem die over.
@@ -20,11 +22,17 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
   const onbekend = onbekendePlaceholders(definitie.key, inhoud);
 
   return (
-    <section className="rounded-lg border border-paneel-rand bg-paneel p-5">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="font-semibold text-white">{definitie.titel}</h2>
-        <span className="text-hulp text-tekst-3">{info}</span>
-      </div>
+    <details open={open} className="group rounded-lg border border-paneel-rand bg-paneel">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-tekst-3 transition group-open:rotate-90" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-white">{definitie.titel}</span>
+          <span className="block truncate text-hulp text-tekst-3 group-open:hidden">{huidig.replace(/\s+/g, " ")}</span>
+        </span>
+        {aangepast ? <Badge soort="info">aangepast</Badge> : <span className="text-hulp text-tekst-3">standaard</span>}
+      </summary>
+      <div className="border-t border-paneel-rand px-5 pb-5 pt-4">
+      <p className="mb-1 text-hulp text-tekst-3">{info}</p>
       <p className="mb-3 text-sm text-tekst-2">{definitie.uitleg}</p>
       {definitie.placeholders.length > 0 && (
         <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2">
@@ -56,6 +64,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
           <Knop variant="secundair" naam="herstel" waarde="1" uit={!aangepast}>Standaardtekst terugzetten</Knop>
         </div>
       </ActieFormulier>
-    </section>
+      </div>
+    </details>
   );
 }
