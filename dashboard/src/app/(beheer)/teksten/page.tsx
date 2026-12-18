@@ -48,7 +48,8 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   const past = (d: TekstDefinitie) => (!alleenAangepast || !!opgeslagen[d.key])
     && (!zoek || [d.titel, d.uitleg, d.key, opgeslagen[d.key]?.inhoud ?? d.standaard].some((t) => t.toLowerCase().includes(zoek)));
   const tabs: Tab[] = GROEPEN.map((g) => ({
-    sleutel: g.groep, label: g.titel, teller: DEFINITIES.filter((d) => d.groep === g.groep && past(d)).length,
+    sleutel: g.groep, label: g.titel,
+    teller: zoek || alleenAangepast ? DEFINITIES.filter((d) => d.groep === g.groep && past(d)).length : undefined,
   }));
   const tab = kiesTab(tabs, p.tab);
   const groep = GROEPEN.find((g) => g.groep === tab)!;

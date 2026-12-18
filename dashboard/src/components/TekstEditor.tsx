@@ -22,7 +22,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
   const onbekend = onbekendePlaceholders(definitie.key, inhoud);
 
   return (
-    <details open={open} className="group rounded-lg border border-paneel-rand bg-paneel">
+    <details open={open} className="group min-w-0 overflow-hidden rounded-lg border border-paneel-rand bg-paneel">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-4 shrink-0 text-tekst-3 transition group-open:rotate-90" />
         <span className="min-w-0 flex-1">

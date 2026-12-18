@@ -43,7 +43,7 @@ export default async function BeheerLayout({ children }: { children: React.React
         Naar de inhoud
       </a>
       <Navigatie admin={admin} tellers={tellers} kop={kop} voet={voet} />
-      <main id="inhoud" className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+      <main id="inhoud" className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
     </div>
   );
 }

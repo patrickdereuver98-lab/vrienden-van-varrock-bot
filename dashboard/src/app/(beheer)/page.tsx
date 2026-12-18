@@ -113,9 +113,9 @@ export default async function OverzichtPagina() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Kaart titel="Rank-ups" className="flex flex-col" actie={<KaartLink href="/rankups">Alle rank-ups</KaartLink>}>
             <div className="mb-4 grid grid-cols-3 gap-2">
-              <Cijfer waarde={tellers.afvinken} label="af te vinken" nadruk={tellers.afvinken > 0} />
+              <Cijfer waarde={tellers.afvinken} label="afvinken" nadruk={tellers.afvinken > 0} />
               <Cijfer waarde={teLaat.length} label="te laat" nadruk={teLaat.length > 0} />
-              <Cijfer waarde={binnenkort} label="komende 14 d." />
+              <Cijfer waarde={binnenkort} label="binnenkort" />
             </div>
             {rankups.open.length ? (
               <ul className="divide-y divide-paneel-rand/60 text-sm">
