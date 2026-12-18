@@ -33,10 +33,8 @@ def test_wom_rol():
 
 
 def test_instellingen_en_testmodus_routing():
-    i = uit_rijen({"test_mode": True, "channel_gz": "123", "channel_test": "999", "channel_bot_logs": "5",
-                   "daily_update_time": "kapot"})
+    i = uit_rijen({"test_mode": True, "channel_gz": "123", "channel_test": "999", "channel_bot_logs": "5"})
     assert i.kanaal_voor("gz") == 999 and i.kanaal_voor("bot_logs") == 5
-    assert i.dagelijkse_tijd.hour == 10
     i.test_mode = False
     assert i.kanaal_voor("gz") == 123
     assert uit_rijen({}).wom_group_id == 24359

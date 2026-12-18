@@ -57,8 +57,8 @@
     },
     {
       "key": "rankup",
-      "titel": "Rank-up-melding (#ranks)",
-      "uitleg": "Melding voor staff in #ranks als iemand genoeg dagen in de clan zit.",
+      "titel": "Rank-up-regel (dagbericht in #ranks)",
+      "uitleg": "Eén regel per rank-up. De bot zet alle rank-ups van een dag in één bericht in #ranks; komt er later die dag nog iemand bij, dan wordt dat bericht aangevuld.",
       "placeholders": [
         "rsn",
         "wie",
@@ -66,7 +66,7 @@
         "van",
         "naar"
       ],
-      "standaard": "**{rsn}** {wie} zit nu **{dagen} dagen** in de clan en gaat van **{van}** naar **{naar}**.\n\nStaff: graag de rank ook in-game toekennen. ✅ = gedaan",
+      "standaard": "**{rsn}** {wie}: {van} → **{naar}** ({dagen} dagen in de clan)",
       "groep": "bericht"
     },
     {
@@ -97,22 +97,6 @@
         "wie"
       ],
       "standaard": "Schrijf een extra feestelijke felicitatie (3 tot 4 zinnen) voor {wie}, die zojuist MAX is: alle skills op 99 en de Max cape verdiend. Maak er een feestje van.",
-      "groep": "ai"
-    },
-    {
-      "key": "ai_tussenstand",
-      "titel": "AI: dagelijkse tussenstand",
-      "uitleg": "Opdracht voor de dagelijkse update van een BOTW/SOTW. De ranglijst staat al in de embed eronder.",
-      "placeholders": [
-        "type",
-        "titel",
-        "doel",
-        "eenheid",
-        "tijd_over",
-        "koplopers",
-        "stand"
-      ],
-      "standaard": "Schrijf een vlotte tussenstand-update (2 of 3 zinnen) voor {type} \"{titel}\" op {doel} ({eenheid}). Nog te gaan: {tijd_over}. Koploper(s): {koplopers}. Herhaal niet de hele lijst; noem hooguit de top 3 en daag de rest uit.\nStand:\n{stand}",
       "groep": "ai"
     },
     {
@@ -156,17 +140,6 @@
       "groep": "ai"
     },
     {
-      "key": "ai_start",
-      "titel": "AI: event begonnen",
-      "uitleg": "Bericht op het moment dat een event start.",
-      "placeholders": [
-        "titel",
-        "doel"
-      ],
-      "standaard": "Schrijf een korte startmelding (1 zin): \"{titel}\" ({doel}) is nu begonnen. Wens iedereen succes.",
-      "groep": "ai"
-    },
-    {
       "key": "ai_herinnering_einde",
       "titel": "AI: laatste minuten",
       "uitleg": "Bericht kort voor het einde van een event.",
@@ -189,18 +162,6 @@
         "tekst"
       ],
       "standaard": "Herschrijf dit welkomstbericht voor nieuw clanlid {naam} in eigen woorden, persoonlijk en hartelijk (maximaal 5 korte zinnen, mag over 2 alinea's). Behoud alle informatie en schrijf elk commando (zoals /koppel) letterlijk over.\n\nBericht:\n{tekst}",
-      "groep": "ai"
-    },
-    {
-      "key": "ai_rankup",
-      "titel": "AI: rank-up felicitatie",
-      "uitleg": "Eén feestelijke zin bovenaan de rank-up-melding; de vaste tekst voor staff staat eronder.",
-      "placeholders": [
-        "rsn",
-        "dagen",
-        "naar"
-      ],
-      "standaard": "Schrijf één korte, feestelijke zin om {rsn} te feliciteren met de promotie naar {naar} na {dagen} dagen in de clan.",
       "groep": "ai"
     }
   ]

@@ -13,7 +13,7 @@ from discord.ext import commands
 
 from src.bot.commando import keuze_waarde, staff
 from src.bot.vvv_bot import VvvBot, embed
-from src.services.event_engine import EventFout, lokale_tijd_tekst, parse_uur_minuut
+from src.services.event_engine import lokale_tijd_tekst
 from src.services.instellingen import FEATURES, controleer_bijnaam, controleer_prefix
 
 KANAAL_KEUZES = [
@@ -88,7 +88,7 @@ class Admin(commands.Cog):
     async def config(self, ctx: commands.Context) -> None:
         # Alleen bij prefix-gebruik zonder subcommando (`!config`).
         if ctx.invoked_subcommand is None:
-            await ctx.send(f"Gebruik: `{ctx.clean_prefix}config kanaal|rol|dagelijkse_tijd|herinnering|wom_groep|"
+            await ctx.send(f"Gebruik: `{ctx.clean_prefix}config kanaal|rol|herinnering|wom_groep|"
                            "rank_dagen|prefix|bijnaam`", ephemeral=True)
 
     @config.command(name="kanaal", description="Kanaal per soort melding")
@@ -114,16 +114,6 @@ class Admin(commands.Cog):
         tiers = await self.bot.repo.rank_tiers()
         return [app_commands.Choice(name=t.name, value=t.name)
                 for t in tiers if huidig.lower() in t.name.lower()][:25]
-
-    @config.command(name="tijd", aliases=["dagelijkse_tijd"], description="Tijd dagelijkse tussenstand (UU:MM)")
-    async def config_tijd(self, ctx: commands.Context, tijd: str) -> None:
-        try:
-            t = parse_uur_minuut(tijd)
-        except EventFout as fout:
-            await ctx.send(str(fout), ephemeral=True)
-            return
-        await self.bot.repo.zet_instelling("daily_update_time", f"{t:%H:%M}")
-        await ctx.send(f"Dagelijkse tussenstand komt nu om {t:%H:%M}.", ephemeral=True)
 
     @config.command(name="herinnering", description="Herinnering: minuten vooraf")
     async def config_herinnering(self, ctx: commands.Context, minuten: commands.Range[int, 5, 1440]) -> None:

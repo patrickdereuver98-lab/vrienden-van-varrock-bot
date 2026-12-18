@@ -291,8 +291,9 @@ class GeminiWriter:
             "koplopers": ", ".join(w.rsn for w in f.stand.winnaars) or "nog niemand",
             "stand": stand_tekst(f, top=5),
         }
-        soort = "uitslag" if f.eindstand else "tussenstand"
-        return await self.schrijf(soort, waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400)
+        if not f.eindstand:  # tussenstanden staan alleen in het live bericht, zonder AI-tekst
+            return fallback_stand(f)
+        return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400)
 
     async def schrijf_welkom(self, tekst: str, naam: str, server: str, ai: bool = True,
                              prompts: Mapping[str, str] | None = None) -> str:

@@ -162,7 +162,6 @@ insert into public.bot_settings (key, value) values
     ('test_mode',                  'true'::jsonb),
     ('wom_group_id',               '24359'::jsonb),
     ('timezone',                   '"Europe/Amsterdam"'::jsonb),
-    ('daily_update_time',          '"10:00"'::jsonb),
     ('reminder_minutes',           '60'::jsonb),
     ('sync_interval_minutes',      '1440'::jsonb),
     ('rank_check_interval_minutes','360'::jsonb),

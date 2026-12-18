@@ -89,8 +89,13 @@ class Taken(commands.Cog):
     async def _vink_rankups(self, ids: list[int]) -> str:
         """Zet ✅ onder rank-up-berichten die in het dashboard zijn afgevinkt."""
         gelukt = 0
+        gezien: set[str] = set()
         for m in await self.bot.repo.meldingen(ids):
-            if not (m.get("channel_id") and m.get("message_id")):
+            if not (m.get("channel_id") and m.get("message_id")) or m["message_id"] in gezien:
+                continue
+            gezien.add(m["message_id"])
+            # Een dagbericht bevat meerdere rank-ups: pas ✅ als ze allemaal zijn afgevinkt.
+            if any(not o.get("afgevinkt_op") for o in await self.bot.repo.meldingen_op_bericht(m["message_id"])):
                 continue
             kanaal = self.bot.get_channel(int(m["channel_id"]))
             if not isinstance(kanaal, discord.abc.Messageable):
@@ -100,7 +105,7 @@ class Taken(commands.Cog):
                 gelukt += 1
             except discord.HTTPException as fout:
                 log.warning("✅ zetten mislukt op %s: %s", m["message_id"], fout)
-        return f"✅ gezet onder {gelukt} van {len(ids)} rank-up-berichten."
+        return f"{len(ids)} rank-ups afgevinkt, ✅ gezet onder {gelukt} Discord-bericht(en)."
 
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
