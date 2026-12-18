@@ -5,13 +5,15 @@
     "felicitaties": "Felicitaties voor 99's en max",
     "rankups": "Automatische rank-ups",
     "events": "BOTW/SOTW-meldingen",
-    "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)"
+    "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
+    "bingo": "PvM-bingo: screenshots in het bingokanaal verwerken"
   },
   "kanalen": {
     "gz": "#gz (99's en max)",
     "events": "#events",
     "ranks": "#ranks (rank-ups voor staff)",
     "welkom": "#welkom (als DM's dicht staan)",
+    "bingo": "#bingo (screenshots en kaarten)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"
   },

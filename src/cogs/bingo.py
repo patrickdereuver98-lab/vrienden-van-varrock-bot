@@ -1,0 +1,210 @@
+"""PvM-bingo in Discord.
+
+- Leden plaatsen een screenshot van hun drop in het bingokanaal (instelling `channel_bingo`).
+  De bot zet ⏳ eronder, laat Gemini de drop herkennen en beslist via de bingo-engine:
+  ✅ afgevinkt (met de bijgewerkte kaart als antwoord), 🔎 staff kijkt (dashboard) of ❌.
+- `/bingo kaart [team]`, `/bingo stand` en (staff) `/bingo team <team> <lid>`.
+- Vanuit het dashboard komt opdracht `bingo_kaart` binnen (start, goedkeuren, corrigeren).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import io
+import logging
+
+import discord
+from discord.ext import commands
+
+from src.bot.commando import staff
+from src.bot.vvv_bot import VvvBot, embed
+from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, kies_team
+from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES, BingoService, BingoStaat, Uitkomst
+from src.services.instellingen import Instellingen
+from src.services.wiki_iconen import WikiIconen
+
+log = logging.getLogger(__name__)
+
+GEEN_MENTIONS = discord.AllowedMentions.none()
+REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", "afgekeurd": "❌", "dubbel": "♻️", "geen_team": "❔",
+           "limiet": "⏸️"}
+
+
+def _afbeelding(bericht: discord.Message) -> discord.Attachment | None:
+    for a in bericht.attachments:
+        mime = (a.content_type or "").split(";")[0]
+        if mime in TOEGESTANE_TYPES and a.size <= MAX_BESTAND:
+            return a
+    return None
+
+
+def antwoord_tekst(u: Uitkomst, staat: BingoStaat) -> str:
+    """Korte reactie onder een screenshot (Patrick leest Discord op mobiel)."""
+    if u.soort == GOEDGEKEURD and u.vakje and u.team:
+        return f"✅ **{u.vakje.naam}** afgevinkt voor team {u.team.naam}. {staat.voortgang(u.team.id).tekst()}"
+    if u.soort == TWIJFEL:
+        return f"🔎 Staff kijkt even mee: {u.reden}"
+    return f"{REACTIE.get(u.soort, '❌')} {u.reden}"
+
+
+class Bingo(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self.service = BingoService(bot.repo, bot.gemini, WikiIconen(bot.config.wom_user_agent))
+        self._slot = asyncio.Lock()  # één screenshot tegelijk: geen dubbele afvinkingen
+
+    # ------------------------------------------------------------------ hulpjes
+    async def _kaartbestand(self, staat: BingoStaat, team: Team) -> discord.File:
+        png = await self.service.kaart(staat, team)
+        return discord.File(io.BytesIO(png), filename="bingokaart.png")
+
+    async def _antwoord(self, staat: BingoStaat, channel_id: str | None, message_id: str | None, tekst: str,
+                        team: Team | None, inst: Instellingen) -> discord.Message | None:
+        """Antwoord onder de oorspronkelijke screenshot; lukt dat niet, dan in het bingokanaal."""
+        bestand = await self._kaartbestand(staat, team) if team else None
+        if channel_id and message_id:
+            kanaal = await self.bot._kanaal(int(channel_id))
+            if isinstance(kanaal, discord.abc.Messageable) and hasattr(kanaal, "get_partial_message"):
+                try:
+                    return await kanaal.get_partial_message(int(message_id)).reply(
+                        tekst, file=bestand, allowed_mentions=GEEN_MENTIONS, mention_author=False)
+                except discord.HTTPException:
+                    bestand = await self._kaartbestand(staat, team) if team else None  # bestand is al gelezen
+        return await self.bot.stuur("bingo", tekst, instellingen=inst, bestand=bestand)
+
+    # ------------------------------------------------------------------ screenshots
+    @commands.Cog.listener()
+    async def on_message(self, bericht: discord.Message) -> None:
+        if bericht.author.bot or bericht.guild is None or not bericht.attachments:
+            return
+        bijlage = _afbeelding(bericht)
+        if bijlage is None:
+            return
+        inst = await self.bot.instellingen()
+        if not inst.aan("bingo") or bericht.channel.id != inst.kanaal_voor("bingo"):
+            return
+        staat = await self.service.actieve()
+        if staat is None:
+            return
+        with contextlib.suppress(discord.HTTPException):
+            await bericht.add_reaction("⏳")
+        try:
+            async with self._slot:
+                staat = await self.service.actieve() or staat  # vers, na het wachten op het slot
+                rollen = [str(r.id) for r in getattr(bericht.author, "roles", [])]
+                uitkomst = await self.service.verwerk(
+                    staat, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
+                    discord_id=str(bericht.author.id), naam=bericht.author.display_name, rol_ids=rollen,
+                    channel_id=str(bericht.channel.id), message_id=str(bericht.id),
+                    max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone)
+                bestand = (await self._kaartbestand(staat, uitkomst.team)
+                           if uitkomst.soort == GOEDGEKEURD and uitkomst.team else None)
+            await bericht.reply(antwoord_tekst(uitkomst, staat), file=bestand,
+                                allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            reactie = REACTIE.get(uitkomst.soort, "❌")
+            if uitkomst.soort == GOEDGEKEURD and uitkomst.vakje and uitkomst.team:
+                await self.bot.repo.log(f"🎯 Bingo: {uitkomst.vakje.naam} afgevinkt voor {uitkomst.team.naam} "
+                                        f"(door {bericht.author.display_name}, AI)")
+        except Exception:
+            log.exception("Bingo-screenshot verwerken mislukt")
+            reactie = "⚠️"
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.reply("⚠️ Er ging iets mis bij het verwerken. Staff kan hem in het dashboard "
+                                    "alsnog afvinken.", allowed_mentions=GEEN_MENTIONS, mention_author=False)
+        with contextlib.suppress(discord.HTTPException):
+            if self.bot.user:
+                await bericht.remove_reaction("⏳", self.bot.user)
+            await bericht.add_reaction(reactie)
+
+    # ------------------------------------------------------------------ vanuit het dashboard
+    async def plaats_kaart(self, payload: dict, inst: Instellingen) -> str:
+        """Opdracht `bingo_kaart`: na een beoordeling, voor één team, of voor alle teams (start)."""
+        inzending = None
+        if payload.get("inzending_id"):
+            inzending = await self.bot.repo.inzending(str(payload["inzending_id"]))
+            if inzending is None:
+                raise RuntimeError("inzending niet gevonden")
+        bingo_id = str(payload.get("bingo_id") or (inzending or {}).get("bingo_id") or "")
+        bingo = await self.bot.repo.bingo(bingo_id)
+        if bingo is None:
+            raise RuntimeError("bingo niet gevonden")
+        staat = await self.service.staat(bingo)
+
+        if inzending is not None:
+            team = staat.team(str(inzending.get("team_id")))
+            vakje = next((v for v in staat.vakjes if v.id == str(inzending.get("vakje_id"))), None)
+            if inzending["status"] == GOEDGEKEURD and team and vakje:
+                tekst = (f"✅ **{vakje.naam}** afgevinkt voor team {team.naam} (goedgekeurd door staff). "
+                         f"{staat.voortgang(team.id).tekst()}")
+            else:
+                tekst, team = f"❌ Niet goedgekeurd door staff. {inzending.get('reden') or ''}".strip(), None
+            await self._antwoord(staat, inzending.get("channel_id"), inzending.get("message_id"), tekst, team, inst)
+            return "Antwoord met kaart geplaatst." if team else "Afwijzing gemeld."
+
+        teams = [staat.team(str(payload["team_id"]))] if payload.get("team_id") else staat.teams
+        teams = [t for t in teams if t]
+        if not teams:
+            raise RuntimeError("deze bingo heeft nog geen teams")
+        for i, team in enumerate(teams):
+            intro = (f"🎯 **{bingo['titel']}**: de bingo is begonnen! Plaats hier een screenshot van je drop."
+                     if payload.get("start") and i == 0 else f"Kaart van team {team.naam}")
+            if await self.bot.stuur("bingo", intro, instellingen=inst,
+                                    bestand=await self._kaartbestand(staat, team)) is None:
+                raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
+        return f"{len(teams)} kaart(en) geplaatst."
+
+    # ------------------------------------------------------------------ commando's
+    @commands.hybrid_group(name="bingo", description="PvM-bingo: kaart en stand", fallback="kaart",
+                           invoke_without_command=True)
+    async def bingo(self, ctx: commands.Context, *, team: str | None = None) -> None:
+        """Toon de bingokaart van je eigen team, of van een ander team."""
+        staat = await self.service.actieve()
+        if staat is None:
+            await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
+            return
+        if team:
+            gekozen = staat.team_op_naam(team)
+        else:
+            rollen = [str(r.id) for r in getattr(ctx.author, "roles", [])]
+            gekozen = kies_team(staat.teams, str(ctx.author.id), rollen)
+        if gekozen is None:
+            namen = ", ".join(t.naam for t in staat.teams) or "nog geen"
+            await ctx.send(f"Welk team? Teams: {namen}", ephemeral=True)
+            return
+        await ctx.defer()
+        await ctx.send(f"**{staat.bingo['titel']}** · team {gekozen.naam}",
+                       file=await self._kaartbestand(staat, gekozen), allowed_mentions=GEEN_MENTIONS)
+
+    @bingo.command(name="stand", description="Stand van alle bingoteams")
+    async def stand(self, ctx: commands.Context) -> None:
+        staat = await self.service.actieve()
+        if staat is None:
+            await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
+            return
+        regels = [f"{i}. **{t.naam}**: {v.tekst()}" for i, (t, v) in enumerate(staat.ranglijst(), start=1)]
+        await ctx.send(embed=embed(f"🎯 {staat.bingo['titel']}", "\n".join(regels) or "Nog geen teams."))
+
+    @bingo.command(name="team", description="(Staff) Zet een lid in een bingoteam")
+    @staff
+    async def team(self, ctx: commands.Context, teamnaam: str, lid: discord.Member) -> None:
+        staat = await self.service.actieve()
+        if staat is None:
+            await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
+            return
+        doel = staat.team_op_naam(teamnaam)
+        if doel is None:
+            await ctx.send(f"Team '{teamnaam}' bestaat niet. Teams: {', '.join(t.naam for t in staat.teams)}",
+                           ephemeral=True)
+            return
+        lid_id = str(lid.id)
+        for t in staat.teams:  # uit een eventueel ander team halen
+            if lid_id in t.leden and t.id != doel.id:
+                await self.bot.repo.zet_teamleden(t.id, [x for x in t.leden if x != lid_id])
+        if lid_id not in doel.leden:
+            await self.bot.repo.zet_teamleden(doel.id, [*doel.leden, lid_id])
+        await ctx.send(f"{lid.display_name} zit nu in team {doel.naam}.", allowed_mentions=GEEN_MENTIONS)
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Bingo(bot))

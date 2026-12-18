@@ -20,7 +20,8 @@ from src.services.wom_client import WomClient
 log = logging.getLogger(__name__)
 
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
-        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls")
+        "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls",
+        "src.cogs.bingo")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
@@ -41,6 +42,7 @@ class VvvBot(commands.Bot):
         # Eén demper voor alle WOM-storingsmeldingen (sync én events): hooguit één melding per uur.
         self.wom_demper = Demper()
         self.gemini = gemini
+        self._ai_hersteld = False
         self.gestart_op = datetime.now(timezone.utc)
 
     async def setup_hook(self) -> None:
@@ -106,7 +108,20 @@ class VvvBot(commands.Bot):
 
     # ------------------------------------------------------------------ hulpfuncties
     async def instellingen(self) -> Instellingen:
-        return await self.repo.instellingen()
+        inst = await self.repo.instellingen()
+        # De AI-grenzen uit het dashboard gelden direct voor elke volgende aanroep.
+        self.gemini.budget.stel_in(inst.ai_max_per_dag, inst.ai_max_per_minuut)
+        if not self._ai_hersteld:
+            self.gemini.budget.herstel(inst.ai_gebruik, datetime.now(timezone.utc))
+            self._ai_hersteld = True
+        return inst
+
+    async def bewaar_ai_gebruik(self) -> None:
+        """Teller van vandaag opslaan (overleeft een herstart en is zichtbaar in het dashboard)."""
+        budget = self.gemini.budget
+        if budget.gewijzigd:
+            budget.gewijzigd = False
+            await self.repo.zet_instelling("ai_gebruik", budget.stand())
 
     def guild(self) -> discord.Guild | None:
         if self.config.discord_guild_id:
@@ -125,7 +140,8 @@ class VvvBot(commands.Bot):
         return kanaal if isinstance(kanaal, discord.abc.Messageable) else None
 
     async def stuur(self, soort: str, inhoud: str | None = None, embed: discord.Embed | None = None,
-                    instellingen: Instellingen | None = None) -> discord.Message | None:
+                    instellingen: Instellingen | None = None,
+                    bestand: discord.File | None = None) -> discord.Message | None:
         """Stuur een bericht naar het kanaal voor `soort` (testmodus-routing inbegrepen)."""
         inst = instellingen or await self.instellingen()
         kanaal = await self._kanaal(inst.kanaal_voor(soort))
@@ -136,7 +152,7 @@ class VvvBot(commands.Bot):
             inhoud = f"🧪 *[testmodus → #{soort}]*\n{inhoud}"[:2000]
         try:
             return await kanaal.send(
-                content=inhoud, embed=embed,
+                content=inhoud, embed=embed, file=bestand,
                 allowed_mentions=discord.AllowedMentions(users=not inst.test_mode, roles=False, everyone=False),
             )
         except discord.HTTPException as fout:

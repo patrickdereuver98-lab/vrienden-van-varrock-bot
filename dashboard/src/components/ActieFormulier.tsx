@@ -23,7 +23,11 @@ export function Knop({ children, variant = "primair", naam, waarde, uit }: {
 }
 
 /** Formulier dat een server action aanroept en het resultaat eronder toont. */
-export function ActieFormulier({ actie, children, className = "" }: { actie: Actie; children: ReactNode; className?: string }) {
+export function ActieFormulier({ actie, children, className = "", stil = false }: {
+  actie: Actie; children: ReactNode; className?: string;
+  /** Alleen fouten tonen (bv. bij kleine knoppen in een raster). */
+  stil?: boolean;
+}) {
   const [resultaat, verstuur, bezig] = useActionState(actie, null);
   // Zelf versturen i.p.v. <form action>: React wist het formulier na een action, dan
   // ben je bij een foutmelding alles kwijt wat je had ingevuld.
@@ -37,8 +41,8 @@ export function ActieFormulier({ actie, children, className = "" }: { actie: Act
   return (
     <form onSubmit={opVersturen} aria-busy={bezig} className={className}>
       {children}
-      {resultaat && (
-        <p role="status" className={`mt-3 text-sm ${resultaat.ok ? "text-emerald-300" : "text-rose-300"}`}>
+      {resultaat && !(stil && resultaat.ok) && (
+        <p role="status" className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-emerald-300" : "text-rose-300"}`}>
           {resultaat.bericht}
         </p>
       )}

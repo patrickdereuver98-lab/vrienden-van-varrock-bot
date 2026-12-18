@@ -7,6 +7,7 @@ from datetime import time
 from typing import Any
 
 from src.gedeeld import laad
+from src.services.ai_budget import STANDAARD_PER_DAG, STANDAARD_PER_MINUUT
 from src.services.event_engine import EventFout, parse_uur_minuut
 
 _GEDEELD = laad("instellingen")
@@ -43,7 +44,7 @@ class Instellingen:
     timezone: str = "Europe/Amsterdam"
     daily_update_time: str = "10:00"
     reminder_minutes: int = 60
-    sync_interval_minutes: int = 60
+    sync_interval_minutes: int = 1440  # één volledige WOM-sync per dag
     rank_check_interval_minutes: int = 360
     kanalen: dict[str, int | None] = field(default_factory=lambda: {k: None for k in KANAAL_SOORTEN})
     staff_role_id: int | None = None
@@ -51,6 +52,11 @@ class Instellingen:
     features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
     prefix: str = PREFIX_STANDAARD
     bijnaam: str | None = None
+    # Grenzen voor Gemini (0 = geen grens). Zie services/ai_budget.py.
+    ai_max_per_dag: int = STANDAARD_PER_DAG
+    ai_max_per_minuut: int = STANDAARD_PER_MINUUT
+    bingo_max_per_dag: int = 30           # screenshots per lid per (Nederlandse) dag
+    ai_gebruik: dict[str, Any] | None = None  # teller van vandaag, door de bot bijgehouden
 
     def aan(self, feature: str) -> bool:
         return self.features.get(feature, True)
@@ -107,6 +113,12 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     bijnaam = rijen.get("bot_bijnaam")
     if isinstance(bijnaam, str) and bijnaam.strip() and controleer_bijnaam(bijnaam.strip()) is None:
         i.bijnaam = bijnaam.strip()
+    for veld in ("ai_max_per_dag", "ai_max_per_minuut", "bingo_max_per_dag"):
+        waarde = _int_of_none(rijen.get(veld))
+        if waarde is not None and waarde >= 0:
+            setattr(i, veld, waarde)
+    if isinstance(rijen.get("ai_gebruik"), dict):
+        i.ai_gebruik = rijen["ai_gebruik"]
     last = rijen.get("last_wom_sync")
     i.last_wom_sync = last if isinstance(last, str) else None
     return i

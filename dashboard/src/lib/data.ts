@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
@@ -189,4 +190,40 @@ export async function rankupMeldingen(): Promise<{ open: RankupMelding[]; afgevi
     afgevinkt: alle.filter((m) => m.afgevinkt_op && Date.parse(m.afgevinkt_op) >= grens)
       .sort((a, b) => b.afgevinkt_op!.localeCompare(a.afgevinkt_op!)),
   };
+}
+
+// ------------------------------------------------------------------ PvM-bingo
+export async function bingos(): Promise<Bingo[]> {
+  return check<Bingo[]>(await db().from("bingos").select("*").order("created_at", { ascending: false }).limit(50));
+}
+
+export type BingoDetail = {
+  bingo: Bingo; vakjes: BingoVakje[]; teams: BingoTeam[]; inzendingen: Inzending[];
+  /** inzending-id → tijdelijke link (1 uur) naar de screenshot */
+  screenshots: Record<string, string>;
+};
+
+export async function bingoDetail(id: string): Promise<BingoDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const bingo = check<Bingo | null>(await db().from("bingos").select("*").eq("id", id).maybeSingle());
+  if (!bingo) return null;
+  const [vakjes, teams, inzendingen] = await Promise.all([
+    db().from("bingo_vakjes").select("*").eq("bingo_id", id).order("positie").then((r) => check<BingoVakje[]>(r)),
+    db().from("bingo_teams").select("*").eq("bingo_id", id).order("naam").then((r) => check<BingoTeam[]>(r)),
+    db().from("bingo_inzendingen").select("*").eq("bingo_id", id).order("created_at", { ascending: false }).limit(500)
+      .then((r) => check<Inzending[]>(r)),
+  ]);
+  const paden = inzendingen.filter((i) => i.bestand).slice(0, 100).map((i) => i.bestand!);
+  const screenshots: Record<string, string> = {};
+  if (paden.length) {
+    const { data: links } = await db().storage.from("bingo").createSignedUrls(paden, 3600);
+    const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
+    for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
+  }
+  return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots };
+}
+
+export async function aantalTeBeoordelen(): Promise<number> {
+  const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
+  return count ?? 0;
 }

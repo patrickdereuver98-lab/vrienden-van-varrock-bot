@@ -145,6 +145,19 @@ class Repository:
                 return uit
             start += 1000
 
+    async def skill_ervaring(self) -> dict[str, dict[str, int]]:
+        """{account_id: {skill: experience}} voor alle accounts (gepagineerd)."""
+        uit: dict[str, dict[str, int]] = {}
+        start = 0
+        while True:
+            res = await (self.db.table("skill_levels").select("account_id,skill,experience")
+                         .range(start, start + 999).execute())
+            for r in res.data:
+                uit.setdefault(r["account_id"], {})[r["skill"]] = int(r["experience"] or 0)
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
     async def sla_levels_op(self, rijen: list[dict[str, Any]]) -> None:
         for i in range(0, len(rijen), 500):
             await self.db.table("skill_levels").upsert(rijen[i:i + 500]).execute()
@@ -250,6 +263,57 @@ class Repository:
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
                      .order("starts_at").execute())
         return res.data
+
+    # ------------------------------------------------------------------ bingo
+    async def actieve_bingo(self) -> dict[str, Any] | None:
+        res = await self.db.table("bingos").select("*").eq("status", "actief").limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def bingo(self, bingo_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("bingos").select("*").eq("id", bingo_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def bingo_details(self, bingo_id: str) -> tuple[list[dict], list[dict], list[dict]]:
+        """(vakjes, teams, inzendingen zonder afgekeurde) van een bingo."""
+        vakjes = await (self.db.table("bingo_vakjes").select("*").eq("bingo_id", bingo_id)
+                        .order("positie").execute())
+        teams = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
+        inz = await (self.db.table("bingo_inzendingen")
+                     .select("id,team_id,vakje_id,status,naam,created_at,channel_id,message_id")
+                     .eq("bingo_id", bingo_id).neq("status", "afgekeurd").execute())
+        return vakjes.data, teams.data, inz.data
+
+    async def maak_inzending(self, velden: dict[str, Any]) -> dict[str, Any] | None:
+        """Nieuwe inzending; None als dezelfde screenshot al eerder is ingediend (unieke hash)."""
+        res = await self.db.table("bingo_inzendingen").upsert(
+            velden, on_conflict="bingo_id,hash", ignore_duplicates=True).execute()
+        return res.data[0] if res.data else None
+
+    async def aantal_inzendingen(self, bingo_id: str, discord_id: str, sinds_iso: str) -> int:
+        """Hoeveel screenshots een lid sinds `sinds_iso` in deze bingo instuurde (alle statussen)."""
+        res = await (self.db.table("bingo_inzendingen").select("id", count="exact", head=True)
+                     .eq("bingo_id", bingo_id).eq("discord_id", discord_id).gte("created_at", sinds_iso)
+                     .execute())
+        return res.count or 0
+
+    async def inzending(self, inzending_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("bingo_inzendingen").select("*").eq("id", inzending_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("bingo_inzendingen").update(velden).eq("id", inzending_id).execute()
+
+    async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
+        await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def upload_screenshot(self, pad: str, data: bytes, mime: str) -> bool:
+        """Screenshot in de (privé) storage-bucket `bingo`; Discord-links verlopen na een dag."""
+        try:
+            await self.db.storage.from_("bingo").upload(pad, data, {"content-type": mime, "upsert": "true"})
+            return True
+        except Exception as fout:
+            log.warning("Screenshot niet opgeslagen: %s", type(fout).__name__)
+            return False
 
     # ------------------------------------------------------------------ dashboard: taken en hartslag
     async def hartslag(self, velden: dict[str, Any]) -> None:

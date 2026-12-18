@@ -63,8 +63,12 @@ def maak_taken(repo, progressie=None, stuur_resultaat=None):
     async def pas_identiteit_toe(_inst):
         toegepast.append(True)
 
+    async def bewaar_ai_gebruik():
+        return None
+
     bot = SimpleNamespace(
         repo=repo, instellingen=instellingen, pas_identiteit_toe=pas_identiteit_toe,
+        bewaar_ai_gebruik=bewaar_ai_gebruik,
         sync_commands=sync_commands, stuur=stuur,
         get_cog=lambda naam: progressie if naam == "Progressie" else None,
         guild=lambda: SimpleNamespace(name="VvV"), latency=float("nan"),

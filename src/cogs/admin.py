@@ -21,6 +21,7 @@ KANAAL_KEUZES = [
     app_commands.Choice(name="#events", value="events"),
     app_commands.Choice(name="#ranks", value="ranks"),
     app_commands.Choice(name="#welkom (als DM's dicht staan)", value="welkom"),
+    app_commands.Choice(name="#bingo (screenshots en kaarten)", value="bingo"),
     app_commands.Choice(name="#bot-logs", value="bot_logs"),
     app_commands.Choice(name="#test (testmodus)", value="test"),
 ]

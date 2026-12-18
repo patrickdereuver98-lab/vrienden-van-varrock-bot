@@ -27,6 +27,7 @@ OPDRACHT_LABELS = {
     "stemmen_tellen": "stemmen tellen",
     "rol_sync": "Discord-rol bijwerken",
     "rank_vinken": "rank-ups afvinken",
+    "bingo_kaart": "bingokaart plaatsen",
 }
 
 
@@ -46,6 +47,7 @@ class Taken(commands.Cog):
                 await self.bot.repo.herstel_hangende_opdrachten()
                 self._hersteld = True
             await self._hartslag()
+            await self.bot.bewaar_ai_gebruik()
             # Prefix en bijnaam uit het dashboard binnen 30 seconden doorvoeren.
             await self.bot.pas_identiteit_toe(await self.bot.instellingen())
             for opdracht in await self.bot.repo.wachtende_opdrachten():
@@ -140,6 +142,11 @@ class Taken(commands.Cog):
                 raise RuntimeError("de polls-module is niet geladen")
             bericht_id = str(payload.get("bericht_id") or "")
             return await (polls.plaats(bericht_id, inst) if soort == "bericht_sturen" else polls.tel(bericht_id))
+        if soort == "bingo_kaart":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.plaats_kaart(payload, inst)
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 

@@ -6,6 +6,8 @@
 - Bij een fout, timeout, lege of ongeldige uitvoer, of zonder key valt de bot terug op
   de vaste tekst. AI is dus altijd een extraatje, nooit een vereiste.
 - Logt alleen functie, model, status en lengte; nooit keys of ruwe prompts.
+- Elke aanroep gaat eerst langs het `AiBudget` (grens per dag en per minuut voor alle functies
+  samen, instelbaar in het dashboard). Is het op, dan geldt hetzelfde als bij een fout.
 """
 
 from __future__ import annotations
@@ -13,10 +15,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
+from src.services.ai_budget import AiBudget
 from src.services.event_engine import Stand, formatteer_getal
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
@@ -26,6 +30,7 @@ log = logging.getLogger(__name__)
 STIJLGIDS = PER_KEY["ai_stijl"].standaard  # standaard; overschrijfbaar via de tekst `ai_stijl`
 _COMMANDO = re.compile(r"(?<![\w<>/:.])/[a-z_]+")
 _PLACEHOLDER_OVER = re.compile(r"\{\w+\}")
+MAX_WACHT = 65.0  # langer wachten op de minuutgrens heeft geen zin: dan maar zonder AI
 
 
 def commandos_in(tekst: str) -> set[str]:
@@ -140,10 +145,14 @@ def zonder_nep_mentions(tekst: str) -> str:
 
 class GeminiWriter:
     def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash", timeout: float = 20.0,
-                 client: Any | None = None) -> None:
+                 client: Any | None = None, budget: AiBudget | None = None,
+                 klok: Callable[[], datetime] | None = None) -> None:
         self.model = model
         self.timeout = timeout
         self._client = client
+        self.budget = budget or AiBudget()
+        self._klok = klok or (lambda: datetime.now(timezone.utc))
+        self._budget_slot = asyncio.Lock()
         if self._client is None and api_key:
             try:
                 from google import genai
@@ -156,9 +165,28 @@ class GeminiWriter:
     def actief(self) -> bool:
         return self._client is not None
 
+    async def _reserveer(self, functie: str) -> bool:
+        """Boek een aanroep in het budget; wacht zo nodig even op de minuutgrens."""
+        async with self._budget_slot:
+            if self.budget.dag_op(self._klok()):
+                log.info("AI %s model=%s status=dagbudget_op", functie, self.model)
+                return False
+            wacht = self.budget.wachttijd(self._klok())
+            if wacht > MAX_WACHT:
+                log.info("AI %s model=%s status=minuutgrens", functie, self.model)
+                return False
+            if wacht > 0:
+                await asyncio.sleep(wacht)
+            if not self.budget.neem(self._klok()):
+                log.info("AI %s model=%s status=minuutgrens", functie, self.model)
+                return False
+            return True
+
     async def _genereer(self, functie: str, opdracht: str, stijl: str, max_tokens: int) -> str | None:
         if self._client is None:
             log.info("AI %s: overgeslagen (geen key), fallback gebruikt", functie)
+            return None
+        if not await self._reserveer(functie):
             return None
         try:
             from google.genai import types
@@ -178,6 +206,39 @@ class GeminiWriter:
                 return None
             log.info("AI %s model=%s status=ok lengte=%d", functie, self.model, len(tekst))
             return tekst[:1900]
+        except TimeoutError:
+            log.warning("AI %s model=%s status=timeout", functie, self.model)
+        except Exception as fout:
+            log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
+        return None
+
+    async def lees_afbeelding(self, functie: str, afbeelding: bytes, mime: str, opdracht: str,
+                              max_tokens: int = 400) -> str | None:
+        """Laat Gemini een afbeelding bekijken en JSON teruggeven. None bij geen key, fout of timeout.
+
+        Wat er met het antwoord gebeurt, beslist de aanroeper deterministisch (zie bingo_engine).
+        """
+        if self._client is None:
+            log.info("AI %s: overgeslagen (geen key)", functie)
+            return None
+        if not await self._reserveer(functie):
+            return None
+        try:
+            from google.genai import types
+            config = types.GenerateContentConfig(
+                temperature=0.0,
+                max_output_tokens=max_tokens,
+                response_mime_type="application/json",
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            )
+            inhoud = [types.Part.from_bytes(data=afbeelding, mime_type=mime), opdracht]
+            antwoord = await asyncio.wait_for(
+                self._client.aio.models.generate_content(model=self.model, contents=inhoud, config=config),
+                timeout=self.timeout * 2,
+            )
+            tekst = (getattr(antwoord, "text", None) or "").strip()
+            log.info("AI %s model=%s status=%s lengte=%d", functie, self.model, "ok" if tekst else "leeg", len(tekst))
+            return tekst or None
         except TimeoutError:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
         except Exception as fout:

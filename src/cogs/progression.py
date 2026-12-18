@@ -28,12 +28,16 @@ from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
 
+# Tussen de dagelijkse syncs door: elk uur alleen de skills checken waarin iemand bijna 99 is.
+SNELLE_CHECK_MINUTEN = 60
+
 
 class Progressie(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
+        self._laatste_99_check: datetime | None = None
         self.planner.start()
 
     def cog_unload(self) -> None:
@@ -50,6 +54,12 @@ class Progressie(commands.Cog):
             if ((laatste is None or nu - laatste >= timedelta(minutes=inst.sync_interval_minutes))
                     and not self.bot.wom.pauze_resterend):
                 await self.volledige_sync(inst)
+                self._laatste_99_check = nu  # de volledige sync heeft de levels net bijgewerkt
+            elif ((self._laatste_99_check is None
+                   or nu - self._laatste_99_check >= timedelta(minutes=SNELLE_CHECK_MINUTEN))
+                  and not self.bot.wom.pauze_resterend):
+                self._laatste_99_check = nu
+                await self.snelle_99_check(inst)
             if (self._laatste_rankcheck is None
                     or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
                 self._laatste_rankcheck = nu
@@ -98,31 +108,47 @@ class Progressie(commands.Cog):
             }
             await self.bot.repo.eind_run(run, True, details)
 
-            if inst.aan("felicitaties"):
-                teksten = await self.bot.teksten()
-                for nm in levels.nieuwe_mijlpalen:
-                    await self._post_mijlpaal(nm, inst, teksten)
-            else:
-                # Uitgeschakeld: wel vastleggen (niet gepost), zodat er later geen inhaalgolf komt.
-                for nm in levels.nieuwe_mijlpalen:
-                    await self.bot.repo.claim_melding(nm.mijlpaal.soort, nm.mijlpaal.dedupe_sleutel,
-                                                      member_id=nm.member_id, posted=False,
-                                                      payload={"skill": nm.mijlpaal.skill, "rsn": nm.rsn})
+            await self._verwerk_mijlpalen(levels, inst)
 
-            samenvatting = (f"WOM-sync klaar: {leden.wom_leden} leden, {len(leden.nieuw_aangemaakt)} nieuw, "
-                            f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max, "
-                            f"{levels.baseline_vastgelegd} bestaande vastgelegd zonder melding.")
-            if leden.nieuw_aangemaakt:
-                samenvatting += f"\nNieuw (nog koppelen): {', '.join(leden.nieuw_aangemaakt[:20])}"
-            if leden.niet_meer_in_wom:
-                status = ("NIET als vertrokken gemarkeerd: te veel tegelijk, controleer WOM"
-                          if leden.vertrek_overgeslagen else "gemarkeerd als vertrokken")
-                samenvatting += (f"\nNiet meer in WOM-groep ({status}): "
-                                 f"{', '.join(leden.niet_meer_in_wom[:20])}")
-            if leden.teruggekeerd:
-                samenvatting += f"\nWeer terug in de clan: {', '.join(leden.teruggekeerd[:20])}"
-            await self.bot.log_staff(f"🔄 {samenvatting}", inst)
+            samenvatting, nieuws = sync_service.sync_samenvatting(leden, levels)
+            if nieuws:
+                await self.bot.log_staff(f"🔄 {samenvatting}", inst)
+            else:
+                # Niets nieuws: alleen in het dashboard-logboek, geen bericht in het logkanaal.
+                await self.bot.repo.log(samenvatting)
             return samenvatting
+
+    async def snelle_99_check(self, inst: Instellingen) -> str:
+        """Alleen de skills waarin iemand bijna 99 is: een paar WOM-calls in plaats van 24."""
+        if self._sync_slot.locked():
+            return "Er loopt al een sync."
+        async with self._sync_slot:
+            try:
+                skills, levels = await sync_service.check_99s(self.bot.repo, self.bot.wom, inst.wom_group_id)
+            except WomFout as fout:
+                # Stil: de volgende ronde probeert het opnieuw, de dagelijkse sync meldt storingen.
+                log.warning("Snelle 99-check mislukt: %s", fout)
+                return f"99-check mislukt: {fout}"
+            except Exception:
+                log.exception("Snelle 99-check gecrasht")
+                return "99-check mislukt door een interne fout."
+            await self._verwerk_mijlpalen(levels, inst)
+            tekst = (f"99-check: {len(skills)} skills bekeken, "
+                     f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max.")
+            log.info(tekst)
+            return tekst
+
+    async def _verwerk_mijlpalen(self, levels: sync_service.LevelSyncResultaat, inst: Instellingen) -> None:
+        if inst.aan("felicitaties"):
+            teksten = await self.bot.teksten()
+            for nm in levels.nieuwe_mijlpalen:
+                await self._post_mijlpaal(nm, inst, teksten)
+        else:
+            # Uitgeschakeld: wel vastleggen (niet gepost), zodat er later geen inhaalgolf komt.
+            for nm in levels.nieuwe_mijlpalen:
+                await self.bot.repo.claim_melding(nm.mijlpaal.soort, nm.mijlpaal.dedupe_sleutel,
+                                                  member_id=nm.member_id, posted=False,
+                                                  payload={"skill": nm.mijlpaal.skill, "rsn": nm.rsn})
 
     async def _post_mijlpaal(self, nm: sync_service.NieuweMijlpaal, inst: Instellingen,
                              teksten: dict[str, str]) -> None:
@@ -283,7 +309,7 @@ class Progressie(commands.Cog):
         await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_command(name="sync", description="(Staff) Nu syncen met WOM")
+    @commands.hybrid_command(name="sync", description="(Staff) Nu leden en levels ophalen bij WOM")
     @staff
     async def sync(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)

@@ -10,9 +10,10 @@ export const KANALEN_NODIG = ["events", "ranks", "gz", "bot_logs"];
 
 /** Haalt alles op wat Overzicht en Verbindingen nodig hebben om "wat vraagt aandacht" te tonen. */
 export async function laadAandacht(admin: boolean) {
-  const [inst, status, leden, tiers, events, runs, wachtend] = await Promise.all([
+  const [inst, status, leden, tiers, events, runs, wachtend, bingo] = await Promise.all([
     data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
     admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
+    data.aantalTeBeoordelen().catch(() => 0), // tabel bestaat pas na de bingo-migratie
   ]);
   const vandaag = vandaagLokaal();
   const teLaat = leden.filter((l) => l.status !== "verlaten")
@@ -24,7 +25,7 @@ export async function laadAandacht(admin: boolean) {
     botOoitGezien: !!status,
     testmodus: inst.test_mode !== false,
     testkanaal: !!inst.channel_test,
-    syncAchter: syncAchter(inst.last_wom_sync as string | null, Number(inst.sync_interval_minutes) || 60),
+    syncAchter: syncAchter(inst.last_wom_sync as string | null, Number(inst.sync_interval_minutes) || 1440),
     laatsteSyncMislukt: laatsteSync?.status === "fout" ? String(laatsteSync.details?.fout ?? "onbekende fout") : null,
     rankupsTeLaat: teLaat.length,
     kanalenZonderId: KANALEN_NODIG.filter((k) => !inst[`channel_${k}`]),
@@ -33,6 +34,7 @@ export async function laadAandacht(admin: boolean) {
       .filter((e) => (e.status === "gepland" || e.status === "actief") && new Date(e.ends_at).getTime() < nu)
       .map((e) => e.title),
     womSleutel: status?.wom_api_key ?? null,
+    bingoTeBeoordelen: bingo,
   });
   const komendeEvents = events
     .filter((e) => (e.status === "gepland" || e.status === "actief") && new Date(e.ends_at).getTime() >= nu)
