@@ -93,6 +93,20 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
   });
 }
 
+export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const waarden = {
+      ai_max_per_dag: geheelGetal(fd.get("ai_max_per_dag"), 0, 100_000, "AI-aanroepen per dag"),
+      ai_max_per_minuut: geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut"),
+      bingo_max_per_dag: geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid"),
+    };
+    await zetInstellingen(waarden);
+    await log(`AI-limieten opgeslagen: ${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, `
+      + `bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
+    return ok("AI-limieten opgeslagen. De bot past ze direct toe.");
+  });
+}
+
 export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const prefix = tekst(fd, "bot_prefix");

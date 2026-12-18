@@ -13,6 +13,8 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 STANDAARD_DREMPEL = 0.8
 MIN_GROOTTE, MAX_GROOTTE = 3, 7
@@ -186,6 +188,24 @@ def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
         uitleg=str(data.get("uitleg") or "")[:300],
         geen_drop=data.get("geen_drop") is True,
     )
+
+
+# ---------------------------------------------------------------------------
+# Limiet per lid
+# ---------------------------------------------------------------------------
+
+def dagstart(nu: datetime, tijdzone: str = "Europe/Amsterdam") -> datetime:
+    """Middernacht van vandaag in `tijdzone`, als UTC-tijd (voor het tellen per dag)."""
+    lokaal = nu.astimezone(ZoneInfo(tijdzone))
+    return lokaal.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def limiet_tekst(aantal: int, maximum: int) -> str | None:
+    """Melding als een lid vandaag al `maximum` screenshots instuurde, anders None. 0 = geen grens."""
+    if maximum <= 0 or aantal < maximum:
+        return None
+    return (f"Je hebt vandaag al {maximum} screenshots ingestuurd, dat is het maximum per dag. "
+            "Morgen kun je weer verder. Is deze echt nodig? Vraag het de staff.")
 
 
 # ---------------------------------------------------------------------------

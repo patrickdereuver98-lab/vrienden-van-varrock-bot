@@ -44,6 +44,7 @@ class Taken(commands.Cog):
                 await self.bot.repo.herstel_hangende_opdrachten()
                 self._hersteld = True
             await self._hartslag()
+            await self.bot.bewaar_ai_gebruik()
             # Prefix en bijnaam uit het dashboard binnen 30 seconden doorvoeren.
             await self.bot.pas_identiteit_toe(await self.bot.instellingen())
             for opdracht in await self.bot.repo.wachtende_opdrachten():
