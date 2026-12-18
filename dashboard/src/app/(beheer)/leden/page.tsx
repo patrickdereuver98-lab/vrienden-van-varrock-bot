@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Leden" };
 
 const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "neutraal" }> = {
   actief: { label: "actief", soort: "goed" },
-  koppeling_nodig: { label: "koppeling nodig", soort: "waarschuwing" },
+  koppeling_nodig: { label: "geen Discord", soort: "neutraal" },
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
@@ -53,7 +53,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid." />
 
       {geselecteerd && (
         <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
@@ -78,8 +78,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             <div><Knop>Opslaan</Knop></div>
           </ActieFormulier>
           <p className="mt-3 text-xs text-tekst-3">
-            Een rankwijziging komt in de rankgeschiedenis. Ken de rank ook in-game toe; de Discord-rol volgt bij de
-            volgende rank-check van de bot.
+            Een rankwijziging komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om.
+            Ken de rank ook in-game toe.
           </p>
         </Kaart>
       )}

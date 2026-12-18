@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  CalendarDays, Gauge, Grid3x3, KeyRound, Megaphone, Menu, MessageSquareText, Plug, ScrollText, Settings, Trophy, Users, X,
+  CalendarDays, ChevronsUp, Gauge, Grid3x3, KeyRound, Megaphone, Menu, MessageSquareText, Plug, ScrollText, Settings, Trophy, Users, X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ const GROEPEN: { titel: string; items: Item[]; alleenAdmin?: boolean }[] = [
     items: [
       { href: "/", label: "Overzicht", icoon: Gauge },
       { href: "/leden", label: "Leden", icoon: Users },
+      { href: "/rankups", label: "Rank-ups", icoon: ChevronsUp },
       { href: "/events", label: "Events", icoon: CalendarDays },
       { href: "/winnaars", label: "Winnaars", icoon: Trophy },
       { href: "/berichten", label: "Berichten & polls", icoon: Megaphone },

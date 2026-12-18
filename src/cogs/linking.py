@@ -9,9 +9,10 @@ from discord import app_commands
 from discord.ext import commands
 
 from src.bot.commando import staff
-from src.bot.vvv_bot import VvvBot
-from src.services import koppel_service
+from src.bot.vvv_bot import VvvBot, embed
+from src.services import koppel_service, sync_service
 from src.services.event_engine import lokale_datum
+from src.services.rank_engine import komende_rankups_tekst
 
 
 class Koppelen(commands.Cog):
@@ -46,6 +47,19 @@ class Koppelen(commands.Cog):
         uitkomst = await koppel_service.rank_overzicht(self.bot.repo, str(ctx.author.id),
                                                        await self._vandaag())
         await ctx.send(uitkomst.boodschap, ephemeral=True)
+
+    @commands.hybrid_command(name="rankups", description="Wie krijgt binnenkort een rank-up?")
+    @app_commands.describe(dagen="Binnen hoeveel dagen (standaard 30)", rank="Alleen leden met deze rank")
+    async def rankups(self, ctx: commands.Context, dagen: commands.Range[int, 1, 3650] = 30,
+                      rank: str | None = None) -> None:
+        await ctx.defer(ephemeral=True)
+        regels = await sync_service.komende_rankups_lijst(self.bot.repo, await self._vandaag(), dagen, rank)
+        titel = f"⬆️ Rank-ups binnen {dagen} dagen" + (f" · {rank}" if rank else "")
+        await ctx.send(embed=embed(titel, komende_rankups_tekst(regels, max_regels=25)), ephemeral=True)
+
+    @rankups.autocomplete("rank")
+    async def _rankups_rank(self, interaction: discord.Interaction, huidig: str):
+        return await self._rank_autocomplete(interaction, huidig)
 
     # ------------------------------------------------------------------ staff
     @commands.hybrid_command(name="koppellid", aliases=["koppel_lid"], description="(Staff) Koppel lid aan RSN")
