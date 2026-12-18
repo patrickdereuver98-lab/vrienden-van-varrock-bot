@@ -33,11 +33,11 @@ export function TemplateEditor({ template }: { template?: Template }) {
         <label className="label" htmlFor="inhoud">Bericht</label>
         <textarea id="inhoud" name="inhoud" rows={14} maxLength={2000} className="veld font-mono"
           value={inhoud} onChange={(e) => setInhoud(e.target.value)} />
-        <div className="mt-1 flex justify-between gap-2 text-xs text-slate-500">
+        <div className="mt-1 flex justify-between gap-2 text-xs text-tekst-3">
           <span>Zet invulvelden tussen blokhaken, bv. [Dag] of [World]. Eigen emoji: {"<:naam:id>"}.</span>
           <span>{inhoud.length} / 2000</span>
         </div>
-        {vars.length > 0 && <p className="mt-1 text-xs text-slate-400">Invulvelden: {vars.map((v) => `[${v}]`).join(" ")}</p>}
+        {vars.length > 0 && <p className="mt-1 text-xs text-tekst-2">Invulvelden: {vars.map((v) => `[${v}]`).join(" ")}</p>}
       </div>
       <div>
         <div className="flex items-end justify-between gap-2">
@@ -51,7 +51,7 @@ export function TemplateEditor({ template }: { template?: Template }) {
           value={reacties} onChange={(e) => setReacties(e.target.value)} />
         {lezing.fout
           ? <p className="mt-1 text-sm text-rose-300">{lezing.fout}</p>
-          : <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
+          : <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-tekst-2">
               {lezing.reacties.length ? lezing.reacties.map((r) => <Emoji key={r} tekst={r} />) : "Geen reacties."}
             </p>}
       </div>

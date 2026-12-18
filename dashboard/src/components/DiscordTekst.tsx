@@ -34,7 +34,7 @@ export function DiscordTekst({ tekst, reacties = [] }: { tekst: string; reacties
       {reacties.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {reacties.map((r) => (
-            <span key={r} className="inline-flex items-center gap-1 rounded-md border border-[#5865f2]/60 bg-[#5865f2]/15 px-1.5 py-0.5 text-sm">
+            <span key={r} className="inline-flex items-center gap-1 rounded-lg border border-[#5865f2]/60 bg-[#5865f2]/15 px-1.5 py-0.5 text-sm">
               <Emoji tekst={r} /> 1
             </span>
           ))}

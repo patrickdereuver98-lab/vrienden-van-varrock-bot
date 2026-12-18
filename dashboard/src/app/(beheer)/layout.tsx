@@ -1,4 +1,6 @@
+import { LogOut } from "lucide-react";
 import Image from "next/image";
+
 import { Navigatie } from "@/components/Navigatie";
 import { uitloggen } from "@/lib/acties-accounts";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
@@ -9,27 +11,38 @@ export default async function BeheerLayout({ children }: { children: React.React
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const wachtend = admin ? await aantalWachtendeAanvragen() : 0;
+
+  const kop = (
+    <div className="flex items-center gap-3">
+      <Image src="/logo.png" alt="" width={138} height={160} className="h-9 w-auto" priority />
+      <div className="leading-tight">
+        <div className="font-semibold text-white">Vrienden van Varrock</div>
+        <div className="text-xs text-tekst-3">Bot-beheer</div>
+      </div>
+    </div>
+  );
+  const voet = (
+    <div className="flex items-center justify-between gap-2 text-sm">
+      <div className="min-w-0">
+        <div className="text-xs text-tekst-3">Ingelogd als</div>
+        <div className="truncate text-tekst" title={naam}>{naam}</div>
+      </div>
+      <form action={uitloggen}>
+        <button className="rounded-lg p-2 text-tekst-3 transition hover:bg-white/5 hover:text-white" title="Uitloggen">
+          <LogOut aria-hidden className="size-4" />
+          <span className="sr-only">Uitloggen</span>
+        </button>
+      </form>
+    </div>
+  );
+
   return (
     <div className="lg:flex">
-      <aside className="border-b border-paneel-rand bg-paneel lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
-        <div className="flex h-full flex-col gap-4 p-4">
-          <div className="flex items-center gap-2 px-2">
-            <Image src="/logo.png" alt="" width={138} height={160} className="h-9 w-auto" />
-            <div>
-              <div className="font-semibold text-white">Vrienden van Varrock</div>
-              <div className="text-xs text-slate-400">Bot-beheer</div>
-            </div>
-          </div>
-          <Navigatie admin={admin} wachtend={wachtend} />
-          <div className="flex items-center justify-between gap-2 border-t border-paneel-rand pt-3 text-xs text-slate-400 lg:mt-auto lg:block lg:pt-4">
-            <div className="truncate" title={naam}>{naam}</div>
-            <form action={uitloggen}>
-              <button className="text-slate-300 underline-offset-2 hover:text-white hover:underline lg:mt-2">Uitloggen</button>
-            </form>
-          </div>
-        </div>
-      </aside>
-      <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">{children}</main>
+      <a href="#inhoud" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-goud focus:px-3 focus:py-2 focus:text-black">
+        Naar de inhoud
+      </a>
+      <Navigatie admin={admin} wachtend={wachtend} kop={kop} voet={voet} />
+      <main id="inhoud" className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
     </div>
   );
 }

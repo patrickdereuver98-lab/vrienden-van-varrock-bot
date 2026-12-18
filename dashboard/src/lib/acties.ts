@@ -150,7 +150,8 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
 const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht"];
 
 export async function startOpdracht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/verbindingen", async (door) => {
+  // Taken starten kan vanaf Overzicht en Verbindingen: ververs het hele dashboard.
+  return beveiligd("*", async (door) => {
     const soort = tekst(fd, "soort");
     if (!OPDRACHTEN.includes(soort)) return fout("Onbekende opdracht.");
     const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })

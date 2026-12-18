@@ -42,7 +42,7 @@ export default async function GebruikersPagina() {
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
                 <td><Badge soort={g.methode === "discord" ? "goud" : "neutraal"}>{g.methode}</Badge></td>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(g.aangevraagd_op)}</td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(g.aangevraagd_op)}</td>
                 <td><Acties id={g.user_id} knoppen={[
                   { actie: "goedkeuren", label: "Goedkeuren", variant: "primair" },
                   { actie: "weigeren", label: "Weigeren" },
@@ -58,8 +58,8 @@ export default async function GebruikersPagina() {
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
                 <td><Badge soort={g.rol === "admin" ? "goud" : "neutraal"}>{g.rol}</Badge></td>
-                <td className="text-slate-400">{g.beoordeeld_door ?? "–"}</td>
-                <td>{g.user_id === ik.userId ? <span className="text-xs text-slate-500">dit ben jij</span> : (
+                <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
+                <td>{g.user_id === ik.userId ? <span className="text-xs text-tekst-3">dit ben jij</span> : (
                   <Acties id={g.user_id} knoppen={[
                     g.rol === "admin"
                       ? { actie: "beheerder", label: "Maak beheerder" }
@@ -77,7 +77,7 @@ export default async function GebruikersPagina() {
             {geweigerd.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
-                <td className="text-slate-400">{g.beoordeeld_door ?? "–"}</td>
+                <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
                 <td><Acties id={g.user_id} knoppen={[
                   { actie: "goedkeuren", label: "Alsnog goedkeuren" },
                   { actie: "verwijderen", label: "Account verwijderen", variant: "gevaar" },

@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 import { EventFormulier } from "@/components/EventFormulier";
@@ -40,19 +41,19 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
     <>
       <PaginaKop titel="Events" uitleg="Plan een Boss of the Week of Skill of the Week. De bot kondigt het binnen een minuut aan in #events en zet het in de Discord-agenda." />
       {inst.feature_events === false && (
-        <p className="mb-4 text-sm text-amber-300">
+        <p className="mb-4 text-sm text-orange-300">
           Let op: BOTW/SOTW-meldingen staan uit bij Bot-instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </p>
       )}
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="grid content-start gap-6 xl:col-span-1">
+      <div className="grid gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="grid content-start gap-6">
           <Kaart titel="Nieuw event">
             <EventFormulier />
           </Kaart>
           {open.length > 0 && (
             <Kaart titel="Bericht met AI">
               <ActieFormulier actie={eventBerichtMetAi} className="grid gap-3">
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-tekst-2">
                   Gemini schrijft een extra aankondiging en de bot plaatst die in #events.
                 </p>
                 <div>
@@ -66,27 +67,26 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                   <input id="ai-wens" name="wens" maxLength={300} className="veld"
                     placeholder="bv. grappig, noem dat het de laatste dag is" />
                 </div>
-                <div><Knop>✨ Schrijf en plaats</Knop></div>
+                <div><Knop><Sparkles aria-hidden className="size-4" /> Schrijf en plaats</Knop></div>
               </ActieFormulier>
             </Kaart>
           )}
         </div>
-        <Kaart titel="Alle events" className="xl:col-span-2">
+        <Kaart titel="Alle events">
           <Zoekbalk placeholder="Zoek op titel, boss of skill" waarden={waarden} aantal={gefilterd.length}
             totaal={events.length} eenheid="events" filters={[
               { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }] },
               { naam: "status", label: "Status", opties: Object.entries(STATUS_LABELS).map(([k, v]) => ({ waarde: k, label: v })) },
             ]} />
-          <Tabel koppen={["Event", "Doel", "Start", "Einde", "Status", "In Discord", ""]} leeg={!gefilterd.length}>
+          <Tabel koppen={["Event", "Doel", "Periode", "Status", "In Discord", ""]} leeg={!gefilterd.length}>
             {gefilterd.map((e) => (
               <tr key={e.id}>
-                <td><span className="text-xs text-slate-400">[{e.type}]</span> <span className="font-medium">{e.title}</span></td>
+                <td><span className="text-xs text-tekst-2">[{e.type}]</span> <span className="font-medium text-white">{e.title}</span></td>
                 <td>{metricLabel(e.metric)}</td>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(e.starts_at, "kort")}</td>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(e.ends_at, "kort")}</td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-xs text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
                 <td><Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge></td>
-                <td>{e.announce_message_id ? "✅" : "—"}</td>
-                <td>
+                <td>{e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : <Badge>nog niet</Badge>}</td>
+                <td className="text-right">
                   {(e.status === "gepland" || e.status === "actief") && (
                     <ActieFormulier actie={annuleerEvent}>
                       <input type="hidden" name="id" value={e.id} />

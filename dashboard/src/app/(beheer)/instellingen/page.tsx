@@ -13,8 +13,8 @@ function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: string;
   return (
     <label className="flex cursor-pointer items-start justify-between gap-4 py-2">
       <span>
-        <span className="text-sm text-slate-200">{label}</span>
-        {uitleg && <span className="block text-xs text-slate-500">{uitleg}</span>}
+        <span className="text-sm text-tekst">{label}</span>
+        {uitleg && <span className="block text-xs text-tekst-3">{uitleg}</span>}
       </span>
       <input type="checkbox" name={naam} defaultChecked={aan} className="mt-1 size-4 accent-goud" />
     </label>
@@ -43,7 +43,7 @@ export default async function InstellingenPagina() {
         <Kaart titel="Functies">
           <ActieFormulier actie={slaFunctiesOp}>
             <div className="divide-y divide-paneel-rand/60">
-              <Schakelaar naam="test_mode" label="🧪 Testmodus" aan={inst.test_mode !== false}
+              <Schakelaar naam="test_mode" label="Testmodus" aan={inst.test_mode !== false}
                 uitleg="Alles naar het testkanaal, geen DM's aan nieuwe leden, geen rolwijzigingen." />
               {Object.entries(FEATURES).map(([k, label]) => (
                 <Schakelaar key={k} naam={`feature_${k}`} label={label} aan={inst[`feature_${k}`] !== false} />
@@ -64,7 +64,7 @@ export default async function InstellingenPagina() {
               <label className="label" htmlFor="bot_prefix">Prefix voor commando&apos;s</label>
               <input id="bot_prefix" name="bot_prefix" required maxLength={BOT.prefix_max}
                 defaultValue={s("bot_prefix") || BOT.prefix_standaard} className="veld max-w-24 font-mono" />
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-tekst-3">
                 Bijvoorbeeld <code>{s("bot_prefix") || BOT.prefix_standaard}status</code>. Slash-commando&apos;s blijven ook werken.
               </p>
             </div>
@@ -73,7 +73,7 @@ export default async function InstellingenPagina() {
         </Kaart>
 
         <Kaart titel="Kanalen en tijden" className="xl:col-span-2">
-          <p className="mb-4 text-xs text-slate-500">
+          <p className="mb-4 text-xs text-tekst-3">
             Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’.
           </p>
           <ActieFormulier actie={slaKanalenOp}>
@@ -99,7 +99,7 @@ export default async function InstellingenPagina() {
         </Kaart>
 
         <Kaart titel="Rank-ladder" className="xl:col-span-3">
-          <p className="mb-4 text-xs text-slate-500">
+          <p className="mb-4 text-xs text-tekst-3">
             Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt
             een lid bij een automatische rank-up.
           </p>
@@ -107,16 +107,19 @@ export default async function InstellingenPagina() {
             {tiers.map((t) => (
               <tr key={t.name}>
                 <td className="font-medium">{t.name}</td>
-                <td className="text-slate-400">{t.is_endpoint ? "eind/speciaal" : t.is_auto ? "automatisch" : "speciaal"}</td>
-                <td colSpan={3}>
-                  <ActieFormulier actie={slaRankOp} className="flex flex-wrap items-center gap-3">
+                <td className="text-tekst-2">{t.is_endpoint ? "eind/speciaal" : t.is_auto ? "automatisch" : "speciaal"}</td>
+                <td colSpan={3} data-label="">
+                  <ActieFormulier actie={slaRankOp} className="flex flex-wrap items-center justify-end gap-3 sm:justify-start">
                     <input type="hidden" name="naam" value={t.name} />
                     {t.is_auto ? (
-                      <input name="min_days" type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
-                        className="veld w-28" aria-label={`Dagen voor ${t.name}`} />
-                    ) : <span className="w-28 text-slate-500">—</span>}
+                      <label className="flex items-center gap-2">
+                        <input name="min_days" type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
+                          className="veld w-24 sm:w-28" aria-label={`Dagen voor ${t.name}`} />
+                        <span className="text-xs text-tekst-3 sm:hidden">dagen</span>
+                      </label>
+                    ) : <span className="hidden w-28 text-tekst-3 sm:inline">—</span>}
                     <input name="discord_role_id" defaultValue={t.discord_role_id ?? ""} placeholder="Rol-ID"
-                      className="veld w-56 font-mono" aria-label={`Rol-ID voor ${t.name}`} />
+                      className="veld w-40 font-mono sm:w-56" aria-label={`Rol-ID voor ${t.name}`} />
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
                 </td>

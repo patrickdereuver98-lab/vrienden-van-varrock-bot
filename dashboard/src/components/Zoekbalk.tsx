@@ -50,7 +50,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative min-w-0 sm:w-80 sm:flex-none">
           <svg aria-hidden viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500">
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tekst-3">
             <circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" strokeLinecap="round" />
           </svg>
           <input type="search" value={tekst} onChange={(e) => setTekst(e.target.value)} placeholder={placeholder}
@@ -58,7 +58,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
             className="veld pl-9 [&::-webkit-search-cancel-button]:hidden" />
           {tekst && (
             <button type="button" onClick={() => setTekst("")} aria-label="Zoekveld leegmaken"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-white">
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-tekst-3 hover:text-white">
               <svg aria-hidden viewBox="0 0 20 20" className="size-4" stroke="currentColor" strokeWidth="2">
                 <path d="m5 5 10 10M15 5 5 15" strokeLinecap="round" />
               </svg>
@@ -72,7 +72,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
               const gekozen = f.opties.find((o) => o.waarde === waarden[f.naam]);
               return (
                 <label key={f.naam} className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-goud ${
-                  gekozen ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand bg-achtergrond text-slate-300 hover:border-slate-500 hover:text-white"}`}>
+                  gekozen ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand bg-achtergrond text-tekst hover:border-tekst-3 hover:text-white"}`}>
                   <span className="whitespace-nowrap">
                     {gekozen ? <><span className="opacity-70">{f.label}:</span> {gekozen.label}</> : f.label}
                   </span>
@@ -92,7 +92,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
         )}
       </div>
 
-      <div className="flex items-center gap-3 text-sm text-slate-400" aria-live="polite">
+      <div className="flex items-center gap-3 text-sm text-tekst-2" aria-live="polite">
         <span className={bezig ? "opacity-60" : undefined}>
           {ietsActief && totaal != null
             ? <><span className="font-medium text-white">{aantal}</span> van {totaal} {eenheid}</>
