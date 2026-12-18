@@ -11,6 +11,7 @@ export type AandachtInvoer = {
   botOnline: boolean;
   botOoitGezien: boolean;
   testmodus: boolean;
+  testkanaal: boolean; // is er een #test-kanaal ingesteld?
   syncAchter: boolean;
   laatsteSyncMislukt: string | null; // foutmelding van de laatste sync-run, als die mislukte
   rankupsTeLaat: number;
@@ -35,6 +36,14 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "bot", ernst: "fout",
       titel: i.botOoitGezien ? "De bot is offline" : "De bot is nog nooit online geweest",
       uitleg: "Zonder bot gebeurt er niets: geen syncs, felicitaties of events. Kijk in Railway of hij draait.",
+    });
+  }
+  if (i.testmodus && !i.testkanaal) {
+    p.push({
+      id: "testkanaal", ernst: "fout", titel: "Testmodus staat aan, maar er is geen testkanaal",
+      uitleg: "In testmodus gaat alles naar #test. Zonder dat kanaal post de bot nergens. "
+        + "Stel het in, of typ in Discord /config kanaal.",
+      actie: { soort: "link", href: "/instellingen", label: "Kanaal instellen" },
     });
   }
   if (i.wachtendeAanvragen > 0) {

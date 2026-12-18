@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import { aandachtspunten, type AandachtInvoer } from "./aandacht";
 
 const rustig: AandachtInvoer = {
-  botOnline: true, botOoitGezien: true, testmodus: false, syncAchter: false, laatsteSyncMislukt: null,
+  botOnline: true, botOoitGezien: true, testmodus: false, testkanaal: true, syncAchter: false, laatsteSyncMislukt: null,
   rankupsTeLaat: 0, kanalenZonderId: [], wachtendeAanvragen: 0, eventsZonderUitslag: [], womSleutel: true,
 };
 
 describe("aandachtspunten", () => {
   it("is leeg als alles loopt", () => {
     expect(aandachtspunten(rustig)).toEqual([]);
+  });
+
+  it("waarschuwt hard als de testmodus aan staat zonder testkanaal", () => {
+    const p = aandachtspunten({ ...rustig, testmodus: true, testkanaal: false });
+    expect(p[0]).toMatchObject({ id: "testkanaal", ernst: "fout" });
   });
 
   it("zet een offline bot bovenaan", () => {
