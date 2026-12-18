@@ -39,3 +39,10 @@ def test_achterstand_telt_als_vandaag_en_tekst_is_kort():
     assert komende_rankups_tekst([]) == "Niemand in deze periode."
     veel = komende_rankups_tekst(regels * 30, max_regels=20)
     assert "nog 10" in veel
+
+
+def test_niet_gekoppelde_leden_tellen_mee():
+    regels = komende_rankups(
+        [lid(1, "Guardian", date(2026, 1, 1), status="koppeling_nodig")],
+        TIERS, date(2026, 1, 20), binnen_dagen=3650)
+    assert [r.rsn for r in regels] == ["speler1"]

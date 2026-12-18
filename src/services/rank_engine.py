@@ -160,7 +160,7 @@ def komende_rankups(leden: list[tuple[str, LidRankInvoer]], tiers: list[RankTier
     """
     uit: list[KomendeRankup] = []
     for rsn, lid in leden:
-        if lid.status != "actief":
+        if lid.status == "verlaten":
             continue
         if rank and not (lid.current_rank or "").lower().startswith(rank.lower()):
             continue

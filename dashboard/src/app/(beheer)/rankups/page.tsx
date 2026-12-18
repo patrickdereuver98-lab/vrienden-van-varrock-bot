@@ -26,7 +26,7 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
 
   const vandaag = vandaagLokaal();
   const alleKomend = leden
-    .filter((l) => l.status === "actief")
+    .filter((l) => l.status !== "verlaten")
     .map((l) => {
       const v = volgendeRankup(l, tiers);
       return v && { lid: l, ...v, over: Math.max(0, dagenTussen(vandaag, v.datum)) };
