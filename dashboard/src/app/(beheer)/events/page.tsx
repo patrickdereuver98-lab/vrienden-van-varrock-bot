@@ -1,16 +1,18 @@
 import { Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
+import { ConceptKaart } from "@/components/ConceptKaart";
 import { EventFormulier } from "@/components/EventFormulier";
+import { LiveTop } from "@/components/LiveTop";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { annuleerEvent } from "@/lib/acties";
 import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { STATUS_LABELS } from "@/lib/domein/events";
+import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
 import { metricLabel } from "@/lib/domein/osrs";
-import { toonTijd } from "@/lib/domein/tijd";
+import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { bevatAlles, eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
@@ -29,8 +31,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
   const waarden = Object.fromEntries(Object.entries(p).filter(([, v]) => v)) as Record<string, string>;
-  const [events, inst] = await Promise.all([data.events(100), data.instellingen()]);
+  const [events, inst, concepten] = await Promise.all([data.events(100), data.instellingen(), data.concepten()]);
   const open = events.filter((e) => e.status === "gepland" || e.status === "actief");
+  const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
   const zoek = parseZoek(q, SLEUTELS);
   const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, metricLabel(e.metric), e.type])
     && eenVan(zoek.filters.type, e.type)
@@ -44,6 +47,41 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         <p className="mb-4 text-sm text-orange-300">
           Let op: BOTW/SOTW-meldingen staan uit bij Bot-instellingen. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </p>
+      )}
+      {lopend.length > 0 && (
+        <div className="mb-6 grid gap-6 lg:grid-cols-2">
+          {lopend.map((e) => {
+            const prijzen = prijzenUit(e.prijzen);
+            return (
+              <Kaart key={e.id} titel={`[${e.type}] ${e.title}`}
+                uitleg={`${metricLabel(e.metric)} · t/m ${toonTijd(e.ends_at, "kort")} · in Discord elk ${Number(inst.stand_interval_minuten ?? 60)} min bijgewerkt`}>
+                <LiveTop type={e.type} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
+                {prijzen.length > 0 && (
+                  <p className="mt-3 text-xs text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
+                )}
+              </Kaart>
+            );
+          })}
+        </div>
+      )}
+      {(concepten.length > 0 || inst.feature_event_concepten !== false) && (
+        <Kaart titel="Voorstellen van de bot" className="mb-6"
+          uitleg="De bot stelt per soort de volgende week voor, met een skill of boss die een tijd niet aan de beurt was. Pas aan wat je wilt en keur goed; dan wordt het een gewoon event.">
+          {concepten.length ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {concepten.map((c) => (
+                <ConceptKaart key={c.id} c={{
+                  id: c.id, type: c.type, metric: c.metric, title: c.title, reden: c.reden,
+                  start: utcNaarLokaalVeld(c.starts_at), eind: utcNaarLokaalVeld(c.ends_at), prijzen: prijzenUit(c.prijzen),
+                }} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-tekst-3">
+              Nu geen voorstellen: er staat al genoeg gepland, of de bot maakt binnen een uur een nieuw voorstel.
+            </p>
+          )}
+        </Kaart>
       )}
       <div className="grid gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="grid content-start gap-6">

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -24,11 +24,128 @@ NIEUW, GOEDGEKEURD, TWIJFEL, AFGEKEURD = "nieuw", "goedgekeurd", "twijfel", "afg
 
 
 @dataclass(frozen=True)
+class Item:
+    """Eén item dat telt, met eventuele andere namen (bv. 'Twisted bow' / 'tbow')."""
+    naam: str
+    aliassen: tuple[str, ...] = ()
+
+    def namen(self) -> list[str]:
+        return [n for n in (normaliseer(x) for x in (self.naam, *self.aliassen)) if n]
+
+
+# Een eis bestaat uit één of meer sets (er hoeft er maar één af); een set bestaat uit
+# onderdelen (allemaal nodig, '+'); een onderdeel bestaat uit alternatieven (één van, '/').
+Onderdeel = tuple[Item, ...]
+Set = tuple[Onderdeel, ...]
+
+
+@dataclass(frozen=True)
+class Eis:
+    """Wat een tegel vraagt. `aantal` geldt per onderdeel (bv. 3x Ancient shard)."""
+    sets: tuple[Set, ...]
+    aantal: int = 1
+
+    @property
+    def items(self) -> list[Item]:
+        """Alle items van de tegel, zonder dubbele (op naam)."""
+        uit: dict[str, Item] = {}
+        for s in self.sets:
+            for onderdeel in s:
+                for item in onderdeel:
+                    uit.setdefault(normaliseer(item.naam), item)
+        return list(uit.values())
+
+    @property
+    def eenvoudig(self) -> bool:
+        """Precies één item, één keer: de naam van de tegel zegt dan alles."""
+        return self.aantal == 1 and len(self.sets) == 1 and len(self.sets[0]) == 1 and len(self.sets[0][0]) == 1
+
+    def tekst(self) -> str:
+        """Zelfde schrijfwijze als in het dashboard: '3x A / B', 'A + B', 'A + B ; C + D'."""
+        sets = " ; ".join(" + ".join(" / ".join(i.naam for i in o) for o in s) for s in self.sets)
+        return f"{self.aantal}x {sets}" if self.aantal > 1 else sets
+
+
+@dataclass(frozen=True)
 class Vakje:
     id: str
     positie: int          # 0 .. grootte²-1, rij voor rij
-    naam: str
+    naam: str             # wat op de tegel staat, bv. 'Any Set' of 'Dragon warhammer'
     aliassen: tuple[str, ...] = ()
+    eis: Eis | None = None
+
+    @property
+    def vereist(self) -> Eis:
+        """De eis; oude vakjes zonder eis vragen gewoon één keer hun eigen naam."""
+        return self.eis or Eis(sets=(((Item(self.naam, self.aliassen),),),))
+
+
+def eis_uit_json(data: object) -> Eis | None:
+    """{"aantal": 3, "sets": [[[{"naam": .., "aliassen": [..]}]]]} → Eis. Ongeldig → None."""
+    if not isinstance(data, Mapping):
+        return None
+    sets: list[Set] = []
+    for s in data.get("sets") or []:
+        onderdelen: list[Onderdeel] = []
+        for o in s if isinstance(s, list) else []:
+            items = tuple(
+                Item(str(i["naam"])[:80], tuple(str(a)[:80] for a in (i.get("aliassen") or [])[:10]))
+                for i in (o if isinstance(o, list) else [])
+                if isinstance(i, Mapping) and str(i.get("naam") or "").strip()
+            )
+            if items:
+                onderdelen.append(items)
+        if onderdelen:
+            sets.append(tuple(onderdelen))
+    if not sets:
+        return None
+    try:
+        aantal = int(data.get("aantal") or 1)
+    except (TypeError, ValueError):
+        aantal = 1
+    return Eis(sets=tuple(sets), aantal=min(1000, max(1, aantal)))
+
+
+@dataclass(frozen=True)
+class Bijdrage:
+    """Een goedgekeurde inzending voor een tegel. `item` None = de hele tegel in één keer af (staff)."""
+    item: str | None
+    aantal: int = 1
+    naam: str = ""
+
+
+@dataclass(frozen=True)
+class TegelStand:
+    gehaald: int
+    nodig: int
+    af: bool
+    door: tuple[str, ...] = ()
+
+    def tekst(self) -> str:
+        return f"{self.gehaald}/{self.nodig}"
+
+
+def _past(item: str, onderdeel: Onderdeel) -> bool:
+    doel = normaliseer(item)
+    return any(doel in i.namen() for i in onderdeel)
+
+
+def tegel_stand(eis: Eis, bijdragen: Iterable[Bijdrage]) -> TegelStand:
+    """Hoe ver een team is met één tegel. De set die het verst is, telt."""
+    bijdragen = list(bijdragen)
+    door = tuple(dict.fromkeys(b.naam for b in bijdragen if b.naam))
+    nodig_kleinste = min(len(s) for s in eis.sets) * eis.aantal
+    if any(b.item is None for b in bijdragen):
+        return TegelStand(nodig_kleinste, nodig_kleinste, True, door)
+    beste: tuple[float, int, int] | None = None
+    for s in eis.sets:
+        nodig = len(s) * eis.aantal
+        gehaald = sum(min(eis.aantal, sum(b.aantal for b in bijdragen if b.item and _past(b.item, o))) for o in s)
+        kandidaat = (gehaald / nodig, gehaald, nodig)
+        if beste is None or kandidaat[0] > beste[0] or (kandidaat[0] == beste[0] and nodig < beste[2]):
+            beste = kandidaat
+    assert beste is not None
+    return TegelStand(beste[1], beste[2], beste[1] >= beste[2], door)
 
 
 @dataclass(frozen=True)
@@ -47,6 +164,7 @@ class AiLezing:
     zekerheid: float
     uitleg: str
     geen_drop: bool = False
+    aantal: int = 1
 
 
 @dataclass(frozen=True)
@@ -54,6 +172,8 @@ class Beslissing:
     status: str            # goedgekeurd / twijfel / afgekeurd
     vakje_id: str | None
     reden: str
+    item: str | None = None
+    aantal: int = 1
 
 
 @dataclass(frozen=True)
@@ -79,38 +199,52 @@ def normaliseer(tekst: str) -> str:
     return " ".join(schoon.split())
 
 
-def _namen(v: Vakje) -> list[str]:
-    return [n for n in (normaliseer(x) for x in (v.naam, *v.aliassen)) if n]
-
-
-def zoek_vakje(item: str, vakjes: Iterable[Vakje]) -> Vakje | None:
-    """Vakje waarvan de naam of een alias overeenkomt met `item`.
+def zoek_item(tekst: str, items: Iterable[Item]) -> Item | None:
+    """Item waarvan de naam of een alias overeenkomt met `tekst`.
 
     Eerst exact, daarna 'zit erin' (minstens 4 tekens, zodat 'bow' niet alles raakt).
     Bij meerdere kandidaten wint de langste naam (specifiekste); bij een gelijkspel geen keus.
     """
-    doel = normaliseer(item)
+    doel = normaliseer(tekst)
     if not doel:
         return None
-    vakjes = list(vakjes)
-    exact = [v for v in vakjes if doel in _namen(v)]
+    uniek: dict[str, Item] = {}
+    for i in items:
+        uniek.setdefault(normaliseer(i.naam), i)
+    items = list(uniek.values())
+    exact = [i for i in items if doel in i.namen()]
     if len(exact) == 1:
         return exact[0]
     if exact:
         return None
-    kandidaten: list[tuple[int, Vakje]] = []
-    for v in vakjes:
-        langste = max((len(n) for n in _namen(v)
+    kandidaten: list[tuple[int, Item]] = []
+    for i in items:
+        langste = max((len(n) for n in i.namen()
                        if len(n) >= 4 and (f" {n} " in f" {doel} " or (len(doel) >= 4 and f" {doel} " in f" {n} "))),
                       default=0)
         if langste:
-            kandidaten.append((langste, v))
+            kandidaten.append((langste, i))
     if not kandidaten:
         return None
     kandidaten.sort(key=lambda k: -k[0])
     if len(kandidaten) > 1 and kandidaten[0][0] == kandidaten[1][0]:
         return None
     return kandidaten[0][1]
+
+
+def bevat(vakje: Vakje, item: Item) -> bool:
+    naam = normaliseer(item.naam)
+    return any(normaliseer(i.naam) == naam for i in vakje.vereist.items)
+
+
+def zoek_vakje(item: str, vakjes: Iterable[Vakje]) -> Vakje | None:
+    """Het enige vakje waar `item` bij hoort; staat het item op meer tegels, dan geen keus."""
+    vakjes = list(vakjes)
+    gevonden = zoek_item(item, (i for v in vakjes for i in v.vereist.items))
+    if gevonden is None:
+        return None
+    houders = [v for v in vakjes if bevat(v, gevonden)]
+    return houders[0] if len(houders) == 1 else None
 
 
 # ---------------------------------------------------------------------------
@@ -140,20 +274,29 @@ def bingo_prompt(vakjes: Iterable[Vakje]) -> str:
     """Opdracht voor Gemini bij een screenshot. Vraagt om strikt JSON."""
     regels = []
     for v in sorted(vakjes, key=lambda v: v.positie):
-        alias = f" (ook: {', '.join(v.aliassen)})" if v.aliassen else ""
-        regels.append(f"{v.positie + 1}. {v.naam}{alias}")
+        eis = v.vereist
+        if eis.eenvoudig:
+            item = eis.items[0]
+            alias = f" (ook: {', '.join(item.aliassen)})" if item.aliassen else ""
+            regels.append(f"{v.positie + 1}. {item.naam}{alias}")
+        else:
+            regels.append(f"{v.positie + 1}. {v.naam}: {eis.tekst()}")
     lijst = "\n".join(regels)
     return (
         "Je controleert inzendingen voor een Old School RuneScape PvM-bingo.\n"
         "Op de screenshot moet een drop te zien zijn, bijvoorbeeld een chatbericht als "
         "'Valuable drop: ...', 'New item added to your collection log: ...', een loot-scherm "
         "of het item op de grond of in de inventory.\n\n"
-        f"Vakjes op de bingokaart:\n{lijst}\n\n"
-        "Bepaal welk vakje deze screenshot bewijst. Kies alleen een vakje als het item echt "
-        "zichtbaar is; gok niet op basis van de boss of de omgeving. Twijfel je, geef dan een "
+        "Tegels op de bingokaart. Schrijfwijze: '3x' = zoveel keer nodig, '/' = een van deze items telt, "
+        "'+' = al deze items zijn nodig (elk apart in te sturen), ';' = een andere set die ook mag.\n"
+        f"{lijst}\n\n"
+        "Bepaal welk item deze screenshot bewijst en bij welke tegel het hoort. Kies alleen een tegel als "
+        "het item echt zichtbaar is; gok niet op basis van de boss of de omgeving. Twijfel je, geef dan een "
         "lage zekerheid.\n"
         "Antwoord uitsluitend met JSON in deze vorm:\n"
-        '{"vakje": <nummer of null>, "item": "<naam van het item zoals op de screenshot, of leeg>", '
+        '{"vakje": <nummer van de tegel of null>, '
+        '"item": "<itemnaam precies zoals in de lijst hierboven, of wat je ziet als het er niet in staat>", '
+        '"aantal": <hoeveel van dat item de drop geeft, meestal 1>, '
         '"geen_drop": <true als er geen drop te zien is>, "zekerheid": <0 tot 1>, '
         '"uitleg": "<één korte zin in het Nederlands: wat je ziet>"}'
     )
@@ -181,7 +324,12 @@ def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
         zekerheid = float(data.get("zekerheid") or 0)
     except (TypeError, ValueError):
         zekerheid = 0.0
+    try:
+        aantal = int(data.get("aantal") or 1)
+    except (TypeError, ValueError):
+        aantal = 1
     return AiLezing(
+        aantal=min(1000, max(1, aantal)),
         vakje=vakje,
         item=str(data.get("item") or "")[:120],
         zekerheid=min(1.0, max(0.0, zekerheid)),
@@ -212,40 +360,54 @@ def limiet_tekst(aantal: int, maximum: int) -> str | None:
 # Beslissen
 # ---------------------------------------------------------------------------
 
-def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], al_af: set[str], *,
+def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], bijdragen: Mapping[str, Sequence[Bijdrage]], *,
            drempel: float = STANDAARD_DREMPEL, automatisch: bool = True) -> Beslissing:
     """Bepaal wat er met een inzending gebeurt.
 
-    Automatisch goedkeuren alleen als álles klopt: Gemini kiest een bestaand vakje, de
-    itemnaam die het zag past bij dat vakje (zelf nagerekend), de zekerheid haalt de drempel
-    en het vakje was nog niet af. Anders twijfel (staff kijkt) of afgekeurd.
+    `bijdragen`: vakje_id → wat het team al heeft goedgekeurd voor die tegel.
+    Automatisch goedkeuren alleen als álles klopt: Gemini kiest een bestaande tegel, de itemnaam
+    die het zag hoort bij die tegel (zelf nagerekend), het item brengt de tegel verder, de
+    zekerheid haalt de drempel. Anders twijfel (staff kijkt) of afgekeurd.
     """
     vakjes = list(vakjes)
     if lezing is None:
         return Beslissing(TWIJFEL, None, "De AI kon de screenshot niet lezen; staff kijkt ernaar.")
     per_nummer = {v.positie + 1: v for v in vakjes}
     gekozen = per_nummer.get(lezing.vakje) if lezing.vakje is not None else None
+    item = zoek_item(lezing.item, gekozen.vereist.items) if gekozen and lezing.item else None
     op_naam = zoek_vakje(lezing.item, vakjes) if lezing.item else None
-    vakje = gekozen or op_naam
+    bevestigd = gekozen is not None and item is not None
+    vakje = gekozen if bevestigd else (gekozen or op_naam)
+    if vakje is not None and item is None and lezing.item:
+        item = zoek_item(lezing.item, vakje.vereist.items)
 
     if vakje is None:
         if lezing.geen_drop and lezing.zekerheid >= drempel:
             return Beslissing(AFGEKEURD, None, f"Geen drop van de kaart gevonden. {lezing.uitleg}".strip())
         wat = f"'{lezing.item}'" if lezing.item else "geen bekend item"
         return Beslissing(TWIJFEL, None, f"De AI zag {wat}, maar dat staat niet op de kaart.")
-    if vakje.id in al_af:
-        return Beslissing(AFGEKEURD, vakje.id, f"{vakje.naam} was al afgevinkt voor dit team.")
-    if gekozen is not None and op_naam is not None and gekozen.id != op_naam.id:
+    eerder = list(bijdragen.get(vakje.id, ()))
+    stand = tegel_stand(vakje.vereist, eerder)
+    item_naam = item.naam if item else None
+    if stand.af:
+        return Beslissing(AFGEKEURD, vakje.id, f"{vakje.naam} was al afgevinkt voor dit team.", item_naam)
+    if not bevestigd and gekozen is not None and op_naam is not None and gekozen.id != op_naam.id:
         return Beslissing(TWIJFEL, vakje.id,
-                          f"De AI koos {gekozen.naam}, maar het item lijkt op {op_naam.naam}.")
-    if gekozen is None or op_naam is None:
-        return Beslissing(TWIJFEL, vakje.id, f"Waarschijnlijk {vakje.naam}, maar niet zeker genoeg.")
+                          f"De AI koos {gekozen.naam}, maar het item lijkt op {op_naam.naam}.", item_naam)
+    if not bevestigd or item is None:
+        return Beslissing(TWIJFEL, vakje.id, f"Waarschijnlijk {vakje.naam}, maar niet zeker genoeg.", item_naam)
+    aantal = max(1, lezing.aantal)
+    na = tegel_stand(vakje.vereist, [*eerder, Bijdrage(item.naam, aantal)])
+    if na.gehaald <= stand.gehaald:
+        return Beslissing(AFGEKEURD, vakje.id,
+                          f"{item.naam} heeft {vakje.naam} al genoeg ({stand.tekst()}); er is iets anders nodig.",
+                          item.naam, aantal)
     if lezing.zekerheid < drempel:
         return Beslissing(TWIJFEL, vakje.id,
-                          f"Waarschijnlijk {vakje.naam} ({round(lezing.zekerheid * 100)}% zeker).")
+                          f"Waarschijnlijk {item.naam} ({round(lezing.zekerheid * 100)}% zeker).", item.naam, aantal)
     if not automatisch:
-        return Beslissing(TWIJFEL, vakje.id, f"{vakje.naam} herkend; staff keurt goed.")
-    return Beslissing(GOEDGEKEURD, vakje.id, f"{vakje.naam} herkend.")
+        return Beslissing(TWIJFEL, vakje.id, f"{item.naam} herkend; staff keurt goed.", item.naam, aantal)
+    return Beslissing(GOEDGEKEURD, vakje.id, f"{item.naam} herkend.", item.naam, aantal)
 
 
 # ---------------------------------------------------------------------------
@@ -267,21 +429,110 @@ def voortgang(grootte: int, af: set[int]) -> Voortgang:
     return Voortgang(vakjes=len(af), totaal=totaal, lijnen=volle, vol=len(af) == totaal)
 
 
-def afgevinkt(inzendingen: Iterable[Mapping], team_id: str) -> dict[str, Mapping]:
-    """{vakje_id: eerste goedgekeurde inzending} voor één team."""
-    uit: dict[str, Mapping] = {}
+def bijdragen(inzendingen: Iterable[Mapping], team_id: str) -> dict[str, list[Bijdrage]]:
+    """{vakje_id: goedgekeurde bijdragen, oudste eerst} voor één team.
+
+    Een inzending zonder item (oud, of met de hand door staff) maakt de hele tegel af.
+    """
+    uit: dict[str, list[Bijdrage]] = {}
     for i in sorted(inzendingen, key=lambda i: str(i.get("created_at") or "")):
         if i.get("team_id") == team_id and i.get("status") == GOEDGEKEURD and i.get("vakje_id"):
-            uit.setdefault(str(i["vakje_id"]), i)
+            uit.setdefault(str(i["vakje_id"]), []).append(
+                Bijdrage(i.get("item") or None, max(1, int(i.get("aantal") or 1)), str(i.get("naam") or "")))
     return uit
+
+
+def tegel_standen(vakjes: Iterable[Vakje], inzendingen: Iterable[Mapping], team_id: str) -> dict[str, TegelStand]:
+    """{vakje_id: stand} voor elke tegel van de kaart."""
+    per_vakje = bijdragen(inzendingen, team_id)
+    return {v.id: tegel_stand(v.vereist, per_vakje.get(v.id, [])) for v in vakjes}
 
 
 def ranglijst(grootte: int, teams: Iterable[Team], vakjes: Iterable[Vakje],
               inzendingen: list[Mapping]) -> list[tuple[Team, Voortgang]]:
     """Teams gesorteerd op lijnen, dan vakjes."""
-    positie = {v.id: v.positie for v in vakjes}
+    vakjes = list(vakjes)
     uit = []
     for t in teams:
-        af = {positie[vid] for vid in afgevinkt(inzendingen, t.id) if vid in positie}
+        standen = tegel_standen(vakjes, inzendingen, t.id)
+        af = {v.positie for v in vakjes if standen[v.id].af}
         uit.append((t, voortgang(grootte, af)))
     return sorted(uit, key=lambda tv: (-tv[1].lijnen, -tv[1].vakjes, tv[0].naam.lower()))
+
+
+# ---------------------------------------------------------------------------
+# Kaartplaatje laten lezen (voorstel voor de tegels)
+# ---------------------------------------------------------------------------
+
+def kaart_lees_prompt(grootte: int, kop: bool) -> str:
+    """Opdracht voor Gemini: welke OSRS-items staan er op elke tegel van een geüploade kaart?"""
+    kopregel = "De bovenste rij is een kop (bijvoorbeeld de letters BINGO) en telt niet mee. " if kop else ""
+    return (
+        f"Dit is een Old School RuneScape PvM-bingokaart van {grootte} bij {grootte} tegels. {kopregel}"
+        "De tegels zijn rij voor rij genummerd vanaf 1 (linksboven), vaak staat het nummer er klein in. "
+        "Op elke tegel staan plaatjes van OSRS-items, soms met een woord erbij.\n\n"
+        "Schrijf per tegel op wat er gehaald moet worden, met de officiële itemnamen van de OSRS Wiki, "
+        "in deze schrijfwijze:\n"
+        "- één item: 'Dragon warhammer'\n"
+        "- een aantal ('3x' op de tegel): '3x Black mask'\n"
+        "- 'Or' of 'Any' (een van de items telt): 'Noxious point / Noxious blade / Noxious pommel'\n"
+        "- '+' (alle items nodig): 'Item A + Item B'\n"
+        "- 'Set' of '(Mix) Set' (alle onderdelen nodig; bij Mix mag elk onderdeel uit een andere variant "
+        "komen): 'Helm A / Helm B + Body A / Body B + Legs A / Legs B'\n"
+        "- 'Any Set' (een complete set, welke maakt niet uit): sets scheiden met ' ; '\n"
+        "- 'Any Piece': alle onderdelen met ' / ' ertussen\n"
+        "Geef de tegel ook een korte titel als er een woord als 'Any Set' op staat of als de eis lang is.\n"
+        "Gok niet: herken je een item niet zeker, geef dan je beste gok met een lage zekerheid.\n\n"
+        "Antwoord uitsluitend met JSON:\n"
+        '{"tegels": [{"nummer": 1, "titel": "<kort, of leeg>", "eis": "<schrijfwijze hierboven>", '
+        '"zekerheid": <0 tot 1>}]}'
+    )
+
+
+def lees_kaart_antwoord(tekst: str | None, grootte: int, drempel: float = 0.7) -> tuple[list[str], int]:
+    """JSON van Gemini → regels als '1. Titel: eis' (twijfelgevallen met '# controleren').
+
+    Geeft ([], 0) bij een ongeldig antwoord. Ontbrekende tegels krijgen een lege regel met '# ?'.
+    """
+    if not tekst:
+        return [], 0
+    blok = re.search(r"\{.*\}", tekst, re.S)
+    try:
+        data = json.loads(blok.group(0)) if blok else None
+    except (ValueError, TypeError):
+        data = None
+    if not isinstance(data, Mapping) or not isinstance(data.get("tegels"), list):
+        return [], 0
+    totaal = grootte * grootte
+    per_nummer: dict[int, Mapping] = {}
+    for t in data["tegels"]:
+        if not isinstance(t, Mapping):
+            continue
+        try:
+            nummer = int(t.get("nummer"))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= nummer <= totaal and nummer not in per_nummer:
+            per_nummer[nummer] = t
+    if not per_nummer:
+        return [], 0
+    regels: list[str] = []
+    twijfel = 0
+    for nummer in range(1, totaal + 1):
+        t = per_nummer.get(nummer)
+        eis = " ".join(str((t or {}).get("eis") or "").replace("#", "").split())[:400]
+        titel = " ".join(str((t or {}).get("titel") or "").replace(":", "").replace("#", "").split())[:60]
+        try:
+            zeker = float((t or {}).get("zekerheid") or 0)
+        except (TypeError, ValueError):
+            zeker = 0.0
+        if not eis:
+            regels.append(f"{nummer}. ?  # niet gelezen")
+            twijfel += 1
+            continue
+        regel = f"{nummer}. {titel}: {eis}" if titel else f"{nummer}. {eis}"
+        if zeker < drempel:
+            regel += "  # controleren"
+            twijfel += 1
+        regels.append(regel)
+    return regels, twijfel

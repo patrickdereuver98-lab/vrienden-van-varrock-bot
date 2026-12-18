@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import math
 
+import discord
 from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
@@ -24,7 +25,10 @@ OPDRACHT_LABELS = {
     "event_bericht": "eventbericht met AI",
     "bericht_sturen": "bericht plaatsen",
     "stemmen_tellen": "stemmen tellen",
+    "rol_sync": "Discord-rol bijwerken",
+    "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
+    "bingo_lezen": "bingokaart laten lezen",
 }
 
 
@@ -82,6 +86,22 @@ class Taken(commands.Cog):
         await self.bot.repo.log(f"🛠️ {label} (gevraagd door {door}): {resultaat}"[:2000],
                                 "info" if ok else "fout")
 
+    async def _vink_rankups(self, ids: list[int]) -> str:
+        """Zet ✅ onder rank-up-berichten die in het dashboard zijn afgevinkt."""
+        gelukt = 0
+        for m in await self.bot.repo.meldingen(ids):
+            if not (m.get("channel_id") and m.get("message_id")):
+                continue
+            kanaal = self.bot.get_channel(int(m["channel_id"]))
+            if not isinstance(kanaal, discord.abc.Messageable):
+                continue
+            try:
+                await kanaal.get_partial_message(int(m["message_id"])).add_reaction("✅")
+                gelukt += 1
+            except discord.HTTPException as fout:
+                log.warning("✅ zetten mislukt op %s: %s", m["message_id"], fout)
+        return f"✅ gezet onder {gelukt} van {len(ids)} rank-up-berichten."
+
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
@@ -89,6 +109,13 @@ class Taken(commands.Cog):
             raise RuntimeError("de progressie-module is niet geladen")
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
+        if soort == "rank_vinken":
+            return await self._vink_rankups([int(i) for i in payload.get("ids") or []])
+        if soort == "rol_sync":
+            if progressie is None:
+                raise RuntimeError("de progressie-module is niet geladen")
+            return await progressie.zet_rol_voor_lid(str(payload.get("member_id") or ""),
+                                                     payload.get("van") or None, inst)
         if soort == "rankcheck":
             return await progressie.rankcheck(inst)
         if soort == "commands_sync":
@@ -121,6 +148,11 @@ class Taken(commands.Cog):
             if bingo is None:
                 raise RuntimeError("de bingo-module is niet geladen")
             return await bingo.plaats_kaart(payload, inst)
+        if soort == "bingo_lezen":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.lees_kaart(payload)
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 

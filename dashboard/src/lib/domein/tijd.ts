@@ -63,3 +63,12 @@ export function plusDagen(isoDatum: string, dagen: number): string {
 export function dagenTussen(vanIso: string, totIso: string): number {
   return Math.round((Date.parse(`${totIso}T00:00:00Z`) - Date.parse(`${vanIso}T00:00:00Z`)) / 86_400_000);
 }
+
+/** ISO-tijd (UTC) → "2026-12-20T20:00" in Nederlandse tijd, voor een datetime-local-veld. */
+export function utcNaarLokaalVeld(waarde: string | Date, tz: string = TZ): string {
+  const d = typeof waarde === "string" ? new Date(waarde) : waarde;
+  const delen = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).formatToParts(d).map((p) => [p.type, p.value]));
+  return `${delen.year}-${delen.month}-${delen.day}T${delen.hour}:${delen.minute}`;
+}

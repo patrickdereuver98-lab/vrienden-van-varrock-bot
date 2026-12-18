@@ -139,3 +139,54 @@ def volgende_rankup(lid: LidRankInvoer, tiers: list[RankTier]) -> tuple[RankTier
     if volgende is None or dagen is None:
         return None
     return volgende, lid.joined_clan_at + timedelta(days=dagen)
+
+
+@dataclass(frozen=True)
+class KomendeRankup:
+    rsn: str
+    huidige: str | None
+    dagen_in_clan: int
+    volgende: str
+    datum: date
+    dagen_tot: int
+
+
+def komende_rankups(leden: list[tuple[str, LidRankInvoer]], tiers: list[RankTier], vandaag: date,
+                    binnen_dagen: int | None = None, rank: str | None = None) -> list[KomendeRankup]:
+    """Wie krijgt binnenkort een automatische rank-up? Gesorteerd op datum (eerstvolgende eerst).
+
+    `binnen_dagen`: alleen rank-ups binnen zoveel dagen. `rank`: alleen leden met die huidige rank
+    (hoofdletters maakt niet uit, begin van de naam is genoeg).
+    """
+    uit: list[KomendeRankup] = []
+    for rsn, lid in leden:
+        if lid.status == "verlaten":
+            continue
+        if rank and not (lid.current_rank or "").lower().startswith(rank.lower()):
+            continue
+        res = volgende_rankup(lid, tiers)
+        if res is None or lid.joined_clan_at is None:
+            continue
+        volgende, datum = res
+        dagen_tot = max(0, (datum - vandaag).days)
+        if binnen_dagen is not None and dagen_tot > binnen_dagen:
+            continue
+        uit.append(KomendeRankup(rsn, lid.current_rank, (vandaag - lid.joined_clan_at).days,
+                                 volgende.name, datum, dagen_tot))
+    return sorted(uit, key=lambda r: (r.datum, r.rsn.lower()))
+
+
+def komende_rankups_tekst(regels: list[KomendeRankup], max_regels: int = 20) -> str:
+    """Korte regels voor een embed, leesbaar op mobiel."""
+    if not regels:
+        return "Niemand in deze periode."
+    def wanneer(r: KomendeRankup) -> str:
+        if r.dagen_tot == 0:
+            return "vandaag"
+        if r.dagen_tot == 1:
+            return "morgen"
+        return f"over {r.dagen_tot} d"
+    tekst = [f"**{r.rsn}** · {r.huidige or '?'} → {r.volgende} · {wanneer(r)}" for r in regels[:max_regels]]
+    if len(regels) > max_regels:
+        tekst.append(f"…en nog {len(regels) - max_regels}")
+    return "\n".join(tekst)

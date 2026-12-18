@@ -8,7 +8,8 @@ from typing import Any
 
 from src.gedeeld import laad
 from src.services.ai_budget import STANDAARD_PER_DAG, STANDAARD_PER_MINUUT
-from src.services.event_engine import EventFout, parse_uur_minuut
+from src.services.event_concepten import ConceptRegels
+from src.services.event_engine import EventFout, parse_uur_minuut, schone_prijzen
 
 _GEDEELD = laad("instellingen")
 KANAAL_SOORTEN: tuple[str, ...] = tuple(_GEDEELD["kanalen"])
@@ -57,9 +58,23 @@ class Instellingen:
     ai_max_per_minuut: int = STANDAARD_PER_MINUUT
     bingo_max_per_dag: int = 30           # screenshots per lid per (Nederlandse) dag
     ai_gebruik: dict[str, Any] | None = None  # teller van vandaag, door de bot bijgehouden
+    # Events: live top 10 en automatische voorstellen.
+    stand_interval_minuten: int = 60      # zo vaak haalt de bot per lopend event de stand op
+    event_prijzen: list[str] = field(default_factory=lambda: ["10M gp", "5M gp", "2M gp"])
+    concept_startdag: int = 6             # 0 = maandag ... 6 = zondag
+    concept_starttijd: str = "20:00"
+    concept_duur_dagen: int = 7
 
     def aan(self, feature: str) -> bool:
         return self.features.get(feature, True)
+
+    @property
+    def concept_regels(self) -> ConceptRegels:
+        try:
+            tijd = parse_uur_minuut(self.concept_starttijd)
+        except EventFout:
+            tijd = time(20, 0)
+        return ConceptRegels(self.concept_startdag, tijd, self.concept_duur_dagen, self.timezone)
 
     @property
     def dagelijkse_tijd(self) -> time:
@@ -117,6 +132,19 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
         waarde = _int_of_none(rijen.get(veld))
         if waarde is not None and waarde >= 0:
             setattr(i, veld, waarde)
+    interval = _int_of_none(rijen.get("stand_interval_minuten"))
+    if interval is not None:
+        i.stand_interval_minuten = min(1440, max(15, interval))
+    if isinstance(rijen.get("event_prijzen"), list):
+        i.event_prijzen = schone_prijzen(rijen["event_prijzen"])
+    dag = _int_of_none(rijen.get("concept_startdag"))
+    if dag is not None and 0 <= dag <= 6:
+        i.concept_startdag = dag
+    if isinstance(rijen.get("concept_starttijd"), str):
+        i.concept_starttijd = rijen["concept_starttijd"]
+    duur = _int_of_none(rijen.get("concept_duur_dagen"))
+    if duur is not None and 1 <= duur <= 31:
+        i.concept_duur_dagen = duur
     if isinstance(rijen.get("ai_gebruik"), dict):
         i.ai_gebruik = rijen["ai_gebruik"]
     last = rijen.get("last_wom_sync")
