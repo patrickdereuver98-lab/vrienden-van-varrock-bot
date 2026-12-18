@@ -165,6 +165,33 @@ export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[
     .order("created_at", { ascending: false }).limit(limiet));
 }
 
+export type RankupMelding = {
+  id: number; rsn: string | null; van: string | null; naar: string | null; geplaatst: string;
+  afgevinkt_op: string | null; afgevinkt_door: string | null;
+};
+
+/** Rank-up-berichten in Discord: open (nog in-game te geven) en recent afgevinkt. */
+export async function rankupMeldingen(): Promise<{ open: RankupMelding[]; afgevinkt: RankupMelding[] }> {
+  type Rij = { id: number; payload: Record<string, unknown> | null; created_at: string; afgevinkt_op: string | null;
+    afgevinkt_door: string | null; members: { member_accounts: AccountRij[] } | null };
+  const rijen = check<Rij[]>(await db().from("announcements_log")
+    .select("id,payload,created_at,afgevinkt_op,afgevinkt_door,members(member_accounts(rsn,is_primary))")
+    .eq("kind", "rank_up").eq("posted", true).not("message_id", "is", null).not("dedupe_key", "like", "test:%")
+    .order("created_at", { ascending: false }).limit(300));
+  const naarMelding = (r: Rij): RankupMelding => ({
+    id: r.id, rsn: primaireRsn(r.members?.member_accounts),
+    van: (r.payload?.van as string | undefined) ?? null, naar: (r.payload?.naar as string | undefined) ?? null,
+    geplaatst: r.created_at, afgevinkt_op: r.afgevinkt_op, afgevinkt_door: r.afgevinkt_door,
+  });
+  const alle = rijen.map(naarMelding);
+  const grens = Date.now() - 14 * 86_400_000;
+  return {
+    open: alle.filter((m) => !m.afgevinkt_op).reverse(),
+    afgevinkt: alle.filter((m) => m.afgevinkt_op && Date.parse(m.afgevinkt_op) >= grens)
+      .sort((a, b) => b.afgevinkt_op!.localeCompare(a.afgevinkt_op!)),
+  };
+}
+
 // ------------------------------------------------------------------ PvM-bingo
 export async function bingos(): Promise<Bingo[]> {
   return check<Bingo[]>(await db().from("bingos").select("*").order("created_at", { ascending: false }).limit(50));

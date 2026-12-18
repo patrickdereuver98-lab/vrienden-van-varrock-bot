@@ -27,7 +27,8 @@ from src.services.wiki_iconen import WikiIconen
 log = logging.getLogger(__name__)
 
 GEEN_MENTIONS = discord.AllowedMentions.none()
-REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", "afgekeurd": "❌", "dubbel": "♻️", "geen_team": "❔"}
+REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", "afgekeurd": "❌", "dubbel": "♻️", "geen_team": "❔",
+           "limiet": "⏸️"}
 
 
 def _afbeelding(bericht: discord.Message) -> discord.Attachment | None:
@@ -105,7 +106,8 @@ class Bingo(commands.Cog):
                 uitkomst = await self.service.verwerk(
                     staat, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
                     discord_id=str(bericht.author.id), naam=bericht.author.display_name, rol_ids=rollen,
-                    channel_id=str(bericht.channel.id), message_id=str(bericht.id))
+                    channel_id=str(bericht.channel.id), message_id=str(bericht.id),
+                    max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone)
                 bestand = (await self._kaartbestand(staat, uitkomst.team)
                            if uitkomst.soort == GOEDGEKEURD and uitkomst.team else None)
             await bericht.reply(antwoord_tekst(uitkomst, staat), file=bestand,

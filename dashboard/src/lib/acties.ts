@@ -93,6 +93,20 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
   });
 }
 
+export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const waarden = {
+      ai_max_per_dag: geheelGetal(fd.get("ai_max_per_dag"), 0, 100_000, "AI-aanroepen per dag"),
+      ai_max_per_minuut: geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut"),
+      bingo_max_per_dag: geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid"),
+    };
+    await zetInstellingen(waarden);
+    await log(`AI-limieten opgeslagen: ${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, `
+      + `bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
+    return ok("AI-limieten opgeslagen. De bot past ze direct toe.");
+  });
+}
+
 export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const prefix = tekst(fd, "bot_prefix");
@@ -140,9 +154,15 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       await schrijf(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
       }));
+      // De bot zet binnen een minuut ook de Discord-rol om.
+      await schrijf(db().from("bot_opdrachten").insert({
+        soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
+      }));
     }
     await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}`, door);
-    return ok("Lid opgeslagen.");
+    return ok(rank !== huidig.current_rank
+      ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
+      : "Lid opgeslagen.");
   });
 }
 

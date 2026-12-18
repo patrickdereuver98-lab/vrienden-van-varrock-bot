@@ -22,11 +22,13 @@ from src.services.bingo_engine import (
     beslis,
     bijdragen,
     bingo_prompt,
+    dagstart,
     eis_uit_json,
     kaart_lees_prompt,
     kies_team,
     lees_ai_antwoord,
     lees_kaart_antwoord,
+    limiet_tekst,
     ranglijst,
     tegel_standen,
     voortgang,
@@ -83,7 +85,7 @@ class BingoStaat:
 @dataclass(frozen=True)
 class Uitkomst:
     """Resultaat van een ingezonden screenshot."""
-    soort: str                     # goedgekeurd / twijfel / afgekeurd / dubbel / geen_team
+    soort: str                     # goedgekeurd / twijfel / afgekeurd / dubbel / geen_team / limiet
     reden: str
     team: Team | None = None
     vakje: Vakje | None = None
@@ -108,12 +110,18 @@ class BingoService:
         return await self.staat(bingo) if bingo else None
 
     async def verwerk(self, staat: BingoStaat, *, data: bytes, mime: str, discord_id: str, naam: str,
-                      rol_ids: list[str], channel_id: str, message_id: str) -> Uitkomst:
-        """Screenshot verwerken: team bepalen, opslaan, laten lezen en beslissen."""
+                      rol_ids: list[str], channel_id: str, message_id: str, max_per_dag: int = 0,
+                      tijdzone: str = "Europe/Amsterdam") -> Uitkomst:
+        """Screenshot verwerken: team bepalen, limiet checken, opslaan, laten lezen en beslissen."""
         team = kies_team(staat.teams, discord_id, rol_ids)
         if team is None:
             return Uitkomst("geen_team", "Je zit nog niet in een bingoteam. Vraag de staff om je toe te voegen.")
         bingo_id = str(staat.bingo["id"])
+        if max_per_dag > 0:
+            sinds = dagstart(datetime.now(timezone.utc), tijdzone).isoformat()
+            vol = limiet_tekst(await self.repo.aantal_inzendingen(bingo_id, discord_id, sinds), max_per_dag)
+            if vol:
+                return Uitkomst("limiet", vol, team)
         rij = await self.repo.maak_inzending({
             "bingo_id": bingo_id, "team_id": team.id, "status": NIEUW, "discord_id": discord_id, "naam": naam[:80],
             "hash": hashlib.sha256(data).hexdigest(), "channel_id": channel_id, "message_id": message_id,

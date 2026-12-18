@@ -269,6 +269,13 @@ insert into public.bot_settings (key, value) values
     ('feature_ai_teksten',      'true'::jsonb)
 on conflict (key) do nothing;
 
+-- Grenzen voor Gemini (0 = geen grens); de bot houdt `ai_gebruik` zelf bij.
+insert into public.bot_settings (key, value) values
+    ('ai_max_per_dag',          '18'::jsonb),
+    ('ai_max_per_minuut',       '4'::jsonb),
+    ('bingo_max_per_dag',       '30'::jsonb)
+on conflict (key) do nothing;
+
 do $$ begin
     execute 'create or replace trigger bot_texts_updated_at before update on public.bot_texts
              for each row execute function public.zet_updated_at()';
@@ -379,7 +386,7 @@ alter table public.verzonden_berichten enable row level security;
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen'));
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync'));
 
 -- Standaardtemplates (van Patrick, 18-12-2026). Bestaan ze al, dan blijven ze ongemoeid.
 insert into public.bericht_templates (naam, soort, volgorde, reacties, inhoud) values
@@ -473,6 +480,10 @@ De boss met de meeste stemmen wordt gekozen voor het event.
 
 Tot snel! <:OSRSwave:1084568006912385185>$t$)
 on conflict (naam) do nothing;
+
+-- Rank-ups afvinken (in-game toegekend): vanuit het dashboard of met ✅ in Discord.
+alter table public.announcements_log add column if not exists afgevinkt_op   timestamptz;
+alter table public.announcements_log add column if not exists afgevinkt_door text;
 
 -- ---------------------------------------------------------------------
 -- PvM-bingo

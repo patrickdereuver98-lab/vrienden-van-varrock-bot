@@ -7,14 +7,21 @@ de uitkomst is een lijst gestructureerde resultaten die de cogs posten.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Protocol
 
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
 from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen, skills_dicht_bij_99
-from src.services.rank_engine import LidRankInvoer, RankActie, RankBesluit, beoordeel_lid
+from src.services.rank_engine import (
+    KomendeRankup,
+    LidRankInvoer,
+    RankActie,
+    RankBesluit,
+    beoordeel_lid,
+    komende_rankups,
+)
 from src.services.wom_client import WomClient
 
 log = logging.getLogger(__name__)
@@ -273,3 +280,19 @@ async def rank_kandidaten(repo: Any, vandaag: date) -> tuple[list[RankKandidaat]
         elif besluit.actie == RankActie.VLAG_OPHEFFEN:
             vlaggen.append(kandidaat)
     return promoties, vlaggen
+
+
+async def komende_rankups_lijst(repo: Any, vandaag: date, binnen_dagen: int | None = None,
+                                rank: str | None = None) -> list[KomendeRankup]:
+    """Komende rank-ups van alle actieve leden (voor /rankups en het vaste overzicht)."""
+    tiers = await repo.rank_tiers()
+    leden: list[tuple[str, LidRankInvoer]] = []
+    for lid in await repo.alle_leden():
+        joined = lid.get("joined_clan_at")
+        acc = _primair_account(lid)
+        leden.append(((acc or {}).get("rsn") or "?", LidRankInvoer(
+            member_id=lid["id"], current_rank=lid.get("current_rank"),
+            joined_clan_at=date.fromisoformat(joined[:10]) if joined else None,
+            status=lid.get("status", "actief"), manual_override=bool(lid.get("manual_override")),
+        )))
+    return komende_rankups(leden, tiers, vandaag, binnen_dagen, rank)
