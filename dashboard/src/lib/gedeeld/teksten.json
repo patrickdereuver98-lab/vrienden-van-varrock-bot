@@ -10,7 +10,8 @@
         "naam",
         "server"
       ],
-      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nLeuk dat je er bent. Koppel eerst je OSRS-naam met `/koppel <rsn>` in de server, dan houdt de bot je rank, je 99's en je eventscores bij.\n\nVragen? Stel ze gerust in de chat of tag iemand van staff."
+      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nLeuk dat je er bent. Koppel eerst je OSRS-naam met `/koppel <rsn>` in de server, dan houdt de bot je rank, je 99's en je eventscores bij.\n\nVragen? Stel ze gerust in de chat of tag iemand van staff.",
+      "groep": "bericht"
     },
     {
       "key": "welkom_kanaal",
@@ -21,14 +22,16 @@
         "naam",
         "server"
       ],
-      "standaard": "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met `/koppel <rsn>` en lees even de regels met `/regels`. Veel plezier in de clan!"
+      "standaard": "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met `/koppel <rsn>` en lees even de regels met `/regels`. Veel plezier in de clan!",
+      "groep": "bericht"
     },
     {
       "key": "clanregels",
       "titel": "Clanregels",
       "uitleg": "Staan onder het welkomstbericht en zijn op te vragen met /regels.",
       "placeholders": [],
-      "standaard": "1. Doe normaal en heb respect voor elkaar.\n2. Geen scams, lures of gebedel.\n3. Houd de chat gezellig; discussies los je in DM of met staff op.\n4. Koppel je OSRS-naam met `/koppel` zodat je rank klopt.\n5. Ranks gaan op diensttijd; vraag staff als iets niet klopt."
+      "standaard": "1. Doe normaal en heb respect voor elkaar.\n2. Geen scams, lures of gebedel.\n3. Houd de chat gezellig; discussies los je in DM of met staff op.\n4. Koppel je OSRS-naam met `/koppel` zodat je rank klopt.\n5. Ranks gaan op diensttijd; vraag staff als iets niet klopt.",
+      "groep": "bericht"
     },
     {
       "key": "felicitatie_99",
@@ -39,7 +42,8 @@
         "skill",
         "aantal_99s"
       ],
-      "standaard": "GZ {wie} met 99 {skill}! Die cape staat je goed. 🎉"
+      "standaard": "GZ {wie} met 99 {skill}! Die cape staat je goed. 🎉",
+      "groep": "bericht"
     },
     {
       "key": "felicitatie_max",
@@ -48,7 +52,8 @@
       "placeholders": [
         "wie"
       ],
-      "standaard": "🎉 MAX! {wie} heeft alle skills op 99 en mag de Max cape omhangen! Al die uren grinden hebben zich uitbetaald. Namens heel Vrienden van Varrock: enorm gefeliciteerd!"
+      "standaard": "🎉 MAX! {wie} heeft alle skills op 99 en mag de Max cape omhangen! Al die uren grinden hebben zich uitbetaald. Namens heel Vrienden van Varrock: enorm gefeliciteerd!",
+      "groep": "bericht"
     },
     {
       "key": "rankup",
@@ -61,7 +66,142 @@
         "van",
         "naar"
       ],
-      "standaard": "**{rsn}** {wie} zit nu **{dagen} dagen** in de clan en gaat van **{van}** naar **{naar}**.\n\nStaff: graag de rank ook in-game toekennen. ✅ = gedaan"
+      "standaard": "**{rsn}** {wie} zit nu **{dagen} dagen** in de clan en gaat van **{van}** naar **{naar}**.\n\nStaff: graag de rank ook in-game toekennen. ✅ = gedaan",
+      "groep": "bericht"
+    },
+    {
+      "key": "ai_stijl",
+      "titel": "AI: schrijfstijl (geldt voor alle AI-berichtjes)",
+      "uitleg": "Algemene instructie voor Gemini: toon, taal en regels. Geldt voor elk AI-bericht.",
+      "placeholders": [],
+      "standaard": "Je schrijft korte Discord-berichtjes voor de Nederlandse Old School RuneScape-clan Vrienden van Varrock.\nToon: gezellig, warm en een tikje grappig, zoals een clanmaat die het echt leuk voor je vindt. Natuurlijk spreektaal-Nederlands; OSRS-termen (99, max, cape, grind, KC, XP, boss, gz) mogen gewoon.\nRegels:\n- Gebruik ALLEEN de feiten die je krijgt. Verzin geen getallen, namen, ranks of gebeurtenissen.\n- Kort en krachtig: houd je aan het gevraagde aantal zinnen.\n- Geen AI-clichés (\"in de wereld van\", \"een reis\", \"niet zomaar\", \"laten we\"), geen kopjes, geen opsommingen.\n- Hooguit 2 emoji's.\n- Schrijf Discord-mentions (zoals <@123>) en commando's (zoals /koppel) letterlijk over.\n- Geen aanhalingstekens rond het hele bericht.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_99",
+      "titel": "AI: felicitatie 99",
+      "uitleg": "Opdracht voor Gemini bij een level 99. Valt terug op 'Felicitatie 99 (zonder AI)'.",
+      "placeholders": [
+        "wie",
+        "skill",
+        "aantal_99s"
+      ],
+      "standaard": "Schrijf een korte felicitatie (1 of 2 zinnen) voor {wie}, die net 99 {skill} heeft gehaald. Dit is 99 nummer {aantal_99s} voor deze speler; noem dat alleen als het er meer dan 1 is.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_max",
+      "titel": "AI: felicitatie max",
+      "uitleg": "Opdracht voor Gemini als iemand alle skills op 99 heeft.",
+      "placeholders": [
+        "wie"
+      ],
+      "standaard": "Schrijf een extra feestelijke felicitatie (3 tot 4 zinnen) voor {wie}, die zojuist MAX is: alle skills op 99 en de Max cape verdiend. Maak er een feestje van.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_tussenstand",
+      "titel": "AI: dagelijkse tussenstand",
+      "uitleg": "Opdracht voor de dagelijkse update van een BOTW/SOTW. De ranglijst staat al in de embed eronder.",
+      "placeholders": [
+        "type",
+        "titel",
+        "doel",
+        "eenheid",
+        "tijd_over",
+        "koplopers",
+        "stand"
+      ],
+      "standaard": "Schrijf een vlotte tussenstand-update (2 of 3 zinnen) voor {type} \"{titel}\" op {doel} ({eenheid}). Nog te gaan: {tijd_over}. Koploper(s): {koplopers}. Herhaal niet de hele lijst; noem hooguit de top 3 en daag de rest uit.\nStand:\n{stand}",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_uitslag",
+      "titel": "AI: einduitslag event",
+      "uitleg": "Opdracht voor de uitslag aan het einde van een BOTW/SOTW.",
+      "placeholders": [
+        "type",
+        "titel",
+        "doel",
+        "eenheid",
+        "koplopers",
+        "stand"
+      ],
+      "standaard": "Schrijf de einduitslag (2 of 3 zinnen) van {type} \"{titel}\" op {doel} ({eenheid}). Winnaar(s): {koplopers}. Feliciteer de winnaar(s), noem hooguit de top 3 en bedank iedereen voor het meedoen.\nStand:\n{stand}",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_aankondiging",
+      "titel": "AI: aankondiging nieuw event",
+      "uitleg": "Korte, enthousiaste intro boven de aankondiging; start, einde en uitleg staan al in de embed.",
+      "placeholders": [
+        "type",
+        "titel",
+        "doel",
+        "eenheid"
+      ],
+      "standaard": "Schrijf een korte, enthousiaste aankondiging (1 of 2 zinnen) voor een nieuwe {type}: \"{titel}\". Het doel is {doel}; wie de meeste {eenheid} haalt, wint. Noem geen datum of tijd.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_herinnering_start",
+      "titel": "AI: herinnering vóór de start",
+      "uitleg": "Bericht vlak voordat een event begint.",
+      "placeholders": [
+        "titel",
+        "doel",
+        "minuten"
+      ],
+      "standaard": "Schrijf een korte herinnering (1 of 2 zinnen): over {minuten} minuten begint \"{titel}\" ({doel}). Herinner iedereen eraan om hun account even te updaten op Wise Old Man, anders telt de voortgang niet mee.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_start",
+      "titel": "AI: event begonnen",
+      "uitleg": "Bericht op het moment dat een event start.",
+      "placeholders": [
+        "titel",
+        "doel"
+      ],
+      "standaard": "Schrijf een korte startmelding (1 zin): \"{titel}\" ({doel}) is nu begonnen. Wens iedereen succes.",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_herinnering_einde",
+      "titel": "AI: laatste minuten",
+      "uitleg": "Bericht kort voor het einde van een event.",
+      "placeholders": [
+        "titel",
+        "doel",
+        "minuten",
+        "leider"
+      ],
+      "standaard": "Schrijf een korte, opzwepende melding (1 of 2 zinnen): nog {minuten} minuten in \"{titel}\" ({doel}). {leider} staat nu bovenaan. Tijd voor de eindsprint!",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_welkom",
+      "titel": "AI: welkomst-DM",
+      "uitleg": "Gemini herschrijft het welkomstbericht in eigen woorden, zodat elk nieuw lid een persoonlijk berichtje krijgt. Commando's blijven staan; lukt dat niet, dan gaat de vaste tekst.",
+      "placeholders": [
+        "naam",
+        "server",
+        "tekst"
+      ],
+      "standaard": "Herschrijf dit welkomstbericht voor nieuw clanlid {naam} in eigen woorden, persoonlijk en hartelijk (maximaal 5 korte zinnen, mag over 2 alinea's). Behoud alle informatie en schrijf elk commando (zoals /koppel) letterlijk over.\n\nBericht:\n{tekst}",
+      "groep": "ai"
+    },
+    {
+      "key": "ai_rankup",
+      "titel": "AI: rank-up felicitatie",
+      "uitleg": "Eén feestelijke zin bovenaan de rank-up-melding; de vaste tekst voor staff staat eronder.",
+      "placeholders": [
+        "rsn",
+        "dagen",
+        "naar"
+      ],
+      "standaard": "Schrijf één korte, feestelijke zin om {rsn} te feliciteren met de promotie naar {naar} na {dagen} dagen in de clan.",
+      "groep": "ai"
     }
   ]
 }
