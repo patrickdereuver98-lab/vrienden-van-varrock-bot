@@ -176,7 +176,7 @@ class Progressie(commands.Cog):
                                                           "dagen": b.dagen_in_clan}):
             return False
         discord_id = k.member.get("discord_id")
-        wie = f"<@{discord_id}>" if discord_id else "(nog niet gekoppeld)"
+        wie = f"<@{discord_id}>" if discord_id else "(niet in Discord)"
         rsn = k.rsn or "onbekend"
         melding = vul_in(tekst_of_standaard("rankup", teksten), {
             "rsn": rsn, "wie": wie, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
