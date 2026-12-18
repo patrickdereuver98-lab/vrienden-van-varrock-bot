@@ -246,3 +246,37 @@ export async function aantalTeBeoordelen(): Promise<number> {
   const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
   return count ?? 0;
 }
+
+// ------------------------------------------------------------------ tellers voor "Nu nodig" en het menu
+async function tel(res: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {
+  const { count, error } = await res;
+  return error ? 0 : count ?? 0; // tabel of kolom nog niet gemigreerd = niets te doen
+}
+
+/** Rank-up-berichten in Discord die nog in-game gegeven en afgevinkt moeten worden. */
+export function aantalRankupsAfTeVinken(): Promise<number> {
+  return tel(db().from("announcements_log").select("id", { count: "exact", head: true })
+    .eq("kind", "rank_up").eq("posted", true).not("message_id", "is", null).not("dedupe_key", "like", "test:%")
+    .is("afgevinkt_op", null));
+}
+
+/** Open SOTW/BOTW-voorstellen van de bot. */
+export function aantalOpenVoorstellen(): Promise<number> {
+  return tel(db().from("event_concepten").select("id", { count: "exact", head: true }).eq("status", "open"));
+}
+
+/** Prijzen die zijn toegekend maar nog niet uitgekeerd. */
+export function aantalPrijzenOpen(): Promise<number> {
+  return tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
+    .not("prijs", "is", null).eq("prijs_uitgekeerd", false));
+}
+
+/** Alles wat in het menu een teller krijgt, per pagina. */
+export async function menuTellers(admin: boolean): Promise<Record<string, number>> {
+  const [gebruikers, bingo, rankups, voorstellen, prijzen] = await Promise.all([
+    admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
+    aantalTeBeoordelen().catch(() => 0),
+    aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(),
+  ]);
+  return { "/gebruikers": gebruikers, "/bingo": bingo, "/rankups": rankups, "/events": voorstellen, "/winnaars": prijzen };
+}

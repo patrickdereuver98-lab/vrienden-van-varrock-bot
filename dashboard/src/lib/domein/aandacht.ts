@@ -20,6 +20,9 @@ export type AandachtInvoer = {
   eventsZonderUitslag: string[]; // titels van events die voorbij zijn maar nog geen uitslag hebben
   womSleutel: boolean | null;
   bingoTeBeoordelen?: number; // screenshots waar de AI over twijfelde
+  rankupsAfvinken?: number; // rank-ups in Discord die nog in-game gegeven moeten worden
+  voorstellen?: number; // open SOTW/BOTW-voorstellen van de bot
+  prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
 };
 
 /** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
@@ -60,6 +63,29 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       titel: `${i.bingoTeBeoordelen} bingo-screenshot${i.bingoTeBeoordelen === 1 ? " wacht" : "s wachten"} op beoordeling`,
       uitleg: "De AI twijfelde; kies het juiste vakje of keur af.",
       actie: { soort: "link", href: "/bingo", label: "Beoordelen" },
+    });
+  }
+  if (i.rankupsAfvinken) {
+    p.push({
+      id: "afvinken", ernst: "waarschuwing",
+      titel: `${i.rankupsAfvinken} rank-up${i.rankupsAfvinken === 1 ? " wacht" : "s wachten"} op afvinken`,
+      uitleg: "Geef de rank in-game en vink hem daarna af.",
+      actie: { soort: "link", href: "/rankups", label: "Afvinken" },
+    });
+  }
+  if (i.voorstellen) {
+    p.push({
+      id: "voorstellen", ernst: "info",
+      titel: i.voorstellen === 1 ? "Er staat een voorstel voor BOTW of SOTW klaar" : `Er staan ${i.voorstellen} voorstellen voor BOTW en SOTW klaar`,
+      uitleg: "Keur goed of pas aan, dan wordt het een gewoon event.",
+      actie: { soort: "link", href: "/events?tab=voorstellen", label: "Bekijken" },
+    });
+  }
+  if (i.prijzenOpen) {
+    p.push({
+      id: "prijzen", ernst: "info",
+      titel: `${i.prijzenOpen} ${i.prijzenOpen === 1 ? "prijs moet" : "prijzen moeten"} nog uitgekeerd worden`,
+      actie: { soort: "link", href: "/winnaars", label: "Uitkeren" },
     });
   }
   if (i.laatsteSyncMislukt) {

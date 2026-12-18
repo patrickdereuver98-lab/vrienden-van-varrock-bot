@@ -157,17 +157,20 @@ export type Tab = { sleutel: string; label: string; teller?: number };
 
 /**
  * Tabbladen als links (`?tab=…`), zodat de terugknop, verversen en delen werken.
- * Het eerste tabblad is de standaard en krijgt geen parameter.
+ * Het standaardtabblad krijgt geen parameter.
  */
-export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen" }: {
+export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen", standaard }: {
   tabs: Tab[]; actief: string; basis: string; extra?: Record<string, string>; label?: string;
+  /** Tabblad zonder parameter in de link; standaard het eerste. */
+  standaard?: string;
 }) {
+  const zonder = standaard ?? tabs[0].sleutel;
   return (
     <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto border-b border-paneel-rand px-4 sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-1">
-        {tabs.map((t, i) => {
+        {tabs.map((t) => {
           const params = new URLSearchParams(extra);
-          if (i > 0) params.set("tab", t.sleutel);
+          if (t.sleutel !== zonder) params.set("tab", t.sleutel);
           const href = params.size ? `${basis}?${params}` : basis;
           const isActief = t.sleutel === actief;
           return (
