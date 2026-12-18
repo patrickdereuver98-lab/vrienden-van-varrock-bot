@@ -10,6 +10,8 @@ import * as data from "@/lib/data";
 import { STATUS_LABELS } from "@/lib/domein/events";
 import { metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
+import { Zoekbalk } from "@/components/Zoekbalk";
+import { bevatAlles, eenVan, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Events" };
 
@@ -17,10 +19,26 @@ const STATUS_KLEUR: Record<string, BadgeSoort> = {
   gepland: "neutraal", actief: "goed", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
 };
 
-export default async function EventsPagina() {
+const SLEUTELS = ["type", "status", "doel"] as const;
+const STATUS_ALIAS: Record<string, string> = { bezig: "actief", loopt: "actief", klaar: "afgelopen", open: "gepland" };
+const VOORBEELDEN = [
+  { filter: "type:botw", uitleg: "Alleen Boss of the Week" },
+  { filter: "type:sotw", uitleg: "Alleen Skill of the Week" },
+  { filter: "status:actief", uitleg: "Events die nu lopen" },
+  { filter: "status:gepland", uitleg: "Nog niet begonnen" },
+  { filter: "doel:zulrah", uitleg: "Op boss of skill" },
+];
+
+export default async function EventsPagina({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await vereisBeheerder();
+  const { q = "" } = await searchParams;
   const [events, inst] = await Promise.all([data.events(100), data.instellingen()]);
   const open = events.filter((e) => e.status === "gepland" || e.status === "actief");
+  const zoek = parseZoek(q, SLEUTELS);
+  const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, metricLabel(e.metric), e.type])
+    && eenVan(zoek.filters.type, e.type)
+    && eenVan(zoek.filters.status, e.status, STATUS_ALIAS)
+    && (!zoek.filters.doel || zoek.filters.doel.every((d) => bevatAlles([d], [e.metric, metricLabel(e.metric)]))));
 
   return (
     <>
@@ -57,9 +75,11 @@ export default async function EventsPagina() {
             </Kaart>
           )}
         </div>
-        <Kaart titel="Alle events" className="xl:col-span-2">
-          <Tabel koppen={["Event", "Doel", "Start", "Einde", "Status", "In Discord", ""]} leeg={!events.length}>
-            {events.map((e) => (
+        <Kaart titel={q ? `${gefilterd.length} van ${events.length} events` : "Alle events"} className="xl:col-span-2">
+          <Zoekbalk pad="/events" q={q} placeholder="Zoek op titel of boss, bv. zulrah status:actief"
+            voorbeelden={VOORBEELDEN} />
+          <Tabel koppen={["Event", "Doel", "Start", "Einde", "Status", "In Discord", ""]} leeg={!gefilterd.length}>
+            {gefilterd.map((e) => (
               <tr key={e.id}>
                 <td><span className="text-xs text-slate-400">[{e.type}]</span> <span className="font-medium">{e.title}</span></td>
                 <td>{metricLabel(e.metric)}</td>

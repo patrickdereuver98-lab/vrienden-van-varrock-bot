@@ -12,6 +12,7 @@ from src.gedeeld import laad
 SKILLS: tuple[str, ...] = tuple(laad("osrs")["skills"])
 BOSSES: tuple[str, ...] = tuple(laad("osrs")["bosses"])
 NAMEN: dict[str, str] = dict(laad("osrs").get("namen", {}))
+WIKI_TITELS: dict[str, str] = dict(laad("osrs").get("wiki", {}))
 WIKI_ZOEK = "https://oldschool.runescape.wiki/w/Special:Search?search="
 
 MAX_LEVEL = 99
@@ -38,9 +39,10 @@ def metric_label(metric: str) -> str:
 
 
 def wiki_url(metric: str) -> str:
-    """Link naar de OSRS Wiki. Via Special:Search: bij een exacte paginatitel springt de wiki
-    direct naar die pagina, anders toont hij zoekresultaten (nooit een dode link)."""
-    naam = re.sub(r"\s*\(.*\)$", "", metric_label(metric))  # "(CM)", "(HM)" weg
+    """Link naar de OSRS Wiki. Via Special:Search: bij een bestaande paginatitel springt de wiki
+    direct naar die pagina, anders toont hij zoekresultaten (nooit een dode link). Waar de
+    wiki-pagina anders heet dan de WOM-naam (Barrows Chests → Barrows) staat de titel in osrs.json."""
+    naam = WIKI_TITELS.get(metric) or re.sub(r"\s*\(.*\)$", "", metric_label(metric))  # "(CM)" weg
     return WIKI_ZOEK + quote_plus(naam)
 
 

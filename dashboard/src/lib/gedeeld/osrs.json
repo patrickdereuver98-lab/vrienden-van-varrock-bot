@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Wise Old Man-metrics (bron: docs.wiseoldman.net, Global Types). Bron van waarheid voor bot en dashboard. 'namen' geeft de officiële schrijfwijze waar die afwijkt van de metric; die naam wordt ook gebruikt voor de OSRS Wiki-link.",
+  "_uitleg": "Wise Old Man-metrics (bron: docs.wiseoldman.net, Global Types). Bron van waarheid voor bot en dashboard. 'namen' geeft de officiële schrijfwijze waar die afwijkt van de metric; die naam wordt ook gebruikt voor de OSRS Wiki-link. 'wiki' geeft de paginatitel op de OSRS Wiki waar die afwijkt van de naam.",
   "skills": [
     "attack",
     "defence",
@@ -116,5 +116,19 @@
     "the_royal_titans": "Royal Titans",
     "lunar_chests": "Lunar Chests",
     "runecrafting": "Runecraft"
+  },
+  "wiki": {
+    "barrows_chests": "Barrows",
+    "lunar_chests": "Moons of Peril",
+    "chambers_of_xeric_challenge_mode": "Chambers of Xeric/Challenge Mode",
+    "theatre_of_blood_hard_mode": "Theatre of Blood/Hard Mode",
+    "tombs_of_amascut_expert": "Tombs of Amascut",
+    "the_corrupted_gauntlet": "Corrupted Hunllef",
+    "the_gauntlet": "The Gauntlet",
+    "mimic": "The Mimic",
+    "nightmare": "The Nightmare",
+    "the_royal_titans": "Royal Titans",
+    "tzkal_zuk": "TzKal-Zuk",
+    "tztok_jad": "TzTok-Jad"
   }
 }

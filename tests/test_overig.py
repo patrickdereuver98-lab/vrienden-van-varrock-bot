@@ -100,4 +100,8 @@ def test_bossnamen_en_wikilink():
     assert {"brutus", "shellbane_gryphon", "the_fractured_archive"} <= set(BOSSES)
     assert metric_label("kreearra") == "Kree'arra" and metric_label("giant_mole") == "Giant Mole"
     assert wiki_url("tztok_jad").endswith("search=TzTok-Jad")
-    assert wiki_url("chambers_of_xeric_challenge_mode").endswith("search=Chambers+of+Xeric")
+    assert wiki_url("chambers_of_xeric_challenge_mode").endswith("search=Chambers+of+Xeric%2FChallenge+Mode")
+    assert wiki_url("barrows_chests").endswith("search=Barrows")
+    assert wiki_url("zulrah").endswith("search=Zulrah")
+    from src.services.osrs import WIKI_TITELS
+    assert set(WIKI_TITELS) <= set(BOSSES)

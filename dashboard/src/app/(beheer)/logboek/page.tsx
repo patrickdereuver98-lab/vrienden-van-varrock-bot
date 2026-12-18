@@ -4,26 +4,33 @@ import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
+import { Zoekbalk } from "@/components/Zoekbalk";
+import { eenVan, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
 
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
-export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ niveau?: string; zoek?: string }> }) {
+const VOORBEELDEN = [
+  { filter: "niveau:fout", uitleg: "Alleen fouten" },
+  { filter: "niveau:waarschuwing", uitleg: "Alleen waarschuwingen" },
+  { filter: "bron:dashboard", uitleg: "Wat staff in het dashboard deed" },
+  { filter: "bron:wom", uitleg: "Op bron (begin van de naam is genoeg)" },
+];
+
+export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ q?: string; niveau?: string; zoek?: string }> }) {
   await vereisBeheerder();
-  const { niveau = "", zoek = "" } = await searchParams;
-  const regels = await data.logboek(300, NIVEAUS[niveau] ? niveau : undefined, zoek.trim() || undefined);
+  const p = await searchParams;
+  // Oude links met ?niveau= en ?zoek= blijven werken.
+  const q = p.q ?? [p.zoek, p.niveau && `niveau:${p.niveau}`].filter(Boolean).join(" ");
+  const zoek = parseZoek(q, ["niveau", "bron"]);
+  const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
+  const opgehaald = await data.logboek(300, niveau, zoek.tekst.join(" ") || undefined);
+  const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron));
   return (
     <>
       <PaginaKop titel="Logboek" uitleg="Wat de bot deed (syncs, meldingen, fouten) en wie wat aanpaste in het dashboard." />
-      <form className="mb-4 flex flex-wrap gap-3">
-        <select name="niveau" defaultValue={niveau} className="veld max-w-48">
-          <option value="">Alle niveaus</option>
-          {Object.keys(NIVEAUS).map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <input name="zoek" defaultValue={zoek} placeholder="Zoeken" className="veld max-w-xs" />
-        <button className="rounded-md border border-paneel-rand px-4 py-2 text-sm hover:border-goud">Filteren</button>
-      </form>
+      <Zoekbalk pad="/logboek" q={q} placeholder="Zoek in berichten, bv. 429 niveau:fout" voorbeelden={VOORBEELDEN} />
       <Kaart>
         <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}>
           {regels.map((r) => (

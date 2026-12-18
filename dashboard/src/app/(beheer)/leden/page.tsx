@@ -6,7 +6,8 @@ import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { werkLidBij } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { normaliseerRsn } from "@/lib/domein/osrs";
+import { Zoekbalk } from "@/components/Zoekbalk";
+import { bevatAlles, eenVan, getalPast, jaNee, parseZoek } from "@/lib/domein/zoek";
 import { volgendeRankup } from "@/lib/domein/ranks";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -20,18 +21,40 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
 
 type Zoek = { q?: string; status?: string; bewerk?: string };
 
+const SLEUTELS = ["rank", "status", "discord", "dagen", "vast"] as const;
+const STATUS_ALIAS: Record<string, string> = {
+  koppelen: "koppeling_nodig", koppel: "koppeling_nodig", koppeling: "koppeling_nodig",
+  weg: "verlaten", vertrokken: "verlaten", };
+const VOORBEELDEN = [
+  { filter: "status:actief", uitleg: "Alleen actieve leden" },
+  { filter: "status:koppelen", uitleg: "Leden zonder Discord-koppeling" },
+  { filter: "discord:nee", uitleg: "Geen Discord-account bekend" },
+  { filter: "rank:warden", uitleg: "Op rank (begin van de naam is genoeg)" },
+  { filter: "dagen:>365", uitleg: "Langer dan een jaar lid; ook <30 of 30-90" },
+  { filter: "vast:ja", uitleg: "Rank vastgezet door staff" },
+];
+
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
-  const { q = "", status = "", bewerk } = await searchParams;
+  const { q: ruweQ = "", status = "", bewerk } = await searchParams;
+  // Oude links met ?status= blijven werken: die worden een filter in de zoekbalk.
+  const q = status && !ruweQ.includes("status:") ? `${ruweQ} status:${status}`.trim() : ruweQ;
   const [leden, tiers] = await Promise.all([data.leden(), data.rankTiers()]);
   const vandaag = vandaagLokaal();
-  const zoek = normaliseerRsn(q);
+  const zoek = parseZoek(q, SLEUTELS);
+  const f = zoek.filters;
+  const discord = f.discord ? jaNee(f.discord[0]) : null;
+  const vast = f.vast ? jaNee(f.vast[0]) : null;
   const gefilterd = leden
-    .filter((l) => (!status || l.status === status)
-      && (!zoek || normaliseerRsn(l.rsn).includes(zoek) || (l.discord_name ?? "").toLowerCase().includes(zoek)))
+    .filter((l) => bevatAlles(zoek.tekst, [l.rsn, l.discord_name])
+      && eenVan(f.status, l.status, STATUS_ALIAS)
+      && eenVan(f.rank, l.current_rank)
+      && (discord == null || Boolean(l.discord_id) === discord)
+      && (vast == null || Boolean(l.manual_override) === vast)
+      && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))))
     .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? "", "nl"));
   const geselecteerd = leden.find((l) => l.id === bewerk);
-  const terug = `/leden?${new URLSearchParams({ q, status })}`;
+  const terug = `/leden?${new URLSearchParams({ q })}`;
 
   return (
     <>
@@ -66,14 +89,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         </Kaart>
       )}
 
-      <form className="mb-4 flex flex-wrap gap-3">
-        <input name="q" defaultValue={q} placeholder="Zoek op RSN of Discord-naam" className="veld max-w-xs" />
-        <select name="status" defaultValue={status} className="veld max-w-48">
-          <option value="">Alle statussen</option>
-          {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
-        <button className="rounded-md border border-paneel-rand px-4 py-2 text-sm hover:border-goud">Zoeken</button>
-      </form>
+      <Zoekbalk pad="/leden" q={q} placeholder="Zoek op RSN of Discord-naam, bv. zezima rank:warden"
+        voorbeelden={VOORBEELDEN} />
 
       <Kaart titel={`${gefilterd.length} leden`}>
         <Tabel koppen={["RSN", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}>
@@ -82,7 +99,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             return (
               <tr key={l.id} className={l.id === bewerk ? "bg-goud/5" : undefined}>
                 <td>
-                  <Link href={`/leden?${new URLSearchParams({ q, status, bewerk: l.id })}`}
+                  <Link href={`/leden?${new URLSearchParams({ q, bewerk: l.id })}`}
                     className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
                 </td>
                 <td>{l.current_rank ?? "—"}{l.manual_override && " 🔒"}</td>
