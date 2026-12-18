@@ -306,6 +306,12 @@ create table if not exists public.bot_status (
     aantal_commands int
 );
 
+-- Opdrachten met extra gegevens (bv. event_bericht: {"event_id": ..., "wens": ...}).
+alter table public.bot_opdrachten add column if not exists payload jsonb not null default '{}'::jsonb;
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht'));
+
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;
 

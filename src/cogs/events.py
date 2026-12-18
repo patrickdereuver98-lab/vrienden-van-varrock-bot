@@ -26,10 +26,10 @@ from src.services.event_engine import (
     parse_lokale_tijd,
     valideer_event,
 )
-from src.services.gemini_writer import FeitenStand, stand_tekst
+from src.services.gemini_writer import FeitenAankondiging, FeitenStand, stand_tekst
 from src.services.instellingen import Instellingen
 from src.services.leaderboard import podium
-from src.services.osrs import BOSSES, SKILLS, metric_label
+from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
@@ -67,13 +67,13 @@ class Events(commands.Cog):
         self.ronde.cancel()
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_group(name="event", description="Boss of the Week en Skill of the Week")
+    @commands.hybrid_group(name="event", description="BOTW en SOTW")
     async def groep(self, ctx: commands.Context) -> None:
         # Alleen bij prefix-gebruik zonder subcommando (`!event`).
         if ctx.invoked_subcommand is None:
             await self.lijst(ctx)
 
-    @groep.command(name="nieuw", description="(Staff) Plan een BOTW of SOTW")
+    @groep.command(name="nieuw", description="(Staff) Event plannen")
     @app_commands.describe(
         doel="Boss (BOTW) of skill (SOTW)",
         start="Starttijd, bv. 2026-12-20 20:00 (Nederlandse tijd)",
@@ -111,10 +111,12 @@ class Events(commands.Cog):
     async def _doel_autocomplete(self, interaction: discord.Interaction, huidig: str):
         soort = getattr(interaction.namespace, "soort", None)
         bron = SKILLS if soort == "SOTW" else BOSSES if soort == "BOTW" else SKILLS + BOSSES
-        h = huidig.lower().replace(" ", "_")
-        return [app_commands.Choice(name=metric_label(m), value=m) for m in bron if h in m][:25]
+        # Discord toont max. 25 opties: typ een deel van de naam om verder te zoeken.
+        h = huidig.lower().strip()
+        treffers = [m for m in bron if h.replace(" ", "_") in m or h in metric_label(m).lower()]
+        return [app_commands.Choice(name=metric_label(m), value=m) for m in treffers][:25]
 
-    @groep.command(name="annuleer", description="(Staff) Annuleer een gepland of lopend event")
+    @groep.command(name="annuleer", description="(Staff) Event annuleren")
     @staff
     async def annuleer(self, ctx: commands.Context, *, event: str) -> None:
         await ctx.defer(ephemeral=True)
@@ -125,7 +127,34 @@ class Events(commands.Cog):
         await self._annuleer(rij, await self.bot.instellingen())
         await ctx.send("Event geannuleerd.", ephemeral=True)
 
-    @groep.command(name="lijst", description="Toon geplande en lopende events")
+    @groep.command(name="bericht", description="(Staff) Eventbericht met AI")
+    @app_commands.describe(event="Welk event (leeg = eerstvolgende)", wens="Bv. 'grappig, noem de pet'")
+    @staff
+    async def bericht(self, ctx: commands.Context, event: str | None = None, *, wens: str | None = None) -> None:
+        """`!event bericht` (eerstvolgende), `!event bericht zulrah maak het spannend`."""
+        await ctx.defer(ephemeral=True)
+        rij = await self._zoek_event(event) if event else None
+        if rij is None or rij["status"] not in ("gepland", "actief"):
+            # Geen (lopend) event herkend: dan hoort het eerste woord bij de wens.
+            if event:
+                wens = f"{event} {wens or ''}".strip()
+            lopend = await self.bot.repo.lopende_events()
+            rij = min(lopend, key=lambda r: r["starts_at"]) if lopend else None
+        if rij is None:
+            await ctx.send("Er is geen gepland of lopend event.", ephemeral=True)
+            return
+        inst = await self.bot.instellingen()
+        geplaatst = await self.plaats_bericht(event_uit_rij(rij), wens, inst)
+        if geplaatst is None:
+            await ctx.send("Niet geplaatst: er is geen kanaal ingesteld (in testmodus: #test).", ephemeral=True)
+            return
+        await ctx.send(f"Bericht voor **{rij['title']}** geplaatst in {geplaatst.channel.mention}.", ephemeral=True)
+
+    @bericht.autocomplete("event")
+    async def _bericht_autocomplete(self, interaction: discord.Interaction, huidig: str):
+        return await self._event_autocomplete(interaction, huidig)
+
+    @groep.command(name="lijst", description="Geplande en lopende events")
     async def lijst(self, ctx: commands.Context) -> None:
         inst = await self.bot.instellingen()
         rijen = await self.bot.repo.lopende_events()
@@ -140,7 +169,7 @@ class Events(commands.Cog):
                               f"{lokale_tijd_tekst(ev.ends_at, inst.timezone)} ({ev.status})")
         await ctx.send(embed=e, ephemeral=True)
 
-    @groep.command(name="stand", description="Bekijk de live stand van een event")
+    @groep.command(name="stand", description="Live stand")
     async def stand(self, ctx: commands.Context, *, event: str) -> None:
         await ctx.defer(ephemeral=True)
         rij = await self._zoek_event(event)
@@ -179,18 +208,24 @@ class Events(commands.Cog):
         return kandidaten[0] if len(kandidaten) == 1 else None
 
     # ------------------------------------------------------------------ hulpfuncties
-    async def _aankondiging(self, ev: EventInfo, inst: Instellingen) -> discord.Embed:
-        uitleg = ("Wie haalt de meeste **kills** op" if ev.type == "BOTW" else "Wie pakt de meeste **XP** in")
-        uitleg = f"{uitleg} **{metric_label(ev.metric)}**?"
-        intro = await self.bot.gemini.schrijf(
-            "aankondiging", {"type": ev.type, "titel": ev.title, "doel": metric_label(ev.metric),
-                             "eenheid": "kills" if ev.type == "BOTW" else "XP"},
-            "", ai=inst.aan("ai_teksten"), prompts=await self.bot.teksten(), max_tokens=150)
-        e = embed(f"📣 [{ev.type}] {ev.title}", f"{intro}\n\n{uitleg}" if intro else uitleg)
+    async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
+                            ai: bool | None = None) -> discord.Embed:
+        """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
+        tekst = await self.bot.gemini.schrijf_aankondiging(
+            FeitenAankondiging(ev.type, ev.title, ev.metric, wens),
+            ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
+        )
+        e = embed(f"📣 [{ev.type}] {ev.title}",
+                  f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
         e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
+
+    async def plaats_bericht(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> discord.Message | None:
+        """Extra eventbericht op verzoek van staff (Discord of dashboard), altijd met AI als dat kan."""
+        e = await self._aankondiging(ev, inst, wens=wens, ai=True)
+        return await self.bot.stuur("events", None, embed=e, instellingen=inst)
 
     async def _maak_discord_event(self, ev: EventInfo, inst: Instellingen) -> int | None:
         guild = self.bot.guild()
@@ -306,16 +341,20 @@ class Events(commands.Cog):
         teksten = await self.bot.teksten()
         ai = inst.aan("ai_teksten")
 
-        async def kort(soort_ai: str, waarden: dict, fallback: str, emoji: str) -> discord.Message | None:
+        async def kort(soort_ai: str, waarden: dict, fallback: str, emoji: str,
+                       wiki: bool = False) -> discord.Message | None:
             tekst = await self.bot.gemini.schrijf(soort_ai, {"titel": ev.title, "doel": doel, **waarden},
                                                   fallback, ai=ai, prompts=teksten, max_tokens=150)
-            return await self.bot.stuur("events", tekst if tekst == fallback else f"{emoji} {tekst}",
-                                        instellingen=inst)
+            tekst = tekst if tekst == fallback else f"{emoji} {tekst}"
+            if wiki:  # een uur van tevoren: link naar de wiki voor tips en gear
+                tekst += f"\n📖 Tips en gear: [{doel} op de OSRS Wiki](<{wiki_url(ev.metric)}>)"
+            return await self.bot.stuur("events", tekst, instellingen=inst)
 
         if soort == TriggerSoort.HERINNERING_START:
             return await kort("herinnering_start", {"minuten": inst.reminder_minutes}, (
                 f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
-                "Update je account nog even op Wise Old Man, dan telt alles mee."), "⏰")
+                "Update je account nog even op Wise Old Man, dan telt alles mee."), "⏰",
+                wiki=True)
         if soort == TriggerSoort.START:
             return await kort("start", {}, f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.", "🚀")
         if soort == TriggerSoort.HERINNERING_EINDE:

@@ -45,10 +45,10 @@ Online zetten (bot op Railway, dashboard op Vercel): zie [`DEPLOY.md`](DEPLOY.md
   De eerste WOM-sync legt bestaande 99's als baseline vast, zonder berichten.
 
 ## Commands
-Leden: `/koppel`, `/ontkoppel`, `/mijnrank`, `/event lijst`, `/event stand`, `/leaderboard`, `/regels`,
+Leden: `/koppel`, `/ontkoppel`, `/mijnrank`, `/event lijst`, `/event stand`, `/top`, `/regels`,
 `/status`, `/help`.
-Staff: `/sync`, `/rankcheck`, `/koppel_lid`, `/zet_joindatum`, `/zet_rank`, `/event nieuw`,
-`/event annuleer`, `/welkom_test`, `/testmodus`, `/config …`.
+Staff: `/sync`, `/rankcheck`, `/koppellid`, `/joindatum`, `/zetrank`, `/event nieuw`, `/event bericht`,
+`/event annuleer`, `/welkomtest`, `/testmodus`, `/config …`. De oude namen werken nog als prefix-alias.
 
 ## Dashboard
 Map `dashboard/` (Next.js, App Router). Pagina's: **Overzicht** (kerncijfers, bot online/offline,

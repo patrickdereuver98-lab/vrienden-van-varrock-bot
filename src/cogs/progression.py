@@ -232,14 +232,14 @@ class Progressie(commands.Cog):
         await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_command(name="sync", description="(Staff) Synchroniseer leden en levels nu met Wise Old Man")
+    @commands.hybrid_command(name="sync", description="(Staff) Nu syncen met WOM")
     @staff
     async def sync(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
         tekst = await self.volledige_sync(await self.bot.instellingen())
         await ctx.send(tekst[:1900], ephemeral=True)
 
-    @commands.hybrid_command(name="rankcheck", description="(Staff) Controleer nu alle tijd-ranks")
+    @commands.hybrid_command(name="rankcheck", description="(Staff) Ranks nu controleren")
     @staff
     async def rankcheck_cmd(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)

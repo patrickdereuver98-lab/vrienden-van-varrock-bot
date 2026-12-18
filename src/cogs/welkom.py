@@ -79,13 +79,13 @@ class Welkom(commands.Cog):
         await self.bot.log_staff(f"👋 Welkom verstuurd naar {lid.display_name} via {route}.", inst)
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_command(name="regels", description="Bekijk de clanregels")
+    @commands.hybrid_command(name="regels", description="De clanregels")
     async def regels(self, ctx: commands.Context) -> None:
         teksten = await self.bot.teksten()
         await ctx.send(embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
                                                 ephemeral=True)
 
-    @commands.hybrid_command(name="welkom_test", description="(Staff) Stuur het welkomstbericht naar je eigen DM")
+    @commands.hybrid_command(name="welkomtest", aliases=["welkom_test"], description="(Staff) Welkom-DM naar jezelf")
     @staff
     async def welkom_test(self, ctx: commands.Context) -> None:
         teksten = await self.bot.teksten()

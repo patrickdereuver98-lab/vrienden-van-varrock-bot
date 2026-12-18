@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Wise Old Man-metrics. Bron van waarheid voor bot en dashboard.",
+  "_uitleg": "Wise Old Man-metrics (bron: docs.wiseoldman.net, Global Types). Bron van waarheid voor bot en dashboard. 'namen' geeft de officiële schrijfwijze waar die afwijkt van de metric; die naam wordt ook gebruikt voor de OSRS Wiki-link.",
   "skills": [
     "attack",
     "defence",
@@ -32,6 +32,7 @@
     "araxxor",
     "artio",
     "barrows_chests",
+    "brutus",
     "bryophyta",
     "callisto",
     "calvarion",
@@ -59,6 +60,8 @@
     "kreearra",
     "kril_tsutsaroth",
     "lunar_chests",
+    "mad_angel",
+    "maggot_king",
     "mimic",
     "nex",
     "nightmare",
@@ -68,12 +71,14 @@
     "sarachnis",
     "scorpia",
     "scurrius",
+    "shellbane_gryphon",
     "skotizo",
     "sol_heredit",
     "spindel",
     "tempoross",
     "the_gauntlet",
     "the_corrupted_gauntlet",
+    "the_fractured_archive",
     "the_hueycoatl",
     "the_leviathan",
     "the_royal_titans",
@@ -93,5 +98,23 @@
     "yama",
     "zalcano",
     "zulrah"
-  ]
+  ],
+  "namen": {
+    "barrows_chests": "Barrows",
+    "calvarion": "Calvar'ion",
+    "chambers_of_xeric_challenge_mode": "Chambers of Xeric (CM)",
+    "kreearra": "Kree'arra",
+    "kril_tsutsaroth": "K'ril Tsutsaroth",
+    "mimic": "The Mimic",
+    "nightmare": "The Nightmare",
+    "phosanis_nightmare": "Phosani's Nightmare",
+    "theatre_of_blood_hard_mode": "Theatre of Blood (HM)",
+    "tombs_of_amascut_expert": "Tombs of Amascut (Expert)",
+    "tzkal_zuk": "TzKal-Zuk",
+    "tztok_jad": "TzTok-Jad",
+    "vetion": "Vet'ion",
+    "the_royal_titans": "Royal Titans",
+    "lunar_chests": "Lunar Chests",
+    "runecrafting": "Runecraft"
+  }
 }

@@ -65,7 +65,8 @@ describe("instellingen", () => {
 
 describe("osrs", () => {
   it("labels en RSN-normalisatie zoals de bot", () => {
-    expect(metricLabel("tztok_jad")).toBe("Tztok Jad");
+    expect(metricLabel("tztok_jad")).toBe("TzTok-Jad");
+    expect(metricLabel("giant_mole")).toBe("Giant Mole");
     expect(normaliseerRsn(" Jan_de-Speler ")).toBe("jan de speler");
   });
 });

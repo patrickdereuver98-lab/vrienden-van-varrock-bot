@@ -12,6 +12,7 @@ import math
 from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
+from src.db.repository import event_uit_rij
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ OPDRACHT_LABELS = {
     "rankcheck": "rank-check",
     "commands_sync": "slash-commands opnieuw registreren",
     "test_bericht": "testbericht",
+    "event_bericht": "eventbericht met AI",
 }
 
 
@@ -67,7 +69,7 @@ class Taken(commands.Cog):
         label = OPDRACHT_LABELS.get(soort, soort)
         door = opdracht.get("aangevraagd_door") or "dashboard"
         try:
-            resultaat = await self._resultaat(soort)
+            resultaat = await self._resultaat(soort, opdracht.get("payload") or {})
             ok = True
         except Exception as fout:
             log.exception("Opdracht %s mislukt", soort)
@@ -76,7 +78,7 @@ class Taken(commands.Cog):
         await self.bot.repo.log(f"🛠️ {label} (gevraagd door {door}): {resultaat}"[:2000],
                                 "info" if ok else "fout")
 
-    async def _resultaat(self, soort: str) -> str:
+    async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
         if soort in ("wom_sync", "rankcheck") and progressie is None:
@@ -93,6 +95,17 @@ class Taken(commands.Cog):
             if bericht is None:
                 raise RuntimeError("geen #bot-logs-kanaal ingesteld")
             return f"Verstuurd naar #{getattr(bericht.channel, 'name', 'bot-logs')}."
+        if soort == "event_bericht":
+            events = self.bot.get_cog("Events")
+            if events is None:
+                raise RuntimeError("de events-module is niet geladen")
+            rij = await self.bot.repo.event(str(payload.get("event_id") or ""))
+            if rij is None:
+                raise RuntimeError("event niet gevonden")
+            bericht = await events.plaats_bericht(event_uit_rij(rij), payload.get("wens") or None, inst)
+            if bericht is None:
+                raise RuntimeError("geen kanaal ingesteld (in testmodus: #test)")
+            return f"Geplaatst in #{getattr(bericht.channel, 'name', 'events')}."
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 

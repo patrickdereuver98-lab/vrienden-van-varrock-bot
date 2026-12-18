@@ -58,6 +58,14 @@ class FeitenStand:
     tijd_over: str | None = None  # bv. "nog 3 dagen"
 
 
+@dataclass(frozen=True)
+class FeitenAankondiging:
+    type: str        # BOTW / SOTW
+    titel: str
+    metric: str
+    wens: str | None = None  # optionele wens van staff over toon of inhoud
+
+
 def _wie(mention: str | None, rsn: str) -> str:
     return f"{mention} ({rsn})" if mention else rsn
 
@@ -92,6 +100,13 @@ def fallback_99(f: Feiten99, sjabloon: str | None = None) -> str:
 def fallback_max(f: FeitenMax, sjabloon: str | None = None) -> str:
     """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_max`."""
     return vul_in(sjabloon or PER_KEY["felicitatie_max"].standaard, {"wie": _wie(f.mention, f.rsn)})
+
+
+def fallback_aankondiging(f: FeitenAankondiging) -> str:
+    doel = metric_label(f.metric)
+    if f.type == "BOTW":
+        return f"Wie haalt de meeste **kills** op **{doel}**? Pak je gear en doe mee met {f.titel}!"
+    return f"Wie pakt de meeste **XP** in **{doel}**? Doe mee met {f.titel} en grind er lekker op los!"
 
 
 def fallback_stand(f: FeitenStand) -> str:
@@ -163,7 +178,7 @@ class GeminiWriter:
 
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
-                      moet_bevatten: set[str] | frozenset[str] = frozenset()) -> str:
+                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None) -> str:
         """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
 
         `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
@@ -174,6 +189,8 @@ class GeminiWriter:
             return fallback
         prompts = prompts or {}
         opdracht = vul_in(tekst_of_standaard(f"ai_{soort}", dict(prompts)), dict(waarden), limiet=6000)
+        if extra:
+            opdracht += "\n" + extra
         stijl = tekst_of_standaard("ai_stijl", dict(prompts))
         tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
         if tekst is None:
@@ -212,3 +229,13 @@ class GeminiWriter:
         """Persoonlijke versie van het (al ingevulde) welkomstbericht; commando's blijven verplicht."""
         return await self.schrijf("welkom", {"naam": naam, "server": server, "tekst": tekst}, tekst, ai=ai,
                                   prompts=prompts, max_tokens=400, moet_bevatten=commandos_in(tekst))
+
+    async def schrijf_aankondiging(self, f: FeitenAankondiging, ai: bool = True,
+                                   prompts: Mapping[str, str] | None = None) -> str:
+        """Eventaankondiging (prompt `ai_aankondiging`), optioneel met een wens van de staff."""
+        waarden = {"type": f.type, "titel": f.titel, "doel": metric_label(f.metric),
+                   "eenheid": "kills" if f.type == "BOTW" else "XP"}
+        extra = ("Wens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, prijzen of "
+                 f"regels die hier niet staan): {f.wens[:300]}") if f.wens else None
+        return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
+                                  max_tokens=300, extra=extra)

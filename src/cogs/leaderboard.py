@@ -20,7 +20,7 @@ class Leaderboard(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
 
-    @commands.hybrid_command(name="leaderboard", description="Wie won de meeste BOTW's en SOTW's?")
+    @commands.hybrid_command(name="top", aliases=["leaderboard", "lb"], description="Meeste BOTW/SOTW-winsten")
     @app_commands.describe(soort="Alle events, alleen BOTW of alleen SOTW")
     @app_commands.choices(soort=SOORTEN)
     async def leaderboard(self, ctx: commands.Context,

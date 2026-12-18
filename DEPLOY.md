@@ -72,7 +72,7 @@ beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
    en de Discord-rol-ID's bij de rank-ladder. Of in Discord met `/config kanaal` en `/config rol`.
 2. Dashboard → **Verbindingen & taken**: de bot moet op *online* staan. Start een *Testbericht*.
 3. Laat de **testmodus** aan tot alles klopt (alles gaat naar het testkanaal, nieuwe leden krijgen nog
-   geen DM). Test het welkomstbericht met `/welkom_test`.
+   geen DM). Test het welkomstbericht met `/welkomtest`.
 4. Kijk na de eerste WOM-sync in het **Logboek** welke leden "niet meer in de WOM-groep" staan. Dat zijn
    vaak naamverschillen met de oude sheet; zulke leden krijgen geen automatische rank-ups meer. Zijn
    het er meer dan een kwart, dan markeert de bot niemand en meldt hij dat (dan klopt er iets niet met WOM).

@@ -4,6 +4,7 @@ import { EventFormulier } from "@/components/EventFormulier";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { annuleerEvent } from "@/lib/acties";
+import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS } from "@/lib/domein/events";
@@ -19,6 +20,7 @@ const STATUS_KLEUR: Record<string, BadgeSoort> = {
 export default async function EventsPagina() {
   await vereisBeheerder();
   const [events, inst] = await Promise.all([data.events(100), data.instellingen()]);
+  const open = events.filter((e) => e.status === "gepland" || e.status === "actief");
 
   return (
     <>
@@ -29,9 +31,32 @@ export default async function EventsPagina() {
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-3">
-        <Kaart titel="Nieuw event" className="xl:col-span-1">
-          <EventFormulier />
-        </Kaart>
+        <div className="grid content-start gap-6 xl:col-span-1">
+          <Kaart titel="Nieuw event">
+            <EventFormulier />
+          </Kaart>
+          {open.length > 0 && (
+            <Kaart titel="Bericht met AI">
+              <ActieFormulier actie={eventBerichtMetAi} className="grid gap-3">
+                <p className="text-sm text-slate-400">
+                  Gemini schrijft een extra aankondiging en de bot plaatst die in #events.
+                </p>
+                <div>
+                  <label className="label" htmlFor="ai-event">Event</label>
+                  <select id="ai-event" name="event_id" className="veld" defaultValue={open[0].id}>
+                    {open.map((e) => <option key={e.id} value={e.id}>[{e.type}] {e.title}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="label" htmlFor="ai-wens">Wens (optioneel)</label>
+                  <input id="ai-wens" name="wens" maxLength={300} className="veld"
+                    placeholder="bv. grappig, noem dat het de laatste dag is" />
+                </div>
+                <div><Knop>✨ Schrijf en plaats</Knop></div>
+              </ActieFormulier>
+            </Kaart>
+          )}
+        </div>
         <Kaart titel="Alle events" className="xl:col-span-2">
           <Tabel koppen={["Event", "Doel", "Start", "Einde", "Status", "In Discord", ""]} leeg={!events.length}>
             {events.map((e) => (
