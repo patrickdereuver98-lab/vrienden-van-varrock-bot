@@ -1,24 +1,61 @@
 "use client";
 
-import { startTransition, useActionState, type FormEvent, type ReactNode } from "react";
+import {
+  startTransition, useActionState, useEffect, useId, useRef, type FormEvent, type ReactNode,
+} from "react";
 import { useFormStatus } from "react-dom";
 
 import type { ActieResultaat } from "@/lib/actie-hulp";
 
 type Actie = (vorige: ActieResultaat, fd: FormData) => Promise<ActieResultaat>;
+type Variant = "primair" | "secundair" | "gevaar";
 
-export function Knop({ children, variant = "primair", naam, waarde, uit }: {
-  children: ReactNode; variant?: "primair" | "secundair" | "gevaar"; naam?: string; waarde?: string; uit?: boolean;
+const STIJL: Record<Variant, string> = { primair: "knop-primair", secundair: "knop-secundair", gevaar: "knop-gevaar" };
+
+/**
+ * Vraag vóór een actie die je niet kunt terugdraaien. `vraag` noemt wat er gebeurt ("Winterbingo verwijderen?"),
+ * `uitleg` het gevolg, `ja` herhaalt de actie op de knop. `nee` is de veilige keuze en krijgt de focus.
+ */
+export type Bevestiging = { vraag: string; uitleg?: string; ja: string; nee?: string };
+
+export function Knop({ children, variant = "primair", naam, waarde, uit, bevestig }: {
+  children: ReactNode; variant?: Variant; naam?: string; waarde?: string; uit?: boolean; bevestig?: Bevestiging;
 }) {
   const { pending } = useFormStatus();
-  const stijl = { primair: "knop-primair", secundair: "knop-secundair", gevaar: "knop-gevaar" }[variant];
+  const dialoog = useRef<HTMLDialogElement>(null);
+  const titelId = useId();
+  const uitlegId = useId();
+
+  if (!bevestig) {
+    return (
+      <button type="submit" name={naam} value={waarde} disabled={pending || uit} className={STIJL[variant]}>
+        {pending ? "Bezig…" : children}
+      </button>
+    );
+  }
+
+  // Native <dialog> met showModal(): focus blijft erin, Esc sluit, en de focus gaat daarna terug naar deze knop.
   return (
-    <button
-      type="submit" name={naam} value={waarde} disabled={pending || uit}
-      className={stijl}
-    >
-      {pending ? "Bezig…" : children}
-    </button>
+    <>
+      <button type="button" disabled={pending || uit} className={STIJL[variant]} aria-haspopup="dialog"
+        onClick={() => dialoog.current?.showModal()}>
+        {children}
+      </button>
+      <dialog ref={dialoog} aria-labelledby={titelId} aria-describedby={bevestig.uitleg ? uitlegId : undefined}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-paneel-rand bg-paneel-hoog p-6 text-left text-tekst shadow-2xl backdrop:bg-black/60"
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+        <h2 id={titelId} className="text-base font-semibold text-white">{bevestig.vraag}</h2>
+        {bevestig.uitleg && <p id={uitlegId} className="mt-2 text-sm leading-relaxed text-tekst-2">{bevestig.uitleg}</p>}
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button type="button" autoFocus className="knop-secundair" onClick={() => dialoog.current?.close()}>
+            {bevestig.nee ?? "Niet doen"}
+          </button>
+          <button type="submit" name={naam} value={waarde} className={variant === "primair" ? STIJL.primair : STIJL.gevaar}>
+            {bevestig.ja}
+          </button>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -29,6 +66,31 @@ export function ActieFormulier({ actie, children, className = "", stil = false }
   stil?: boolean;
 }) {
   const [resultaat, verstuur, bezig] = useActionState(actie, null);
+  const formulier = useRef<HTMLFormElement>(null);
+  const meldingId = useId();
+
+  // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
+  useEffect(() => {
+    const form = formulier.current;
+    if (!form) return;
+    form.querySelectorAll("[data-veldfout]").forEach((el) => {
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("data-veldfout");
+      const oud = el.getAttribute("data-oude-describedby");
+      if (oud) el.setAttribute("aria-describedby", oud); else el.removeAttribute("aria-describedby");
+      el.removeAttribute("data-oude-describedby");
+    });
+    if (!resultaat || resultaat.ok || !resultaat.veld) return;
+    const veld = form.elements.namedItem(resultaat.veld);
+    if (!(veld instanceof HTMLElement)) return;
+    const oud = veld.getAttribute("aria-describedby");
+    if (oud) veld.setAttribute("data-oude-describedby", oud);
+    veld.setAttribute("aria-describedby", oud ? `${oud} ${meldingId}` : meldingId);
+    veld.setAttribute("aria-invalid", "true");
+    veld.setAttribute("data-veldfout", "");
+    veld.focus();
+  }, [resultaat, meldingId]);
+
   // Zelf versturen i.p.v. <form action>: React wist het formulier na een action, dan
   // ben je bij een foutmelding alles kwijt wat je had ingevuld.
   function opVersturen(e: FormEvent<HTMLFormElement>) {
@@ -36,13 +98,22 @@ export function ActieFormulier({ actie, children, className = "", stil = false }
     if (bezig) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const fd = new FormData(e.currentTarget, submitter);
+    e.currentTarget.querySelectorAll("dialog[open]").forEach((d) => (d as HTMLDialogElement).close());
     startTransition(() => verstuur(fd));
   }
+
+  // Na een correctie verdwijnt de rode rand meteen, niet pas bij de volgende poging.
+  function opInvoer(e: FormEvent<HTMLFormElement>) {
+    const el = e.target as HTMLElement;
+    if (el.hasAttribute("data-veldfout")) el.removeAttribute("aria-invalid");
+  }
+
   return (
-    <form onSubmit={opVersturen} aria-busy={bezig} className={className}>
+    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}>
       {children}
       {resultaat && !(stil && resultaat.ok) && (
-        <p role="status" className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-emerald-300" : "text-rose-300"}`}>
+        <p id={meldingId} role={resultaat.ok ? "status" : "alert"}
+          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-emerald-300" : "text-rose-300"}`}>
           {resultaat.bericht}
         </p>
       )}

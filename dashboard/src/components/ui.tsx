@@ -139,7 +139,7 @@ export function Melding({ soort, children }: { soort: "info" | "waarschuwing"; c
     ? ["border-orange-400/30 bg-orange-400/[0.07] text-orange-100", AlertTriangle]
     : ["border-sky-400/30 bg-sky-400/[0.07] text-sky-100", Info];
   return (
-    <div role={soort === "waarschuwing" ? "alert" : "status"} className={`mb-6 flex gap-3 rounded-xl border px-4 py-3 text-sm leading-relaxed ${kleur}`}>
+    <div className={`mb-6 flex gap-3 rounded-xl border px-4 py-3 text-sm leading-relaxed ${kleur}`}>
       <Icoon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div>{children}</div>
     </div>

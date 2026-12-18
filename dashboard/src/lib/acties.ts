@@ -1,6 +1,6 @@
 "use server";
 
-import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
@@ -81,12 +81,12 @@ export async function slaFunctiesOp(_: ActieResultaat, fd: FormData): Promise<Ac
 export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const waarden: Record<string, unknown> = {};
-    for (const k of Object.keys(KANALEN)) waarden[`channel_${k}`] = parseDiscordId(tekst(fd, `channel_${k}`));
-    waarden.daily_update_time = parseUurMinuut(tekst(fd, "daily_update_time"));
-    waarden.reminder_minutes = geheelGetal(fd.get("reminder_minutes"), 5, 1440, "Herinnering");
-    waarden.sync_interval_minutes = geheelGetal(fd.get("sync_interval_minutes"), 15, 1440, "WOM-sync");
-    waarden.rank_check_interval_minutes = geheelGetal(fd.get("rank_check_interval_minutes"), 30, 10080, "Rank-check");
-    waarden.wom_group_id = geheelGetal(fd.get("wom_group_id"), 1, 10_000_000, "WOM-groep");
+    for (const k of Object.keys(KANALEN)) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
+    waarden.daily_update_time = opVeld("daily_update_time", () => parseUurMinuut(tekst(fd, "daily_update_time")));
+    waarden.reminder_minutes = opVeld("reminder_minutes", () => geheelGetal(fd.get("reminder_minutes"), 5, 1440, "Herinnering"));
+    waarden.sync_interval_minutes = opVeld("sync_interval_minutes", () => geheelGetal(fd.get("sync_interval_minutes"), 15, 1440, "WOM-sync"));
+    waarden.rank_check_interval_minutes = opVeld("rank_check_interval_minutes", () => geheelGetal(fd.get("rank_check_interval_minutes"), 30, 10080, "Rank-check"));
+    waarden.wom_group_id = opVeld("wom_group_id", () => geheelGetal(fd.get("wom_group_id"), 1, 10_000_000, "WOM-groep"));
     await zetInstellingen(waarden);
     await log("Kanalen en tijden opgeslagen", door);
     return ok("Kanalen en tijden opgeslagen.");
@@ -96,9 +96,9 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
 export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const waarden = {
-      ai_max_per_dag: geheelGetal(fd.get("ai_max_per_dag"), 0, 100_000, "AI-aanroepen per dag"),
-      ai_max_per_minuut: geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut"),
-      bingo_max_per_dag: geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid"),
+      ai_max_per_dag: opVeld("ai_max_per_dag", () => geheelGetal(fd.get("ai_max_per_dag"), 0, 100_000, "AI-aanroepen per dag")),
+      ai_max_per_minuut: opVeld("ai_max_per_minuut", () => geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut")),
+      bingo_max_per_dag: opVeld("bingo_max_per_dag", () => geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid")),
     };
     await zetInstellingen(waarden);
     await log(`AI-limieten opgeslagen: ${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, `
@@ -111,8 +111,10 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
   return beveiligd("/instellingen", async (door) => {
     const prefix = tekst(fd, "bot_prefix");
     const bijnaam = tekst(fd, "bot_bijnaam");
-    const probleem = controleerPrefix(prefix) ?? controleerBijnaam(bijnaam);
-    if (probleem) return fout(probleem);
+    const prefixFout = controleerPrefix(prefix);
+    if (prefixFout) return fout(prefixFout, "bot_prefix");
+    const bijnaamFout = controleerBijnaam(bijnaam);
+    if (bijnaamFout) return fout(bijnaamFout, "bot_bijnaam");
     await zetInstellingen({ bot_prefix: prefix, bot_bijnaam: bijnaam || null });
     await log(`Prefix '${prefix}' en bijnaam '${bijnaam || "—"}' opgeslagen`, door);
     return ok("Opgeslagen. De bot neemt het binnen een halve minuut over.");
@@ -122,8 +124,8 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
 export async function slaRankOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const naam = tekst(fd, "naam");
-    const velden: Record<string, unknown> = { discord_role_id: parseDiscordId(tekst(fd, "discord_role_id")) };
-    if (fd.has("min_days")) velden.min_days = geheelGetal(fd.get("min_days"), 0, 10000, "Dagen");
+    const velden: Record<string, unknown> = { discord_role_id: opVeld("discord_role_id", () => parseDiscordId(tekst(fd, "discord_role_id"))) };
+    if (fd.has("min_days")) velden.min_days = opVeld("min_days", () => geheelGetal(fd.get("min_days"), 0, 10000, "Dagen"));
     // min_days alleen voor automatische ranks; eind- en speciale ranks hebben geen tijdsgrens.
     const rijen = await schrijf<unknown[]>(db().from("rank_tiers").update(velden).eq("name", naam)
       .eq("is_auto", fd.has("min_days")).select("name"));

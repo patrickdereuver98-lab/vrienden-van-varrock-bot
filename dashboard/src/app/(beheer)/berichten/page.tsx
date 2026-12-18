@@ -71,7 +71,11 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
                   <div className="mt-4"><TemplateEditor key={gekozen.id} template={gekozen} /></div>
                   <ActieFormulier actie={verwijderTemplate} className="mt-6 border-t border-paneel-rand pt-4">
                     <input type="hidden" name="id" value={gekozen.id} />
-                    <Knop variant="gevaar">Template verwijderen</Knop>
+                    <Knop variant="gevaar" bevestig={{
+                      vraag: `Template ${gekozen.naam} verwijderen?`,
+                      uitleg: "Berichten die al in Discord staan, blijven staan. Het template zelf kun je niet terughalen.",
+                      ja: "Template verwijderen", nee: "Bewaren",
+                    }}>Template verwijderen</Knop>
                   </ActieFormulier>
                 </details>
               </Kaart>
