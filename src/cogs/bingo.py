@@ -19,7 +19,7 @@ from discord.ext import commands
 
 from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot, embed
-from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, kies_team
+from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES, BingoService, BingoStaat, Uitkomst
 from src.services.instellingen import Instellingen
 from src.services.wiki_iconen import WikiIconen
@@ -38,10 +38,20 @@ def _afbeelding(bericht: discord.Message) -> discord.Attachment | None:
     return None
 
 
+def telt_tekst(vakje: Vakje, item: str | None, stand: TegelStand | None, team: Team, staat: BingoStaat,
+               extra: str = "") -> str:
+    """'✅ Tegel 5 af' of, bij een tegel die meer nodig heeft, '✅ Black mask telt voor tegel 5 (2/3)'."""
+    nummer = f"tegel {vakje.positie + 1}"
+    if stand is None or stand.af:
+        stand_tekst = staat.voortgang(team.id).tekst()
+        return f"✅ **{vakje.naam}** ({nummer}) afgevinkt voor team {team.naam}{extra}. {stand_tekst}"
+    return f"✅ **{item or vakje.naam}** telt voor {nummer}, {vakje.naam}: {stand.tekst()} · team {team.naam}{extra}"
+
+
 def antwoord_tekst(u: Uitkomst, staat: BingoStaat) -> str:
     """Korte reactie onder een screenshot (Patrick leest Discord op mobiel)."""
     if u.soort == GOEDGEKEURD and u.vakje and u.team:
-        return f"✅ **{u.vakje.naam}** afgevinkt voor team {u.team.naam}. {staat.voortgang(u.team.id).tekst()}"
+        return telt_tekst(u.vakje, u.item, u.stand, u.team, staat)
     if u.soort == TWIJFEL:
         return f"🔎 Staff kijkt even mee: {u.reden}"
     return f"{REACTIE.get(u.soort, '❌')} {u.reden}"
@@ -102,7 +112,8 @@ class Bingo(commands.Cog):
                                 allowed_mentions=GEEN_MENTIONS, mention_author=False)
             reactie = REACTIE.get(uitkomst.soort, "❌")
             if uitkomst.soort == GOEDGEKEURD and uitkomst.vakje and uitkomst.team:
-                await self.bot.repo.log(f"🎯 Bingo: {uitkomst.vakje.naam} afgevinkt voor {uitkomst.team.naam} "
+                await self.bot.repo.log(f"🎯 Bingo: {uitkomst.item or uitkomst.vakje.naam} voor tegel "
+                                        f"{uitkomst.vakje.positie + 1} van {uitkomst.team.naam} "
                                         f"(door {bericht.author.display_name}, AI)")
         except Exception:
             log.exception("Bingo-screenshot verwerken mislukt")
@@ -133,8 +144,8 @@ class Bingo(commands.Cog):
             team = staat.team(str(inzending.get("team_id")))
             vakje = next((v for v in staat.vakjes if v.id == str(inzending.get("vakje_id"))), None)
             if inzending["status"] == GOEDGEKEURD and team and vakje:
-                tekst = (f"✅ **{vakje.naam}** afgevinkt voor team {team.naam} (goedgekeurd door staff). "
-                         f"{staat.voortgang(team.id).tekst()}")
+                tekst = telt_tekst(vakje, inzending.get("item"), staat.standen(team.id).get(vakje.id), team, staat,
+                                   " (goedgekeurd door staff)")
             else:
                 tekst, team = f"❌ Niet goedgekeurd door staff. {inzending.get('reden') or ''}".strip(), None
             await self._antwoord(staat, inzending.get("channel_id"), inzending.get("message_id"), tekst, team, inst)
@@ -151,6 +162,15 @@ class Bingo(commands.Cog):
                                     bestand=await self._kaartbestand(staat, team)) is None:
                 raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
         return f"{len(teams)} kaart(en) geplaatst."
+
+    async def lees_kaart(self, payload: dict) -> str:
+        """Opdracht `bingo_lezen`: Gemini stelt de tegels voor uit het geüploade kaartplaatje."""
+        bingo = await self.bot.repo.bingo(str(payload.get("bingo_id") or ""))
+        if bingo is None:
+            raise RuntimeError("bingo niet gevonden")
+        regels, twijfel = await self.service.lees_kaart(bingo)
+        extra = f", {twijfel} om te controleren" if twijfel else ""
+        return f"Voorstel klaar: {len(regels)} tegels{extra}. Bekijk het in het dashboard."
 
     # ------------------------------------------------------------------ commando's
     @commands.hybrid_group(name="bingo", description="PvM-bingo: kaart en stand", fallback="kaart",

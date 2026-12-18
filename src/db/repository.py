@@ -254,7 +254,7 @@ class Repository:
                         .order("positie").execute())
         teams = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
         inz = await (self.db.table("bingo_inzendingen")
-                     .select("id,team_id,vakje_id,status,naam,created_at,channel_id,message_id")
+                     .select("id,team_id,vakje_id,status,naam,item,aantal,created_at,channel_id,message_id")
                      .eq("bingo_id", bingo_id).neq("status", "afgekeurd").execute())
         return vakjes.data, teams.data, inz.data
 
@@ -273,6 +273,18 @@ class Repository:
 
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def zet_bingo_voorstel(self, bingo_id: str, voorstel: str) -> None:
+        await (self.db.table("bingos").update({"voorstel": voorstel, "updated_at": _nu_iso()})
+               .eq("id", bingo_id).execute())
+
+    async def download_bestand(self, pad: str) -> bytes | None:
+        """Bestand uit de privé-bucket `bingo` (bv. het kaartplaatje). None als het niet lukt."""
+        try:
+            return await self.db.storage.from_("bingo").download(pad)
+        except Exception as fout:
+            log.warning("Bestand %s niet geladen: %s", pad, type(fout).__name__)
+            return None
 
     async def upload_screenshot(self, pad: str, data: bytes, mime: str) -> bool:
         """Screenshot in de (privé) storage-bucket `bingo`; Discord-links verlopen na een dag."""

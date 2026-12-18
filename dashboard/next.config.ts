@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 // dus we gebruiken gewone dynamische rendering zonder Cache Components.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bingokaart-plaatjes worden via een server action geüpload (maximaal 3,5 MB, zie acties-bingo.ts).
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
     rules: {
       "*.css": {
