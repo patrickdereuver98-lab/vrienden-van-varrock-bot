@@ -22,8 +22,8 @@ export function EventFormulier() {
     <ActieFormulier actie={maakEvent} className="space-y-4">
       <fieldset className="flex gap-2">
         {(["BOTW", "SOTW"] as const).map((t) => (
-          <label key={t} className={`flex-1 cursor-pointer rounded-md border px-3 py-2 text-center text-sm ${
-            type === t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-slate-300"}`}>
+          <label key={t} className={`flex-1 cursor-pointer rounded-lg border px-3 py-2 text-center text-sm ${
+            type === t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst"}`}>
             <input type="radio" name="type" value={t} checked={type === t} onChange={() => { setType(t); setZoek(""); }} className="sr-only" />
             {t === "BOTW" ? "Boss of the Week" : "Skill of the Week"}
           </label>
@@ -42,7 +42,7 @@ export function EventFormulier() {
           size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined} defaultValue={opties[0]}>
           {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
         </select>
-        {!opties.length && <p className="mt-1 text-xs text-amber-300">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
+        {!opties.length && <p className="mt-1 text-xs text-orange-300">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

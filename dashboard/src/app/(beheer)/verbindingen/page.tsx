@@ -45,8 +45,8 @@ function CheckRegel({ check }: { check: Check }) {
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div>
-        <div className="font-medium text-slate-100">{check.naam}</div>
-        <div className="text-sm text-slate-400">{check.detail}</div>
+        <div className="font-medium text-tekst">{check.naam}</div>
+        <div className="text-sm text-tekst-2">{check.detail}</div>
       </div>
       <Badge soort={STAAT[check.staat]}>{check.staat}</Badge>
     </li>
@@ -101,26 +101,26 @@ export default async function VerbindingenPagina() {
         <Kaart titel="Taken starten" className="xl:col-span-2">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {TAKEN.map((t) => (
-              <ActieFormulier key={t.soort} actie={startOpdracht} className="flex flex-col rounded-md border border-paneel-rand p-4">
+              <ActieFormulier key={t.soort} actie={startOpdracht} className="flex flex-col rounded-lg border border-paneel-rand p-4">
                 <input type="hidden" name="soort" value={t.soort} />
                 <div className="font-medium text-white">{t.titel}</div>
-                <p className="mb-3 mt-1 flex-1 text-sm text-slate-400">{t.uitleg}</p>
+                <p className="mb-3 mt-1 flex-1 text-sm text-tekst-2">{t.uitleg}</p>
                 <div><Knop variant="secundair" uit={!online}>Starten</Knop></div>
               </ActieFormulier>
             ))}
           </div>
-          {!online && <p className="mt-3 text-sm text-amber-300">De bot is offline; taken starten kan zodra hij weer draait.</p>}
+          {!online && <p className="mt-3 text-sm text-orange-300">De bot is offline; taken starten kan zodra hij weer draait.</p>}
         </Kaart>
 
         <Kaart titel="Recente taken" className="xl:col-span-2">
           <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}>
             {opdrachten.map((o) => (
               <tr key={o.id}>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(o.created_at, "seconden")}</td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(o.created_at, "seconden")}</td>
                 <td>{LABEL[o.soort] ?? o.soort}</td>
-                <td className="text-slate-400">{o.aangevraagd_door ?? "—"}</td>
+                <td className="text-tekst-2">{o.aangevraagd_door ?? "—"}</td>
                 <td><Badge soort={STATUS_KLEUR[o.status]}>{o.status}</Badge></td>
-                <td className="whitespace-pre-wrap text-slate-300">{o.resultaat ?? ""}</td>
+                <td className="whitespace-pre-wrap text-tekst">{o.resultaat ?? ""}</td>
               </tr>
             ))}
           </Tabel>
@@ -130,10 +130,10 @@ export default async function VerbindingenPagina() {
           <Tabel koppen={["Start", "Soort", "Status", "Resultaat"]} leeg={!runs.length}>
             {runs.map((r) => (
               <tr key={r.id}>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(r.started_at, "kort")}</td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.started_at, "kort")}</td>
                 <td>{RUN_SOORTEN[r.kind] ?? r.kind}</td>
                 <td><Badge soort={r.status === "ok" ? "goed" : r.status === "fout" ? "fout" : "waarschuwing"}>{r.status}</Badge></td>
-                <td className="text-xs text-slate-400">{runDetails(r.details)}</td>
+                <td className="text-xs text-tekst-2">{runDetails(r.details)}</td>
               </tr>
             ))}
           </Tabel>

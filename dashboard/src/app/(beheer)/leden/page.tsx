@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -56,7 +57,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
       {geselecteerd && (
         <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
-          actie={<Link href={terug} className="text-sm text-slate-400 hover:text-white">Sluiten</Link>}>
+          actie={<Link href={terug} className="text-sm text-tekst-2 hover:text-white">Sluiten</Link>}>
           <ActieFormulier actie={werkLidBij} className="grid gap-4 sm:grid-cols-4 sm:items-end">
             <input type="hidden" name="id" value={geselecteerd.id} />
             <input type="hidden" name="rsn" value={geselecteerd.rsn ?? ""} />
@@ -70,13 +71,13 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                 {tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>
             </div>
-            <label className="flex items-center gap-2 text-sm text-slate-300">
+            <label className="flex items-center gap-2 text-sm text-tekst">
               <input type="checkbox" name="manual_override" defaultChecked={geselecteerd.manual_override} className="accent-goud" />
               Rank vastzetten (bot past niets meer aan)
             </label>
             <div><Knop>Opslaan</Knop></div>
           </ActieFormulier>
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-tekst-3">
             Een rankwijziging komt in de rankgeschiedenis. Ken de rank ook in-game toe; de Discord-rol volgt bij de
             volgende rank-check van de bot.
           </p>
@@ -104,13 +105,13 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                   <Link href={`/leden?${new URLSearchParams({ ...filterParams, bewerk: l.id })}`}
                     className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
                 </td>
-                <td>{l.current_rank ?? "—"}{l.manual_override && " 🔒"}</td>
+                <td>{l.current_rank ?? "—"}{l.manual_override && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}</td>
                 <td className="whitespace-nowrap">{l.joined_clan_at ? toonTijd(`${l.joined_clan_at}T12:00:00Z`, "datum") : "onbekend"}</td>
                 <td>{l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : "—"}</td>
-                <td className="whitespace-nowrap text-slate-400">
+                <td className="whitespace-nowrap text-tekst-2">
                   {volgende ? `${volgende.rank} op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}` : "—"}
                 </td>
-                <td className="text-slate-400">{l.discord_name ?? (l.discord_id ? "gekoppeld" : "—")}</td>
+                <td className="text-tekst-2">{l.discord_name ?? (l.discord_id ? "gekoppeld" : "—")}</td>
                 <td><Badge soort={STATUS[l.status]?.soort}>{STATUS[l.status]?.label ?? l.status}</Badge></td>
               </tr>
             );

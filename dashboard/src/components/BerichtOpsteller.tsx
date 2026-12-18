@@ -29,7 +29,7 @@ export function BerichtOpsteller({ template }: { template: Template }) {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-slate-400">Dit template heeft geen invulvelden.</p>
+            <p className="text-sm text-tekst-2">Dit template heeft geen invulvelden.</p>
           )}
           <div>
             <label className="label" htmlFor="kanaal">Kanaal</label>
@@ -37,7 +37,7 @@ export function BerichtOpsteller({ template }: { template: Template }) {
               {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
             </select>
           </div>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-tekst-2">
             {template.reacties.length
               ? `De bot zet ${template.reacties.length} reactie(s) onder het bericht, in deze volgorde.`
               : "Er komen geen reacties onder dit bericht."}
@@ -47,7 +47,7 @@ export function BerichtOpsteller({ template }: { template: Template }) {
         <div>
           <div className="label">Voorbeeld</div>
           <DiscordTekst tekst={tekst} reacties={template.reacties} />
-          <p className="mt-1 text-right text-xs text-slate-500">{tekst.length} / 2000</p>
+          <p className="mt-1 text-right text-xs text-tekst-3">{tekst.length} / 2000</p>
         </div>
       </div>
     </ActieFormulier>

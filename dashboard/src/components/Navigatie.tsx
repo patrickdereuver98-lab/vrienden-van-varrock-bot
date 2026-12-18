@@ -1,89 +1,112 @@
 "use client";
 
+import {
+  CalendarDays, Gauge, KeyRound, Megaphone, Menu, MessageSquareText, Plug, ScrollText, Settings, Trophy, Users, X,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-type Item = { href: string; label: string; icoon: string };
+type Item = { href: string; label: string; icoon: LucideIcon };
 
-// Gegroepeerd naar waar je voor komt: de clan (dagelijks), de bot (af en toe), beheer (admins).
-const GROEPEN: { titel: string; items: Item[] }[] = [
+const GROEPEN: { titel: string; items: Item[]; alleenAdmin?: boolean }[] = [
   {
     titel: "Clan",
     items: [
-      { href: "/", label: "Overzicht", icoon: "🏠" },
-      { href: "/leden", label: "Leden", icoon: "👥" },
-      { href: "/events", label: "Events", icoon: "📅" },
-      { href: "/winnaars", label: "Winnaars", icoon: "🏆" },
-      { href: "/berichten", label: "Berichten & polls", icoon: "📣" },
+      { href: "/", label: "Overzicht", icoon: Gauge },
+      { href: "/leden", label: "Leden", icoon: Users },
+      { href: "/events", label: "Events", icoon: CalendarDays },
+      { href: "/winnaars", label: "Winnaars", icoon: Trophy },
+      { href: "/berichten", label: "Berichten & polls", icoon: Megaphone },
     ],
   },
   {
     titel: "Bot",
     items: [
-      { href: "/teksten", label: "Teksten", icoon: "✏️" },
-      { href: "/instellingen", label: "Instellingen", icoon: "⚙️" },
-      { href: "/verbindingen", label: "Verbindingen & taken", icoon: "🔌" },
-      { href: "/logboek", label: "Logboek", icoon: "📜" },
+      { href: "/teksten", label: "Teksten", icoon: MessageSquareText },
+      { href: "/instellingen", label: "Instellingen", icoon: Settings },
+      { href: "/verbindingen", label: "Verbindingen & taken", icoon: Plug },
+      { href: "/logboek", label: "Logboek", icoon: ScrollText },
     ],
   },
+  { titel: "Beheer", alleenAdmin: true, items: [{ href: "/gebruikers", label: "Gebruikers", icoon: KeyRound }] },
 ];
 
-const GEBRUIKERS: Item = { href: "/gebruikers", label: "Gebruikers", icoon: "🔑" };
+function isActief(pad: string, href: string) {
+  return href === "/" ? pad === "/" : pad === href || pad.startsWith(`${href}/`);
+}
 
-export function Navigatie({ admin, wachtend }: { admin: boolean; wachtend: number }) {
-  const pad = usePathname();
-  const [open, setOpen] = useState(false);
-  // Sluit het menu zodra je naar een andere pagina gaat (state bijwerken tijdens render, zonder effect).
-  const [vorigPad, setVorigPad] = useState(pad);
-  if (pad !== vorigPad) { setVorigPad(pad); setOpen(false); }
-
-  const groepen = admin ? [...GROEPEN, { titel: "Beheer", items: [GEBRUIKERS] }] : GROEPEN;
-  const items = groepen.flatMap((g) => g.items);
-  const huidig = items.find((i) => (i.href === "/" ? pad === "/" : pad.startsWith(i.href)));
+function Lijst({ admin, wachtend, pad, opKies }: { admin: boolean; wachtend: number; pad: string; opKies?: () => void }) {
   return (
-    <>
-      {/* Telefoon: één knop met de huidige pagina; het menu klapt uit als raster. */}
-      <button
-        type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="hoofdmenu"
-        className="flex w-full items-center justify-between rounded-md border border-paneel-rand px-3 py-2.5 text-sm text-white lg:hidden"
-      >
-        <span className="flex items-center gap-2">
-          <span aria-hidden>{huidig?.icoon ?? "☰"}</span>{huidig?.label ?? "Menu"}
-          {admin && wachtend > 0 && !open && (
-            <span className="rounded-full bg-goud px-1.5 text-xs font-semibold text-black">{wachtend}</span>
-          )}
-        </span>
-        <span className="text-slate-400">{open ? "Sluiten ✕" : "Menu ☰"}</span>
-      </button>
-      <nav id="hoofdmenu" className={`${open ? "flex" : "hidden"} flex-col gap-3 lg:flex lg:gap-5`}>
-        {groepen.map((groep) => (
-          <div key={groep.titel}>
-            <div className="mb-1 px-3 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-500">{groep.titel}</div>
-            <div className="grid grid-cols-2 gap-1 lg:flex lg:flex-col">
-              {groep.items.map((item) => {
-                const actief = item === huidig;
-                return (
+    <div className="flex flex-col gap-6">
+      {GROEPEN.filter((g) => admin || !g.alleenAdmin).map((groep) => (
+        <div key={groep.titel}>
+          <div className="mb-2 px-3 text-xs font-medium text-tekst-3">{groep.titel}</div>
+          <ul className="flex flex-col gap-0.5">
+            {groep.items.map(({ href, label, icoon: Icoon }) => {
+              const actief = isActief(pad, href);
+              return (
+                <li key={href}>
                   <Link
-                    key={item.href} href={item.href} aria-current={actief ? "page" : undefined}
-                    className={`flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm transition ${
-                      actief ? "bg-goud/15 font-medium text-goud-licht" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    href={href} aria-current={actief ? "page" : undefined} onClick={opKies}
+                    className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
+                      actief ? "bg-white/[0.06] font-medium text-white" : "text-tekst-2 hover:bg-white/[0.04] hover:text-white"
                     }`}
                   >
-                    <span aria-hidden>{item.icoon}</span>
-                    <span className="leading-tight">{item.label}</span>
-                    {item === GEBRUIKERS && wachtend > 0 && (
-                      <span className="ml-auto rounded-full bg-goud px-1.5 text-xs font-semibold text-black" title="Openstaande aanvragen">
-                        {wachtend}
+                    {actief && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-goud" />}
+                    <Icoon aria-hidden className={`size-4 shrink-0 ${actief ? "text-goud" : "text-tekst-3 group-hover:text-tekst-2"}`} />
+                    {label}
+                    {href === "/gebruikers" && wachtend > 0 && (
+                      <span className="ml-auto rounded-full bg-goud px-1.5 text-xs font-semibold text-black">
+                        {wachtend}<span className="sr-only"> openstaande aanvragen</span>
                       </span>
                     )}
                   </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Zijbalk op desktop, uitklapmenu op mobiel. */
+export function Navigatie({ admin, wachtend, kop, voet }: {
+  admin: boolean; wachtend: number; kop: React.ReactNode; voet: React.ReactNode;
+}) {
+  const pad = usePathname();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <div className="flex items-center justify-between border-b border-paneel-rand bg-paneel px-4 py-3 lg:hidden">
+        {kop}
+        <button
+          type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="mobiel-menu"
+          className="relative rounded-lg p-2 text-tekst-2 hover:bg-white/5 hover:text-white"
+        >
+          {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
+          <span className="sr-only">{open ? "Menu sluiten" : "Menu openen"}</span>
+          {!open && wachtend > 0 && admin && <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-goud" />}
+        </button>
+      </div>
+      {open && (
+        <nav id="mobiel-menu" aria-label="Hoofdmenu" className="border-b border-paneel-rand bg-paneel px-3 pb-4 pt-3 lg:hidden">
+          <Lijst admin={admin} wachtend={wachtend} pad={pad} opKies={() => setOpen(false)} />
+          <div className="mt-6 border-t border-paneel-rand px-3 pt-4">{voet}</div>
+        </nav>
+      )}
+
+      <aside className="hidden border-r border-paneel-rand bg-paneel lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col">
+        <div className="px-5 pb-6 pt-5">{kop}</div>
+        <nav aria-label="Hoofdmenu" className="flex-1 overflow-y-auto px-3">
+          <Lijst admin={admin} wachtend={wachtend} pad={pad} />
+        </nav>
+        <div className="border-t border-paneel-rand px-5 py-4">{voet}</div>
+      </aside>
     </>
   );
 }

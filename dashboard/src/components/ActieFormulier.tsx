@@ -11,15 +11,11 @@ export function Knop({ children, variant = "primair", naam, waarde, uit }: {
   children: ReactNode; variant?: "primair" | "secundair" | "gevaar"; naam?: string; waarde?: string; uit?: boolean;
 }) {
   const { pending } = useFormStatus();
-  const stijl = {
-    primair: "bg-goud text-black hover:bg-goud-licht",
-    secundair: "border border-paneel-rand text-slate-200 hover:border-goud hover:text-white",
-    gevaar: "bg-rose-600 text-white hover:bg-rose-500",
-  }[variant];
+  const stijl = { primair: "knop-primair", secundair: "knop-secundair", gevaar: "knop-gevaar" }[variant];
   return (
     <button
       type="submit" name={naam} value={waarde} disabled={pending || uit}
-      className={`rounded-md px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${stijl}`}
+      className={stijl}
     >
       {pending ? "Bezig…" : children}
     </button>

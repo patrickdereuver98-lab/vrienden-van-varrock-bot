@@ -52,8 +52,8 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
           <Tabel koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!winnaars.length}>
             {winnaars.map((w, i) => (
               <tr key={i}>
-                <td className="whitespace-nowrap text-slate-400">{toonTijd(w.geeindigd_op, "datum")}</td>
-                <td><span className="text-xs text-slate-400">[{w.event_type}]</span> {w.event_titel}</td>
+                <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
+                <td><span className="text-xs text-tekst-2">[{w.event_type}]</span> {w.event_titel}</td>
                 <td>{metricLabel(w.metric)}</td><td>{MEDAILLE[w.positie] ?? w.positie}</td>
                 <td className="font-medium">{w.rsn}</td>
                 <td>{formatteerGetal(w.gained)} {w.event_type === "BOTW" ? "kills" : "XP"}</td>

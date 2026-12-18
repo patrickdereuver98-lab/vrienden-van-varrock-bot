@@ -35,9 +35,9 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
         <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}>
           {regels.map((r) => (
             <tr key={r.id}>
-              <td className="whitespace-nowrap text-slate-400">{toonTijd(r.created_at, "seconden")}</td>
+              <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.created_at, "seconden")}</td>
               <td><Badge soort={NIVEAUS[r.niveau]}>{r.niveau}</Badge></td>
-              <td className="text-slate-400">{r.bron}</td>
+              <td className="text-tekst-2">{r.bron}</td>
               <td className="whitespace-pre-wrap">{r.bericht}</td>
             </tr>
           ))}

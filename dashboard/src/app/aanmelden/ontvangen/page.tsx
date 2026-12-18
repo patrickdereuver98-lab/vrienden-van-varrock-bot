@@ -17,7 +17,7 @@ export default async function AanvraagOntvangen({ searchParams }: { searchParams
           {geldig ? <>Je account <strong className="text-white">{naam}</strong> is aangemaakt</> : "Je account is aangemaakt"}{" "}
           en wacht op goedkeuring van een admin.
         </p>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-tekst-2">
           Zodra je bent goedgekeurd, log je in met je gebruikersnaam en wachtwoord.
         </p>
         <Link href="/login" className="inline-block rounded-md bg-goud px-4 py-2 text-sm font-medium text-black hover:bg-goud-licht">

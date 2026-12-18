@@ -23,11 +23,11 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
     <section className="rounded-lg border border-paneel-rand bg-paneel p-5">
       <div className="mb-1 flex items-center justify-between gap-2">
         <h2 className="font-semibold text-white">{definitie.titel}</h2>
-        <span className="text-xs text-slate-500">{info}</span>
+        <span className="text-xs text-tekst-3">{info}</span>
       </div>
-      <p className="mb-3 text-sm text-slate-400">{definitie.uitleg}</p>
+      <p className="mb-3 text-sm text-tekst-2">{definitie.uitleg}</p>
       {definitie.placeholders.length > 0 && (
-        <p className="mb-3 flex flex-wrap gap-1 text-xs text-slate-400">
+        <p className="mb-3 flex flex-wrap gap-1 text-xs text-tekst-2">
           Invullen:
           {definitie.placeholders.map((p) => (
             <button key={p} type="button" onClick={() => setInhoud((t) => `${t}{${p}}`)}
@@ -39,15 +39,15 @@ export function TekstEditor({ definitie, huidig, aangepast, info }: {
         <input type="hidden" name="key" value={definitie.key} />
         <textarea name="inhoud" value={inhoud} onChange={(e) => setInhoud(e.target.value)} maxLength={limiet} rows={8}
           className="veld font-mono" aria-label={definitie.titel} />
-        <div className="mt-1 text-right text-xs text-slate-500">{inhoud.length} / {limiet}</div>
+        <div className="mt-1 text-right text-xs text-tekst-3">{inhoud.length} / {limiet}</div>
         {onbekend.length > 0 && (
-          <p className="mt-2 text-sm text-amber-300">
+          <p className="mt-2 text-sm text-orange-300">
             Deze placeholders kent de bot niet en blijven letterlijk staan: {onbekend.map((p) => `{${p}}`).join(", ")}
           </p>
         )}
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-slate-400 hover:text-white">Voorbeeld</summary>
-          <p className="mt-2 whitespace-pre-wrap rounded-md bg-achtergrond p-3 text-slate-200">
+          <summary className="cursor-pointer text-tekst-2 hover:text-white">Voorbeeld</summary>
+          <p className="mt-2 whitespace-pre-wrap rounded-lg bg-achtergrond p-3 text-tekst">
             {vulIn(inhoud, VOORBEELD, limiet)}
           </p>
         </details>

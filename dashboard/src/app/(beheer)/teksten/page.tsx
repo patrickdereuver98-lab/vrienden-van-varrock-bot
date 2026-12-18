@@ -47,7 +47,7 @@ export default async function TekstenPagina() {
         {GROEPEN.map((g) => (
           <section key={g.groep}>
             <h2 className="text-lg font-semibold text-white">{g.titel}</h2>
-            <p className="mb-4 mt-1 max-w-3xl text-sm text-slate-400">{g.uitleg}</p>
+            <p className="mb-4 mt-1 max-w-3xl text-sm text-tekst-2">{g.uitleg}</p>
             <Editors lijst={DEFINITIES.filter((d) => d.groep === g.groep)} opgeslagen={opgeslagen} />
           </section>
         ))}

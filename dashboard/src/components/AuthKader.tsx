@@ -9,7 +9,7 @@ export function AuthKader({ uitleg, children }: { uitleg: string; children: Reac
         <div className="mb-6 text-center">
           <Image src="/logo.png" alt="" width={138} height={160} priority className="mx-auto h-20 w-auto" />
           <h1 className="mt-2 text-xl font-semibold text-white">VvV-bot beheer</h1>
-          <p className="mt-1 text-sm text-slate-400">{uitleg}</p>
+          <p className="mt-1 text-sm text-tekst-2">{uitleg}</p>
         </div>
         {children}
       </div>

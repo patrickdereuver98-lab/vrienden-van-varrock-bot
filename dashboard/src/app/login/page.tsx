@@ -21,13 +21,13 @@ export default async function LoginPagina({ searchParams }: { searchParams: Prom
   const melding = MELDINGEN[(await searchParams).melding ?? ""];
   return (
     <AuthKader uitleg="Alleen voor goedgekeurde beheerders van Vrienden van Varrock.">
-      {melding && <p role="status" className="mb-4 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm text-sky-200">{melding}</p>}
+      {melding && <p role="status" className="mb-4 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm text-sky-200">{melding}</p>}
       <form action={inloggenMetDiscord}>
-        <button className="flex w-full items-center justify-center gap-2 rounded-md bg-[#5865F2] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#4752c4]">
+        <button className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5865F2] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#4752c4]">
           Inloggen met Discord
         </button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-xs text-slate-500">
+      <div className="my-5 flex items-center gap-3 text-xs text-tekst-3">
         <span className="h-px flex-1 bg-paneel-rand" />of met gebruikersnaam<span className="h-px flex-1 bg-paneel-rand" />
       </div>
       <ActieFormulier actie={inloggen} className="space-y-4">
@@ -42,12 +42,12 @@ export default async function LoginPagina({ searchParams }: { searchParams: Prom
         <Knop>Inloggen</Knop>
       </ActieFormulier>
       <div className="mt-6 border-t border-paneel-rand pt-5 text-center">
-        <p className="mb-3 text-sm text-slate-400">Nog geen account?</p>
+        <p className="mb-3 text-sm text-tekst-2">Nog geen account?</p>
         <Link href="/aanmelden"
-          className="block w-full rounded-md border border-goud/60 px-4 py-2 text-sm font-medium text-goud-licht transition hover:border-goud hover:bg-goud/10">
+          className="block w-full rounded-lg border border-goud/60 px-4 py-2 text-sm font-medium text-goud-licht transition hover:border-goud hover:bg-goud/10">
           Account aanmaken
         </Link>
-        <p className="mt-2 text-xs text-slate-500">Een admin keurt je aanvraag goed voordat je erin kunt.</p>
+        <p className="mt-2 text-xs text-tekst-3">Een admin keurt je aanvraag goed voordat je erin kunt.</p>
       </div>
     </AuthKader>
   );
