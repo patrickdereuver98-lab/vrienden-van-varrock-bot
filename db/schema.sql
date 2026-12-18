@@ -269,6 +269,13 @@ insert into public.bot_settings (key, value) values
     ('feature_ai_teksten',      'true'::jsonb)
 on conflict (key) do nothing;
 
+-- Grenzen voor Gemini (0 = geen grens); de bot houdt `ai_gebruik` zelf bij.
+insert into public.bot_settings (key, value) values
+    ('ai_max_per_dag',          '18'::jsonb),
+    ('ai_max_per_minuut',       '4'::jsonb),
+    ('bingo_max_per_dag',       '30'::jsonb)
+on conflict (key) do nothing;
+
 do $$ begin
     execute 'create or replace trigger bot_texts_updated_at before update on public.bot_texts
              for each row execute function public.zet_updated_at()';

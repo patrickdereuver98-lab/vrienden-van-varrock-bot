@@ -42,6 +42,7 @@ class VvvBot(commands.Bot):
         # Eén demper voor alle WOM-storingsmeldingen (sync én events): hooguit één melding per uur.
         self.wom_demper = Demper()
         self.gemini = gemini
+        self._ai_hersteld = False
         self.gestart_op = datetime.now(timezone.utc)
 
     async def setup_hook(self) -> None:
@@ -107,7 +108,20 @@ class VvvBot(commands.Bot):
 
     # ------------------------------------------------------------------ hulpfuncties
     async def instellingen(self) -> Instellingen:
-        return await self.repo.instellingen()
+        inst = await self.repo.instellingen()
+        # De AI-grenzen uit het dashboard gelden direct voor elke volgende aanroep.
+        self.gemini.budget.stel_in(inst.ai_max_per_dag, inst.ai_max_per_minuut)
+        if not self._ai_hersteld:
+            self.gemini.budget.herstel(inst.ai_gebruik, datetime.now(timezone.utc))
+            self._ai_hersteld = True
+        return inst
+
+    async def bewaar_ai_gebruik(self) -> None:
+        """Teller van vandaag opslaan (overleeft een herstart en is zichtbaar in het dashboard)."""
+        budget = self.gemini.budget
+        if budget.gewijzigd:
+            budget.gewijzigd = False
+            await self.repo.zet_instelling("ai_gebruik", budget.stand())
 
     def guild(self) -> discord.Guild | None:
         if self.config.discord_guild_id:

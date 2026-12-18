@@ -25,6 +25,7 @@ foutmeldingen, testnamen én git-commits. OSRS-termen (99, max, KC, XP, boss) bl
 ## AI-regels
 - Model `gemini-2.5-flash` via `GeminiWriter`; altijd een verzorgde fallback-tekst als Gemini faalt of geen key heeft.
 - **Deterministisch eerst:** ranks, scores, winnaars, tijden en deduplicatie berekent Python/SQL. Gemini krijgt alleen de feiten en schrijft tekst.
+- **Budget:** elke Gemini-aanroep gaat langs `AiBudget` (`services/ai_budget.py`): grens per dag (Pacific-dag, zoals Google telt) en per minuut, instelbaar als `ai_max_per_dag`/`ai_max_per_minuut` (0 = geen grens). Op = terugval, net als bij een fout. De teller staat in `bot_settings.ai_gebruik` (taken-ronde slaat hem op). Bingo heeft daarnaast `bingo_max_per_dag` per lid (Nederlandse dag), gecheckt vóór opslaan en vóór Gemini.
 - Log AI-aanroepen samengevat (functie, model, status, lengte). Nooit keys, prompts of ruwe data loggen.
 - Teksten volgen `.agents/skills/humanizer` en `.agents/skills/vvv-osrs-copy`.
 

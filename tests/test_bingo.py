@@ -242,3 +242,54 @@ async def test_service_zonder_team():
     staat = BingoStaat({"id": "b1", "grootte": 2}, VAKJES, TEAMS)
     u = await _verwerk(BingoService(NepRepo(), NepGemini(None)), staat)
     assert u.soort == "geen_team"
+
+
+# ---------------------------------------------------------------------------
+# Limiet per lid per dag
+# ---------------------------------------------------------------------------
+
+def test_dagstart_is_nederlandse_middernacht_in_utc():
+    from datetime import datetime, timezone
+
+    from src.services.bingo_engine import dagstart
+    nu = datetime(2026, 12, 18, 13, 0, tzinfo=timezone.utc)
+    assert dagstart(nu) == datetime(2026, 12, 17, 23, 0, tzinfo=timezone.utc)  # wintertijd
+    zomer = datetime(2026, 7, 1, 0, 30, tzinfo=timezone.utc)  # 02:30 in Amsterdam
+    assert dagstart(zomer) == datetime(2026, 6, 30, 22, 0, tzinfo=timezone.utc)
+
+
+def test_limiet_tekst():
+    from src.services.bingo_engine import limiet_tekst
+    assert limiet_tekst(29, 30) is None
+    assert "30 screenshots" in limiet_tekst(30, 30)
+    assert limiet_tekst(500, 0) is None  # 0 = geen grens
+
+
+class TelRepo(NepRepo):
+    def __init__(self, aantal):
+        super().__init__()
+        self.aantal = aantal
+
+    async def aantal_inzendingen(self, _bingo_id, discord_id, sinds):
+        assert discord_id == "5" and sinds
+        return self.aantal
+
+
+async def _verwerk_met_limiet(repo, gemini):
+    service = BingoService(repo, gemini)
+    staat = await service.staat({"id": "b1", "titel": "Test", "grootte": 2})
+    return await service.verwerk(staat, data=b"x", mime="image/png", discord_id="5", naam="Jan", rol_ids=[],
+                                 channel_id="10", message_id="20", max_per_dag=30)
+
+
+async def test_verwerk_weigert_boven_de_limiet_zonder_ai():
+    repo, gemini = TelRepo(30), NepGemini(None)
+    u = await _verwerk_met_limiet(repo, gemini)
+    assert u.soort == "limiet"
+    assert gemini.opdrachten == [] and repo.inzendingen == {}
+
+
+async def test_verwerk_onder_de_limiet_gaat_gewoon_door():
+    repo, gemini = TelRepo(29), NepGemini(None)
+    u = await _verwerk_met_limiet(repo, gemini)
+    assert u.soort == TWIJFEL and len(gemini.opdrachten) == 1

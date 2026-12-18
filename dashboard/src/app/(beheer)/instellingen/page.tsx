@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Kaart, PaginaKop, Tabel } from "@/components/ui";
-import { slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
+import { slaAiLimietenOp, slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { BOT, FEATURES, KANALEN } from "@/lib/domein/instellingen";
@@ -21,14 +21,26 @@ function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: string;
   );
 }
 
-function Getal({ naam, label, waarde, min, max }: { naam: string; label: string; waarde: unknown; min: number; max: number }) {
+function Getal({ naam, label, waarde, min, max, standaard, uitleg }: {
+  naam: string; label: string; waarde: unknown; min: number; max: number; standaard?: number; uitleg?: string;
+}) {
+  const getal = typeof waarde === "number" ? waarde : Number(waarde ?? standaard ?? min) || (standaard ?? min);
   return (
     <div>
       <label className="label" htmlFor={naam}>{label}</label>
       <input id={naam} name={naam} type="number" min={min} max={max} required
-        defaultValue={Math.min(max, Math.max(min, Number(waarde) || min))} className="veld" />
+        defaultValue={Math.min(max, Math.max(min, getal))} className="veld" />
+      {uitleg && <p className="mt-1 text-xs text-tekst-3">{uitleg}</p>}
     </div>
   );
+}
+
+/** "Vandaag 7 van 18" uit de teller die de bot in `ai_gebruik` bijhoudt. */
+function aiGebruikTekst(gebruik: unknown): string {
+  if (!gebruik || typeof gebruik !== "object") return "Nog geen AI-aanroepen geteld.";
+  const g = gebruik as { dag?: string; aantal?: number; max?: number };
+  const max = g.max ? ` van ${g.max}` : "";
+  return `Gebruikt op ${g.dag ?? "?"} (Amerikaanse dag, zoals Google telt): ${g.aantal ?? 0}${max}.`;
 }
 
 export default async function InstellingenPagina() {
@@ -68,6 +80,23 @@ export default async function InstellingenPagina() {
                 Bijvoorbeeld <code>{s("bot_prefix") || BOT.prefix_standaard}status</code>. Slash-commando&apos;s blijven ook werken.
               </p>
             </div>
+            <Knop>Opslaan</Knop>
+          </ActieFormulier>
+        </Kaart>
+
+        <Kaart titel="AI-limieten (Gemini)">
+          <p className="mb-4 text-xs text-tekst-3">
+            Geldt voor alle AI samen: felicitaties, eventberichten, welkom én bingo-screenshots. Is het op, dan gebruikt de
+            bot de vaste teksten en beoordeelt de staff de bingo-screenshots. Bekijk je echte quotum in Google AI Studio.
+            0 = geen grens. {aiGebruikTekst(inst.ai_gebruik)}
+          </p>
+          <ActieFormulier actie={slaAiLimietenOp} className="space-y-4">
+            <Getal naam="ai_max_per_dag" label="AI-aanroepen per dag (totaal)" waarde={inst.ai_max_per_dag}
+              standaard={18} min={0} max={100_000} uitleg="Gratis laag van gemini-2.5-flash: 20 per dag." />
+            <Getal naam="ai_max_per_minuut" label="AI-aanroepen per minuut" waarde={inst.ai_max_per_minuut}
+              standaard={4} min={0} max={1000} uitleg="Gratis laag: 5 per minuut." />
+            <Getal naam="bingo_max_per_dag" label="Bingo-screenshots per lid per dag" waarde={inst.bingo_max_per_dag}
+              standaard={30} min={0} max={1000} />
             <Knop>Opslaan</Knop>
           </ActieFormulier>
         </Kaart>

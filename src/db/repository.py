@@ -264,6 +264,13 @@ class Repository:
             velden, on_conflict="bingo_id,hash", ignore_duplicates=True).execute()
         return res.data[0] if res.data else None
 
+    async def aantal_inzendingen(self, bingo_id: str, discord_id: str, sinds_iso: str) -> int:
+        """Hoeveel screenshots een lid sinds `sinds_iso` in deze bingo instuurde (alle statussen)."""
+        res = await (self.db.table("bingo_inzendingen").select("id", count="exact", head=True)
+                     .eq("bingo_id", bingo_id).eq("discord_id", discord_id).gte("created_at", sinds_iso)
+                     .execute())
+        return res.count or 0
+
     async def inzending(self, inzending_id: str) -> dict[str, Any] | None:
         res = await self.db.table("bingo_inzendingen").select("*").eq("id", inzending_id).limit(1).execute()
         return res.data[0] if res.data else None
