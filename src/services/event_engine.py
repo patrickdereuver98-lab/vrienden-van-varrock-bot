@@ -33,10 +33,10 @@ AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
 
 
 class TriggerSoort(str, Enum):
+    """De berichten die een event in Discord plaatst. Meer niet: de tussenstand is één
+    live bericht dat steeds wordt bijgewerkt en telt hier dus niet als melding."""
     AANKONDIGING = "aankondiging"
     HERINNERING_START = "herinnering_start"
-    START = "start"
-    DAGELIJKSE_UPDATE = "dagelijkse_update"
     HERINNERING_EINDE = "herinnering_einde"
     EINDE = "einde"
 
@@ -45,6 +45,9 @@ class TriggerSoort(str, Enum):
 class Trigger:
     soort: TriggerSoort
     dedupe_sleutel: str
+    # Herinneringen die deze melding overbodig maakt (een late aankondiging vervangt een
+    # herinnering waarvan het moment al is aangebroken). Die gelden daarna als verstuurd.
+    dekt: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,55 +131,47 @@ def bepaal_triggers(
     nu: datetime,
     al_verstuurd: set[str],
     herinnering_minuten: int = 60,
-    dagelijkse_tijd: time = time(10, 0),
-    tz_naam: str = "Europe/Amsterdam",
 ) -> list[Trigger]:
-    """Welke meldingen moeten nu (nog) verstuurd worden voor dit event?
+    """Welke berichten moeten nu (nog) geplaatst worden voor dit event?
 
-    Elke trigger heeft een unieke dedupe-sleutel; wat in `al_verstuurd` zit
-    wordt overgeslagen. Verouderde herinneringen (bijv. na downtime) worden
-    niet alsnog verstuurd als het moment al voorbij is.
+    Per event zijn dat er hooguit vier: aankondiging, herinnering voor de start,
+    herinnering voor het einde en de uitslag. Elke trigger heeft een unieke
+    dedupe-sleutel; wat in `al_verstuurd` zit wordt overgeslagen. Verouderde
+    herinneringen (bijv. na downtime) worden niet alsnog verstuurd.
     """
     if event.status in AFGESLOTEN:
         return []
 
-    tz = ZoneInfo(tz_naam)
     venster = timedelta(minutes=herinnering_minuten)
     triggers: list[Trigger] = []
 
-    def voeg_toe(soort: TriggerSoort, extra: str = "") -> None:
-        k = sleutel(event.id, soort, extra)
-        if k not in al_verstuurd:
+    def nodig(soort: TriggerSoort) -> str | None:
+        k = sleutel(event.id, soort)
+        return None if k in al_verstuurd else k
+
+    herinneringen = []
+    if event.starts_at - venster <= nu < event.starts_at:
+        herinneringen.append(TriggerSoort.HERINNERING_START)
+    if event.ends_at - venster <= nu < event.ends_at:
+        herinneringen.append(TriggerSoort.HERINNERING_EINDE)
+
+    # Aankondiging + Discord-agenda-item: zodra het event bestaat (ook als het via het
+    # dashboard is aangemaakt), zolang het nog niet voorbij is. Komt de aankondiging pas
+    # binnen een herinneringsvenster, dan vervangt ze die herinnering (geen twee berichten).
+    aankondiging = nodig(TriggerSoort.AANKONDIGING) if nu < event.ends_at else None
+    if aankondiging:
+        gedekt = tuple(k for k in (nodig(s) for s in herinneringen) if k)
+        return [Trigger(TriggerSoort.AANKONDIGING, aankondiging, gedekt)]
+
+    for soort in herinneringen:
+        k = nodig(soort)
+        if k:
             triggers.append(Trigger(soort, k))
 
-    # Aankondiging + Discord-agenda-item: zodra het event bestaat (ook als het
-    # via het dashboard is aangemaakt), zolang het nog niet voorbij is.
-    if nu < event.ends_at:
-        voeg_toe(TriggerSoort.AANKONDIGING)
-
-    # 1 uur (instelbaar) voor start
-    if event.starts_at - venster <= nu < event.starts_at:
-        voeg_toe(TriggerSoort.HERINNERING_START)
-
-    # Start
-    if event.starts_at <= nu < event.ends_at:
-        voeg_toe(TriggerSoort.START)
-
-    # Dagelijkse tussenstand: na de dagelijkse tijd, niet op de startdag vóór
-    # er iets te melden valt, en niet binnen het laatste-uur-venster.
-    if event.starts_at <= nu < event.ends_at - venster:
-        lokaal_nu = nu.astimezone(tz)
-        update_moment = datetime.combine(lokaal_nu.date(), dagelijkse_tijd, tzinfo=tz)
-        if lokaal_nu >= update_moment and update_moment.astimezone(timezone.utc) > event.starts_at:
-            voeg_toe(TriggerSoort.DAGELIJKSE_UPDATE, lokaal_nu.date().isoformat())
-
-    # Laatste uur
-    if event.ends_at - venster <= nu < event.ends_at:
-        voeg_toe(TriggerSoort.HERINNERING_EINDE)
-
-    # Einde
     if nu >= event.ends_at:
-        voeg_toe(TriggerSoort.EINDE)
+        k = nodig(TriggerSoort.EINDE)
+        if k:
+            triggers.append(Trigger(TriggerSoort.EINDE, k))
 
     return triggers
 

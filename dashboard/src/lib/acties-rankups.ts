@@ -3,7 +3,8 @@
 import { beveiligd, fout, log, ok, schrijf, type ActieResultaat } from "@/lib/actie-hulp";
 import { db } from "@/lib/supabase/admin";
 
-/** Vinkt een of meer rank-ups af (in-game gegeven); de bot zet daarna ✅ onder de Discord-berichten. */
+/** Vinkt een of meer rank-ups af (in-game gegeven). De bot zet ✅ onder een dagbericht in Discord
+ *  zodra alle rank-ups in dat bericht zijn afgevinkt. */
 export async function vinkRankupsAf(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/rankups", async (door) => {
     const ids = [...new Set(fd.getAll("ids").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
@@ -17,6 +18,6 @@ export async function vinkRankupsAf(_: ActieResultaat, fd: FormData): Promise<Ac
     }));
     const n = rijen.length;
     await log(`${n} rank-up${n === 1 ? "" : "s"} afgevinkt`, door);
-    return ok(`${n} rank-up${n === 1 ? "" : "s"} afgevinkt. De bot zet binnen een minuut ✅ onder de berichten in Discord.`);
+    return ok(`${n} rank-up${n === 1 ? "" : "s"} afgevinkt. Staan alle rank-ups van een dagbericht afgevinkt, dan zet de bot binnen een minuut ✅ onder dat bericht in Discord.`);
   });
 }

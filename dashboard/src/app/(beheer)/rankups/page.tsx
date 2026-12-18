@@ -41,7 +41,7 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
   return (
     <>
       <PaginaKop titel="Rank-ups"
-        uitleg="Vink af wie zijn rank in-game heeft gekregen; de bot zet dan ✅ onder het bericht in Discord. Leden zien hun eigen stand met /mijnrank en de lijst met /rankups." />
+        uitleg="Vink af wie zijn rank in-game heeft gekregen; rank-ups staan per dag in één bericht in Discord en krijgen ✅ als alles van die dag is afgevinkt. Leden zien hun eigen stand met /mijnrank en de lijst met /rankups." />
       <div className="grid gap-6 xl:grid-cols-5">
         <Kaart titel={`Af te vinken (${meldingen.open.length})`} className="xl:col-span-3"
           uitleg="Rank-ups die de bot in Discord heeft gemeld en die nog in-game gegeven moeten worden.">

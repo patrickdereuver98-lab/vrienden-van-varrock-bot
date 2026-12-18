@@ -190,3 +190,47 @@ def komende_rankups_tekst(regels: list[KomendeRankup], max_regels: int = 20) -> 
     if len(regels) > max_regels:
         tekst.append(f"…en nog {len(regels) - max_regels}")
     return "\n".join(tekst)
+
+
+# ---------------------------------------------------------------------------
+# Rank-ups van de dag: één bericht per dag in #ranks
+# ---------------------------------------------------------------------------
+
+RANKUP_DAG_MAX_TEKENS = 4000  # embed-beschrijving mag 4096 tekens zijn
+
+
+def rankup_dag_regels(opgeslagen: object, vandaag: date, kanaal_id: int | str | None,
+                      nieuw: list[str]) -> tuple[list[str], str | None]:
+    """Regels voor het rank-up-bericht van vandaag en het bericht dat bewerkt moet worden.
+
+    `opgeslagen` is wat de bot bewaarde over het bericht van de laatste rank-up-dag
+    ({"datum", "kanaal", "bericht", "regels"}). Is dat van vandaag en in hetzelfde kanaal,
+    dan komen de nieuwe rank-ups erbij en wordt dat bericht bewerkt (bericht-ID terug).
+    Anders begint een nieuw bericht (None).
+    """
+    if (isinstance(opgeslagen, dict) and opgeslagen.get("datum") == vandaag.isoformat()
+            and kanaal_id and str(opgeslagen.get("kanaal")) == str(kanaal_id) and opgeslagen.get("bericht")
+            and isinstance(opgeslagen.get("regels"), list)):
+        return [str(r) for r in opgeslagen["regels"]] + nieuw, str(opgeslagen["bericht"])
+    return list(nieuw), None
+
+
+def rankup_dag_tekst(regels: list[str], max_tekens: int = RANKUP_DAG_MAX_TEKENS) -> str:
+    """Alle regels onder elkaar; past het niet in één embed, dan een telling aan het eind."""
+    uit: list[str] = []
+    lengte = 0
+    for i, r in enumerate(regels):
+        rest = len(regels) - i
+        if lengte + len(r) + 1 > max_tekens - 40:
+            uit.append(f"…en nog {rest} (zie het dashboard bij Rank-ups)")
+            break
+        uit.append(r)
+        lengte += len(r) + 1
+    return "\n".join(uit)
+
+
+def rankup_dag_titel(vandaag: date, aantal: int) -> str:
+    maanden = ("januari", "februari", "maart", "april", "mei", "juni", "juli",
+               "augustus", "september", "oktober", "november", "december")
+    woord = "rank-up" if aantal == 1 else "rank-ups"
+    return f"⬆️ {aantal} {woord} op {vandaag.day} {maanden[vandaag.month - 1]}"

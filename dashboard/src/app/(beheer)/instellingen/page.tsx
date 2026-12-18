@@ -150,10 +150,6 @@ export default async function InstellingenPagina() {
                     placeholder="Kanaal-ID" className="veld font-mono" />
                 </div>
               ))}
-              <div>
-                <label className="label" htmlFor="daily_update_time">Dagelijkse event-tussenstand (UU:MM)</label>
-                <input id="daily_update_time" name="daily_update_time" defaultValue={s("daily_update_time") || "10:00"} className="veld" />
-              </div>
               <Getal naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
               <Getal naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
               <Getal naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />

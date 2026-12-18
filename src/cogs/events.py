@@ -1,4 +1,10 @@
-"""BOTW/SOTW-events: plannen, Discord-agenda, herinneringen, tussenstanden en uitslag."""
+"""BOTW/SOTW-events: plannen, Discord-agenda, herinneringen, live stand en uitslag.
+
+Zo min mogelijk berichten in Discord. Per event plaatst de bot alleen:
+1. de aankondiging (bij aanmaken), 2. een herinnering voor de start,
+3. één live stand die steeds wordt bewerkt, 4. een herinnering voor het einde en
+5. de uitslag met prijzen. Annuleren bewerkt de aankondiging in plaats van een nieuw bericht.
+"""
 
 from __future__ import annotations
 
@@ -78,7 +84,7 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
-        # Laatst opgehaalde stand per event, zodat een tussenstand of /event stand vlak na
+        # Laatst opgehaalde stand per event, zodat een herinnering of /event stand vlak na
         # een live-update geen tweede WOM-verzoek kost.
         self._standen: dict[str, tuple[datetime, Stand]] = {}
         self._concepten_gecheckt: datetime | None = None
@@ -281,12 +287,12 @@ class Events(commands.Cog):
                                        instellingen=inst)
         if bericht:
             await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
-            await self.bot.log_staff(f"📣 Event aangekondigd: [{ev.type}] {ev.title}", inst)
+            await self.bot.repo.log(f"📣 Event aangekondigd: [{ev.type}] {ev.title}")
         return bericht
 
     async def _annuleer(self, rij: dict, inst: Instellingen) -> None:
-        """Annuleer een event: status, Discord-agenda-item weg en (als het al
-        aangekondigd was) een bericht in #events."""
+        """Annuleer een event: status, Discord-agenda-item weg en de aankondiging (en een
+        eventuele live stand) bewerken naar 'gaat niet door'. Geen nieuw bericht."""
         await self.bot.repo.werk_event_bij(rij["id"], {"status": "geannuleerd"})
         guild = self.bot.guild()
         if guild and rij.get("discord_event_id"):
@@ -296,9 +302,30 @@ class Events(commands.Cog):
             except discord.HTTPException as fout:
                 await self.bot.log_staff(f"⚠️ Discord-agenda-item niet verwijderd: {fout}", inst,
                                          niveau="waarschuwing")
-        if rij.get("announce_message_id"):
-            await self.bot.stuur("events", f"❌ **{rij['title']}** gaat helaas niet door.", instellingen=inst)
-        await self.bot.log_staff(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}", inst)
+        weg = embed(f"❌ {rij['title']} gaat niet door", "Dit event is geannuleerd.")
+        for kanaal_sleutel, bericht_sleutel in ((None, "announce_message_id"),
+                                                ("stand_kanaal_id", "stand_bericht_id")):
+            if rij.get(bericht_sleutel):
+                await self._bewerk(rij.get(kanaal_sleutel) if kanaal_sleutel else inst.kanaal_voor("events"),
+                                   rij[bericht_sleutel], weg, losmaken=True)
+        await self.bot.repo.log(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}")
+
+    async def _bewerk(self, kanaal_id: int | str | None, bericht_id: str, e: discord.Embed,
+                      losmaken: bool = False) -> bool:
+        """Bewerk een eerder bericht van de bot. False als dat niet lukt (weg of geen rechten)."""
+        if not kanaal_id:
+            return False
+        kanaal = await self.bot._kanaal(int(kanaal_id))
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return False
+        try:
+            bericht = await kanaal.get_partial_message(int(bericht_id)).edit(content=None, embed=e)
+        except discord.HTTPException:
+            return False
+        if losmaken:
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.unpin()
+        return True
 
     async def _feiten(self, ev: EventInfo, inst: Instellingen, eindstand: bool) -> FeitenStand:
         """Stand van een event. Werkt meteen het live-bericht en het dashboard bij.
@@ -400,10 +427,10 @@ class Events(commands.Cog):
                 "type": c.type, "metric": c.metric, "title": c.title, "starts_at": c.starts_at.isoformat(),
                 "ends_at": c.ends_at.isoformat(), "prijzen": c.prijzen, "reden": c.reden,
             }):
-                await self.bot.log_staff(
+                # Alleen in het dashboard-logboek; het voorstel zelf staat bij Events.
+                await self.bot.repo.log(
                     f"💡 Nieuw voorstel: [{c.type}] {metric_label(c.metric)}, "
-                    f"{lokale_tijd_tekst(c.starts_at, inst.timezone)}. Keur het goed in het dashboard bij Events.",
-                    inst)
+                    f"{lokale_tijd_tekst(c.starts_at, inst.timezone)}.")
 
     # ------------------------------------------------------------------ geplande ronde
     @tasks.loop(minutes=1)
@@ -432,7 +459,7 @@ class Events(commands.Cog):
     async def _verwerk(self, ev: EventInfo, inst: Instellingen, nu: datetime) -> None:
         status = nieuwe_status(ev, nu)
         al = await self.bot.repo.gelogde_sleutels(f"event:{ev.id}:")
-        triggers = bepaal_triggers(ev, nu, al, inst.reminder_minutes, inst.dagelijkse_tijd, inst.timezone)
+        triggers = bepaal_triggers(ev, nu, al, inst.reminder_minutes)
         for t in triggers:
             if not await self.bot.repo.claim_melding(f"event_{t.soort.value}", t.dedupe_sleutel, event_id=ev.id):
                 continue
@@ -452,6 +479,8 @@ class Events(commands.Cog):
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
                 return
             await self.bot.repo.bevestig_melding(t.dedupe_sleutel, bericht.channel.id, bericht.id)
+            for k in t.dekt:  # herinnering die in de aankondiging is opgegaan: niet meer apart sturen
+                await self.bot.repo.claim_melding(f"event_{k.rsplit(':', 1)[-1]}", k, event_id=ev.id, posted=False)
         # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
         uitslag_gepost = any(t.soort == TriggerSoort.EINDE for t in triggers) or f"event:{ev.id}:einde" in al
         if status != ev.status and (status != "afgelopen" or uitslag_gepost):
@@ -479,33 +508,30 @@ class Events(commands.Cog):
                 f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}** ({doel})! "
                 "Update je account nog even op Wise Old Man, dan telt alles mee."), "⏰",
                 wiki=True)
-        if soort == TriggerSoort.START:
-            return await kort("start", {}, f"🚀 **{ev.title}** is begonnen! Succes allemaal met {doel}.", "🚀")
         if soort == TriggerSoort.HERINNERING_EINDE:
             feiten = await self._feiten(ev, inst, eindstand=False)
             leider = feiten.stand.winnaars[0].rsn if feiten.stand.winnaars else "nog niemand"
             return await kort("herinnering_einde", {"minuten": inst.reminder_minutes, "leider": leider}, (
                 f"🏁 Laatste {inst.reminder_minutes} minuten van **{ev.title}**! {leider} staat nu bovenaan. "
                 "Tijd voor de eindsprint!"), "🏁")
-        if soort in (TriggerSoort.DAGELIJKSE_UPDATE, TriggerSoort.EINDE):
-            eind = soort == TriggerSoort.EINDE
-            feiten = await self._feiten(ev, inst, eindstand=eind)
+        if soort == TriggerSoort.EINDE:
+            # Eén bericht met eindstand en prijzen. De live stand wordt tegelijk bijgewerkt
+            # naar de eindstand (bewerken, geen nieuw bericht).
+            feiten = await self._feiten(ev, inst, eindstand=True)
             tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
-            titel = f"🏆 Uitslag {ev.title}" if eind else f"📊 Tussenstand {ev.title}"
-            e = embed(titel, tekst)
-            e.add_field(name="Stand", value=stand_tekst(feiten)[:1024], inline=False)
-            if eind:
-                gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen))
-                if ev.prijzen:
-                    e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen)[:1024], inline=False)
-                await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
-                    {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
-                ]})
-                prijswinnaars = {w.rsn for w in gewonnen}
-                op_podium = podium(feiten.stand.regels)
-                await self.bot.repo.sla_winnaars_op(
-                    ev.id, [r for r in feiten.stand.regels if r in op_podium or r.rsn in prijswinnaars],
-                    {w.rsn: w.prijs for w in gewonnen})
+            e = embed(f"🏆 Uitslag {ev.title}", tekst)
+            e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)
+            gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen))
+            if ev.prijzen:
+                e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen)[:1024], inline=False)
+            await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
+                {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
+            ]})
+            prijswinnaars = {w.rsn for w in gewonnen}
+            op_podium = podium(feiten.stand.regels)
+            await self.bot.repo.sla_winnaars_op(
+                ev.id, [r for r in feiten.stand.regels if r in op_podium or r.rsn in prijswinnaars],
+                {w.rsn: w.prijs for w in gewonnen})
             return await self.bot.stuur("events", None, embed=e, instellingen=inst)
         return None
 
