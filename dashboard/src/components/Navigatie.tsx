@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, CalendarDays, Gauge, Grid3x3, KeyRound, Megaphone, Menu, MessageSquareText, ScrollText, Settings, Trophy,
+  Activity, CalendarDays, ChevronsUp, Gauge, Grid3x3, KeyRound, Megaphone, Menu, MessageSquareText, ScrollText, Settings, Trophy,
   Users, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,13 +14,19 @@ type Groep = { titel?: string; items: Item[]; alleenAdmin?: boolean };
 /** Ingedeeld naar wat staff doet: de clan bijhouden, activiteiten draaien, de bot instellen. */
 const GROEPEN: Groep[] = [
   { items: [{ href: "/", label: "Overzicht", icoon: Gauge }] },
-  { titel: "Leden", items: [{ href: "/leden", label: "Leden", icoon: Users }] },
+  {
+    titel: "Leden",
+    items: [
+      { href: "/leden", label: "Leden", icoon: Users },
+      { href: "/rankups", label: "Rank-ups", icoon: ChevronsUp },
+    ],
+  },
   {
     titel: "Activiteiten",
     items: [
       { href: "/events", label: "Events", icoon: CalendarDays },
       { href: "/bingo", label: "PvM-bingo", icoon: Grid3x3 },
-      { href: "/winnaars", label: "Winnaars", icoon: Trophy },
+      { href: "/winnaars", label: "Winnaars en prijzen", icoon: Trophy },
       { href: "/berichten", label: "Berichten en polls", icoon: Megaphone },
     ],
   },
@@ -39,7 +45,7 @@ const GROEPEN: Groep[] = [
 /** Onderbalk op een telefoon: de drie plekken waar staff het vaakst komt, plus de rest van het menu. */
 const ONDERBALK: (Item & { groep?: string[] })[] = [
   { href: "/", label: "Overzicht", icoon: Gauge },
-  { href: "/leden", label: "Leden", icoon: Users },
+  { href: "/leden", label: "Leden", icoon: Users, groep: ["/leden", "/rankups"] },
   { href: "/events", label: "Activiteiten", icoon: CalendarDays, groep: ["/events", "/bingo", "/winnaars", "/berichten"] },
 ];
 
