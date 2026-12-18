@@ -5,32 +5,32 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { eenVan, parseZoek } from "@/lib/domein/zoek";
+import { eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
 
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
-const VOORBEELDEN = [
-  { filter: "niveau:fout", uitleg: "Alleen fouten" },
-  { filter: "niveau:waarschuwing", uitleg: "Alleen waarschuwingen" },
-  { filter: "bron:dashboard", uitleg: "Wat staff in het dashboard deed" },
-  { filter: "bron:wom", uitleg: "Op bron (begin van de naam is genoeg)" },
-];
-
-export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ q?: string; niveau?: string; zoek?: string }> }) {
+export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ q?: string; niveau?: string; bron?: string; zoek?: string }> }) {
   await vereisBeheerder();
   const p = await searchParams;
   // Oude links met ?niveau= en ?zoek= blijven werken.
-  const q = p.q ?? [p.zoek, p.niveau && `niveau:${p.niveau}`].filter(Boolean).join(" ");
-  const zoek = parseZoek(q, ["niveau", "bron"]);
+  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron })
+    .filter(([, v]) => v)) as Record<string, string>;
+  const zoek = parseZoek(zoekUitParams(waarden, ["niveau", "bron"]), ["niveau", "bron"]);
   const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
-  const opgehaald = await data.logboek(300, niveau, zoek.tekst.join(" ") || undefined);
+  const [opgehaald, bronnen] = await Promise.all([
+    data.logboek(300, niveau, zoek.tekst.join(" ") || undefined), data.logBronnen()]);
   const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron));
   return (
     <>
       <PaginaKop titel="Logboek" uitleg="Wat de bot deed (syncs, meldingen, fouten) en wie wat aanpaste in het dashboard." />
-      <Zoekbalk pad="/logboek" q={q} placeholder="Zoek in berichten, bv. 429 niveau:fout" voorbeelden={VOORBEELDEN} />
+      <Zoekbalk placeholder="Zoek in berichten" waarden={waarden} aantal={regels.length}
+        eenheid="regels" filters={[
+          { naam: "niveau", label: "Niveau", opties: [
+            { waarde: "fout", label: "Fouten" }, { waarde: "waarschuwing", label: "Waarschuwingen" }, { waarde: "info", label: "Info" }] },
+          { naam: "bron", label: "Bron", opties: bronnen.map((b) => ({ waarde: b, label: b })) },
+        ]} />
       <Kaart>
         <Tabel koppen={["Wanneer", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}>
           {regels.map((r) => (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bevatAlles, eenVan, getalPast, jaNee, parseZoek } from "./zoek";
+import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "./zoek";
 
 describe("zoeken met filters", () => {
   it("splitst tekst en bekende filters, onbekende sleutels blijven tekst", () => {
@@ -35,5 +35,12 @@ describe("zoeken met filters", () => {
     expect(eenVan(["koppel"], "koppeling_nodig")).toBe(true);
     expect(eenVan(["weg"], "verlaten", { weg: "verlaten" })).toBe(true);
     expect(eenVan(undefined, "x")).toBe(true);
+  });
+});
+
+describe("zoekUitParams", () => {
+  it("voegt gekozen filters toe aan de zoektekst", () => {
+    expect(zoekUitParams({ q: "zezima", status: "actief", rank: "" }, ["status", "rank"])).toBe("zezima status:actief");
+    expect(zoekUitParams({}, ["status"])).toBe("");
   });
 });

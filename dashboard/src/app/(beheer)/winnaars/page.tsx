@@ -7,23 +7,18 @@ import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
-import { bevatAlles, eenVan, getalPast, parseZoek } from "@/lib/domein/zoek";
+import { bevatAlles, eenVan, getalPast, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Winnaars" };
 
 const MEDAILLE: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
-const VOORBEELDEN = [
-  { filter: "type:botw", uitleg: "Alleen Boss of the Week" },
-  { filter: "type:sotw", uitleg: "Alleen Skill of the Week" },
-  { filter: "plek:1", uitleg: "Alleen winnaars; plek:<=3 voor het podium" },
-  { filter: "doel:zulrah", uitleg: "Op boss of skill" },
-];
-
-export default async function WinnaarsPagina({ searchParams }: { searchParams: Promise<{ q?: string; soort?: string }> }) {
+export default async function WinnaarsPagina({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; plek?: string; soort?: string }> }) {
   await vereisBeheerder();
-  const p = await searchParams;
+  const ruw = await searchParams;
   // Oude links met ?soort=BOTW blijven werken.
-  const q = p.q ?? (p.soort && p.soort !== "Alles" ? `type:${p.soort.toLowerCase()}` : "");
+  const p = { ...ruw, type: ruw.type ?? (ruw.soort && ruw.soort !== "Alles" ? ruw.soort : undefined), soort: undefined };
+  const q = zoekUitParams(p, ["type", "plek"]);
+  const waarden = Object.fromEntries(Object.entries(p).filter(([, v]) => v)) as Record<string, string>;
   const zoek = parseZoek(q, ["type", "doel", "plek"]);
   const f = zoek.filters;
   const alle = await data.winnaars();
@@ -37,7 +32,11 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   return (
     <>
       <PaginaKop titel="Winnaars" uitleg="Hall of fame en de volledige geschiedenis van BOTW en SOTW (top 3 per event). In Discord: /top." />
-      <Zoekbalk pad="/winnaars" q={q} placeholder="Zoek op RSN, event of boss, bv. zezima type:botw" voorbeelden={VOORBEELDEN} />
+      <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={waarden} aantal={winnaars.length}
+        totaal={alle.length} eenheid="podiumplekken" filters={[
+          { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }] },
+          { naam: "plek", label: "Plek", opties: [{ waarde: "1", label: "🥇 Alleen winnaars" }, { waarde: "<=3", label: "Top 3" }] },
+        ]} />
       <div className="grid gap-6 xl:grid-cols-3">
         <Kaart titel="Hall of fame">
           <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}>
