@@ -8,41 +8,162 @@ export type InzendingStatus = "nieuw" | "goedgekeurd" | "twijfel" | "afgekeurd";
 
 export type Bingo = {
   id: string; titel: string; grootte: number; status: BingoStatus; automatisch: boolean; drempel: number;
-  door: string | null; created_at: string;
+  door: string | null; created_at: string; achtergrond: string | null; achtergrond_kop: boolean;
+  voorstel: string | null;
 };
-export type BingoVakje = { id: string; bingo_id: string; positie: number; naam: string; aliassen: string[] };
+export type Item = { naam: string; aliassen: string[] };
+/** sets → onderdelen → alternatieven. Eén set moet af; elk onderdeel van die set `aantal` keer. */
+export type Eis = { aantal: number; sets: Item[][][] };
+export type BingoVakje = {
+  id: string; bingo_id: string; positie: number; naam: string; aliassen: string[]; eis: Eis | null;
+};
 export type BingoTeam = { id: string; bingo_id: string; naam: string; rol_id: string | null; leden: string[] };
-export type AiLezing = { vakje: number | null; item: string; zekerheid: number; uitleg: string; geen_drop: boolean };
+export type AiLezing = {
+  vakje: number | null; item: string; zekerheid: number; uitleg: string; geen_drop: boolean; aantal?: number;
+};
 export type Inzending = {
   id: string; bingo_id: string; team_id: string | null; vakje_id: string | null; status: InzendingStatus;
   bron: "discord" | "handmatig"; naam: string | null; bestand: string | null; channel_id: string | null;
   message_id: string | null; ai: AiLezing | null; reden: string | null; beoordeeld_door: string | null;
-  created_at: string;
+  item: string | null; aantal: number; created_at: string;
 };
 
-export type VakjeInvoer = { naam: string; aliassen: string[] };
+export type VakjeInvoer = { naam: string; aliassen: string[]; eis: Eis };
+
+/** 'Tanzanite Fang!' → 'tanzanite fang' (gelijk aan normaliseer() in de bot). */
+export function normaliseer(tekst: string): string {
+  return (tekst ?? "").toLowerCase().replace(/'/g, "").replace(/[^0-9a-z]+/g, " ").trim().split(/\s+/).filter(Boolean).join(" ");
+}
+
+const vereist = (v: Pick<BingoVakje, "naam" | "aliassen" | "eis">): Eis =>
+  v.eis ?? { aantal: 1, sets: [[[{ naam: v.naam, aliassen: v.aliassen }]]] };
+
+/** Alle items van een tegel, zonder dubbele. */
+export function itemsVan(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">): Item[] {
+  const uit = new Map<string, Item>();
+  for (const s of vereist(v).sets) for (const o of s) for (const i of o) if (!uit.has(normaliseer(i.naam))) uit.set(normaliseer(i.naam), i);
+  return [...uit.values()];
+}
+
+const eenvoudig = (e: Eis) => e.aantal === 1 && e.sets.length === 1 && e.sets[0].length === 1 && e.sets[0][0].length === 1;
+
+export function eisTekst(e: Eis, metAliassen = false): string {
+  const item = (i: Item) => (metAliassen ? [i.naam, ...i.aliassen].join(" | ") : i.naam);
+  const sets = e.sets.map((s) => s.map((o) => o.map(item).join(" / ")).join(" + ")).join(" ; ");
+  return e.aantal > 1 ? `${e.aantal}x ${sets}` : sets;
+}
 
 /**
- * Eén drop per regel; aliassen na een |, bv. "Twisted bow | tbow".
- * Lege regels tellen niet mee. Geeft een foutmelding als het aantal niet past.
+ * Eén regel = één tegel. Schrijfwijze:
+ *   "5. 3x Black mask"                       aantal
+ *   "7. Dragon axe / Dragon dagger"          een van (Or, Any, Any Piece)
+ *   "2. Berserker ring + Archers ring"       allemaal nodig (+, Set)
+ *   "13. Mix set: Helm A / Helm B + Body A / Body B"
+ *   "19. Any set: A + B ; C + D"             een complete set naar keuze
+ * Een titel staat voor de dubbele punt; andere namen van een item na een | ("Twisted bow | tbow");
+ * alles na een # is commentaar. Nummers vooraan bepalen de plek; zonder nummers rij voor rij.
  */
-export function parseVakjes(tekst: string, grootte: number): { vakjes: VakjeInvoer[]; fout?: string } {
-  const vakjes = tekst.split(/\r?\n/).map((r) => r.trim()).filter(Boolean).map((regel) => {
-    const [naam, ...aliassen] = regel.split("|").map((d) => d.trim());
+export function parseTegel(regel: string): { nummer: number | null; tegel?: VakjeInvoer; fout?: string } {
+  let rest = regel.split("#")[0].trim();
+  let nummer: number | null = null;
+  const nr = rest.match(/^(\d{1,2})\s*[.):-]\s*/);
+  if (nr) { nummer = Number(nr[1]); rest = rest.slice(nr[0].length); }
+  let titel = "";
+  const dubbelepunt = rest.indexOf(":");
+  if (dubbelepunt >= 0) { titel = rest.slice(0, dubbelepunt).trim(); rest = rest.slice(dubbelepunt + 1).trim(); }
+  let aantal = 1;
+  const voor = rest.match(/^(\d{1,4})\s*[x×]\s+/i);
+  const na = rest.match(/\s+[x×]?\s*(\d{1,4})\s*[x×]?$/i);
+  if (voor) { aantal = Number(voor[1]); rest = rest.slice(voor[0].length); }
+  else if (na && /[x×]/i.test(na[0])) { aantal = Number(na[1]); rest = rest.slice(0, -na[0].length); }
+  const sets: Item[][][] = rest.split(";").map((s) => s.split("+").map((o) => o.split("/").map((alt) => {
+    const [naam, ...aliassen] = alt.split("|").map((d) => d.trim());
     return { naam: naam.slice(0, 80), aliassen: aliassen.filter(Boolean).map((a) => a.slice(0, 80)).slice(0, 10) };
-  });
+  }).filter((i) => i.naam)).filter((o) => o.length)).filter((s) => s.length);
+  const leeg = sets.flat(2).some((i) => !/[a-z]/i.test(i.naam));
+  if (!sets.length || leeg) return { nummer, fout: "geen item ingevuld" };
+  if (aantal < 1 || aantal > 1000) return { nummer, fout: "aantal moet tussen 1 en 1000 liggen" };
+  const eis: Eis = { aantal, sets };
+  const naam = (titel || (eenvoudig(eis) ? sets[0][0][0].naam : eisTekst(eis))).slice(0, 80);
+  const aliassen = [...new Set(sets.flat(2).flatMap((i) => [i.naam, ...i.aliassen]))].slice(0, 60);
+  return { nummer, tegel: { naam, aliassen, eis } };
+}
+
+export function parseVakjes(tekst: string, grootte: number): { vakjes: VakjeInvoer[]; fout?: string } {
+  const regels = tekst.split(/\r?\n/).map((r) => r.trim()).filter((r) => r && !r.startsWith("#"));
   const nodig = grootte * grootte;
-  const leeg = vakjes.findIndex((v) => !v.naam);
-  if (leeg >= 0) return { vakjes, fout: `Regel ${leeg + 1} heeft geen naam (alleen aliassen).` };
-  if (vakjes.length !== nodig) {
-    return { vakjes, fout: `Een ${grootte}×${grootte}-kaart heeft ${nodig} drops nodig; je hebt er ${vakjes.length}.` };
+  const gelezen = regels.map(parseTegel);
+  const metNummer = gelezen.filter((g) => g.nummer !== null).length;
+  if (metNummer && metNummer !== gelezen.length) {
+    return { vakjes: [], fout: "Geef alle tegels een nummer, of geen enkele." };
+  }
+  const slecht = gelezen.findIndex((g) => g.fout);
+  if (slecht >= 0) {
+    const g = gelezen[slecht];
+    return { vakjes: [], fout: `${g.nummer ? `Tegel ${g.nummer}` : `Regel ${slecht + 1}`}: ${g.fout}.` };
+  }
+  if (gelezen.length !== nodig) {
+    return { vakjes: [], fout: `Een ${grootte}×${grootte}-kaart heeft ${nodig} tegels nodig; je hebt er ${gelezen.length}.` };
+  }
+  if (!metNummer) return { vakjes: gelezen.map((g) => g.tegel!) };
+  const vakjes: VakjeInvoer[] = new Array(nodig);
+  for (const g of gelezen) {
+    const n = g.nummer!;
+    if (n < 1 || n > nodig) return { vakjes: [], fout: `Tegel ${n} past niet op een ${grootte}×${grootte}-kaart.` };
+    if (vakjes[n - 1]) return { vakjes: [], fout: `Tegel ${n} staat er twee keer in.` };
+    vakjes[n - 1] = g.tegel!;
   }
   return { vakjes };
 }
 
-export function vakjesAlsTekst(vakjes: Pick<BingoVakje, "naam" | "aliassen" | "positie">[]): string {
-  return [...vakjes].sort((a, b) => a.positie - b.positie)
-    .map((v) => [v.naam, ...v.aliassen].join(" | ")).join("\n");
+export function tegelAlsTekst(v: Pick<BingoVakje, "naam" | "aliassen" | "eis" | "positie">): string {
+  const eis = vereist(v);
+  const tekst = eisTekst(eis, true);
+  const automatisch = eenvoudig(eis) ? eis.sets[0][0][0].naam : eisTekst(eis);
+  return `${v.positie + 1}. ${v.naam === automatisch || !v.eis ? "" : `${v.naam}: `}${tekst}`;
+}
+
+export function vakjesAlsTekst(vakjes: Pick<BingoVakje, "naam" | "aliassen" | "eis" | "positie">[]): string {
+  return [...vakjes].sort((a, b) => a.positie - b.positie).map(tegelAlsTekst).join("\n");
+}
+
+/** Korte omschrijving onder de titel als de tegel meer vraagt dan één item. */
+export function eisOmschrijving(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">): string | null {
+  const eis = vereist(v);
+  return eenvoudig(eis) ? null : eisTekst(eis);
+}
+
+export type Bijdrage = { item: string | null; aantal: number; naam: string };
+export type TegelStand = { gehaald: number; nodig: number; af: boolean; door: string[] };
+
+const past = (item: string, onderdeel: Item[]) =>
+  onderdeel.some((i) => [i.naam, ...i.aliassen].map(normaliseer).includes(normaliseer(item)));
+
+/** Gelijk aan tegel_stand() in de bot: de set die het verst is, telt. */
+export function tegelStand(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">, bijdragen: Bijdrage[]): TegelStand {
+  const eis = vereist(v);
+  const door = [...new Set(bijdragen.map((b) => b.naam).filter(Boolean))];
+  const kleinste = Math.min(...eis.sets.map((s) => s.length)) * eis.aantal;
+  if (bijdragen.some((b) => b.item === null)) return { gehaald: kleinste, nodig: kleinste, af: true, door };
+  let beste = { ratio: -1, gehaald: 0, nodig: kleinste };
+  for (const s of eis.sets) {
+    const nodig = s.length * eis.aantal;
+    const gehaald = s.reduce((som, o) => som + Math.min(eis.aantal,
+      bijdragen.filter((b) => b.item && past(b.item, o)).reduce((t, b) => t + b.aantal, 0)), 0);
+    const ratio = gehaald / nodig;
+    if (ratio > beste.ratio || (ratio === beste.ratio && nodig < beste.nodig)) beste = { ratio, gehaald, nodig };
+  }
+  return { gehaald: beste.gehaald, nodig: beste.nodig, af: beste.gehaald >= beste.nodig, door };
+}
+
+/** vakje_id → stand, voor één team. Een goedgekeurde inzending zonder item maakt de hele tegel af. */
+export function tegelStanden(vakjes: BingoVakje[], inzendingen: Inzending[], teamId: string): Map<string, TegelStand> {
+  const per = new Map<string, Bijdrage[]>();
+  for (const i of [...inzendingen].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (i.team_id !== teamId || i.status !== "goedgekeurd" || !i.vakje_id) continue;
+    per.set(i.vakje_id, [...(per.get(i.vakje_id) ?? []), { item: i.item ?? null, aantal: Math.max(1, i.aantal ?? 1), naam: i.naam ?? "" }]);
+  }
+  return new Map(vakjes.map((v) => [v.id, tegelStand(v, per.get(v.id) ?? [])]));
 }
 
 export function lijnen(grootte: number): number[][] {
@@ -68,19 +189,10 @@ export function voortgangTekst(v: Voortgang): string {
   return `${v.vakjes}/${v.totaal} vakjes · ${v.lijnen === 1 ? "1 lijn" : `${v.lijnen} lijnen`}${v.vol ? " · volle kaart!" : ""}`;
 }
 
-/** vakje_id → eerste goedgekeurde inzending, voor één team. */
-export function afgevinkt(inzendingen: Inzending[], teamId: string): Map<string, Inzending> {
-  const uit = new Map<string, Inzending>();
-  for (const i of [...inzendingen].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    if (i.team_id === teamId && i.status === "goedgekeurd" && i.vakje_id && !uit.has(i.vakje_id)) uit.set(i.vakje_id, i);
-  }
-  return uit;
-}
-
 export function ranglijst(grootte: number, teams: BingoTeam[], vakjes: BingoVakje[], inzendingen: Inzending[]) {
-  const positie = new Map(vakjes.map((v) => [v.id, v.positie]));
   return teams.map((team) => {
-    const af = new Set([...afgevinkt(inzendingen, team.id).keys()].flatMap((id) => positie.has(id) ? [positie.get(id)!] : []));
+    const standen = tegelStanden(vakjes, inzendingen, team.id);
+    const af = new Set(vakjes.filter((v) => standen.get(v.id)?.af).map((v) => v.positie));
     return { team, voortgang: voortgang(grootte, af) };
   }).sort((a, b) => b.voortgang.lijnen - a.voortgang.lijnen || b.voortgang.vakjes - a.voortgang.vakjes
     || a.team.naam.localeCompare(b.team.naam, "nl"));
@@ -90,7 +202,7 @@ export function ranglijst(grootte: number, teams: BingoTeam[], vakjes: BingoVakj
 export function startProblemen(bingo: Pick<Bingo, "grootte">, vakjes: unknown[], teams: unknown[]): string[] {
   const p: string[] = [];
   const nodig = bingo.grootte * bingo.grootte;
-  if (vakjes.length !== nodig) p.push(`De kaart heeft ${vakjes.length} van de ${nodig} drops.`);
+  if (vakjes.length !== nodig) p.push(`De kaart heeft ${vakjes.length} van de ${nodig} tegels.`);
   if (!teams.length) p.push("Er is nog geen team.");
   return p;
 }

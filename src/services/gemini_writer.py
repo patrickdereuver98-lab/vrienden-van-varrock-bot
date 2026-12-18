@@ -76,7 +76,7 @@ def _wie(mention: str | None, rsn: str) -> str:
 
 
 def _eenheid(type_: str) -> str:
-    return "kills" if type_ == "BOTW" else "XP"
+    return "kc" if type_ == "BOTW" else "XP"
 
 
 def stand_tekst(f: FeitenStand, top: int = 10) -> str:
@@ -134,6 +134,14 @@ def fallback_stand(f: FeitenStand) -> str:
 # ---------------------------------------------------------------------------
 # Writer
 # ---------------------------------------------------------------------------
+
+_NEP_MENTION = re.compile(r"<@!?([^\d>][^>]*)>")
+
+
+def zonder_nep_mentions(tekst: str) -> str:
+    """AI schrijft soms `<@Naam>`: dat is geen geldige Discord-mention en staat lelijk. Maak er de naam van."""
+    return _NEP_MENTION.sub(r"\1", tekst)
+
 
 class GeminiWriter:
     def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash", timeout: float = 20.0,
@@ -256,6 +264,7 @@ class GeminiWriter:
         tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
         if tekst is None:
             return fallback
+        tekst = zonder_nep_mentions(tekst)
         ontbreekt = [m for m in moet_bevatten if m not in tekst]
         if ontbreekt or _PLACEHOLDER_OVER.search(tekst):
             log.warning("AI %s status=afgekeurd (mist %d verplichte delen)", soort, len(ontbreekt))

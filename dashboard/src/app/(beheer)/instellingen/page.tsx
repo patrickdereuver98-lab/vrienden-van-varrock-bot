@@ -5,6 +5,8 @@ import { Kaart, PaginaKop, Schakelaar, Tabel } from "@/components/ui";
 import { slaAiLimietenOp, slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaRankOp } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { slaEventInstellingenOp } from "@/lib/acties-events";
+import { DAGEN, prijzenUit } from "@/lib/domein/events";
 import { BOT, FEATURES, KANALEN } from "@/lib/domein/instellingen";
 
 export const metadata: Metadata = { title: "Bot-instellingen" };
@@ -85,6 +87,40 @@ export default async function InstellingenPagina() {
               standaard={4} min={0} max={1000} uitleg="Gratis laag: 5 per minuut." />
             <Getal naam="bingo_max_per_dag" label="Bingo-screenshots per lid per dag" waarde={inst.bingo_max_per_dag}
               standaard={30} min={0} max={1000} />
+            <Knop>Opslaan</Knop>
+          </ActieFormulier>
+        </Kaart>
+
+        <Kaart titel="BOTW en SOTW">
+          <p className="mb-4 text-hulp text-tekst-3">
+            Live top 10: de bot vraagt per lopend event alleen de gains van die ene skill of boss op bij Wise Old Man
+            (één verzoek). Voorstellen kosten geen WOM-verzoeken.
+          </p>
+          <ActieFormulier actie={slaEventInstellingenOp} className="space-y-4">
+            <Getal naam="stand_interval_minuten" label="Live top 10 bijwerken elke … minuten" waarde={inst.stand_interval_minuten}
+              standaard={60} min={15} max={1440} />
+            <div>
+              <label className="label" htmlFor="event_prijzen">Standaardprijzen voor voorstellen</label>
+              <input id="event_prijzen" name="event_prijzen" maxLength={600} className="veld"
+                defaultValue={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"]).join(", ")}
+                placeholder="bv. 10M gp, 5M gp, 2M gp" />
+              <p className="mt-1 text-hulp text-tekst-3">Per plek, gescheiden door komma&apos;s. Leeg = geen prijzen.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label" htmlFor="concept_startdag">Startdag</label>
+                <select id="concept_startdag" name="concept_startdag" className="veld"
+                  defaultValue={String(inst.concept_startdag ?? 6)}>
+                  {DAGEN.map((d, i) => <option key={d} value={i}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label" htmlFor="concept_starttijd">Starttijd</label>
+                <input id="concept_starttijd" name="concept_starttijd" defaultValue={s("concept_starttijd") || "20:00"} className="veld" />
+              </div>
+            </div>
+            <Getal naam="concept_duur_dagen" label="Duur van een voorstel (dagen)" waarde={inst.concept_duur_dagen}
+              standaard={7} min={1} max={31} uitleg="Loopt er al een event van dezelfde soort, dan sluit het voorstel daar direct op aan." />
             <Knop>Opslaan</Knop>
           </ActieFormulier>
         </Kaart>

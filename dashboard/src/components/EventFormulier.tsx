@@ -54,6 +54,11 @@ export function EventFormulier() {
           <input id="eind" name="eind" type="datetime-local" required defaultValue={standaardTijd(8)} className="veld" />
         </div>
       </div>
+      <div>
+        <label className="label" htmlFor="prijzen">Prijzen (optioneel)</label>
+        <input id="prijzen" name="prijzen" maxLength={600} placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
+        <p className="mt-1 text-hulp text-tekst-3">Per plek, gescheiden door komma&apos;s. Komen in de aankondiging en de uitslag.</p>
+      </div>
       <Knop>Event aanmaken</Knop>
     </ActieFormulier>
   );

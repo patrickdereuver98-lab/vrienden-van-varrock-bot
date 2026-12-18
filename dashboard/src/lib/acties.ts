@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { valideerEvent } from "@/lib/domein/events";
+import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
 } from "@/lib/domein/instellingen";
@@ -26,6 +26,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     await schrijf(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
+      prijzen: parsePrijzen(tekst(fd, "prijzen")),
     }));
     await log(`Event aangemaakt: [${type}] ${titel} (${metricLabel(metric)})`, door);
     return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);
@@ -156,9 +157,15 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       await schrijf(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
       }));
+      // De bot zet binnen een minuut ook de Discord-rol om.
+      await schrijf(db().from("bot_opdrachten").insert({
+        soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
+      }));
     }
     await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}`, door);
-    return ok("Lid opgeslagen.");
+    return ok(rank !== huidig.current_rank
+      ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
+      : "Lid opgeslagen.");
   });
 }
 

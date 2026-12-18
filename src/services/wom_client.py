@@ -146,16 +146,21 @@ class WomClient:
         self._start_pauze(None)
         raise WomPauze(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
 
-    async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500) -> list[dict]:
+    async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500,
+                           max_aantal: int | None = None) -> list[dict]:
+        """Haal pagina's op tot er niets meer komt. Een halve pagina is de laatste: dan geen extra verzoek.
+        Met `max_aantal` stopt hij zodra er genoeg rijen zijn (WOM sorteert ranglijsten al)."""
         resultaten: list[dict] = []
         offset = 0
+        if max_aantal is not None:
+            limit = min(limit, max_aantal)
         while True:
             pagina = await self._get(pad, {**params, "limit": limit, "offset": offset})
             if not isinstance(pagina, list) or not pagina:
                 break
             resultaten.extend(pagina)
             offset += len(pagina)
-            if offset >= 5000:  # vangnet
+            if len(pagina) < limit or offset >= (max_aantal or 5000):  # 5000 = vangnet
                 break
         return resultaten
 
@@ -190,10 +195,14 @@ class WomClient:
             ))
         return uit
 
-    async def groep_gains(self, group_id: int, metric: str, start: datetime, eind: datetime) -> list[WomGain]:
+    async def groep_gains(self, group_id: int, metric: str, start: datetime, eind: datetime,
+                          max_aantal: int | None = None) -> list[WomGain]:
+        """Gains van de groep voor één metric, hoogste eerst. Voor een event volstaat
+        `max_aantal=50`: één verzoek, ruim genoeg voor de top 10 en de uitslag."""
         rijen = await self._gepagineerd(
             f"/groups/{group_id}/gained",
             {"metric": metric, "startDate": start.isoformat(), "endDate": eind.isoformat()},
+            max_aantal=max_aantal,
         )
         uit: list[WomGain] = []
         for r in rijen:

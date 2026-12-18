@@ -85,3 +85,40 @@ def test_wom_melding_is_leesbaar():
     from src.services.wom_client import wom_melding
     tekst = wom_melding(600)
     assert "10 min" in tekst and "WOM_API_KEY" in tekst and "/groups" not in tekst
+
+
+def test_event_gains_kosten_een_verzoek():
+    """Live top 10: één verzoek met limit 50, alleen de metric van het event; geen lege extra pagina."""
+    from datetime import datetime, timezone
+
+    verzoeken: list[httpx.URL] = []
+
+    def handler(verzoek: httpx.Request) -> httpx.Response:
+        verzoeken.append(verzoek.url)
+        rijen = [{"player": {"id": i, "displayName": f"Lid{i}"}, "data": {"gained": 100 - i}} for i in range(50)]
+        return httpx.Response(200, json=rijen)
+
+    async def run():
+        c = WomClient(transport=httpx.MockTransport(handler))
+        c._min_interval = 0
+        nu = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        gains = await c.groep_gains(1, "zulrah", nu, nu, max_aantal=50)
+        assert len(gains) == 50 and len(verzoeken) == 1
+        assert verzoeken[0].params["metric"] == "zulrah" and verzoeken[0].params["limit"] == "50"
+        await c.sluit()
+    asyncio.run(run())
+
+
+def test_halve_pagina_is_de_laatste():
+    verzoeken: list[str] = []
+
+    def handler(verzoek: httpx.Request) -> httpx.Response:
+        verzoeken.append(str(verzoek.url))
+        return httpx.Response(200, json=[{"player": {"id": 1}, "data": {}}] * 3)
+
+    async def run():
+        c = WomClient(transport=httpx.MockTransport(handler))
+        c._min_interval = 0
+        assert len(await c._gepagineerd("/x", {})) == 3 and len(verzoeken) == 1
+        await c.sluit()
+    asyncio.run(run())
