@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Leden" };
 
 const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "neutraal" }> = {
   actief: { label: "actief", soort: "goed" },
-  koppeling_nodig: { label: "koppeling nodig", soort: "waarschuwing" },
+  koppeling_nodig: { label: "Discord onbekend", soort: "waarschuwing" },
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
@@ -53,7 +53,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Discord onbekend&quot; betekent dat de bot nog niet weet welk Discord-account bij dit RSN hoort: het lid typt /koppel in Discord, of staff gebruikt /koppellid." />
 
       {geselecteerd && (
         <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
