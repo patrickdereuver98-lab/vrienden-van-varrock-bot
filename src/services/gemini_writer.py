@@ -76,7 +76,7 @@ def _wie(mention: str | None, rsn: str) -> str:
 
 
 def _eenheid(type_: str) -> str:
-    return "kills" if type_ == "BOTW" else "XP"
+    return "kc" if type_ == "BOTW" else "XP"
 
 
 def stand_tekst(f: FeitenStand, top: int = 10) -> str:

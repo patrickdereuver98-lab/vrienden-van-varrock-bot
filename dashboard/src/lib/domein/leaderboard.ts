@@ -8,6 +8,9 @@ export type Winnaar = {
   positie: number;
   rsn: string;
   gained: number;
+  event_id?: string;
+  prijs?: string | null;
+  prijs_uitgekeerd?: boolean;
 };
 
 export type HofRegel = { positie: number; rsn: string; winsten: number; podiums: number };
@@ -16,6 +19,7 @@ export type HofRegel = { positie: number; rsn: string; winsten: number; podiums:
 export function hallOfFame(winnaars: Winnaar[], top = 50): HofRegel[] {
   const tellers = new Map<string, { winsten: number; podiums: number; naam: string; laatst: string }>();
   for (const w of winnaars) {
+    if (w.positie > 3) continue; // prijswinnaars buiten het podium tellen niet mee
     const sleutel = normaliseerRsn(w.rsn);
     const t = tellers.get(sleutel) ?? { winsten: 0, podiums: 0, naam: w.rsn, laatst: w.geeindigd_op };
     t.podiums += 1;

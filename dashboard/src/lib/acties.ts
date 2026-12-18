@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { valideerEvent } from "@/lib/domein/events";
+import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId, parseUurMinuut,
 } from "@/lib/domein/instellingen";
@@ -26,6 +26,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     await schrijf(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
+      prijzen: parsePrijzen(tekst(fd, "prijzen")),
     }));
     await log(`Event aangemaakt: [${type}] ${titel} (${metricLabel(metric)})`, door);
     return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);

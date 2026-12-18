@@ -553,3 +553,52 @@ alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart'));
+
+-- =====================================================================
+-- Live top 10, prijzen en automatische SOTW/BOTW-voorstellen
+-- =====================================================================
+-- Live stand per event: de bot haalt hem elk `stand_interval_minuten` op (één WOM-call per
+-- event), bewaart hem hier voor het dashboard en werkt één Discord-bericht bij.
+alter table public.events add column if not exists prijzen             jsonb not null default '[]'::jsonb;
+alter table public.events add column if not exists live_stand          jsonb;
+alter table public.events add column if not exists stand_bijgewerkt_op timestamptz;
+alter table public.events add column if not exists stand_kanaal_id     text;
+alter table public.events add column if not exists stand_bericht_id    text;
+
+-- Prijzenlijst: wie krijgt wat, en is het al uitgekeerd?
+alter table public.event_winners add column if not exists prijs            text;
+alter table public.event_winners add column if not exists prijs_uitgekeerd boolean not null default false;
+
+-- Voorstellen van de bot. Staff keurt goed (wordt een event), past aan of wijst af.
+create table if not exists public.event_concepten (
+    id              uuid primary key default gen_random_uuid(),
+    type            text not null check (type in ('BOTW', 'SOTW')),
+    metric          text not null,
+    title           text not null,
+    starts_at       timestamptz not null,
+    ends_at         timestamptz not null,
+    prijzen         jsonb not null default '[]'::jsonb,
+    reden           text,
+    status          text not null default 'open' check (status in ('open', 'goedgekeurd', 'afgewezen')),
+    event_id        uuid references public.events(id) on delete set null,
+    beoordeeld_door text,
+    created_at      timestamptz not null default now(),
+    updated_at      timestamptz not null default now(),
+    constraint event_concepten_eind_na_start check (ends_at > starts_at)
+);
+-- Per soort hooguit één open voorstel.
+create unique index if not exists event_concepten_een_open on public.event_concepten (type) where status = 'open';
+alter table public.event_concepten enable row level security;
+do $$ begin
+    execute 'create or replace trigger event_concepten_updated_at before update on public.event_concepten
+             for each row execute function public.zet_updated_at()';
+end $$;
+
+insert into public.bot_settings (key, value) values
+    ('feature_event_concepten', 'true'::jsonb),
+    ('stand_interval_minuten',  '60'::jsonb),
+    ('event_prijzen',           '["10M gp", "5M gp", "2M gp"]'::jsonb),
+    ('concept_startdag',        '6'::jsonb),
+    ('concept_starttijd',       '"20:00"'::jsonb),
+    ('concept_duur_dagen',      '7'::jsonb)
+on conflict (key) do nothing;
