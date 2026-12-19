@@ -116,7 +116,11 @@ class DropLezing:
     zekerheid: float = 0.0
     lijkt_bewerkt: bool = False
     geen_drop: bool = False
+    kist_waarde: int = 0               # uit "Your chest is worth around X coins" (0 = niet te zien)
     uitleg: str = ""
+
+
+KIST_ZONDER_ITEM = 30_000  # een Barrows-kist zonder uniek item is zelden meer waard
 
 
 def drop_prompt(items: Sequence[str]) -> str:
@@ -147,6 +151,7 @@ def drop_prompt(items: Sequence[str]) -> str:
         '"bron": "<chest | clanchat | beide | anders>", '
         '"items": [{"naam": "<itemnaam precies zoals in de lijst>", "aantal": 1}], '
         '"geen_drop": <true als er geen item uit de lijst te zien is>, '
+        '"kist_waarde": <het getal uit de chatregel "Your chest is worth around X coins", of 0>, '
         '"lijkt_bewerkt": <true als de screenshot bewerkt of in elkaar geplakt lijkt>, '
         '"zekerheid": <0 tot 1, hoe zeker je alles goed gelezen hebt>, '
         '"uitleg": "<één korte zin in het Nederlands: wat je ziet>"}'
@@ -199,6 +204,7 @@ def lees_drop_antwoord(tekst: str | None) -> DropLezing | None:
         zekerheid=zekerheid,
         lijkt_bewerkt=data.get("lijkt_bewerkt") is True,
         geen_drop=data.get("geen_drop") is True,
+        kist_waarde=_kist_waarde(data.get("kist_waarde")),
         uitleg=_tekst(data, "uitleg", 300),
     )
 
@@ -210,7 +216,15 @@ def lezing_json(lezing: DropLezing) -> dict:
         "wachtwoord": lezing.wachtwoord, "plugin_zichtbaar": lezing.plugin_zichtbaar, "bron": lezing.bron,
         "items": [{"naam": n, "aantal": a} for n, a in lezing.items], "zekerheid": lezing.zekerheid,
         "lijkt_bewerkt": lezing.lijkt_bewerkt, "geen_drop": lezing.geen_drop, "uitleg": lezing.uitleg,
+        "kist_waarde": lezing.kist_waarde,
     }
+
+
+def _kist_waarde(waarde: object) -> int:
+    try:
+        return max(0, int(str(waarde).replace(",", "").replace(".", "").strip() or 0))
+    except ValueError:
+        return 0
 
 
 # ---------------------------------------------------------------------------
@@ -414,6 +428,11 @@ def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context) -> DropB
     if items:
         namen = ", ".join(f"{a}x {n}" if a > 1 else n for n, a in items)
         controles.append(Controle("items", GOED, f"Gezien: {namen}."))
+    elif lezing.geen_drop and (lezing.kist_waarde >= KIST_ZONDER_ITEM
+                               or (lezing.bron in ("chest", "beide") and not lezing.kist_waarde)):
+        # Kleine wapen-iconen mist de AI soms (Verac's brassard, 19-12): bij een kist liever staff laten kijken.
+        waard = f" (kist {gp_tekst(lezing.kist_waarde)} waard)" if lezing.kist_waarde else ""
+        controles.append(Controle("items", TWIJFEL, f"Geen item herkend{waard}; staff kijkt het na."))
     elif lezing.geen_drop and lezing.zekerheid >= regels.drempel:
         controles.append(Controle("items", FOUT, "Geen drop van de lijst te zien."))
     else:

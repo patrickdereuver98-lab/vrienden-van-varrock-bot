@@ -181,7 +181,7 @@ def test_rsn_van_een_ander_of_niet_gekoppeld_is_twijfel():
 
 def test_item_niet_van_de_lijst():
     assert beslis(lezing(items=(("Bolt rack", 50),)), REGELS, ctx()).status == TWIJFEL
-    b = beslis(lezing(items=(), geen_drop=True), REGELS, ctx())
+    b = beslis(lezing(items=(), geen_drop=True, kist_waarde=25_000), REGELS, ctx())
     assert b.status == AFGEKEURD
 
 
@@ -339,3 +339,19 @@ def test_rsn_check_uit():
     assert beslis(lezing, aan, ctx).status == TWIJFEL
     uit = regels_uit_json({"items": ["Dharok's greataxe"], "rsn_controleren": False})
     assert beslis(lezing, uit, ctx).status == GOEDGEKEURD
+
+
+def test_kist_zonder_herkend_item_gaat_naar_staff():
+    """Verac's brassard werd gemist (19-12): kist van 208k zonder herkend item = 🔎, niet ❌."""
+    ctx = Context(wachtwoord="Barrowmance", start=datetime(2026, 12, 19, 19, 30, tzinfo=UTC),
+                  eind=datetime(2026, 12, 19, 20, 30, tzinfo=UTC),
+                  geplaatst_op=datetime(2026, 12, 19, 19, 45, tzinfo=UTC))
+    basis = dict(rsn="Nutzzzr", datum="2026-12-19", tijd="19:41", tijd_bron="plugin", wachtwoord="Barrowmance",
+                 plugin_zichtbaar=True, bron="chest", geen_drop=True, zekerheid=0.95)
+    r = regels_uit_json({"items": ["Verac's brassard"], "rsn_controleren": False})
+    assert beslis(DropLezing(**basis, kist_waarde=208_738), r, ctx).status == TWIJFEL
+    assert beslis(DropLezing(**basis, kist_waarde=0), r, ctx).status == TWIJFEL
+    assert beslis(DropLezing(**basis, kist_waarde=21_000), r, ctx).status == AFGEKEURD
+    assert beslis(DropLezing(**{**basis, "bron": "anders"}), r, ctx).status == AFGEKEURD
+    # kist dicht, maar de chatregel zegt 348k (PvM Woozy, 19-12)
+    assert beslis(DropLezing(**{**basis, "bron": "anders"}, kist_waarde=348_662), r, ctx).status == TWIJFEL
