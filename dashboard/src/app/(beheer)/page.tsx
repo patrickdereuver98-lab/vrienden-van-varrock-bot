@@ -1,10 +1,11 @@
 import { CalendarPlus, ChevronRight, Grid3x3, Megaphone, Search, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { AandachtLijst } from "@/components/Aandacht";
 import { Balklijst } from "@/components/Grafiek";
+import { StatusVak, StatusVakLaden } from "@/components/StatusVak";
 import { Badge, Kaart, KaartLink, LegeStaat } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
@@ -56,8 +57,9 @@ export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups] = await Promise.all([
+  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen] = await Promise.all([
     laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
+    data.naamwijzigingen(14, 4).catch(() => []), // tabel bestaat pas na de migratie
   ]);
 
   const vandaag = vandaagLokaal();
@@ -104,10 +106,15 @@ export default async function OverzichtPagina() {
           </div>
         </section>
 
-        {/* 2. Wat er nu op je wacht */}
-        <Kaart titel={nodig.length ? `Nu nodig (${nodig.length})` : "Nu nodig"}>
-          <AandachtLijst punten={nodig} botOnline={online} />
-        </Kaart>
+        {/* 2. Wat er nu op je wacht, en werken alle koppelingen? */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Kaart titel={nodig.length ? `Nu nodig (${nodig.length})` : "Nu nodig"} className="lg:col-span-2">
+            <AandachtLijst punten={nodig} botOnline={online} />
+          </Kaart>
+          <Suspense fallback={<StatusVakLaden />}>
+            <StatusVak />
+          </Suspense>
+        </div>
 
         {/* 3. Status: rank-ups, events en de clan. Drie gelijke kolommen, gelijke hoogte. */}
         <div className="grid gap-6 lg:grid-cols-3">
@@ -179,6 +186,22 @@ export default async function OverzichtPagina() {
             {verdeling.length
               ? <Balklijst punten={verdeling} eenheid={["lid", "leden"]} beschrijving="Aantal leden per rank, in volgorde van de rank-ladder." />
               : <LegeStaat>Nog geen leden.</LegeStaat>}
+            {nieuweNamen.length > 0 && (
+              <>
+                <h3 className="mb-2 mt-5 text-hulp font-medium text-tekst-2">Nieuwe namen (14 dagen)</h3>
+                <ul className="divide-y divide-paneel-rand/60 text-sm">
+                  {nieuweNamen.map((n) => (
+                    <li key={n.id} className="flex items-center justify-between gap-3 py-1.5 first:pt-0">
+                      <span className="min-w-0 truncate">
+                        <span className="text-tekst-2">{n.oude_rsn}</span> → <span className="font-medium text-white">{n.nieuwe_rsn}</span>
+                      </span>
+                      <span className="shrink-0 text-hulp text-tekst-3">{geleden(n.gewijzigd_op)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2"><KaartLink href="/leden?tab=namen">Alle naamwijzigingen</KaartLink></div>
+              </>
+            )}
           </Kaart>
         </div>
       </div>

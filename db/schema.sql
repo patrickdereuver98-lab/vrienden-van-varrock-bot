@@ -692,3 +692,67 @@ insert into public.stem_opties (groep, naam, emoji, metric, volgorde) values
 ('Raids', 'ToA', '<:ToA:1212790707870507099>', 'tombs_of_amascut', 52),
 ('PvM-bosses', 'TFA', '<:tfa:1567544853494112456>', null, 42)
 on conflict (groep, naam) do nothing;
+
+-- ---------------------------------------------------------------------
+-- Logboek: wie deed wat (dashboard-auditlog)
+-- ---------------------------------------------------------------------
+-- `door` = wie het deed of vroeg (leeg = de bot zelf), `actie` = korte code (bv. 'lid.bijwerken'),
+-- `details` = wat er veranderde (oud → nieuw). Oude regels hebben alleen `bericht`.
+alter table public.bot_log add column if not exists door text;
+alter table public.bot_log add column if not exists actie text;
+alter table public.bot_log add column if not exists details jsonb;
+create index if not exists bot_log_door_idx on public.bot_log (door, created_at desc);
+create index if not exists bot_log_fouten_idx on public.bot_log (bron, niveau, created_at desc);
+
+-- ---------------------------------------------------------------------
+-- RSN-geschiedenis: naamswijzigingen per lid
+-- ---------------------------------------------------------------------
+-- De WOM-sync ziet een nieuwe naam bij hetzelfde speler-ID ('sync'); daarnaast leest de bot de
+-- goedgekeurde naamswijzigingen van de WOM-groep ('wom', met `wom_id`). `sleutel` voorkomt dat
+-- dezelfde wijziging dubbel in de lijst komt (per lid: `member_id:oud>nieuw`, genormaliseerd).
+create table if not exists public.rsn_historie (
+  id            bigint generated always as identity primary key,
+  member_id     uuid not null references public.members(id) on delete cascade,
+  account_id    uuid references public.member_accounts(id) on delete set null,
+  oude_rsn      text not null,
+  nieuwe_rsn    text not null,
+  bron          text not null default 'sync' check (bron in ('sync', 'wom', 'staff')),
+  wom_id        bigint,
+  sleutel       text not null unique,
+  gewijzigd_op  timestamptz not null default now(),
+  created_at    timestamptz not null default now()
+);
+create index if not exists rsn_historie_lid_idx on public.rsn_historie (member_id, gewijzigd_op desc);
+create index if not exists rsn_historie_tijd_idx on public.rsn_historie (gewijzigd_op desc);
+-- Eén ontdubbelsleutel (`sleutel`); `wom_id` is alleen informatie.
+alter table public.rsn_historie drop constraint if exists rsn_historie_wom_id_key;
+alter table public.rsn_historie enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Status van de koppelingen en lopende storingen
+-- ---------------------------------------------------------------------
+-- De bot controleert elke 10 minuten WOM, Supabase, Gemini en het dashboard. Bij een storing
+-- komt er één bericht in #bot-logs (`bericht_id`); is het opgelost, dan bewerkt de bot dat bericht.
+create table if not exists public.koppeling_status (
+  koppeling             text primary key,
+  staat                 text not null default 'onbekend' check (staat in ('ok', 'storing', 'onbekend')),
+  detail                text,
+  sinds                 timestamptz not null default now(),
+  laatst_gecontroleerd  timestamptz not null default now(),
+  fouten_op_rij         int not null default 0,
+  storing_sinds         timestamptz,
+  hersteld_op           timestamptz,
+  kanaal_id             text,
+  bericht_id            text
+);
+alter table public.koppeling_status enable row level security;
+
+-- Oude regels: "… (door naam)" en "(gevraagd door naam)" omzetten naar de kolom `door`.
+update public.bot_log
+   set door = substring(bericht from '\(door ([^)]+)\)$'),
+       bericht = regexp_replace(bericht, ' \(door [^)]+\)$', '')
+ where door is null and bron = 'dashboard' and bericht ~ '\(door [^)]+\)$';
+update public.bot_log
+   set door = substring(bericht from '\(gevraagd door ([^)]+)\)'),
+       bericht = regexp_replace(bericht, ' \(gevraagd door [^)]+\)', '')
+ where door is null and bron = 'bot' and bericht ~ '\(gevraagd door [^)]+\)';

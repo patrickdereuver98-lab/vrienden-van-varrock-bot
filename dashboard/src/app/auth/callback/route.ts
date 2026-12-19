@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { log } from "@/lib/actie-hulp";
 import { huidigeToegang } from "@/lib/auth";
 import { naamUitDiscord, vrijeNaam } from "@/lib/domein/accounts";
 import { db } from "@/lib/supabase/admin";
@@ -27,15 +28,16 @@ export async function GET(request: NextRequest) {
       const { error: fout } = await db().from("dashboard_gebruikers")
         .insert({ user_id: user.id, gebruikersnaam: naam, methode: "discord", discord_id: discordId });
       if (!fout) {
-        await db().from("bot_log").insert({
-          bericht: `Nieuwe aanvraag voor dashboardtoegang: ${naam} (via Discord)`, niveau: "info", bron: "dashboard",
-        });
+        await log(`Nieuwe aanvraag voor dashboardtoegang: ${naam} (via Discord)`, naam, "info", { actie: "account.aanvraag" });
       }
     }
   }
 
   const toegang = await huidigeToegang();
-  if (toegang.soort === "toegang") return NextResponse.redirect(new URL("/", request.url));
+  if (toegang.soort === "toegang") {
+    await log("Ingelogd met Discord", toegang.naam, "info", { actie: "inloggen" });
+    return NextResponse.redirect(new URL("/", request.url));
+  }
   await supabase.auth.signOut();
   return naarLogin(toegang.soort);
 }

@@ -1,10 +1,13 @@
 import "server-only";
 
+import * as data from "@/lib/data";
+import { actueel, dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
+import { geleden, toonTijd } from "@/lib/domein/tijd";
+import { WIKI } from "@/lib/domein/wiki";
+import { botOnline } from "@/lib/status";
 import { db } from "@/lib/supabase/admin";
 
-/** "optioneel" = werkt zonder, maar met is beter; "onbekend" = nog geen gegevens van de bot. */
-export type CheckStaat = "ok" | "probleem" | "optioneel" | "onbekend";
-export type Check = { naam: string; staat: CheckStaat; detail: string };
+export type { Check, CheckStaat } from "@/lib/domein/koppelingen";
 
 const WOM = "https://api.wiseoldman.net/v2";
 
@@ -26,10 +29,63 @@ export async function checkWom(groepId: number): Promise<Check> {
   }
 }
 
+/** De OSRS Wiki (itemzoeker en droptabellen in de bingo-editor). Klein verzoek, geen itemlijst. */
+export async function checkWiki(): Promise<Check> {
+  const start = Date.now();
+  const naam = "OSRS Wiki";
+  try {
+    const res = await fetch(`${WIKI}/api.php?action=query&meta=siteinfo&siprop=general&format=json`, {
+      headers: { "User-Agent": process.env.WIKI_USER_AGENT?.trim() || "vvv-dashboard/1.0 (OSRS-clanbingo, statuscheck)" },
+      signal: AbortSignal.timeout(6000), cache: "no-store",
+    });
+    return res.ok
+      ? { naam, staat: "ok", detail: `Bereikbaar · ${Date.now() - start} ms (items en droptabellen voor de bingo)` }
+      : { naam, staat: "probleem", detail: `Antwoord ${res.status}: de itemzoeker in de bingo werkt nu niet.` };
+  } catch {
+    return { naam, staat: "probleem", detail: "Niet bereikbaar: de itemzoeker in de bingo werkt nu niet." };
+  }
+}
+
 export async function checkSupabase(): Promise<Check> {
   const start = Date.now();
   const { error } = await db().from("bot_settings").select("key", { head: true, count: "exact" });
   return error
     ? { naam: "Supabase (database)", staat: "probleem", detail: error.message }
     : { naam: "Supabase (database)", staat: "ok", detail: `Bereikbaar · ${Date.now() - start} ms` };
+}
+
+/**
+ * Alle koppelingen in één lijst: live gecontroleerd door het dashboard (Supabase, WOM, Wiki)
+ * en wat de bot zelf ziet (hartslag, Gemini, storingen). Voor de startpagina en Status.
+ */
+export async function laadChecks(inst: data.Instellingen, status: data.BotStatus | null): Promise<Check[]> {
+  const [supabase, wom, wiki, bot, fouten] = await Promise.all([
+    checkSupabase(), checkWom(Number(inst.wom_group_id) || 24359), checkWiki(),
+    data.koppelingStatus().catch(() => ({} as Record<string, data.KoppelingStatus>))
+      .then((rijen) => Object.fromEntries(Object.entries(rijen).map(([k, v]) => [k, actueel(v)]))),
+    data.dashboardFouten(24).catch(() => ({ aantal: 0, laatste: null })),
+  ]);
+  const online = botOnline(status);
+  const sinds = (iso: string) => toonTijd(iso, "kort");
+  return [
+    {
+      naam: "Discord-bot", staat: !status ? "onbekend" : online ? "ok" : "probleem",
+      detail: status
+        ? `${online ? "Online" : "Offline"} · laatst gezien ${geleden(status.laatst_gezien)}`
+          + (status.guild_naam ? ` · server “${status.guild_naam}”` : "")
+          + (status.latency_ms != null ? ` · ${status.latency_ms} ms` : "")
+          + (status.aantal_commands != null ? ` · ${status.aantal_commands} commands` : "")
+        : "Nog nooit gezien: de bot draait nog niet of is nog niet bijgewerkt.",
+    },
+    metBotControle(supabase, bot.supabase, sinds),
+    metBotControle(wom, bot.wom, sinds),
+    geminiCheck(status?.gemini_actief, !!status, bot.gemini),
+    wiki,
+    dashboardCheck(fouten.aantal, fouten.laatste?.bericht ?? null, bot.dashboard),
+    {
+      naam: "Wise Old Man API-sleutel", staat: !status ? "onbekend" : status.wom_api_key ? "ok" : "optioneel",
+      detail: !status ? "Onbekend tot de bot online is."
+        : status.wom_api_key ? "Ingesteld (hogere limiet, snellere sync)." : "Niet ingesteld: werkt, maar syncs zijn trager.",
+    },
+  ];
 }

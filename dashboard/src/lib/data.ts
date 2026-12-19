@@ -35,7 +35,10 @@ export type Concept = {
   prijzen: unknown; reden: string | null; status: string; created_at: string;
 };
 
-export type LogRegel = { id: number; niveau: string; bron: string; bericht: string; created_at: string };
+export type LogRegel = {
+  id: number; niveau: string; bron: string; bericht: string; created_at: string;
+  door: string | null; actie: string | null; details: Record<string, unknown> | null;
+};
 
 export type Opdracht = {
   id: number; soort: string; status: string; aangevraagd_door: string | null; resultaat: string | null;
@@ -106,11 +109,53 @@ export async function concepten(): Promise<Concept[]> {
   return check<Concept[]>(await db().from("event_concepten").select("*").eq("status", "open").order("type"));
 }
 
-export async function logboek(limiet = 200, niveau?: string, zoek?: string): Promise<LogRegel[]> {
+export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string): Promise<LogRegel[]> {
   let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
   if (niveau) q = q.eq("niveau", niveau);
+  if (door) q = q.eq("door", door);
   if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
   return check<LogRegel[]>(await q);
+}
+
+/** Iedereen die in het logboek voorkomt (dashboardgebruikers en wie via de bot iets vroeg). */
+export async function logPersonen(): Promise<string[]> {
+  const rijen = check<{ door: string | null }[]>(await db().from("bot_log").select("door")
+    .not("door", "is", null).order("created_at", { ascending: false }).limit(2000));
+  return [...new Set(rijen.map((r) => r.door).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "nl"));
+}
+
+export type Naamwijziging = {
+  id: number; member_id: string; oude_rsn: string; nieuwe_rsn: string; bron: string; gewijzigd_op: string;
+};
+
+/** Naamswijzigingen, nieuwste eerst. Met `dagen` alleen de recente. */
+export async function naamwijzigingen(dagen?: number, limiet = 2000): Promise<Naamwijziging[]> {
+  let q = db().from("rsn_historie").select("id,member_id,oude_rsn,nieuwe_rsn,bron,gewijzigd_op")
+    .order("gewijzigd_op", { ascending: false }).limit(limiet);
+  if (dagen) q = q.gte("gewijzigd_op", new Date(Date.now() - dagen * 86_400_000).toISOString());
+  return check<Naamwijziging[]>(await q);
+}
+
+export type KoppelingStatus = {
+  koppeling: string; staat: "ok" | "storing" | "onbekend"; detail: string | null; sinds: string;
+  laatst_gecontroleerd: string; storing_sinds: string | null;
+};
+
+/** Wat de bot elke 10 minuten zelf controleert (WOM, Supabase, Gemini, dashboard). */
+export async function koppelingStatus(): Promise<Record<string, KoppelingStatus>> {
+  const rijen = check<KoppelingStatus[]>(await db().from("koppeling_status")
+    .select("koppeling,staat,detail,sinds,laatst_gecontroleerd,storing_sinds"));
+  return Object.fromEntries(rijen.map((r) => [r.koppeling, r]));
+}
+
+/** Onverwachte fouten in het dashboard sinds `uren` uur geleden. */
+export async function dashboardFouten(uren = 24): Promise<{ aantal: number; laatste: LogRegel | null }> {
+  const { data, count, error } = await db().from("bot_log").select("*", { count: "exact" })
+    .eq("bron", "dashboard").eq("niveau", "fout")
+    .gte("created_at", new Date(Date.now() - uren * 3_600_000).toISOString())
+    .order("created_at", { ascending: false }).limit(1);
+  if (error) throw new Error(`Database: ${error.message}`);
+  return { aantal: count ?? 0, laatste: (data?.[0] as LogRegel | undefined) ?? null };
 }
 
 /** Alle bronnen die in het logboek voorkomen, voor het filtermenu. */

@@ -467,13 +467,13 @@ class Events(commands.Cog):
                 bericht = await self._post_trigger(ev, t.soort, inst, nu)
             except WomFout as fout:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
-                # Volgende ronde probeert het opnieuw (na de WOM-pauze); staff krijgt hooguit één
-                # WOM-melding per uur, gedeeld met de sync.
+                # Volgende ronde probeert het opnieuw (na de WOM-pauze). Hooguit één logregel per uur,
+                # gedeeld met de sync; een echte WOM-storing meldt de bewaking één keer in Discord.
                 log.warning("WOM-fout bij %s (%s): %s", ev.title, t.soort.value, fout)
                 if self.bot.wom_demper.mag("wom"):
                     tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
                              else f"Uitslag van {ev.title} lukt nu niet: {fout}.")
-                    await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")
+                    await self.bot.repo.log(f"⚠️ {tekst}", "waarschuwing")
                 return
             if bericht is None:
                 await self.bot.repo.geef_claim_vrij(t.dedupe_sleutel)
