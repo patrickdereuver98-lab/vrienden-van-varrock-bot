@@ -317,6 +317,17 @@ class Repository:
                      .limit(1).execute())
         return bool(res.data)
 
+    async def verwijder_drop_inzendingen(self, message_id: str) -> int:
+        """Speler haalde zijn screenshot uit Discord: inzending(en) weg, zodat een nieuwe post vers telt."""
+        res = await (self.db.table("event_inzendingen").delete().eq("message_id", message_id)
+                     .in_("status", ["goedgekeurd", "twijfel", "afgekeurd"]).execute())
+        return len(res.data or [])
+
+    async def drop_inzendingen_van_bericht(self, message_id: str) -> list[dict[str, Any]]:
+        res = await (self.db.table("event_inzendingen").select("id,event_id,status,items,rsn,naam")
+                     .eq("message_id", message_id).execute())
+        return res.data
+
     async def werk_drop_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("event_inzendingen").update(velden).eq("id", inzending_id).execute()
 
