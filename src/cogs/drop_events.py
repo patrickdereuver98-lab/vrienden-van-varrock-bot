@@ -133,6 +133,93 @@ class DropEvents(commands.Cog):
             return
         await self._behandel(bericht, bijlagen, event, inst)
 
+    @commands.Cog.listener()
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        """Screenshot uit het kanaal verwijderd = inzending weg (dubbel gepost of verbeterd opnieuw geplaatst).
+
+        Ook de antwoorden van de bot op dat bericht gaan weg; de live stand volgt in de volgende ronde."""
+        if payload.guild_id is None or payload.message_id in self._eigen_berichten(payload):
+            return
+        try:
+            rijen = await self.bot.repo.drop_inzendingen_van_bericht(str(payload.message_id))
+            if not rijen:
+                return
+            event = await self.bot.repo.event(str(rijen[0]["event_id"]))
+            if event is None or event.get("status") not in ("gepland", "actief"):
+                return  # na de uitslag blijft alles staan
+            weg = await self.bot.repo.verwijder_drop_inzendingen(str(payload.message_id))
+        except Exception:
+            log.exception("Drop-inzending verwijderen mislukt")
+            return
+        if not weg:
+            return
+        self._behandeld.discard(payload.message_id)
+        log.info("Drop-inzending(en) verwijderd na weggehaalde screenshot %s: %d", payload.message_id, weg)
+        kanaal = await self.bot._kanaal(payload.channel_id)
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread) or self.bot.user is None:
+            return
+        with contextlib.suppress(discord.HTTPException):
+            async for m in kanaal.history(after=discord.Object(id=payload.message_id), limit=100):
+                if (m.author.id == self.bot.user.id and m.reference
+                        and m.reference.message_id == payload.message_id):
+                    await m.delete()
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
+        """Staff zet ✅ of ❌ onder een screenshot: dat is het besluit, de 🔎 van de bot gaat weg (Patrick)."""
+        emoji = str(payload.emoji)
+        if (payload.guild_id is None or emoji not in (REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD])
+                or (self.bot.user and payload.user_id == self.bot.user.id)):
+            return
+        lid = payload.member
+        if lid is None or lid.bot:
+            return
+        inst = await self.bot.instellingen()
+        rechten = lid.guild_permissions
+        if not (rechten.manage_guild or rechten.manage_messages
+                or (inst.staff_role_id and any(r.id == inst.staff_role_id for r in lid.roles))):
+            return
+        rijen = [r for r in await self.bot.repo.drop_inzendingen_van_bericht(str(payload.message_id))
+                 if r.get("status") in (TWIJFEL, GOEDGEKEURD, AFGEKEURD)]
+        if not rijen:
+            return
+        event = await self.bot.repo.event(str(rijen[0]["event_id"]))
+        if event is None or event.get("status") not in ("gepland", "actief"):
+            return  # uitslag al gepost of geannuleerd
+        goed = emoji == REACTIE[GOEDGEKEURD]
+        nu = datetime.now(timezone.utc).isoformat()
+        door = f"discord:{lid.display_name}"
+        zonder_item = False
+        for r in rijen:
+            if goed and not r.get("items"):
+                zonder_item = True  # welk item? dat kan alleen in het dashboard
+                continue
+            await self.bot.repo.werk_drop_inzending_bij(str(r["id"]), {
+                "status": GOEDGEKEURD if goed else AFGEKEURD, "gemeld": True,
+                "reden": f"{'Goedgekeurd' if goed else 'Afgekeurd'} door staff ({lid.display_name}).",
+                "beoordeeld_door": door, "beoordeeld_op": nu,
+            })
+        kanaal = await self.bot._kanaal(payload.channel_id)
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread) or self.bot.user is None:
+            return
+        bericht = kanaal.get_partial_message(payload.message_id)
+        with contextlib.suppress(discord.HTTPException):
+            if zonder_item:
+                await bericht.reply("🔎 De AI zag geen item op deze screenshot. Kies het item in het dashboard "
+                                    "(Events) en keur daar goed.", allowed_mentions=GEEN_MENTIONS,
+                                    mention_author=False)
+                return
+            for oud in (REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD]):
+                await bericht.remove_reaction(oud, self.bot.user)
+        await self.bot.repo.log(f"Drop-screenshot {'goedgekeurd' if goed else 'afgekeurd'} via Discord door "
+                                f"{lid.display_name}")
+        await self._werk_stand_bij(event, inst)
+
+    def _eigen_berichten(self, payload: discord.RawMessageDeleteEvent) -> set[int]:
+        """Berichten van de bot zelf hoeven niet opgezocht te worden (alleen bekend als ze in de cache staan)."""
+        m = payload.cached_message
+        return {payload.message_id} if m is not None and m.author.bot else set()
+
     async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment], event: dict,
                         inst: Instellingen) -> None:
         if bericht.id in self._behandeld:  # on_message en het inhalen na een herstart niet allebei
