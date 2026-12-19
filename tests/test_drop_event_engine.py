@@ -297,3 +297,14 @@ def test_tekst_waarden_event_over_meerdere_dagen():
     w = tekst_waarden("Test", START, START + timedelta(hours=24), REGELS, "x", None)
     assert w["start"] == "20:30" and w["einde"] == "maandag 21 december 20:30"
     assert w["kanaal"] == "dit kanaal"
+
+
+def test_herinnering_einde_en_agenda():
+    from src.services.drop_event_engine import agenda_omschrijving, einde_tekst, herinnering_tekst, tekst_waarden
+    w = tekst_waarden("Barrows-event", START, EIND, REGELS, "Broederliefde", "123")
+    h = herinnering_tekst(w, 60)
+    assert "over een uur" in h and "20:30 tot 21:30" in h and "Broederliefde" not in h
+    assert "tot **21:45**" in einde_tekst(w, 15)
+    assert "nagekeken" in einde_tekst(w, 0)
+    a = agenda_omschrijving(w, REGELS)
+    assert "20m" in a and "5m" in a and "Broederliefde" not in a
