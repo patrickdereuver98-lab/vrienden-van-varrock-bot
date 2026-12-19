@@ -135,8 +135,9 @@ export async function leesKaart(_: ActieResultaat, fd: FormData): Promise<ActieR
 
 export async function wisVoorstel(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const id = tekst(fd, "id");
-  return beveiligd(pad(id), async () => {
+  return beveiligd(pad(id), async (door) => {
     await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
+    await log("Tegelvoorstel van de bingokaart weggegooid", door, "info", { actie: "bingo.voorstel_wissen", details: { bingo_id: id } });
     return ok("Voorstel weggegooid.");
   });
 }

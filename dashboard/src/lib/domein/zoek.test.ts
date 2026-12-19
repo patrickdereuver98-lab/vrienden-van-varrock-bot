@@ -44,3 +44,10 @@ describe("zoekUitParams", () => {
     expect(zoekUitParams({}, ["status"])).toBe("");
   });
 });
+
+describe("zoekUitParams met spaties", () => {
+  it("houdt een naam met spaties bij elkaar", () => {
+    const q = zoekUitParams({ q: "sync", wie: "Jan de Vries" }, ["wie"]);
+    expect(parseZoek(q, ["wie"])).toEqual({ tekst: ["sync"], filters: { wie: ["jan de vries"] } });
+  });
+});

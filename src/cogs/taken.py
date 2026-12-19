@@ -84,8 +84,8 @@ class Taken(commands.Cog):
             log.exception("Opdracht %s mislukt", soort)
             resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
         await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
-        await self.bot.repo.log(f"🛠️ {label} (gevraagd door {door}): {resultaat}"[:2000],
-                                "info" if ok else "fout")
+        await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
+                                door=door, actie=f"taak.{soort}")
 
     async def _vink_rankups(self, ids: list[int]) -> str:
         """Zet ✅ onder rank-up-berichten die in het dashboard zijn afgevinkt."""

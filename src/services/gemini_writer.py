@@ -153,6 +153,10 @@ class GeminiWriter:
         self.budget = budget or AiBudget()
         self._klok = klok or (lambda: datetime.now(timezone.utc))
         self._budget_slot = asyncio.Lock()
+        # Voor de bewaking: aantal geslaagde en mislukte aanroepen (sinds de start) en de laatste fout.
+        self.gelukt = 0
+        self.mislukt = 0
+        self.laatste_fout: str | None = None
         if self._client is None and api_key:
             try:
                 from google import genai
@@ -164,6 +168,10 @@ class GeminiWriter:
     @property
     def actief(self) -> bool:
         return self._client is not None
+
+    def _fout(self, wat: str) -> None:
+        self.mislukt += 1
+        self.laatste_fout = wat
 
     async def _reserveer(self, functie: str) -> bool:
         """Boek een aanroep in het budget; wacht zo nodig even op de minuutgrens."""
@@ -200,6 +208,7 @@ class GeminiWriter:
                 self._client.aio.models.generate_content(model=self.model, contents=opdracht, config=config),
                 timeout=self.timeout,
             )
+            self.gelukt += 1
             tekst = (getattr(antwoord, "text", None) or "").strip().strip('"').strip()
             if not tekst:
                 log.warning("AI %s model=%s status=leeg", functie, self.model)
@@ -208,8 +217,10 @@ class GeminiWriter:
             return tekst[:1900]
         except TimeoutError:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
+            self._fout("geen antwoord binnen de tijd (time-out)")
         except Exception as fout:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
+            self._fout(f"fout bij Google ({type(fout).__name__})")
         return None
 
     async def lees_afbeelding(self, functie: str, afbeelding: bytes, mime: str, opdracht: str,
@@ -236,13 +247,16 @@ class GeminiWriter:
                 self._client.aio.models.generate_content(model=self.model, contents=inhoud, config=config),
                 timeout=self.timeout * 2,
             )
+            self.gelukt += 1
             tekst = (getattr(antwoord, "text", None) or "").strip()
             log.info("AI %s model=%s status=%s lengte=%d", functie, self.model, "ok" if tekst else "leeg", len(tekst))
             return tekst or None
         except TimeoutError:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
+            self._fout("geen antwoord binnen de tijd (time-out)")
         except Exception as fout:
             log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
+            self._fout(f"fout bij Google ({type(fout).__name__})")
         return None
 
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,

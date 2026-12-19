@@ -27,7 +27,7 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
 type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; bewerk?: string; tab?: string };
 
 const SLEUTELS = ["rank", "status", "discord", "dagen", "vast", "niveau"] as const;
-const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }];
+const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "namen", label: "Naamwijzigingen" }];
 const STATUS_ALIAS: Record<string, string> = {
   koppelen: "koppeling_nodig", koppel: "koppeling_nodig", koppeling: "koppeling_nodig",
   weg: "verlaten", vertrokken: "verlaten",
@@ -39,13 +39,17 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const { bewerk } = p;
   const q = zoekUitParams(p, SLEUTELS);
   const tab = kiesTab(TABS, p.tab);
-  const [leden, tiers, stats, wom] = await Promise.all([
+  const [leden, tiers, stats, wom, namen] = await Promise.all([
     data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS]),
+    data.naamwijzigingen().catch(() => [] as data.Naamwijziging[]), // tabel bestaat pas na de migratie
   ]);
   const niveaus = new Map(kandidaten(stats, wom.waarden, [], true).map((k) => [k.member_id, k]));
+  // Eerdere namen per lid (nieuwste eerst), voor de popup en om op een oude naam te kunnen zoeken.
+  const oudeNamen = new Map<string, data.Naamwijziging[]>();
+  for (const n of namen) oudeNamen.set(n.member_id, [...(oudeNamen.get(n.member_id) ?? []), n]);
   const popup = (id: string, rsn: string | null, rank: string | null): PopupLid | null => {
     const k = niveaus.get(id);
-    return k ? { ...k, rsn: rsn ?? k.naam, rank } : null;
+    return k ? { ...k, rsn: rsn ?? k.naam, rank, eerdereNamen: (oudeNamen.get(id) ?? []).map((n) => ({ naam: n.oude_rsn, tot: n.gewijzigd_op })) } : null;
   };
   const vandaag = vandaagLokaal();
   const zoek = parseZoek(q, SLEUTELS);
@@ -53,7 +57,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const discord = f.discord ? jaNee(f.discord[0]) : null;
   const vast = f.vast ? jaNee(f.vast[0]) : null;
   const gefilterd = leden
-    .filter((l) => bevatAlles(zoek.tekst, [l.rsn, l.discord_name])
+    .filter((l) => bevatAlles(zoek.tekst, [l.rsn, l.discord_name, ...(oudeNamen.get(l.id) ?? []).map((n) => n.oude_rsn)])
       && eenVan(f.status, l.status, STATUS_ALIAS)
       && eenVan(f.rank, l.current_rank)
       && (discord == null || Boolean(l.discord_id) === discord)
@@ -72,6 +76,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       <Tabbladen tabs={TABS} actief={tab} basis="/leden" label="Leden en niveaus" />
 
       {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} />}
+      {tab === "namen" && <Namen namen={namen} leden={leden} />}
       {tab === "leden" && (<>
 
       {geselecteerd && (
@@ -103,7 +108,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         </Kaart>
       )}
 
-      <Zoekbalk placeholder="Zoek op RSN of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
+      <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
         totaal={leden.length} eenheid="leden" filters={[
           { naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) },
           { naam: "rank", label: "Rank", opties: tiers.map((t) => ({ waarde: t.name, label: t.name })) },
@@ -127,6 +132,9 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                     const pl = popup(l.id, l.rsn, l.current_rank);
                     return pl ? <LidPopup lid={pl}>{l.rsn ?? "?"}</LidPopup> : <span className="font-medium">{l.rsn ?? "?"}</span>;
                   })()}
+                  {oudeNamen.get(l.id)?.length ? (
+                    <div className="text-hulp text-tekst-3">was {oudeNamen.get(l.id)![0].oude_rsn}</div>
+                  ) : null}
                   <Link href={`/leden?${new URLSearchParams({ ...filterParams, bewerk: l.id })}`}
                     className="ml-2 text-hulp text-tekst-3 hover:text-white">bewerk</Link>
                 </td>
@@ -206,5 +214,29 @@ function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rs
         </Tabel>
       </Kaart>
     </div>
+  );
+}
+
+const NAAM_BRON: Record<string, string> = { sync: "gezien bij WOM-sync", wom: "Wise Old Man", staff: "staff" };
+
+/** Tabblad Naamwijzigingen: alle bekende RSN-wijzigingen, nieuwste eerst. */
+function Namen({ namen, leden }: { namen: data.Naamwijziging[]; leden: { id: string; rsn: string | null }[] }) {
+  const huidig = new Map(leden.map((l) => [l.id, l.rsn]));
+  return (
+    <Kaart titel={`Naamwijzigingen (${namen.length})`}
+      uitleg="De bot ziet een nieuwe naam bij de WOM-sync (Wise Old Man volgt de speler, niet de naam) en haalt ook de eerdere naamwijzigingen van de groep op. Zoeken op een oude naam kan gewoon bij Leden.">
+      <Tabel koppen={["Wanneer", "Oude naam", "Nieuwe naam", "Nu", "Bron"]} leeg={!namen.length}
+        leegTekst="Nog geen naamwijzigingen bekend. Ze verschijnen na de volgende WOM-sync.">
+        {namen.map((n) => (
+          <tr key={n.id}>
+            <td className="whitespace-nowrap text-tekst-2">{toonTijd(n.gewijzigd_op, "kort")}</td>
+            <td className="text-tekst-2">{n.oude_rsn}</td>
+            <td className="font-medium text-white">{n.nieuwe_rsn}</td>
+            <td>{huidig.get(n.member_id) ?? "—"}</td>
+            <td className="text-hulp text-tekst-3">{NAAM_BRON[n.bron] ?? n.bron}</td>
+          </tr>
+        ))}
+      </Tabel>
+    </Kaart>
   );
 }

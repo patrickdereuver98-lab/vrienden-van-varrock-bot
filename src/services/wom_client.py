@@ -62,6 +62,15 @@ class WomGain:
     gained: int
 
 
+@dataclass(frozen=True)
+class WomNaamwijziging:
+    id: int
+    player_id: int
+    oude_naam: str
+    nieuwe_naam: str
+    op: datetime | None
+
+
 def _parse_tijd(waarde: str | None) -> datetime | None:
     if not waarde:
         return None
@@ -213,5 +222,21 @@ class WomClient:
                 player_id=int(speler["id"]),
                 display_name=speler.get("displayName") or speler.get("username", ""),
                 gained=int(data.get("gained") or 0),
+            ))
+        return uit
+
+    async def groep_naamwijzigingen(self, group_id: int, max_aantal: int = 50) -> list[WomNaamwijziging]:
+        """Goedgekeurde naamswijzigingen van groepsleden, nieuwste eerst (WOM geeft max. 50 per pagina)."""
+        rijen = await self._gepagineerd(f"/groups/{group_id}/name-changes", {}, limit=50, max_aantal=max_aantal)
+        uit: list[WomNaamwijziging] = []
+        for r in rijen:
+            if r.get("status") != "approved" or not r.get("oldName") or not r.get("newName"):
+                continue
+            if "id" not in r or "playerId" not in r:
+                continue
+            uit.append(WomNaamwijziging(
+                id=int(r["id"]), player_id=int(r["playerId"]), oude_naam=str(r["oldName"]),
+                nieuwe_naam=str(r["newName"]),
+                op=_parse_tijd(r.get("resolvedAt")) or _parse_tijd(r.get("createdAt")),
             ))
         return uit
