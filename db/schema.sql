@@ -594,6 +594,12 @@ alter table public.osrs_droptabellen enable row level security;
 
 -- Speelsterkte per actief lid voor de teamindeling van de bingo (dashboard rekent combat en niveau uit).
 -- security_invoker: de RLS van de onderliggende tabellen geldt, dus alleen de service-role leest dit.
+-- Eigen niveau voor de bingo-teamindeling, als staff het beter weet dan de berekening.
+alter table public.members add column if not exists niveau_override text;
+alter table public.members drop constraint if exists members_niveau_override_check;
+alter table public.members add constraint members_niveau_override_check
+  check (niveau_override is null or niveau_override in ('beginner', 'midgame', 'endgame'));
+
 create or replace view public.lid_stats with (security_invoker = true) as
 select m.id as member_id,
        m.discord_id,
@@ -608,7 +614,8 @@ select m.id as member_id,
        max(s.level) filter (where s.skill = 'ranged')    as ranged,
        max(s.level) filter (where s.skill = 'magic')     as magic,
        max(s.level) filter (where s.skill = 'prayer')    as prayer,
-       a.wom_player_id
+       a.wom_player_id,
+       m.niveau_override
 from public.members m
 left join public.member_accounts a on a.member_id = m.id and a.is_primary
 left join public.skill_levels s on s.account_id = a.id

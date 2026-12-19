@@ -3,7 +3,8 @@
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { BOSSES } from "@/lib/domein/osrs";
-import type { WomWaarden } from "@/lib/domein/teamindeling";
+import { RAIDS, type WomWaarden } from "@/lib/domein/teamindeling";
+import { leesSpeler, type SpelerStats } from "@/lib/domein/speler";
 import { db } from "@/lib/supabase/admin";
 
 // Actuele EHB, EHP en boss-KC voor de teamindeling. Per metric één groepsranglijst van
@@ -11,7 +12,7 @@ import { db } from "@/lib/supabase/admin";
 
 const WOM = "https://api.wiseoldman.net/v2";
 
-const MAX_METRICS = 14; // WOM staat zonder API-key ~20 verzoeken per minuut toe
+const MAX_BOSSES = 8; // + ehb, ehp en 6 raids = max. 16 verzoeken; WOM staat zonder API-key ~20 per minuut toe
 
 function headers(): HeadersInit {
   return { "User-Agent": process.env.WOM_USER_AGENT?.trim() || "vvv-dashboard (bingo-teamindeling)" };
@@ -38,12 +39,13 @@ async function haalRanglijst(groep: number, metric: string): Promise<{ wom_playe
 }
 
 /**
- * Haalt ehb, ehp en de KC van de gekozen bosses op (wat ouder is dan 6 uur) en geeft alles terug.
- * Onbekende metrics vallen af; maximaal 12 bosses per keer.
+ * Haalt ehb, ehp, raids-KC en de KC van de gekozen bosses op (wat ouder is dan 6 uur) en geeft alles terug.
+ * Raids gaan altijd mee (voor het niveau); onbekende metrics vallen af; maximaal 8 kaartbosses.
  */
 export async function haalWomWaarden(bosses: string[]): Promise<{ waarden: WomWaarden; fout?: string; opgehaald: number }> {
   await vereisBeheerder();
-  const metrics = ["ehb", "ehp", ...new Set(bosses.filter((b) => BOSSES.includes(b)))].slice(0, MAX_METRICS);
+  const kaart = [...new Set(bosses.filter((b) => BOSSES.includes(b) && !(RAIDS as readonly string[]).includes(b)))].slice(0, MAX_BOSSES);
+  const metrics = ["ehb", "ehp", ...RAIDS, ...kaart];
   const groep = Number((await data.instellingen()).wom_group_id ?? 0);
   const bekend = await data.womWaarden(metrics);
   let fout: string | undefined;
@@ -66,3 +68,22 @@ export async function haalWomWaarden(bosses: string[]): Promise<{ waarden: WomWa
   return { waarden: bekend.waarden, fout, opgehaald };
 }
 
+
+/** Stats van één speler voor de popup: skills, EHP/EHB en top 5 bosses (één WOM-verzoek). */
+export async function spelerStats(rsn: string): Promise<{ stats?: SpelerStats; fout?: string }> {
+  await vereisBeheerder();
+  const naam = rsn.trim().slice(0, 12);
+  if (!naam) return { fout: "Geen RSN bekend." };
+  try {
+    const res = await fetch(`${WOM}/players/${encodeURIComponent(naam)}`, {
+      headers: headers(), signal: AbortSignal.timeout(10_000), cache: "no-store",
+    });
+    if (res.status === 404) return { fout: "Deze speler staat niet op Wise Old Man." };
+    if (res.status === 429) return { fout: "Wise Old Man vraagt om even te wachten. Probeer het zo opnieuw." };
+    if (!res.ok) return { fout: `Wise Old Man gaf ${res.status}.` };
+    const stats = leesSpeler(await res.json());
+    return stats ? { stats } : { fout: "Wise Old Man heeft nog geen stats van deze speler." };
+  } catch {
+    return { fout: "Wise Old Man is nu niet bereikbaar." };
+  }
+}

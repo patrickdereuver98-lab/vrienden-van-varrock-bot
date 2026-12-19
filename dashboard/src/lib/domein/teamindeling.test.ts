@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  berekenScores, bossesOpKaart, combatLevel, geefNiveaus, kandidaten, leesNamenlijst, referentie, samenvatting, verdeel,
+  berekenScores, bossesOpKaart, combatLevel, kandidaten, niveauVolgensRegels, leesNamenlijst, referentie, samenvatting, verdeel,
   zoekLeden, type Kandidaat, type LidStats,
 } from "./teamindeling";
 
 const niveauVan = (score: number) => (score >= 75 ? "endgame" : score >= 50 ? "midgame" : "beginner") as Kandidaat["niveau"];
 const lid = (naam: string, score: number, discord = naam): Kandidaat => ({
-  discord_id: discord, naam, discord_name: null, wom_player_id: null, combat: 100, totaal: 2000, ehb: 0, ehp: null, kc: {},
+  member_id: discord, discord_id: discord, naam, berekend: niveauVan(score), reden: "", eigen: null, raids: null, discord_name: null, wom_player_id: null, combat: 100, totaal: 2000, ehb: 0, ehp: null, kc: {},
   score, niveau: niveauVan(score),
 });
 const ruw = (naam: string, o: Partial<Kandidaat> = {}) => ({
-  discord_id: naam, naam, discord_name: null, wom_player_id: null, combat: 100, totaal: 2000, ehb: 100, ehp: null, kc: {}, ...o,
+  member_id: naam, discord_id: naam, eigen: null, raids: null, naam, discord_name: null, wom_player_id: null, combat: 100, totaal: 2000, ehb: 100, ehp: null,
+  kc: {} as Record<string, number>, ...o,
 });
 
 describe("speelsterkte", () => {
@@ -38,10 +39,25 @@ describe("speelsterkte", () => {
     expect(referentie([0, 0, 0])).toBe(25);
     expect(referentie(Array.from({ length: 10 }, (_, i) => (i + 1) * 100))).toBe(1000);
   });
-  it("verdeelt niveaus binnen de groep: 30% endgame, 30% beginner", () => {
-    const n = geefNiveaus(Array.from({ length: 10 }, (_, i) => ({ discord_id: String(i), score: i * 10 })));
-    expect(n.filter((k) => k.niveau === "endgame").map((k) => k.discord_id)).toEqual(["7", "8", "9"]);
-    expect(n.filter((k) => k.niveau === "beginner").map((k) => k.discord_id)).toEqual(["0", "1", "2"]);
+  it("deelt in volgens vaste grenzen, los van de rest van de clan", () => {
+    expect(niveauVolgensRegels({ combat: 126, ehb: 300, raids: 0 }).niveau).toBe("endgame");
+    expect(niveauVolgensRegels({ combat: 122, ehb: 40, raids: 120 })).toEqual({ niveau: "endgame", reden: "combat 122 en 120 raids" });
+    expect(niveauVolgensRegels({ combat: 110, ehb: 600, raids: null }).niveau).toBe("endgame");
+    expect(niveauVolgensRegels({ combat: 124, ehb: 80, raids: 10 }).niveau).toBe("midgame");
+    expect(niveauVolgensRegels({ combat: 105, ehb: 0, raids: null }).niveau).toBe("midgame");
+    expect(niveauVolgensRegels({ combat: 93, ehb: 60, raids: null }).niveau).toBe("midgame");
+    expect(niveauVolgensRegels({ combat: 93, ehb: 10, raids: null }).niveau).toBe("beginner");
+    expect(niveauVolgensRegels({ combat: 70, ehb: 0, raids: null })).toEqual({ niveau: "beginner", reden: "combat 70" });
+  });
+  it("laat een eigen niveau van staff winnen en telt de raids op", () => {
+    const rij: LidStats = {
+      member_id: "m", discord_id: "1", naam: "Zezima", discord_name: null, ehb: 10, totaal: 2000, wom_player_id: 7,
+      attack: 99, strength: 99, defence: 99, hitpoints: 99, ranged: 99, magic: 99, prayer: 99, niveau_override: null,
+    };
+    const [auto] = kandidaten([rij], { chambers_of_xeric: { 7: 40 }, theatre_of_blood: { 7: 20 } });
+    expect(auto).toMatchObject({ raids: 60, berekend: "endgame", niveau: "endgame", eigen: null });
+    const [eigen] = kandidaten([{ ...rij, niveau_override: "midgame" }], { chambers_of_xeric: { 7: 40 }, theatre_of_blood: { 7: 20 } });
+    expect(eigen).toMatchObject({ berekend: "endgame", niveau: "midgame", eigen: "midgame" });
   });
   it("laat leden zonder Discord weg", () => {
     const rij = (discord_id: string | null): LidStats => ({
@@ -49,6 +65,7 @@ describe("speelsterkte", () => {
       attack: 80, strength: 80, defence: 80, hitpoints: 80, ranged: 80, magic: 80, prayer: 70,
     });
     const k = kandidaten([rij("123"), rij(null)]);
+    expect(kandidaten([rij("123"), rij(null)], {}, [], true)).toHaveLength(2);
     expect(k).toHaveLength(1);
     expect(k[0]).toMatchObject({ discord_id: "123", naam: "Zezima", ehb: 10, ehp: null });
   });

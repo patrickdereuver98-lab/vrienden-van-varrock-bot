@@ -4,21 +4,15 @@ import { Loader2, RefreshCw, Scale, Search, UserPlus, X } from "lucide-react";
 import { useId, useMemo, useState, useTransition } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { Badge, type BadgeSoort } from "@/components/ui";
+import { NiveauBadge } from "@/components/Niveau";
 import { slaTeamIndelingOp } from "@/lib/acties-bingo";
 import { haalWomWaarden } from "@/lib/acties-wom";
 import {
-  NIVEAUS, geefNiveaus, kandidaten as maakKandidaten, leesNamenlijst, samenvatting, verdeel, zoekLeden,
-  type Kandidaat, type LidStats, type Niveau, type WomWaarden,
+  kandidaten as maakKandidaten, leesNamenlijst, samenvatting, verdeel, zoekLeden,
+  type Kandidaat, type LidStats, type WomWaarden,
 } from "@/lib/domein/teamindeling";
 
-const KLEUR: Record<Niveau, BadgeSoort> = { endgame: "goud", midgame: "info", beginner: "neutraal" };
-const LABEL = Object.fromEntries(NIVEAUS.map((n) => [n.niveau, n.label])) as Record<Niveau, string>;
 const POOL = "";
-
-function NiveauBadge({ niveau }: { niveau: Niveau }) {
-  return <Badge soort={KLEUR[niveau]}>{LABEL[niveau]}</Badge>;
-}
 
 /**
  * Teamleden kiezen in het dashboard: zoek leden of plak een inschrijflijst, en verdeel ze
@@ -41,8 +35,9 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
     const m = new Map(kandidaten.map((k) => [k.discord_id, k]));
     // Leden die via /bingo team zijn toegevoegd maar niet (meer) actief in de clan staan.
     for (const t of teams) for (const d of t.leden) if (!m.has(d)) {
-      m.set(d, { discord_id: d, naam: `Onbekend lid (…${d.slice(-4)})`, discord_name: null, wom_player_id: null,
-        combat: 0, totaal: 0, ehb: 0, ehp: null, kc: {}, score: 0, niveau: "beginner" });
+      m.set(d, { member_id: d, discord_id: d, naam: `Onbekend lid (…${d.slice(-4)})`, discord_name: null, wom_player_id: null,
+        combat: 0, totaal: 0, ehb: 0, ehp: null, kc: {}, raids: null, score: 0,
+        berekend: "beginner", reden: "niet in de ledenlijst", eigen: null, niveau: "beginner" });
     }
     return m;
   }, [kandidaten, teams]);
@@ -56,13 +51,8 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
   const [melding, setMelding] = useState<string | null>(null);
 
   const wijzig = (nieuw: Record<string, string>) => { setPlek(nieuw); setGewijzigd(true); };
-  // Niveau binnen de deelnemers (sterkste 30% endgame …); bij heel weinig deelnemers binnen de clan.
-  const deelnemersNiveau = useMemo(() => {
-    const alle = Object.keys(plek).map((d) => perId.get(d)!).filter(Boolean);
-    return new Map((alle.length >= 6 ? geefNiveaus(alle) : alle).map((k) => [k.discord_id, k]));
-  }, [plek, perId]);
   const leden = (teamId: string) => Object.entries(plek).filter(([, t]) => t === teamId)
-    .map(([d]) => deelnemersNiveau.get(d)!).filter(Boolean).sort((a, b) => b.score - a.score);
+    .map(([d]) => perId.get(d)!).filter(Boolean).sort((a, b) => b.score - a.score);
   const treffers = zoekLeden(kandidaten.filter((k) => !(k.discord_id in plek)), zoek);
   const deelnemers = Object.keys(plek).length;
 
@@ -70,7 +60,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
   const haalWeg = (d: string) => { const { [d]: _, ...rest } = plek; void _; wijzig(rest); };
 
   const verdeelEerlijk = () => {
-    const alle = [...deelnemersNiveau.values()];
+    const alle = Object.keys(plek).map((d) => perId.get(d)!).filter(Boolean);
     const indeling = verdeel(alle, teams.length);
     wijzig(Object.fromEntries(indeling.flatMap((t, i) => t.map((k) => [k.discord_id, teams[i].id]))));
     setMelding(`${alle.length} deelnemers verdeeld over ${teams.length} teams. Controleer het en druk op Indeling opslaan.`);
@@ -97,7 +87,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
               )}
             </span>
           )) : <span className="text-tekst-3">geen gevonden</span>}
-          {bewerkbaar && bosses.length < 12 && (
+          {bewerkbaar && bosses.length < 8 && (
             <select aria-label="Boss toevoegen" value="" className="veld w-auto py-0.5 text-xs"
               onChange={(e) => e.target.value && setBosses([...bosses, e.target.value])}>
               <option value="">+ boss</option>
@@ -199,7 +189,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
                           </div>
                         )}
                       </div>
-                      <NiveauBadge niveau={k.niveau} />
+                      <NiveauBadge niveau={k.niveau} eigen={!!k.eigen} />
                       {bewerkbaar && (
                         <>
                           <label className="sr-only" htmlFor={`${id}-${k.discord_id}`}>Team van {k.naam}</label>

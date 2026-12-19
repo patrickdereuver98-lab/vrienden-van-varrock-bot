@@ -152,8 +152,11 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     }
     const rank = tekst(fd, "current_rank");
     const vastzetten = fd.get("manual_override") === "on";
+    const niveau = tekst(fd, "niveau_override");
+    if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
     await schrijf(db().from("members").update({
       joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
+      ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
       ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
     }).eq("id", id));
     if (rank !== huidig.current_rank) {
@@ -165,10 +168,23 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
       }));
     }
-    await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}`, door);
+    await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}${niveau ? `, niveau ${niveau}` : ""}`, door);
     return ok(rank !== huidig.current_rank
       ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
       : "Lid opgeslagen.");
+  });
+}
+
+/** Eigen niveau (bingo-teamindeling) voor één lid; leeg = weer automatisch. */
+export async function zetNiveau(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/leden", async (door) => {
+    const id = tekst(fd, "member_id");
+    const niveau = tekst(fd, "niveau_override");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
+    if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
+    await schrijf(db().from("members").update({ niveau_override: niveau || null }).eq("id", id));
+    await log(`Niveau van ${tekst(fd, "rsn") || id}: ${niveau || "automatisch"}`, door);
+    return ok(niveau ? "Eigen niveau opgeslagen." : "Niveau staat weer op automatisch.");
   });
 }
 

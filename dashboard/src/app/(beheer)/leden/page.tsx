@@ -3,13 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
+import { LidPopup, type PopupLid } from "@/components/LidPopup";
+import { NiveauBadge } from "@/components/Niveau";
+import { Badge, Kaart, PaginaKop, Tabbladen, Tabel, kiesTab, type Tab } from "@/components/ui";
+import { WomVernieuwKnop } from "@/components/WomVernieuwKnop";
 import { werkLidBij } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 import { volgendeRankup } from "@/lib/domein/ranks";
+import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Leden" };
@@ -20,9 +24,10 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; bewerk?: string };
+type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; bewerk?: string; tab?: string };
 
-const SLEUTELS = ["rank", "status", "discord", "dagen", "vast"] as const;
+const SLEUTELS = ["rank", "status", "discord", "dagen", "vast", "niveau"] as const;
+const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }];
 const STATUS_ALIAS: Record<string, string> = {
   koppelen: "koppeling_nodig", koppel: "koppeling_nodig", koppeling: "koppeling_nodig",
   weg: "verlaten", vertrokken: "verlaten",
@@ -33,7 +38,15 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const p = await searchParams;
   const { bewerk } = p;
   const q = zoekUitParams(p, SLEUTELS);
-  const [leden, tiers] = await Promise.all([data.leden(), data.rankTiers()]);
+  const tab = kiesTab(TABS, p.tab);
+  const [leden, tiers, stats, wom] = await Promise.all([
+    data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS]),
+  ]);
+  const niveaus = new Map(kandidaten(stats, wom.waarden, [], true).map((k) => [k.member_id, k]));
+  const popup = (id: string, rsn: string | null, rank: string | null): PopupLid | null => {
+    const k = niveaus.get(id);
+    return k ? { ...k, rsn: rsn ?? k.naam, rank } : null;
+  };
   const vandaag = vandaagLokaal();
   const zoek = parseZoek(q, SLEUTELS);
   const f = zoek.filters;
@@ -45,15 +58,21 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       && eenVan(f.rank, l.current_rank)
       && (discord == null || Boolean(l.discord_id) === discord)
       && (vast == null || Boolean(l.manual_override) === vast)
+      && eenVan(f.niveau, niveaus.get(l.id)?.niveau ?? "")
       && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))))
     .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? "", "nl"));
   const geselecteerd = leden.find((l) => l.id === bewerk);
-  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && v)) as Record<string, string>;
+  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "tab" && v)) as Record<string, string>;
   const terug = `/leden?${new URLSearchParams(filterParams)}`;
 
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de stats." />
+
+      <Tabbladen tabs={TABS} actief={tab} basis="/leden" label="Leden en niveaus" />
+
+      {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} />}
+      {tab === "leden" && (<>
 
       {geselecteerd && (
         <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
@@ -93,19 +112,25 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             { waarde: "91-365", label: "3 maanden tot 1 jaar" }, { waarde: ">365", label: "Langer dan 1 jaar" }] },
           { naam: "discord", label: "Discord", opties: [{ waarde: "ja", label: "Gekoppeld" }, { waarde: "nee", label: "Niet gekoppeld" }] },
           { naam: "vast", label: "Rank vast", opties: [{ waarde: "ja", label: "Vastgezet" }, { waarde: "nee", label: "Automatisch" }] },
+          { naam: "niveau", label: "Niveau", opties: NIVEAUS.map((n) => ({ waarde: n.niveau, label: n.label })) },
         ]} />
 
       <Kaart>
-        <Tabel koppen={["RSN", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}
+        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}
           leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan.">
           {gefilterd.slice(0, 500).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
               <tr key={l.id} className={l.id === bewerk ? "bg-goud/5" : undefined}>
                 <td>
+                  {(() => {
+                    const pl = popup(l.id, l.rsn, l.current_rank);
+                    return pl ? <LidPopup lid={pl}>{l.rsn ?? "?"}</LidPopup> : <span className="font-medium">{l.rsn ?? "?"}</span>;
+                  })()}
                   <Link href={`/leden?${new URLSearchParams({ ...filterParams, bewerk: l.id })}`}
-                    className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
+                    className="ml-2 text-hulp text-tekst-3 hover:text-white">bewerk</Link>
                 </td>
+                <td>{niveaus.get(l.id) ? <NiveauBadge niveau={niveaus.get(l.id)!.niveau} eigen={!!niveaus.get(l.id)!.eigen} /> : "—"}</td>
                 <td>{l.current_rank ?? "—"}{l.manual_override && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}</td>
                 <td className="whitespace-nowrap">{l.joined_clan_at ? toonTijd(`${l.joined_clan_at}T12:00:00Z`, "datum") : "onbekend"}</td>
                 <td>{l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : "—"}</td>
@@ -119,6 +144,67 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
           })}
         </Tabel>
       </Kaart>
+      </>)}
     </>
+  );
+}
+
+/** Tabblad Niveaus: waarop het niveau is gebaseerd, en per lid de cijfers. Klik op een naam voor de popup. */
+function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rsn: string | null; current_rank: string | null }[] }) {
+  const g = GRENZEN;
+  const perLid = new Map(leden.map((l) => [l.id, l]));
+  const geordend = [...lijst].sort((a, b) => NIVEAUS.findIndex((n) => n.niveau === a.niveau) - NIVEAUS.findIndex((n) => n.niveau === b.niveau)
+    || b.score - a.score);
+  const telling = NIVEAUS.map((n) => ({ ...n, aantal: lijst.filter((k) => k.niveau === n.niveau).length }));
+  const zonderWom = !lijst.some((k) => k.raids !== null);
+  return (
+    <div className="flex flex-col gap-6">
+      <Kaart titel="Waarop is het niveau gebaseerd?" uitleg="Vaste grenzen, zoals de OSRS-community early, mid en endgame indeelt. Het percentage per niveau maakt niet uit.">
+        <ul className="grid gap-3 text-sm sm:grid-cols-3">
+          <li className="rounded-lg border border-goud/30 bg-goud/5 p-3">
+            <NiveauBadge niveau="endgame" />
+            <p className="mt-2 text-tekst-2">Combat {g.endgame.combat}+ (base 90+) én {g.endgame.raids}+ raids (CoX, ToB, ToA samen) of {g.endgame.ehb}+ EHB. Of {g.endgame.ehbAltijd}+ EHB, wat het combat level ook is.</p>
+          </li>
+          <li className="rounded-lg border border-info/30 bg-info/5 p-3">
+            <NiveauBadge niveau="midgame" />
+            <p className="mt-2 text-tekst-2">Combat {g.midgame.combat}+ (base 70 tot 90), of combat {g.midgame.combatMetBossen}+ met {g.midgame.ehb}+ EHB. Doet GWD, Zulrah, Vorkath, Barrows en slayerbosses.</p>
+          </li>
+          <li className="rounded-lg border border-paneel-rand p-3">
+            <NiveauBadge niveau="beginner" />
+            <p className="mt-2 text-tekst-2">Alles daaronder: nog aan het opbouwen, met quests, basis-combat en de eerste bosses.</p>
+          </li>
+        </ul>
+        <p className="mt-3 text-hulp text-tekst-3">
+          Weet je het beter? Klik op een naam en kies een eigen niveau; dat wint altijd. Binnen een niveau verdeelt de bingo
+          op speelsterkte (combat, totaal level, EHP, EHB en de KC op de bosses van de kaart).
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <WomVernieuwKnop />
+          {zonderWom && <span className="text-hulp text-let-op">Raids-KC is nog niet opgehaald; tot dan telt alleen combat en EHB.</span>}
+        </div>
+      </Kaart>
+
+      <Kaart titel={`Actieve leden (${lijst.length})`} uitleg={telling.map((t) => `${t.aantal} ${t.label.toLowerCase()}`).join(" · ")}>
+        <Tabel koppen={["RSN", "Niveau", "Waarom", "Combat", "Totaal", "EHB", "EHP", "Raids"]} leeg={!lijst.length}
+          leegTekst="Nog geen stats. Na de eerste WOM-sync verschijnen de leden hier.">
+          {geordend.map((k) => {
+            const l = perLid.get(k.member_id);
+            const pl: PopupLid = { ...k, rsn: l?.rsn ?? k.naam, rank: l?.current_rank ?? null };
+            return (
+              <tr key={k.member_id}>
+                <td><LidPopup lid={pl}>{pl.rsn}</LidPopup></td>
+                <td><NiveauBadge niveau={k.niveau} eigen={!!k.eigen} /></td>
+                <td className="max-w-xs text-hulp text-tekst-3">{k.eigen ? `eigen keuze (berekend: ${k.berekend})` : k.reden}</td>
+                <td className="tabular-nums">{k.combat}</td>
+                <td className="tabular-nums">{k.totaal}</td>
+                <td className="tabular-nums">{k.ehb}</td>
+                <td className="tabular-nums">{k.ehp ?? "—"}</td>
+                <td className="tabular-nums">{k.raids ?? "—"}</td>
+              </tr>
+            );
+          })}
+        </Tabel>
+      </Kaart>
+    </div>
   );
 }

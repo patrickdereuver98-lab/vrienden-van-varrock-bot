@@ -8,14 +8,21 @@ export type LidStats = {
   member_id: string; discord_id: string | null; naam: string | null; discord_name: string | null; ehb: number | null;
   totaal: number | null; attack: number | null; strength: number | null; defence: number | null; hitpoints: number | null;
   ranged: number | null; magic: number | null; prayer: number | null; wom_player_id?: number | null;
+  niveau_override?: Niveau | null;
 };
 export type Niveau = "beginner" | "midgame" | "endgame";
 export type Kandidaat = {
+  member_id: string;
+  /** leeg als het lid geen Discord heeft gekoppeld (kan dan niet in een team) */
   discord_id: string; naam: string; discord_name: string | null; wom_player_id: number | null;
   combat: number; totaal: number; ehb: number; ehp: number | null;
   /** boss → KC, alleen voor de bosses op de kaart */
   kc: Record<string, number>;
-  score: number; niveau: Niveau;
+  score: number;
+  /** KC van alle raids samen (null = nog niet opgehaald) */
+  raids: number | null;
+  /** wat de regels zeggen (met reden), en wat staff zelf heeft ingesteld (wint) */
+  berekend: Niveau; reden: string; eigen: Niveau | null; niveau: Niveau;
 };
 /** metric → (wom_player_id → waarde), zoals uit wom_hiscores. */
 export type WomWaarden = Record<string, Record<string, number>>;
@@ -54,7 +61,8 @@ export function referentie(waarden: number[], minimum = 25): number {
  * Speelsterkte 0–100 per lid: combat, totaal level, EHP, EHB en de KC op de bosses van de kaart
  * (per boss gedeeld door wat de sterkste 10% van de clan heeft). Zie WEGING.
  */
-export function berekenScores(lijst: Omit<Kandidaat, "score" | "niveau">[], bosses: string[]): Omit<Kandidaat, "niveau">[] {
+type Basis = Omit<Kandidaat, "score" | "niveau" | "berekend" | "reden">;
+export function berekenScores(lijst: Basis[], bosses: string[]): (Basis & { score: number })[] {
   const refs = Object.fromEntries(bosses.map((b) => [b, referentie(lijst.map((k) => k.kc[b] ?? 0))]));
   const metKaart = bosses.length > 0;
   return lijst.map((k) => {
@@ -71,37 +79,66 @@ export function berekenScores(lijst: Omit<Kandidaat, "score" | "niveau">[], boss
   });
 }
 
+/** Raids-metrics van Wise Old Man; hun KC samen telt als "raids gedaan". */
+export const RAIDS = [
+  "chambers_of_xeric", "chambers_of_xeric_challenge_mode", "theatre_of_blood", "theatre_of_blood_hard_mode",
+  "tombs_of_amascut", "tombs_of_amascut_expert",
+] as const;
+
 /**
- * Niveau ten opzichte van de groep: sterkste 30% endgame, zwakste 30% beginner, de rest midgame.
- * Zo heeft elke bingo drie bruikbare groepen, ook in een clan waar bijna iedereen hoog level is.
+ * Vaste grenzen, naar hoe de OSRS-community het indeelt:
+ * - Early game: nog aan het opbouwen (questen, basis-combat, eerste bosses).
+ * - Midgame: combat rond 100+ (base 70-90 stats), doet GWD, Zulrah, Vorkath, Barrows en slayerbosses.
+ * - Endgame: combat 120+ (base 90+), raidt (CoX, ToB, ToA) of bost heel veel.
  */
-export function geefNiveaus<T extends { score: number; discord_id: string }>(lijst: T[]): (T & { niveau: Niveau })[] {
-  const volgorde = [...lijst].sort((a, b) => b.score - a.score);
-  const n = volgorde.length;
-  const plek = new Map(volgorde.map((k, i) => [k.discord_id, i]));
-  return lijst.map((k) => {
-    const i = plek.get(k.discord_id)!;
-    const niveau: Niveau = i < Math.round(n * 0.3) ? "endgame" : i >= n - Math.round(n * 0.3) ? "beginner" : "midgame";
-    return { ...k, niveau };
-  });
+export const GRENZEN = {
+  endgame: { combat: 120, ehb: 250, raids: 50, ehbAltijd: 500 },
+  midgame: { combat: 100, combatMetBossen: 90, ehb: 50 },
+} as const;
+
+type Meting = { combat: number; ehb: number; raids: number | null };
+
+/** Niveau volgens de vaste grenzen, met de reden in gewone woorden. */
+export function niveauVolgensRegels(m: Meting): { niveau: Niveau; reden: string } {
+  const g = GRENZEN;
+  const raids = m.raids ?? 0;
+  if (m.ehb >= g.endgame.ehbAltijd) return { niveau: "endgame", reden: `${m.ehb} EHB (${g.endgame.ehbAltijd}+ is altijd endgame)` };
+  if (m.combat >= g.endgame.combat && raids >= g.endgame.raids) {
+    return { niveau: "endgame", reden: `combat ${m.combat} en ${raids} raids` };
+  }
+  if (m.combat >= g.endgame.combat && m.ehb >= g.endgame.ehb) return { niveau: "endgame", reden: `combat ${m.combat} en ${m.ehb} EHB` };
+  if (m.combat >= g.midgame.combat) {
+    return { niveau: "midgame", reden: m.combat >= g.endgame.combat
+      ? `combat ${m.combat}, maar nog weinig raids (${raids}) en EHB (${m.ehb})` : `combat ${m.combat}` };
+  }
+  if (m.combat >= g.midgame.combatMetBossen && m.ehb >= g.midgame.ehb) return { niveau: "midgame", reden: `combat ${m.combat} en ${m.ehb} EHB` };
+  return { niveau: "beginner", reden: `combat ${m.combat}${m.ehb ? `, ${m.ehb} EHB` : ""}` };
 }
 
-/** Leden die in een team kunnen: actief en met Discord gekoppeld (de bot herkent ze op Discord-ID). */
-export function kandidaten(rijen: LidStats[], wom: WomWaarden = {}, bosses: string[] = []): Kandidaat[] {
+/**
+ * Leden met speelsterkte en niveau. Standaard alleen wie in een team kan: actief en met Discord
+ * gekoppeld (de bot herkent ze op Discord-ID). Met `iedereen` ook leden zonder Discord (ledenpagina).
+ */
+export function kandidaten(rijen: LidStats[], wom: WomWaarden = {}, bosses: string[] = [], iedereen = false): Kandidaat[] {
   const waarde = (metric: string, id: number | null | undefined) =>
     (id != null ? wom[metric]?.[String(id)] : undefined);
-  const basis = rijen.filter((r) => r.discord_id).map((r) => {
+  const basis = rijen.filter((r) => iedereen || r.discord_id).map((r) => {
     const id = r.wom_player_id ?? null;
     const ehb = waarde("ehb", id) ?? Number(r.ehb ?? 0);
     return {
-      discord_id: r.discord_id!, naam: r.naam || r.discord_name || r.discord_id!, discord_name: r.discord_name,
+      member_id: r.member_id, discord_id: r.discord_id ?? "", eigen: r.niveau_override ?? null,
+      naam: r.naam || r.discord_name || r.discord_id || "?", discord_name: r.discord_name,
       wom_player_id: id, combat: combatLevel(r), totaal: r.totaal ?? 0, ehb: Math.round(ehb),
       ehp: waarde("ehp", id) !== undefined ? Math.round(waarde("ehp", id)!) : null,
       kc: Object.fromEntries(bosses.map((b) => [b, Math.round(waarde(b, id) ?? 0)])),
+      raids: RAIDS.some((r) => wom[r]) ? RAIDS.reduce((som, r) => som + (waarde(r, id) ?? 0), 0) : null,
     };
   });
   const kaart = bosses.filter((b) => wom[b] && Object.keys(wom[b]).length);
-  return geefNiveaus(berekenScores(basis, kaart)).sort((a, b) => a.naam.localeCompare(b.naam, "nl"));
+  return berekenScores(basis, kaart).map((k) => {
+    const { niveau: berekend, reden } = niveauVolgensRegels(k);
+    return { ...k, berekend, reden, niveau: k.eigen ?? berekend };
+  }).sort((a, b) => a.naam.localeCompare(b.naam, "nl"));
 }
 
 /** Zoekt leden op RSN of Discord-naam (spaties, _ en - tellen gelijk). */
