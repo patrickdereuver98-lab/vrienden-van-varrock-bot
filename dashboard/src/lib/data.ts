@@ -4,6 +4,7 @@ import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
+import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { db } from "@/lib/supabase/admin";
 
@@ -171,6 +172,18 @@ export async function aantalWachtendeAanvragen(): Promise<number> {
 export async function templates(): Promise<Template[]> {
   return check<Template[]>(await db().from("bericht_templates").select("id,naam,soort,inhoud,reacties,volgorde")
     .order("volgorde").order("naam"));
+}
+
+export async function stemOpties(): Promise<StemOptie[]> {
+  return check<StemOptie[]>(await db().from("stem_opties").select("id,groep,naam,emoji,metric,volgorde")
+    .order("volgorde").order("naam"));
+}
+
+/** Eigen emoji uit de servers van de bot (elke 6 uur bijgewerkt door de bot). */
+export async function serverEmojis(): Promise<string[]> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "server_emojis").maybeSingle();
+  const waarde = (data as { value?: unknown } | null)?.value;
+  return Array.isArray(waarde) ? waarde.filter((e): e is string => typeof e === "string") : [];
 }
 
 export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[]> {

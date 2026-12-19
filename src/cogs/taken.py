@@ -25,6 +25,7 @@ OPDRACHT_LABELS = {
     "event_bericht": "eventbericht met AI",
     "bericht_sturen": "bericht plaatsen",
     "stemmen_tellen": "stemmen tellen",
+    "stem_uitslag": "uitslag onder stembericht zetten",
     "rol_sync": "Discord-rol bijwerken",
     "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
@@ -142,12 +143,14 @@ class Taken(commands.Cog):
             if bericht is None:
                 raise RuntimeError("geen kanaal ingesteld (in testmodus: #test)")
             return f"Geplaatst in #{getattr(bericht.channel, 'name', 'events')}."
-        if soort in ("bericht_sturen", "stemmen_tellen"):
+        if soort in ("bericht_sturen", "stemmen_tellen", "stem_uitslag"):
             polls = self.bot.get_cog("Polls")
             if polls is None:
                 raise RuntimeError("de polls-module is niet geladen")
             bericht_id = str(payload.get("bericht_id") or "")
-            return await (polls.plaats(bericht_id, inst) if soort == "bericht_sturen" else polls.tel(bericht_id))
+            if soort == "bericht_sturen":
+                return await polls.plaats(bericht_id, inst)
+            return await (polls.tel(bericht_id) if soort == "stemmen_tellen" else polls.uitslag(bericht_id))
         if soort == "bingo_kaart":
             bingo = self.bot.get_cog("Bingo")
             if bingo is None:

@@ -14,6 +14,9 @@ export type VerzondenBericht = {
   id: string; template_id: string | null; titel: string; soort: "poll" | "bericht"; kanaal: string;
   inhoud: string; reacties: string[]; channel_id: string | null; message_id: string | null;
   stemmen: Record<string, number> | null; geteld_op: string | null; door: string | null; created_at: string;
+  /** Alleen bij een stemevent: de gekozen opties, voor de uitslag. */
+  opties?: { emoji: string; naam: string; groep: string; metric: string | null }[] | null;
+  event_start?: string | null; uitslag_op?: string | null;
 };
 
 export function isEmoji(tekst: string): boolean {
