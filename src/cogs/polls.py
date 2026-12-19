@@ -1,8 +1,11 @@
-"""Polls en berichten uit templates.
+"""Polls, stemevents en berichten uit templates.
 
 - `/poll Vraag | optie | optie` plaatst direct een poll in het huidige kanaal.
 - Vanuit het dashboard (Berichten & polls) komt een opdracht binnen via de takenwachtrij;
   deze cog plaatst het bericht, zet de reacties alvast klaar en telt later de stemmen.
+- Bij een stemevent zet de bot op verzoek de uitslag onder het eigen bericht (bewerken, geen nieuw bericht).
+- Elke 6 uur bewaart de bot de eigen emoji van zijn servers (`server_emojis`), zodat het dashboard
+  `:wintertodt:` kan omzetten naar een emoji die de bot echt kan gebruiken.
 """
 
 from __future__ import annotations
@@ -11,12 +14,22 @@ import logging
 from datetime import datetime, timezone
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot
 from src.services.instellingen import Instellingen
-from src.services.polls import PollFout, emoji_sleutel, parse_poll, poll_tekst, tel_stemmen
+from src.services.polls import (
+    PollFout,
+    bepaal_uitslag,
+    emoji_sleutel,
+    met_uitslag,
+    opties_uit,
+    parse_poll,
+    poll_tekst,
+    tel_stemmen,
+    uitslag_regel,
+)
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +57,24 @@ def _mislukt_tekst(mislukt: list[str]) -> str:
 class Polls(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
+        self.emoji_ronde.start()
+
+    def cog_unload(self) -> None:
+        self.emoji_ronde.cancel()
+
+    # ------------------------------------------------------------------ eigen emoji voor het dashboard
+    @tasks.loop(hours=6)
+    async def emoji_ronde(self) -> None:
+        emojis = sorted({str(e) for g in self.bot.guilds for e in g.emojis if e.available},
+                        key=lambda e: e.lower())
+        try:
+            await self.bot.repo.zet_instelling("server_emojis", emojis[:2000])
+        except Exception:  # noqa: BLE001 - niet kritiek, volgende ronde opnieuw
+            log.warning("Server-emoji opslaan mislukt", exc_info=True)
+
+    @emoji_ronde.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ vanuit het dashboard
     async def plaats(self, bericht_id: str, inst: Instellingen) -> str:
@@ -89,6 +120,29 @@ class Polls(commands.Cog):
         hoogste = max(stemmen.values())
         winnaars = [r for r, n in stemmen.items() if n == hoogste]
         return f"{totaal} stem(men). Meeste stemmen ({hoogste}): {' '.join(winnaars)}"
+
+    async def uitslag(self, bericht_id: str) -> str:
+        """Tel de stemmen en zet de uitslag onder het stembericht zelf (geen extra bericht)."""
+        await self.tel(bericht_id)
+        rij = await self.bot.repo.verzonden_bericht(bericht_id)
+        if rij is None:
+            raise RuntimeError("bericht niet gevonden")
+        opties = opties_uit(rij.get("opties"), rij.get("reacties") or [])
+        u = bepaal_uitslag(opties, rij.get("stemmen") or {})
+        try:
+            nieuw = met_uitslag(rij["inhoud"], uitslag_regel(u))
+        except PollFout as fout:
+            raise RuntimeError(str(fout)) from fout
+        kanaal = self.bot.get_channel(int(rij["channel_id"])) or await self.bot.fetch_channel(int(rij["channel_id"]))
+        try:
+            bericht = await kanaal.fetch_message(int(rij["message_id"]))
+            await bericht.edit(content=nieuw, allowed_mentions=discord.AllowedMentions.none())
+        except discord.NotFound as fout:
+            raise RuntimeError("het bericht is verwijderd in Discord") from fout
+        await self.bot.repo.werk_verzonden_bericht_bij(
+            bericht_id, {"inhoud": nieuw, "uitslag_op": datetime.now(timezone.utc).isoformat()})
+        namen = ", ".join(o.label or o.emoji for o in u.winnaars)
+        return f"Uitslag onder het bericht gezet: {namen} ({u.hoogste} van {u.totaal} stemmen)."
 
     # ------------------------------------------------------------------ commando
     @commands.hybrid_command(name="poll", description="(Staff) Poll: Vraag | optie | optie")

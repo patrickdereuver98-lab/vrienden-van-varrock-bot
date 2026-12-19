@@ -13,8 +13,18 @@ function standaardTijd(dagenVooruit: number): string {
   return `${d.toISOString().slice(0, 10)}T20:00`;
 }
 
-export function EventFormulier() {
-  const [type, setType] = useState<"BOTW" | "SOTW">("BOTW");
+function plusZevenDagen(lokaal: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(lokaal);
+  if (!m) return standaardTijd(8);
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 7));
+  return `${d.toISOString().slice(0, 10)}T${m[4]}`;
+}
+
+/** Voorstel om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
+export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string };
+
+export function EventFormulier({ voorstel = {} }: { voorstel?: EventVoorstel }) {
+  const [type, setType] = useState<"BOTW" | "SOTW">(voorstel.type === "SOTW" ? "SOTW" : "BOTW");
   const [zoek, setZoek] = useState("");
   const alle = [...(type === "BOTW" ? BOSSES : SKILLS)].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b), "nl"));
   const woorden = normaliseer(zoek).split(" ").filter(Boolean);
@@ -32,7 +42,7 @@ export function EventFormulier() {
       </fieldset>
       <div>
         <label className="label" htmlFor="titel">Titel</label>
-        <input id="titel" name="titel" required maxLength={90} placeholder="bv. Zulrah-week" className="veld" />
+        <input id="titel" name="titel" required maxLength={90} placeholder="bv. Zulrah-week" className="veld" defaultValue={voorstel.titel} />
       </div>
       <div>
         <label className="label" htmlFor="metric">{type === "BOTW" ? "Boss" : "Skill"}</label>
@@ -40,14 +50,14 @@ export function EventFormulier() {
           placeholder={type === "BOTW" ? `Zoek in ${alle.length} bosses, bv. jad of nex` : "Zoek een skill"}
           aria-label={type === "BOTW" ? "Zoek een boss" : "Zoek een skill"} autoComplete="off" />
         <select id="metric" name="metric" key={`${type}-${zoek}`} required className="veld"
-          size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined} defaultValue={opties[0]}>
+          size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined} defaultValue={voorstel.metric && opties.includes(voorstel.metric) ? voorstel.metric : opties[0]}>
           {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
         </select>
         {!opties.length && <p className="mt-1 text-xs text-let-op">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <DatumTijdVeld id="start" name="start" label="Start (NL-tijd)" required defaultValue={standaardTijd(1)} />
-        <DatumTijdVeld id="eind" name="eind" label="Einde (NL-tijd)" required defaultValue={standaardTijd(8)} />
+        <DatumTijdVeld id="start" name="start" label="Start (NL-tijd)" required defaultValue={voorstel.start ?? standaardTijd(1)} />
+        <DatumTijdVeld id="eind" name="eind" label="Einde (NL-tijd)" required defaultValue={voorstel.start ? plusZevenDagen(voorstel.start) : standaardTijd(8)} />
       </div>
       <div>
         <label className="label" htmlFor="prijzen">Prijzen (optioneel)</label>

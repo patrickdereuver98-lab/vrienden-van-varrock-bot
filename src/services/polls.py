@@ -98,3 +98,54 @@ def emoji_sleutel(tekst: str) -> str:
     """Vergelijkbare vorm: eigen emoji op id (naam en animatie kunnen verschillen), unicode zonder variantteken."""
     m = re.match(r"^<a?:[A-Za-z0-9_]+:(\d+)>$", tekst.strip())
     return m.group(1) if m else tekst.strip().replace("\ufe0f", "")
+
+
+# ---------------------------------------------------------------------- uitslag van een stemevent
+UITSLAG_KOP = "🏆 **Uitslag**"
+
+
+@dataclass(frozen=True)
+class Uitslag:
+    totaal: int
+    hoogste: int
+    winnaars: list[Optie]
+
+
+def bepaal_uitslag(opties: list[Optie], stemmen: dict[str, int]) -> Uitslag:
+    """Winnaar(s) op meeste stemmen; bij gelijkspel allemaal, in de volgorde van het bericht."""
+    per_optie = [(o, max(0, int(stemmen.get(o.emoji, 0)))) for o in opties]
+    totaal = sum(n for _, n in per_optie)
+    hoogste = max((n for _, n in per_optie), default=0)
+    winnaars = [o for o, n in per_optie if n == hoogste] if hoogste else []
+    return Uitslag(totaal, hoogste, winnaars)
+
+
+def opties_uit(rij_opties: object, reacties: list[str]) -> list[Optie]:
+    """Opties zoals ze bij een geplaatst bericht zijn opgeslagen; oude polls hebben alleen emoji's."""
+    if isinstance(rij_opties, list) and rij_opties:
+        return [Optie(str(o.get("emoji", "")), str(o.get("naam", "")))
+                for o in rij_opties if isinstance(o, dict) and o.get("emoji")]
+    return [Optie(r, "") for r in reacties]
+
+
+def _stemmen(n: int) -> str:
+    return "1 stem" if n == 1 else f"{n} stemmen"
+
+
+def uitslag_regel(u: Uitslag) -> str:
+    if not u.winnaars:
+        raise PollFout("Er is nog niet gestemd.")
+    namen = [f"{o.emoji} {o.label}".strip() for o in u.winnaars]
+    if len(namen) == 1:
+        return f"{UITSLAG_KOP}\n{namen[0]} wint met {_stemmen(u.hoogste)}."
+    lijst = ", ".join(namen[:-1]) + f" en {namen[-1]}"
+    return f"{UITSLAG_KOP}\nGelijkspel: {lijst} hebben elk {_stemmen(u.hoogste)}."
+
+
+def met_uitslag(inhoud: str, regel: str, maximum: int = 2000) -> str:
+    """Zet de uitslag onder het bericht; een eerdere uitslag wordt vervangen, zodat opnieuw tellen kan."""
+    basis = inhoud.split(f"\n\n{UITSLAG_KOP}", 1)[0].rstrip()
+    nieuw = f"{basis}\n\n{regel}"
+    if len(nieuw) > maximum:
+        raise PollFout(f"Met de uitslag erbij wordt het bericht {len(nieuw)} tekens; Discord staat er {maximum} toe.")
+    return nieuw

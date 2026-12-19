@@ -2,13 +2,18 @@ import pytest
 
 from src.services.polls import (
     CIJFERS,
+    UITSLAG_KOP,
     Optie,
     PollFout,
+    bepaal_uitslag,
     emoji_sleutel,
     is_emoji,
+    met_uitslag,
+    opties_uit,
     parse_poll,
     poll_tekst,
     tel_stemmen,
+    uitslag_regel,
     variabelen,
     vul_in,
 )
@@ -58,3 +63,39 @@ def test_emoji_sleutel():
 def test_poll_tekst():
     tekst = poll_tekst("Vraag", [Optie("1️⃣", "A")])
     assert tekst.startswith("📊 **Vraag**") and "1️⃣ A" in tekst
+
+
+# ---------------------------------------------------------------------- uitslag stemevent
+WT = "<:wintertodt:1340317720406655037>"
+
+
+def test_uitslag_een_winnaar():
+    opties = [Optie(WT, "Wintertodt"), Optie("⚔️", "Barbarian Assault")]
+    u = bepaal_uitslag(opties, {WT: 7, "⚔️": 3})
+    assert u.totaal == 10 and u.hoogste == 7 and u.winnaars == [opties[0]]
+    assert uitslag_regel(u) == f"{UITSLAG_KOP}\n{WT} Wintertodt wint met 7 stemmen."
+
+
+def test_uitslag_gelijkspel_in_volgorde_van_bericht():
+    opties = [Optie("⚔️", "BA"), Optie("🏰", "Castle Wars"), Optie(WT, "Wintertodt")]
+    u = bepaal_uitslag(opties, {WT: 1, "⚔️": 1, "🏰": 0})
+    assert [o.label for o in u.winnaars] == ["BA", "Wintertodt"]
+    assert uitslag_regel(u).endswith("Gelijkspel: ⚔️ BA en " + WT + " Wintertodt hebben elk 1 stem.")
+
+
+def test_uitslag_zonder_stemmen_geeft_fout():
+    with pytest.raises(PollFout):
+        uitslag_regel(bepaal_uitslag([Optie("⚔️", "BA")], {}))
+
+
+def test_met_uitslag_vervangt_eerdere_uitslag():
+    eerste = met_uitslag("Stem maar!", f"{UITSLAG_KOP}\nA wint.")
+    tweede = met_uitslag(eerste, f"{UITSLAG_KOP}\nB wint.")
+    assert tweede == f"Stem maar!\n\n{UITSLAG_KOP}\nB wint."
+    with pytest.raises(PollFout):
+        met_uitslag("x" * 1990, f"{UITSLAG_KOP}\nA wint.")
+
+
+def test_opties_uit_opgeslagen_of_alleen_reacties():
+    assert opties_uit([{"emoji": "⚔️", "naam": "BA", "groep": "Minigames"}], ["⚔️"]) == [Optie("⚔️", "BA")]
+    assert opties_uit(None, ["⚔️", "🏰"]) == [Optie("⚔️", ""), Optie("🏰", "")]

@@ -1,7 +1,11 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import {
+  bouwStemBericht, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
+} from "@/lib/domein/stemevent";
 import { KANAAL_KEUZES, parseReacties, variabelen, vulIn, type Template } from "@/lib/domein/templates";
+import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 const PAD = "/berichten";
@@ -11,7 +15,7 @@ async function haalTemplate(id: string): Promise<Template | null> {
   return (data as Template | null) ?? null;
 }
 
-async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen", berichtId: string, door: string) {
+async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen" | "stem_uitslag", berichtId: string, door: string) {
   await schrijf(db().from("bot_opdrachten").insert({ soort, aangevraagd_door: door, payload: { bericht_id: berichtId } }));
 }
 
@@ -77,5 +81,98 @@ export async function telStemmen(_: ActieResultaat, fd: FormData): Promise<Actie
     if (count) return fout("Het tellen staat al in de wachtrij.");
     await zetOpdracht("stemmen_tellen", id, door);
     return ok("De bot telt de stemmen binnen 30 seconden. Ververs daarna de pagina.");
+  });
+}
+
+// ------------------------------------------------------------------ stemevents
+
+async function serverEmojis(): Promise<string[]> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "server_emojis").maybeSingle();
+  const waarde = (data as { value?: unknown } | null)?.value;
+  return Array.isArray(waarde) ? waarde.filter((e): e is string => typeof e === "string") : [];
+}
+
+/** Gekozen opties uit het formulier (JSON), opgeschoond. */
+function leesOpties(fd: FormData, emojis: string[]): StemOptie[] {
+  let ruw: unknown;
+  try {
+    ruw = JSON.parse(String(fd.get("opties") ?? "[]"));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(ruw)) return [];
+  return ruw.filter((o): o is Record<string, unknown> => !!o && typeof o === "object").map((o) => ({
+    id: typeof o.id === "string" ? o.id : undefined,
+    groep: String(o.groep ?? "").trim().slice(0, 60) || "Opties",
+    naam: String(o.naam ?? "").trim().slice(0, 80),
+    emoji: normaliseerEmoji(String(o.emoji ?? ""), emojis),
+    metric: typeof o.metric === "string" && o.metric ? o.metric : null,
+  }));
+}
+
+/** Nieuwe opties in de lijst zetten en aangepaste bijwerken, zodat ze de volgende keer klaarstaan. */
+async function bewaarOpties(opties: StemOptie[]) {
+  const { data } = await db().from("stem_opties").select("id,groep,naam,emoji,metric");
+  const bestaand = (data ?? []) as StemOptie[];
+  for (const o of opties) {
+    const zelfde = bestaand.find((b) => b.id === o.id) ?? bestaand.find((b) => b.groep === o.groep && b.naam === o.naam);
+    const rij = { groep: o.groep, naam: o.naam, emoji: o.emoji, metric: o.metric ?? null };
+    if (!zelfde) {
+      await db().from("stem_opties").insert({ ...rij, volgorde: 1000 });
+    } else if (zelfde.groep !== o.groep || zelfde.naam !== o.naam || zelfde.emoji !== o.emoji) {
+      await db().from("stem_opties").update(rij).eq("id", zelfde.id!);
+    }
+  }
+}
+
+export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const emojis = await serverEmojis();
+    const opties = leesOpties(fd, emojis);
+    const probleem = controleerOpties(opties);
+    if (probleem) return fout(probleem, "zoek-optie");
+    const kanaal = tekst(fd, "kanaal");
+    if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
+    const wanneer = tekst(fd, "wanneer");
+    if (wanneer && !datumTekst(wanneer)) return fout("Deze datum klopt niet.", "wanneer");
+    const inhoud = bouwStemBericht({
+      aanhef: tekst(fd, "aanhef"), intro: tekst(fd, "intro"), wanneer, world: tekst(fd, "world"),
+      locatie: tekst(fd, "locatie"), extra: tekst(fd, "extra"), slot: tekst(fd, "slot"), opties,
+    });
+    if (inhoud.length > MAX_STEMBERICHT) {
+      return fout(`Het bericht wordt ${inhoud.length} tekens. Houd het onder ${MAX_STEMBERICHT}, dan past de uitslag er later nog onder.`);
+    }
+    if (fd.get("bewaren")) await bewaarOpties(opties);
+    const { data, error } = await db().from("verzonden_berichten").insert({
+      titel: `Stemevent: ${opties.map((o) => o.naam).join(", ")}`.slice(0, 120), soort: "poll", kanaal, inhoud,
+      reacties: opties.map((o) => o.emoji), door,
+      opties: opties.map((o) => ({ emoji: o.emoji, naam: o.naam, groep: o.groep, metric: o.metric ?? null })),
+      event_start: wanneer ? lokaalNaarUtc(wanneer).toISOString() : null,
+    }).select("id").single();
+    if (error || !data?.id) return fout("Opslaan mislukt. Probeer het opnieuw.");
+    await zetOpdracht("bericht_sturen", data.id, door);
+    await log(`Stemevent klaargezet met ${opties.length} opties → #${kanaal}`, door);
+    return ok(`De bot plaatst het stembericht binnen 30 seconden in #${kanaal} en zet de ${opties.length} reacties eronder.`);
+  });
+}
+
+export async function zetUitslag(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const id = tekst(fd, "id");
+    const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
+      .in("soort", ["stem_uitslag", "stemmen_tellen"]).in("status", ["wachtend", "bezig"]).contains("payload", { bericht_id: id });
+    if (count) return fout("De bot is hier al mee bezig.");
+    await zetOpdracht("stem_uitslag", id, door);
+    await log("Uitslag stemevent aangevraagd", door);
+    return ok("De bot telt de stemmen en zet de uitslag binnen 30 seconden onder het stembericht. Er komt geen nieuw bericht bij.");
+  });
+}
+
+export async function verwijderStemOptie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const rijen = await schrijf<{ naam: string }[]>(db().from("stem_opties").delete().eq("id", tekst(fd, "id")).select("naam"));
+    if (!rijen?.length) return fout("Deze optie bestaat al niet meer.");
+    await log(`Stemoptie verwijderd: ${rijen[0].naam}`, door);
+    return ok(`${rijen[0].naam} staat niet meer in de lijst.`);
   });
 }
