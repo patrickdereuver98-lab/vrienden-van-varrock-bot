@@ -290,3 +290,10 @@ def test_tekst_waarden_in_nederlandse_tijd():
     assert w["start"] == "20:30" and w["einde"] == "21:30" and w["inleveren_tot"] == "21:45"
     assert w["datum"] == "zondag 20 december" and w["pot"] == "20m" and w["hoofdprijs"] == "5m"
     assert w["kanaal"] == "<#123>"
+
+
+def test_tekst_waarden_event_over_meerdere_dagen():
+    from src.services.drop_event_engine import tekst_waarden
+    w = tekst_waarden("Test", START, START + timedelta(hours=24), REGELS, "x", None)
+    assert w["start"] == "20:30" and w["einde"] == "maandag 21 december 20:30"
+    assert w["kanaal"] == "dit kanaal"

@@ -626,12 +626,20 @@ def tekst_waarden(titel: str, start: datetime, eind: datetime, r: DropRegels, wa
     """Waarden voor de placeholders in het startbericht en het eisenbericht (Nederlandse tijd)."""
     zone = ZoneInfo(tz)
     s, e, tot = start.astimezone(zone), eind.astimezone(zone), inlever_einde(eind, r).astimezone(zone)
+
+    def dag(m: datetime) -> str:
+        return f"{DAGEN[m.weekday()]} {m.day} {MAANDEN[m.month - 1]}"
+
+    def klok(m: datetime) -> str:
+        # Valt het op een andere dag dan de start (bv. een event van 24 uur), dan met de datum erbij.
+        return f"{m:%H:%M}" if m.date() == s.date() else f"{dag(m)} {m:%H:%M}"
+
     return {
         "titel": titel,
-        "datum": f"{DAGEN[s.weekday()]} {s.day} {MAANDEN[s.month - 1]}",
+        "datum": dag(s),
         "start": f"{s:%H:%M}",
-        "einde": f"{e:%H:%M}",
-        "inleveren_tot": f"{tot:%H:%M}",
+        "einde": klok(e),
+        "inleveren_tot": klok(tot),
         "pot": gp_tekst(r.pot_gp),
         "hoofdprijs": gp_tekst(r.hoofdprijs_gp),
         "wachtwoord": wachtwoord,
