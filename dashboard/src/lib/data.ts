@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
-import type { LidStats } from "@/lib/domein/teamindeling";
+import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
@@ -247,6 +247,30 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
 export async function lidStats(): Promise<LidStats[]> {
   const { data, error } = await db().from("lid_stats").select("*").range(0, 1999);
   return error ? [] : (data as LidStats[]);
+}
+
+/** Bewaarde WOM-ranglijsten (wom_hiscores) per metric; `vers` = jonger dan 6 uur. */
+export async function womWaarden(metrics: string[]): Promise<{ waarden: WomWaarden; vers: Set<string> }> {
+  const waarden: WomWaarden = {};
+  const vers = new Set<string>();
+  if (!metrics.length) return { waarden, vers };
+  const { data, error } = await db().from("wom_hiscores").select("metric,wom_player_id,waarde,opgehaald_op")
+    .in("metric", metrics).range(0, 19999);
+  if (error) return { waarden, vers };
+  const grens = Date.now() - 6 * 60 * 60 * 1000;
+  for (const r of data ?? []) {
+    (waarden[r.metric] ??= {})[String(r.wom_player_id)] = Number(r.waarde);
+    if (Date.parse(r.opgehaald_op) >= grens) vers.add(r.metric);
+  }
+  return { waarden, vers };
+}
+
+/** Itemnamen per opgehaalde droptabel (wikipagina → namen), om de bosses van een kaart te herkennen. */
+export async function dropNamen(): Promise<Record<string, string[]>> {
+  const { data, error } = await db().from("osrs_droptabellen").select("pagina,drops").range(0, 499);
+  if (error) return {};
+  return Object.fromEntries((data ?? []).map((r) => [r.pagina as string,
+    ((r.drops as { naam: string }[]) ?? []).map((d) => d.naam)]));
 }
 
 /** itemnaam (kleine letters) → bestandsnaam van het wiki-icoon, voor de namen die in osrs_items staan. */

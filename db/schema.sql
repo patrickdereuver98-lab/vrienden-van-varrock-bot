@@ -607,11 +607,23 @@ select m.id as member_id,
        max(s.level) filter (where s.skill = 'hitpoints') as hitpoints,
        max(s.level) filter (where s.skill = 'ranged')    as ranged,
        max(s.level) filter (where s.skill = 'magic')     as magic,
-       max(s.level) filter (where s.skill = 'prayer')    as prayer
+       max(s.level) filter (where s.skill = 'prayer')    as prayer,
+       a.wom_player_id
 from public.members m
 left join public.member_accounts a on a.member_id = m.id and a.is_primary
 left join public.skill_levels s on s.account_id = a.id
 where m.status = 'actief'
-group by m.id, a.rsn;
+group by m.id, a.rsn, a.wom_player_id;
+
+-- Actuele WOM-waarden voor de teamindeling (ehb, ehp en boss-KC van de bosses op de kaart).
+-- Het dashboard haalt per metric één groepsranglijst op en bewaart die hier een paar uur.
+create table if not exists public.wom_hiscores (
+  metric        text not null,
+  wom_player_id bigint not null,
+  waarde        numeric not null default 0,
+  opgehaald_op  timestamptz not null default now(),
+  primary key (metric, wom_player_id)
+);
+alter table public.wom_hiscores enable row level security;
 
 -- ==============================================================

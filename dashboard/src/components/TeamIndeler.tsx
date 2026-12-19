@@ -1,13 +1,15 @@
 "use client";
 
-import { Scale, Search, UserPlus, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { Loader2, RefreshCw, Scale, Search, UserPlus, X } from "lucide-react";
+import { useId, useMemo, useState, useTransition } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, type BadgeSoort } from "@/components/ui";
 import { slaTeamIndelingOp } from "@/lib/acties-bingo";
+import { haalWomWaarden } from "@/lib/acties-wom";
 import {
-  NIVEAUS, leesNamenlijst, samenvatting, verdeel, zoekLeden, type Kandidaat, type Niveau,
+  NIVEAUS, geefNiveaus, kandidaten as maakKandidaten, leesNamenlijst, samenvatting, verdeel, zoekLeden,
+  type Kandidaat, type LidStats, type Niveau, type WomWaarden,
 } from "@/lib/domein/teamindeling";
 
 const KLEUR: Record<Niveau, BadgeSoort> = { endgame: "goud", midgame: "info", beginner: "neutraal" };
@@ -23,15 +25,24 @@ function NiveauBadge({ niveau }: { niveau: Niveau }) {
  * eerlijk over de teams (zelfde aantal beginners, midgamers en endgamers per team).
  * Pas na "Indeling opslaan" gaat het naar de database; de bot leest de teams daarna zelf.
  */
-export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
-  bingoId: string; teams: { id: string; naam: string; leden: string[] }[]; kandidaten: Kandidaat[]; bewerkbaar: boolean;
+export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOpties, bewerkbaar }: {
+  bingoId: string; teams: { id: string; naam: string; leden: string[] }[]; rijen: LidStats[]; wom: WomWaarden;
+  /** bosses die op deze kaart lijken te staan (uit de tegels en droptabellen) */
+  kaartBosses: string[]; bossOpties: { sleutel: string; label: string }[]; bewerkbaar: boolean;
 }) {
   const id = useId();
+  const [bosses, setBosses] = useState(kaartBosses);
+  const [waarden, setWaarden] = useState(wom);
+  const [laden, start] = useTransition();
+  const kandidaten = useMemo(() => maakKandidaten(rijen, waarden, bosses), [rijen, waarden, bosses]);
+  const label = (b: string) => bossOpties.find((o) => o.sleutel === b)?.label ?? b;
+  const zonderKc = bosses.filter((b) => !waarden[b]);
   const perId = useMemo(() => {
     const m = new Map(kandidaten.map((k) => [k.discord_id, k]));
     // Leden die via /bingo team zijn toegevoegd maar niet (meer) actief in de clan staan.
     for (const t of teams) for (const d of t.leden) if (!m.has(d)) {
-      m.set(d, { discord_id: d, naam: `Onbekend lid (…${d.slice(-4)})`, discord_name: null, combat: 0, totaal: 0, ehb: 0, score: 0, niveau: "beginner" });
+      m.set(d, { discord_id: d, naam: `Onbekend lid (…${d.slice(-4)})`, discord_name: null, wom_player_id: null,
+        combat: 0, totaal: 0, ehb: 0, ehp: null, kc: {}, score: 0, niveau: "beginner" });
     }
     return m;
   }, [kandidaten, teams]);
@@ -45,8 +56,13 @@ export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
   const [melding, setMelding] = useState<string | null>(null);
 
   const wijzig = (nieuw: Record<string, string>) => { setPlek(nieuw); setGewijzigd(true); };
+  // Niveau binnen de deelnemers (sterkste 30% endgame …); bij heel weinig deelnemers binnen de clan.
+  const deelnemersNiveau = useMemo(() => {
+    const alle = Object.keys(plek).map((d) => perId.get(d)!).filter(Boolean);
+    return new Map((alle.length >= 6 ? geefNiveaus(alle) : alle).map((k) => [k.discord_id, k]));
+  }, [plek, perId]);
   const leden = (teamId: string) => Object.entries(plek).filter(([, t]) => t === teamId)
-    .map(([d]) => perId.get(d)!).filter(Boolean).sort((a, b) => b.score - a.score);
+    .map(([d]) => deelnemersNiveau.get(d)!).filter(Boolean).sort((a, b) => b.score - a.score);
   const treffers = zoekLeden(kandidaten.filter((k) => !(k.discord_id in plek)), zoek);
   const deelnemers = Object.keys(plek).length;
 
@@ -54,7 +70,7 @@ export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
   const haalWeg = (d: string) => { const { [d]: _, ...rest } = plek; void _; wijzig(rest); };
 
   const verdeelEerlijk = () => {
-    const alle = Object.keys(plek).map((d) => perId.get(d)!).filter(Boolean);
+    const alle = [...deelnemersNiveau.values()];
     const indeling = verdeel(alle, teams.length);
     wijzig(Object.fromEntries(indeling.flatMap((t, i) => t.map((k) => [k.discord_id, teams[i].id]))));
     setMelding(`${alle.length} deelnemers verdeeld over ${teams.length} teams. Controleer het en druk op Indeling opslaan.`);
@@ -69,6 +85,41 @@ export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="rounded-lg bg-black/20 p-3 text-sm">
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-tekst-2">Bosses van deze kaart:</span>
+          {bosses.length ? bosses.map((b) => (
+            <span key={b} className="flex items-center gap-1 rounded-full border border-paneel-rand bg-paneel-hoog py-0.5 pl-2 pr-1 text-xs">
+              {label(b)}{!waarden[b] && <span className="text-let-op">(nog geen KC)</span>}
+              {bewerkbaar && (
+                <button type="button" onClick={() => setBosses(bosses.filter((x) => x !== b))} aria-label={`${label(b)} weghalen`}
+                  className="rounded-full p-0.5 text-tekst-3 hover:text-white"><X aria-hidden className="size-3" /></button>
+              )}
+            </span>
+          )) : <span className="text-tekst-3">geen gevonden</span>}
+          {bewerkbaar && bosses.length < 12 && (
+            <select aria-label="Boss toevoegen" value="" className="veld w-auto py-0.5 text-xs"
+              onChange={(e) => e.target.value && setBosses([...bosses, e.target.value])}>
+              <option value="">+ boss</option>
+              {bossOpties.filter((o) => !bosses.includes(o.sleutel)).map((o) => <option key={o.sleutel} value={o.sleutel}>{o.label}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="knop-secundair knop-klein" disabled={laden} onClick={() => start(async () => {
+            const res = await haalWomWaarden(bosses);
+            setWaarden((w) => ({ ...w, ...res.waarden }));
+            setMelding(res.fout ?? `Wise Old Man bijgewerkt${res.opgehaald ? ` (${res.opgehaald} ranglijsten opgehaald)` : " (was nog actueel)"}.`);
+          })}>
+            {laden ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />}
+            KC, EHB en EHP ophalen
+          </button>
+          <span className="text-hulp text-tekst-3">
+            {zonderKc.length ? `Haal eerst de KC op voor ${zonderKc.map(label).join(", ")}; die tellen nu nog niet mee.` : "Weging: kaart-KC 30%, EHB 25%, combat, totaal level en EHP elk 15%."}
+          </span>
+        </div>
+      </div>
+
       {bewerkbaar && (
         <div className="flex flex-col gap-2">
           <div className="relative">
@@ -131,7 +182,7 @@ export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
                 <h3 className="font-medium text-white">{kolom.naam} <span className="text-tekst-3">({s.aantal})</span></h3>
                 {s.aantal > 0 && (
                   <p className="text-hulp text-tekst-3">
-                    {s.per.endgame} endgame · {s.per.midgame} midgame · {s.per.beginner} beginner · sterkte {s.gemiddeld}
+                    {s.per.endgame} endgame · {s.per.midgame} midgame · {s.per.beginner} beginner · gem. sterkte {s.gemiddeld}
                   </p>
                 )}
               </header>
@@ -141,7 +192,12 @@ export function TeamIndeler({ bingoId, teams, kandidaten, bewerkbaar }: {
                     <li key={k.discord_id} className="flex items-center gap-2 text-sm">
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-tekst">{k.naam}</div>
-                        {k.combat > 0 && <div className="text-hulp text-tekst-3">cb {k.combat} · {k.totaal} total · {k.ehb} EHB</div>}
+                        {k.combat > 0 && (
+                          <div className="text-hulp text-tekst-3">
+                            cb {k.combat} · {k.totaal} total · {k.ehb} EHB{k.ehp !== null ? ` · ${k.ehp} EHP` : ""}
+                            {bosses.some((b) => k.kc[b]) ? ` · ${bosses.reduce((s2, b) => s2 + (k.kc[b] ?? 0), 0)} KC op de kaart` : ""}
+                          </div>
+                        )}
                       </div>
                       <NiveauBadge niveau={k.niveau} />
                       {bewerkbaar && (

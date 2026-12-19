@@ -21,8 +21,8 @@ import {
 } from "@/lib/domein/bingo";
 import { BOSSES, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
-import { kandidaten } from "@/lib/domein/teamindeling";
-import { icoonUrl } from "@/lib/domein/wiki";
+import { bossesOpKaart } from "@/lib/domein/teamindeling";
+import { icoonUrl, wikiPagina } from "@/lib/domein/wiki";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
 
@@ -167,7 +167,11 @@ export default async function BingoDetail({ params, searchParams }: {
   ];
   const standaard = bingo.status === "concept" ? "opzet" : teBeoordelen.length ? "beoordelen" : "kaart";
   const tab = tabs.some((t) => t.sleutel === tabParam) ? tabParam! : standaard;
-  const leden = tab === "opzet" ? kandidaten(await data.lidStats()) : [];
+  // Teamindeling: stats van de leden, de bosses van deze kaart en bewaarde WOM-waarden.
+  const bossOpties = BOSSES.map((b) => ({ sleutel: b, label: metricLabel(b), pagina: wikiPagina(b) }));
+  const [lidRijen, dropNamen] = tab === "opzet" ? await Promise.all([data.lidStats(), data.dropNamen()]) : [[], {}];
+  const kaartBosses = bossesOpKaart(vakjes.flatMap((v) => [v.naam, ...itemsVan(v).map((i) => i.naam)]), dropNamen, bossOpties);
+  const wom = tab === "opzet" ? (await data.womWaarden(["ehb", "ehp", ...kaartBosses])).waarden : {};
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
   return (
@@ -407,9 +411,10 @@ export default async function BingoDetail({ params, searchParams }: {
             )}
           </Kaart>
 
-          <Kaart titel="Teamleden" uitleg="Zoek leden of plak de inschrijflijst, en laat ze eerlijk verdelen: elk team krijgt evenveel beginners, midgamers en endgamers. Het niveau komt uit combat, totaal level en EHB.">
+          <Kaart titel="Teamleden" uitleg="Zoek leden of plak de inschrijflijst, en laat ze eerlijk verdelen: elk team krijgt evenveel beginners, midgamers en endgamers. Het niveau weegt combat, totaal level, EHP, EHB en de KC op de bosses van deze kaart.">
             <TeamIndeler key={teams.map((t) => `${t.id}:${t.leden.join(",")}`).join("|")} bingoId={bingo.id}
-              teams={teams.map((t) => ({ id: t.id, naam: t.naam, leden: t.leden }))} kandidaten={leden}
+              teams={teams.map((t) => ({ id: t.id, naam: t.naam, leden: t.leden }))} rijen={lidRijen} wom={wom}
+              kaartBosses={kaartBosses} bossOpties={bossOpties.map(({ sleutel, label }) => ({ sleutel, label }))}
               bewerkbaar={bingo.status !== "afgelopen"} />
           </Kaart>
 
