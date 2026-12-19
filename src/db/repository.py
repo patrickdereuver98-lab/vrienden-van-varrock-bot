@@ -294,9 +294,49 @@ class Repository:
         ]
 
     async def lopende_events(self) -> list[dict[str, Any]]:
+        """Geplande en lopende BOTW/SOTW-events. Drop-events hebben hun eigen cog (drop_events)."""
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
+                     .neq("type", "DROP").order("starts_at").execute())
+        return res.data
+
+    # ------------------------------------------------------------------ drop-events
+    async def open_drop_events(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("events").select("*").eq("type", "DROP").in_("status", ["gepland", "actief"])
                      .order("starts_at").execute())
         return res.data
+
+    async def maak_drop_inzending(self, velden: dict[str, Any]) -> dict[str, Any] | None:
+        """Nieuwe inzending; None als dezelfde screenshot al eerder is ingediend (unieke hash)."""
+        res = await self.db.table("event_inzendingen").upsert(
+            velden, on_conflict="event_id,hash", ignore_duplicates=True).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_drop_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("event_inzendingen").update(velden).eq("id", inzending_id).execute()
+
+    async def drop_inzendingen(self, event_id: str) -> list[dict[str, Any]]:
+        res = await (self.db.table("event_inzendingen")
+                     .select("id,status,member_id,discord_id,naam,rsn,items,screenshot_tijd,created_at,gemeld,"
+                             "channel_id,message_id,reden,beoordeeld_door")
+                     .eq("event_id", event_id).order("created_at").limit(2000).execute())
+        return res.data
+
+    async def primaire_rsns(self, member_ids: list[str]) -> dict[str, str]:
+        """member_id → primaire RSN (weergavenaam), voor de stand."""
+        uniek = sorted(set(member_ids))[:500]
+        if not uniek:
+            return {}
+        res = await (self.db.table("member_accounts").select("member_id,rsn,is_primary")
+                     .in_("member_id", uniek).execute())
+        uit: dict[str, str] = {}
+        for r in sorted(res.data, key=lambda r: not r.get("is_primary")):
+            uit.setdefault(r["member_id"], r["rsn"])
+        return uit
+
+    async def sla_drop_winnaars_op(self, event_id: str, rijen: list[dict[str, Any]]) -> None:
+        """Alle spelers met een prijs in `event_winners` (dan werkt 'prijs uitgekeerd' op Winnaars)."""
+        if rijen:
+            await self.db.table("event_winners").upsert(rijen, on_conflict="event_id,rsn_normalized").execute()
 
     # ------------------------------------------------------------------ bingo
     async def actieve_bingo(self) -> dict[str, Any] | None:

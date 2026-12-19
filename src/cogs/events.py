@@ -204,6 +204,9 @@ class Events(commands.Cog):
             await ctx.send("Event niet gevonden. Kies er een uit de lijst of gebruik (een deel van) de titel.",
                            ephemeral=True)
             return
+        if rij.get("type") == "DROP":
+            await ctx.send("Voor een drop-event staat de live stand in het inleverkanaal.", ephemeral=True)
+            return
         ev = event_uit_rij(rij)
         if ev.starts_at > datetime.now(timezone.utc):
             await ctx.send(f"**{ev.title}** is nog niet begonnen.", ephemeral=True)
