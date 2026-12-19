@@ -86,6 +86,8 @@ class DropEvents(commands.Cog):
         self._prijzen_geprobeerd: dict[str, datetime] = {}
         self._agenda_mislukt: set[str] = set()
         self._start_gecontroleerd: dict[str, str] = {}  # event-ID → wachtwoord waarmee het startbericht klopt
+        self._behandeld: set[int] = set()  # Discord-bericht-ID's die deze sessie al zijn opgepakt
+        self._ingehaald: set[str] = set()  # events waarvoor de kanaalgeschiedenis al is nagelopen (na herstart)
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
 
@@ -129,6 +131,13 @@ class DropEvents(commands.Cog):
                 with contextlib.suppress(discord.HTTPException):
                     await bericht.add_reaction(REACTIE["dicht"])
             return
+        await self._behandel(bericht, bijlagen, event, inst)
+
+    async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment], event: dict,
+                        inst: Instellingen) -> None:
+        if bericht.id in self._behandeld:  # on_message en het inhalen na een herstart niet allebei
+            return
+        self._behandeld.add(bericht.id)
         with contextlib.suppress(discord.HTTPException):
             await bericht.add_reaction("⏳")
         event_id = str(event["id"])
@@ -326,6 +335,41 @@ class DropEvents(commands.Cog):
         await self.bot.repo.werk_event_bij(str(event["id"]), {"discord_event_id": str(se.id)})
         await self.bot.repo.log(f"📅 Drop-event in de Discord-agenda: {event['title']}")
 
+    async def _haal_in(self, event: dict, inst: Instellingen) -> None:
+        """Na een herstart (of een reset door staff): screenshots in het kanaal die nog niet in de database
+        staan alsnog beoordelen. Oude reacties en antwoorden van de bot op die berichten gaan eerst weg."""
+        event_id = str(event["id"])
+        if event_id in self._ingehaald:
+            return
+        kanaal = await self.bot._kanaal(self._inleverkanaal(event, inst) or 0)
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        self._ingehaald.add(event_id)
+        bekend = {str(r.get("message_id")) for r in await self.bot.repo.drop_inzendingen(event_id)}
+        start = _tijd(event["starts_at"])
+        te_doen: list[tuple[discord.Message, list[discord.Attachment]]] = []
+        antwoorden: dict[int, list[discord.Message]] = {}
+        async for m in kanaal.history(after=start, oldest_first=True, limit=500):
+            if m.author.bot:
+                if self.bot.user and m.author.id == self.bot.user.id and m.reference and m.reference.message_id:
+                    antwoorden.setdefault(m.reference.message_id, []).append(m)
+                continue
+            bijlagen = _afbeeldingen(m)
+            if bijlagen and str(m.id) not in bekend and m.id not in self._behandeld:
+                te_doen.append((m, bijlagen))
+        if not te_doen:
+            return
+        log.info("Drop-event %s: %d screenshot(s) alsnog beoordelen", event.get("title"), len(te_doen))
+        for m, bijlagen in te_doen:
+            with contextlib.suppress(discord.HTTPException):
+                for oud in antwoorden.get(m.id, []):
+                    await oud.delete()
+                if self.bot.user:
+                    for reactie in m.reactions:
+                        if reactie.me:
+                            await m.remove_reaction(reactie.emoji, self.bot.user)
+            await self._behandel(m, bijlagen, event, inst)
+
     async def _kort_bericht(self, event: dict, soort: str, tekst: str, inst: Instellingen) -> None:
         """Herinnering of eindbericht in het eventkanaal; idempotent (les 2)."""
         sleutel = f"drop:{event['id']}:{soort}"
@@ -466,6 +510,8 @@ class DropEvents(commands.Cog):
         if event.get("status") == "gepland":
             await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "actief"})
         await self._werk_stand_bij(event, inst)
+        if inleveren_open(nu, start, eind, regels):
+            await self._haal_in(event, inst)
         if (nu < eind and not inst.test_mode and str(event.get("announce_message_id") or "").isdigit()):
             await self._start_bijwerken(event, regels, inst)
         if nu >= eind and event.get("announce_message_id"):

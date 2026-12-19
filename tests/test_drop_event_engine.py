@@ -326,3 +326,16 @@ def test_alleen_datum_buiten_event_is_fout():
     besluit = beslis(lezing, DropRegels(items=("Dharok's platelegs",)), ctx)
     assert besluit.status == "afgekeurd"
     assert "buiten het event" in besluit.reden and "wachtwoord" in besluit.reden
+
+
+def test_rsn_check_uit():
+    ctx = Context(wachtwoord="Barrowmance", start=datetime(2026, 12, 19, 19, 30, tzinfo=UTC),
+                  eind=datetime(2026, 12, 19, 20, 30, tzinfo=UTC),
+                  geplaatst_op=datetime(2026, 12, 19, 19, 42, tzinfo=UTC), lid_rsns=frozenset({"eieren"}))
+    lezing = DropLezing(rsn="Sheep23", datum="2026-12-19", tijd="19:40", tijd_bron="plugin",
+                        wachtwoord="Barrowmance", plugin_zichtbaar=True, bron="clanchat",
+                        items=(("Dharok's greataxe", 1),), zekerheid=0.95)
+    aan = DropRegels(items=("Dharok's greataxe",))
+    assert beslis(lezing, aan, ctx).status == TWIJFEL
+    uit = regels_uit_json({"items": ["Dharok's greataxe"], "rsn_controleren": False})
+    assert beslis(lezing, uit, ctx).status == GOEDGEKEURD
