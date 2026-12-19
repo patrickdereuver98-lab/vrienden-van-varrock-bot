@@ -73,6 +73,7 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
     ]);
     if (!inz || !event) return fout("Inzending niet gevonden.");
     if (event.status === "afgelopen") return fout("De uitslag is al gepost; dit telt niet meer mee.");
+    if (inz.status === "nieuw") return fout("De bot is deze screenshot nog aan het lezen. Probeer het zo opnieuw.");
     const goed = tekst(fd, "besluit") === "goed";
     const nu = new Date().toISOString();
     if (goed) {

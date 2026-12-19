@@ -869,3 +869,7 @@ values ('Barrows-event', 'Barrows-event', jsonb_build_object(
   'automatisch', true, 'tijd_controleren', true, 'screenshot_tijdzone', 'UTC', 'marge_minuten', 15
 ), '20:30', '21:30', '1583126568002265212', 'Broederliefde')
 on conflict (naam) do nothing;
+-- Indexen voor drop-events: hergebruikte screenshots over events heen, de nakijkteller en ledenkoppeling.
+create index if not exists event_inzendingen_hash_idx on public.event_inzendingen (hash);
+create index if not exists event_inzendingen_twijfel_idx on public.event_inzendingen (event_id) where status = 'twijfel';
+create index if not exists event_inzendingen_member_idx on public.event_inzendingen (member_id) where member_id is not null;

@@ -311,6 +311,12 @@ class Repository:
             velden, on_conflict="event_id,hash", ignore_duplicates=True).execute()
         return res.data[0] if res.data else None
 
+    async def hash_bij_ander_event(self, hash_: str, event_id: str) -> bool:
+        """Is precies deze screenshot al eens bij een ander drop-event ingeleverd?"""
+        res = await (self.db.table("event_inzendingen").select("id").eq("hash", hash_).neq("event_id", event_id)
+                     .limit(1).execute())
+        return bool(res.data)
+
     async def werk_drop_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("event_inzendingen").update(velden).eq("id", inzending_id).execute()
 

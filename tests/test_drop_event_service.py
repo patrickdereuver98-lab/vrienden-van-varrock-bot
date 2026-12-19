@@ -54,6 +54,9 @@ class NepRepo:
         self.rijen.append(rij)
         return rij
 
+    async def hash_bij_ander_event(self, hash_, event_id):
+        return hash_ in getattr(self, "elders", set())
+
     async def upload_screenshot(self, pad, data, mime):
         return True
 
@@ -99,6 +102,14 @@ def test_verwerk_goedgekeurd_en_dubbel():
     assert verwerk(service, data=b"y").soort == "twijfel"
     spelers, _, _ = asyncio.run(service.stand(EVENT))
     assert spelers[0].naam == "Pietje" and spelers[0].items == 1 and spelers[0].waarde == 1_000_000
+
+
+def test_screenshot_van_een_eerder_event_is_twijfel():
+    import hashlib
+    repo = NepRepo()
+    repo.elders = {hashlib.sha256(b"oud").hexdigest()}
+    u = verwerk(DropEventService(repo, NepGemini(GOED)), data=b"oud")
+    assert u.soort == "twijfel" and "eerder event" in u.reden
 
 
 def test_verwerk_zonder_ai_is_twijfel_en_niet_gekoppeld_ook():

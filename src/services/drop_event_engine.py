@@ -504,6 +504,9 @@ def kies_hoofdprijs(regels: Sequence[SpelerStand]) -> tuple[SpelerStand | None, 
     gelijk = [r for r in regels if r.items == winnaar.items]
     if len(gelijk) == 1:
         return winnaar, f"meeste items ({winnaar.items})"
+    if any(r.zonder_prijs for r in gelijk):
+        return winnaar, (f"gelijkspel op {winnaar.items} items; van een item ontbreekt de GE-waarde, "
+                         "staff controleert de hoofdprijs")
     zelfde_waarde = [r for r in gelijk if r.waarde == winnaar.waarde]
     if len(zelfde_waarde) == 1:
         tweede = gelijk[1]
@@ -565,17 +568,21 @@ def stand_regels(regels: Sequence[SpelerStand], max_regels: int = 15) -> str:
     return "\n".join(uit)
 
 
-def prijzen_regels(u: Uitslag, r: DropRegels) -> str:
-    """Wie wat krijgt: potdeel per speler en de hoofdprijs."""
+def prijzen_regels(u: Uitslag, r: DropRegels, max_regels: int = 15) -> str:
+    """Wie wat krijgt: potdeel per speler en de hoofdprijs (de volledige lijst staat in het dashboard)."""
     if not u.regels:
         return "Er zijn geen drops ingeleverd. De pot blijft staan."
     regels = []
-    for s in u.regels:
+    for s in u.regels[:max_regels]:
         deel = u.pot_delen.get(s.sleutel, 0)
         extra = (f" + {gp_tekst(r.hoofdprijs_gp)} hoofdprijs 👑"
                  if u.hoofdprijs is not None and u.hoofdprijs.sleutel == s.sleutel else "")
         aandeel = f"{s.items}/{u.totaal_items}"
         regels.append(f"**{s.naam}**: {gp_tekst(deel)} ({aandeel}){extra}")
+    if len(u.regels) > max_regels:
+        rest = u.regels[max_regels:]
+        samen = sum(u.pot_delen.get(s.sleutel, 0) for s in rest)
+        regels.append(f"… en nog {len(rest)} speler(s), samen {gp_tekst(samen)}")
     return "\n".join(regels)
 
 

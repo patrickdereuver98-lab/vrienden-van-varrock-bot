@@ -47,6 +47,8 @@ def hall_of_fame(winnaars: list[Winnaar], top: int = 10) -> list[HofRegel]:
     for w in winnaars:
         if w.positie > PODIUM:  # prijswinnaars buiten het podium tellen niet mee
             continue
+        if w.event_type == "DROP":  # drop-events (Barrows) tellen niet mee in de hall of fame
+            continue
         sleutel = normaliseer_rsn(w.rsn)
         teller = tellers.setdefault(sleutel, [0, 0])
         teller[1] += 1

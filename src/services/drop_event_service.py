@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -17,6 +17,7 @@ from src.services.drop_event_engine import (
     GOEDGEKEURD,
     TWIJFEL,
     Context,
+    Controle,
     DropBesluit,
     DropRegels,
     EerderItem,
@@ -130,6 +131,9 @@ class DropEventService:
                 event_tijdzone=tijdzone,
             )
             besluit = beslis(lezing, regels, ctx)
+            if besluit.status != AFGEKEURD and await self.repo.hash_bij_ander_event(rij["hash"], event_id):
+                c = Controle("hergebruik", TWIJFEL, "Deze screenshot is al bij een eerder event ingeleverd.")
+                besluit = replace(besluit, status=TWIJFEL, controles=(*besluit.controles, c), reden=c.tekst)
             velden: dict[str, Any] = {
                 "status": besluit.status, "reden": besluit.reden[:300], "rsn": (besluit.rsn or None),
                 "items": items_json(besluit.items),

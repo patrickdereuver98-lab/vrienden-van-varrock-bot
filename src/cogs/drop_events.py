@@ -58,12 +58,18 @@ def _tijd(waarde: Any) -> datetime:
     return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
 
 
-def _afbeelding(bericht: discord.Message) -> discord.Attachment | None:
+MAX_BIJLAGEN = 4
+ERNST = ("⚠️", REACTIE[AFGEKEURD], REACTIE[TWIJFEL], REACTIE["dubbel"], REACTIE[GOEDGEKEURD])
+
+
+def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
+    """Alle bruikbare screenshots in een bericht (bv. kist én clanchat), max. 4."""
+    uit = []
     for a in bericht.attachments:
         mime = (a.content_type or "").split(";")[0]
         if mime in TOEGESTANE_TYPES and a.size <= MAX_BESTAND:
-            return a
-    return None
+            uit.append(a)
+    return uit[:MAX_BIJLAGEN]
 
 
 class DropEvents(commands.Cog):
@@ -74,6 +80,7 @@ class DropEvents(commands.Cog):
         self._stand_slot = asyncio.Lock()  # ronde en screenshot niet tegelijk een standbericht laten plaatsen
         self._sleutels: dict[str, str] = {}  # event-ID → laatst getoonde stand (alleen bewerken bij verandering)
         self._prijzen_geprobeerd: dict[str, datetime] = {}
+        self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -87,19 +94,19 @@ class DropEvents(commands.Cog):
         return int(event["inlever_kanaal_id"]) if str(event.get("inlever_kanaal_id") or "").isdigit() else None
 
     async def _event_voor_kanaal(self, kanaal_id: int, inst: Instellingen) -> dict | None:
-        """Het drop-event dat in dit kanaal screenshots ontvangt (eerstvolgende/lopende)."""
-        for rij in await self.bot.repo.open_drop_events():
-            if self._inleverkanaal(rij, inst) == kanaal_id:
-                return rij
-        return None
+        """Het drop-event dat in dit kanaal screenshots ontvangt: bij voorkeur een dat nu open is."""
+        nu = datetime.now(timezone.utc)
+        hier = [r for r in await self.bot.repo.open_drop_events() if self._inleverkanaal(r, inst) == kanaal_id]
+        open_ = [r for r in hier if inleveren_open(nu, _tijd(r["starts_at"]), _tijd(r["ends_at"]), regels_van(r))]
+        return (open_ or hier or [None])[0]
 
     # ------------------------------------------------------------------ screenshots
     @commands.Cog.listener()
     async def on_message(self, bericht: discord.Message) -> None:
         if bericht.author.bot or bericht.guild is None or not bericht.attachments:
             return
-        bijlage = _afbeelding(bericht)
-        if bijlage is None:
+        bijlagen = _afbeeldingen(bericht)
+        if not bijlagen:
             return
         inst = await self.bot.instellingen()
         if not inst.aan("events"):
@@ -118,32 +125,48 @@ class DropEvents(commands.Cog):
             return
         with contextlib.suppress(discord.HTTPException):
             await bericht.add_reaction("⏳")
-        reactie = "⚠️"
+        event_id = str(event["id"])
+        self._bezig[event_id] = self._bezig.get(event_id, 0) + 1
+        reacties: set[str] = set()
+        try:
+            for bijlage in bijlagen:
+                reacties.add(await self._verwerk_bijlage(bericht, bijlage, event, inst))
+        finally:
+            self._bezig[event_id] -= 1
+        with contextlib.suppress(discord.HTTPException):
+            if self.bot.user:
+                await bericht.remove_reaction("⏳", self.bot.user)
+            # Eén reactie per bericht: de ernstigste uitkomst (bij meerdere screenshots).
+            await bericht.add_reaction(min(reacties, key=lambda r: ERNST.index(r) if r in ERNST else 0))
+
+    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment, event: dict,
+                               inst: Instellingen) -> str:
         try:
             async with self._slot:
+                # Vers ophalen: na het wachten op het slot kan de uitslag al gepost of het event geannuleerd zijn.
+                vers = await self.bot.repo.event(str(event["id"])) or event
+                if vers.get("status") not in ("gepland", "actief"):
+                    return REACTIE["dicht"]
                 uitkomst = await self.service.verwerk(
-                    event, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
+                    vers, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
                     discord_id=str(bericht.author.id), naam=bericht.author.display_name,
                     channel_id=str(bericht.channel.id), message_id=str(bericht.id),
                     geplaatst_op=bericht.created_at, tijdzone=inst.timezone)
-            reactie = REACTIE.get(uitkomst.soort, "🔎")
             if uitkomst.soort == AFGEKEURD:
                 await bericht.reply(f"❌ Telt niet: {uitkomst.reden}", allowed_mentions=GEEN_MENTIONS,
                                     mention_author=False)
             if uitkomst.soort == GOEDGEKEURD:
                 try:
-                    await self._werk_stand_bij(event, inst)
+                    await self._werk_stand_bij(vers, inst)
                 except Exception:  # de stand is bijzaak; de ronde probeert het zo opnieuw
                     log.exception("Drop-stand bijwerken na screenshot mislukt")
+            return REACTIE.get(uitkomst.soort, REACTIE[TWIJFEL])
         except Exception:
             log.exception("Drop-screenshot verwerken mislukt")
             with contextlib.suppress(discord.HTTPException):
                 await bericht.reply("⚠️ Er ging iets mis bij het verwerken. Staff kijkt ernaar in het dashboard.",
                                     allowed_mentions=GEEN_MENTIONS, mention_author=False)
-        with contextlib.suppress(discord.HTTPException):
-            if self.bot.user:
-                await bericht.remove_reaction("⏳", self.bot.user)
-            await bericht.add_reaction(reactie)
+            return "⚠️"
 
     # ------------------------------------------------------------------ berichten
     def _waarden(self, event: dict, regels: DropRegels, inst: Instellingen) -> dict[str, str]:
@@ -171,17 +194,21 @@ class DropEvents(commands.Cog):
         e.set_footer(text=voet)
         return e
 
-    async def _bewerk(self, kanaal_id: int | str | None, bericht_id: str | None, **velden: Any) -> bool:
+    async def _bewerk(self, kanaal_id: int | str | None, bericht_id: str | None, **velden: Any) -> bool | None:
+        """True = bewerkt, False = bericht bestaat niet (meer), None = andere fout (volgende ronde opnieuw)."""
         if not kanaal_id or not bericht_id:
             return False
         kanaal = await self.bot._kanaal(int(kanaal_id))
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
-            return False
+            return None
         try:
             await kanaal.get_partial_message(int(bericht_id)).edit(**velden)
             return True
-        except discord.HTTPException:
+        except discord.NotFound:
             return False
+        except discord.HTTPException as fout:
+            log.warning("Stand-bericht bewerken mislukt: %s", fout)
+            return None
 
     async def _werk_stand_bij(self, event: dict, inst: Instellingen, eind: bool = False,
                               uitslag: Uitslag | None = None) -> None:
@@ -205,6 +232,8 @@ class DropEvents(commands.Cog):
         e = self._stand_embed(rij, regels, spelers, inst, nu, open_, eind)
         inhoud = vul_in(str((rij.get("teksten") or {}).get("eisen") or ""), self._waarden(rij, regels, inst)) or None
         gelukt = await self._bewerk(rij.get("stand_kanaal_id"), rij.get("stand_bericht_id"), content=inhoud, embed=e)
+        if gelukt is None:
+            return  # tijdelijke fout: niet een tweede bericht plaatsen, de ronde probeert het opnieuw
         velden: dict[str, Any] = {"live_stand": live_json(spelers, eind), "stand_bijgewerkt_op": nu.isoformat()}
         if not gelukt and not eind:
             kanaal = await self.bot._kanaal(self._inleverkanaal(rij, inst))
@@ -233,23 +262,26 @@ class DropEvents(commands.Cog):
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             return
-        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
         await self.bot.repo.werk_event_bij(str(event["id"]), {"announce_message_id": str(bericht.id),
                                                              "status": "actief"})
+        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
         await self.bot.repo.log(f"📣 Drop-event gestart: {event['title']}")
 
     async def _prijzen(self, event: dict, regels: DropRegels, nu: datetime) -> None:
         """GE-waarden één keer bij de start vastleggen (zelfde waarden voor live stand en uitslag)."""
-        if event.get("item_waarden") or not regels.items:
+        bekend = dict(event.get("item_waarden") or {})
+        ontbreekt = [i for i in regels.items if i.lower() not in bekend]
+        if not ontbreekt or nu >= _tijd(event["ends_at"]):
             return
         laatst = self._prijzen_geprobeerd.get(str(event["id"]))
         if laatst and nu - laatst < PRIJZEN_OPNIEUW:
             return
         self._prijzen_geprobeerd[str(event["id"])] = nu
-        waarden = await haal_waarden(regels.items, self.bot.config.wom_user_agent)
-        if waarden:
-            await self.bot.repo.werk_event_bij(str(event["id"]), {"item_waarden": waarden})
-            event["item_waarden"] = waarden
+        nieuw = await haal_waarden(ontbreekt, self.bot.config.wom_user_agent)
+        if nieuw:
+            bekend |= nieuw
+            await self.bot.repo.werk_event_bij(str(event["id"]), {"item_waarden": bekend})
+            event["item_waarden"] = bekend
 
     async def _meld_staffbesluiten(self, rijen: list[dict]) -> None:
         """Staff keurde in het dashboard goed of af: reactie onder de screenshot aanpassen."""
@@ -274,6 +306,8 @@ class DropEvents(commands.Cog):
                                         allowed_mentions=GEEN_MENTIONS, mention_author=False)
 
     async def _uitslag(self, event: dict, regels: DropRegels, inst: Instellingen) -> None:
+        if event.get("status") not in ("gepland", "actief"):
+            return  # intussen geannuleerd
         sleutel = f"drop:{event['id']}:uitslag"
         if not await self.bot.repo.claim_melding("drop_uitslag", sleutel, event_id=event["id"]):
             return
@@ -306,8 +340,8 @@ class DropEvents(commands.Cog):
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             return
-        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
         await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "afgelopen"})
+        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
         with contextlib.suppress(discord.HTTPException):
             kanaal = await self.bot._kanaal(int(event["stand_kanaal_id"])) if event.get("stand_kanaal_id") else None
             if isinstance(kanaal, discord.TextChannel | discord.Thread) and event.get("stand_bericht_id"):
@@ -356,7 +390,8 @@ class DropEvents(commands.Cog):
         if event.get("status") == "gepland":
             await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "actief"})
         await self._werk_stand_bij(event, inst)
-        if nu >= inlever_einde(eind, regels) and not any(r.get("status") in OPEN for r in rijen):
+        klaar = nu >= inlever_einde(eind, regels) + timedelta(minutes=1)
+        if klaar and not self._bezig.get(str(event["id"])) and not any(r.get("status") in OPEN for r in rijen):
             await self._uitslag(await self.bot.repo.event(str(event["id"])) or event, regels, inst)
 
 
