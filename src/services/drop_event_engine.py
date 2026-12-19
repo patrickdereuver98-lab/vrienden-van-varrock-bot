@@ -128,11 +128,16 @@ def drop_prompt(items: Sequence[str]) -> str:
         "of linksonder in het chatvenster.\n"
         "2. Datum en tijd, meestal in de Clan Events-overlay. Op mobiel staat de tijd soms alleen bij de "
         "in-game chatberichten.\n"
-        "3. Het eventwachtwoord in de Clan Events-overlay (of getypt in de chat).\n"
+        "3. Het eventwachtwoord in de Clan Events-overlay (of getypt in de chat). De overlay is een klein "
+        "tekstvak in het spelscherm in de vorm '<wachtwoord> <DD/MM/JJJJ> <UU:MM> UTC'; het eerste woord "
+        "is het wachtwoord. Een datum alleen rechtsonder bij de chattabs is NIET de overlay.\n"
         "4. Welke items uit onderstaande lijst als drop te zien zijn: in het beloningsscherm van de kist "
         "(chest) of in een clanchatbericht zoals 'X received a drop: ...' of 'Valuable drop'.\n\n"
         f"Items die meetellen:\n{lijst}\n\n"
         "Tel alleen items uit deze lijst. Staat hetzelfde item er in kist én clanchat, dan is dat één drop.\n"
+        "Let goed op kleine wapen-iconen in de kist (staf, hamers, speer, flail, kruisboog, bijl): dat zijn ook "
+        "Barrows-items. Een item dat al in het collection log staat, komt niet in de chat; kijk dus vooral naar "
+        "de kist. Twijfel je of een icoon een item uit de lijst is, zet geen_drop dan op false.\n"
         "Antwoord uitsluitend met JSON in deze vorm:\n"
         '{"rsn": "<naam of leeg>", "datum": "<JJJJ-MM-DD of leeg>", "tijd": "<UU:MM of UU:MM:SS of leeg>", '
         '"tijd_bron": "<plugin | ingame_chat | onbekend>", "wachtwoord": "<precies zoals te zien, of leeg>", '
@@ -300,14 +305,22 @@ def _hhmm(moment: datetime, tz: str) -> str:
     return moment.astimezone(ZoneInfo(tz)).strftime("%d-%m %H:%M")
 
 
-def controleer_wachtwoord(gelezen: str, juist: str, zekerheid: float, drempel: float) -> Controle:
+def controleer_wachtwoord(gelezen: str, juist: str, zekerheid: float, drempel: float,
+                          overlay_zichtbaar: bool = True) -> Controle:
+    """Geen overlay en geen wachtwoord bij een zekere lezing = afgekeurd (Patrick, 2026-12-19).
+
+    Eén letter verschil bij een lang wachtwoord telt als goed: het OSRS-lettertype haalt u/w en i/l door elkaar."""
     g, j = normaliseer_wachtwoord(gelezen), normaliseer_wachtwoord(juist)
     if not j:
         return Controle("wachtwoord", GOED, "Geen wachtwoord ingesteld.")
     if not g:
+        if not overlay_zichtbaar and zekerheid >= drempel:
+            return Controle("wachtwoord", FOUT, "Geen eventwachtwoord op de screenshot.")
         return Controle("wachtwoord", TWIJFEL, "Wachtwoord niet te lezen.")
     if g == j:
         return Controle("wachtwoord", GOED, "Wachtwoord klopt.")
+    if len(j) >= 8 and afstand(g, j) <= 1:
+        return Controle("wachtwoord", GOED, f"Wachtwoord klopt ('{gelezen}', één letter anders gelezen).")
     if afstand(g, j) <= 2:
         return Controle("wachtwoord", TWIJFEL, f"Wachtwoord lijkt erop ('{gelezen}').")
     if zekerheid >= drempel:
@@ -336,6 +349,13 @@ def controleer_tijd(lezing: DropLezing, regels: DropRegels, ctx: Context) -> tup
         moment = momenten[0] if momenten else None
         return Controle("tijd", GOED, "Tijd niet gecontroleerd (testevent)."), moment
     if momenten is None:
+        d = lees_datum(lezing.datum)
+        if d is not None:
+            tz = ZoneInfo(ctx.event_tijdzone)
+            dagen = {(ctx.start - timedelta(days=1)).astimezone(tz).date() + timedelta(days=i)
+                     for i in range((ctx.eind - ctx.start).days + 3)}
+            if d not in dagen:
+                return Controle("tijd", FOUT, f"De datum op de screenshot ({d:%d-%m}) valt buiten het event."), None
         wat = "geen datum" if lees_tijd(lezing.tijd) else "geen datum en tijd"
         return Controle("tijd", TWIJFEL, f"Op de screenshot staat {wat} die ik kan lezen."), None
     moment, ander = momenten
@@ -398,7 +418,9 @@ def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context) -> DropB
         wat = f"'{', '.join(onbekend)}'" if onbekend else "geen item"
         controles.append(Controle("items", TWIJFEL, f"De AI zag {wat}, niet (zeker) een item van de lijst."))
 
-    controles.append(controleer_wachtwoord(lezing.wachtwoord, ctx.wachtwoord, lezing.zekerheid, regels.drempel))
+    overlay = lezing.plugin_zichtbaar or lezing.tijd_bron == "ingame_chat"
+    controles.append(controleer_wachtwoord(lezing.wachtwoord, ctx.wachtwoord, lezing.zekerheid, regels.drempel,
+                                           overlay))
     tijd, moment = controleer_tijd(lezing, regels, ctx)
     controles.append(tijd)
     controles.append(controleer_rsn(lezing.rsn, ctx))

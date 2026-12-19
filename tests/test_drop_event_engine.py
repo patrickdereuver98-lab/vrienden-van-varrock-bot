@@ -97,8 +97,13 @@ def test_datum_en_tijd_lezen():
 def test_wachtwoord():
     assert afstand("broederliefde", "broederlefde") == 1
     assert controleer_wachtwoord("broeder liefde", "Broederliefde", 0.9, 0.8).uitkomst == GOED
-    assert controleer_wachtwoord("Broederlefde", "Broederliefde", 0.9, 0.8).uitkomst == TWIJFEL
+    assert controleer_wachtwoord("Broederlefde", "Broederliefde", 0.9, 0.8).uitkomst == GOED  # 1 letter
+    assert controleer_wachtwoord("Barroumance", "Barrowmance", 0.95, 0.8).uitkomst == GOED  # u/w
+    assert controleer_wachtwoord("Broedrlefde", "Broederliefde", 0.9, 0.8).uitkomst == TWIJFEL
     assert controleer_wachtwoord("", "Broederliefde", 0.9, 0.8).uitkomst == TWIJFEL
+    # geen overlay en geen wachtwoord, zeker gelezen = afgekeurd
+    assert controleer_wachtwoord("", "Broederliefde", 0.95, 0.8, overlay_zichtbaar=False).uitkomst == FOUT
+    assert controleer_wachtwoord("", "Broederliefde", 0.5, 0.8, overlay_zichtbaar=False).uitkomst == TWIJFEL
     assert controleer_wachtwoord("Zusterliefde", "Broederliefde", 0.9, 0.8).uitkomst == FOUT
     assert controleer_wachtwoord("Zusterliefde", "Broederliefde", 0.5, 0.8).uitkomst == TWIJFEL
 
@@ -308,3 +313,16 @@ def test_herinnering_einde_en_agenda():
     assert "nagekeken" in einde_tekst(w, 0)
     a = agenda_omschrijving(w, REGELS)
     assert "20m" in a and "5m" in a and "Broederliefde" not in a
+
+
+def test_alleen_datum_buiten_event_is_fout():
+    """Patricks test: 'Nov. 24' bij de chattabs, geen overlay, geen wachtwoord → ❌."""
+    ctx = Context(wachtwoord="Barrowmance", start=datetime(2026, 12, 19, 19, 30, tzinfo=UTC),
+                  eind=datetime(2026, 12, 19, 20, 30, tzinfo=UTC), event_tijdzone="Europe/Amsterdam",
+                  geplaatst_op=datetime(2026, 12, 19, 19, 34, tzinfo=UTC), lid_rsns=frozenset({"niet eieren"}))
+    lezing = DropLezing(rsn="niet eieren", datum="2026-11-24", tijd="", tijd_bron="onbekend",
+                        wachtwoord="", plugin_zichtbaar=False, bron="chest",
+                        items=(("Dharok's platelegs", 1),), geen_drop=False, zekerheid=0.95)
+    besluit = beslis(lezing, DropRegels(items=("Dharok's platelegs",)), ctx)
+    assert besluit.status == "afgekeurd"
+    assert "buiten het event" in besluit.reden and "wachtwoord" in besluit.reden
