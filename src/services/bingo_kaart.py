@@ -204,3 +204,58 @@ def teken_kaart(info: KaartInfo, iconen: Mapping[int, bytes] | None = None, acht
     uit = io.BytesIO()
     img.save(uit, format="PNG")
     return uit.getvalue()
+
+
+@dataclass(frozen=True)
+class MiniKaart:
+    """Eén team op het scorebord-plaatje."""
+    team: str
+    plek: int
+    af: frozenset[int]
+    tekst: str          # bv. '12/25 vakjes · 2 lijnen'
+
+
+MINI_CEL, MINI_GAT, PANEEL_MARGE = 26, 4, 18
+PLEK_KLEUR = {1: GOUD, 2: (192, 196, 206), 3: (184, 115, 51)}
+
+
+def teken_overzicht(titel: str, grootte: int, teams: Sequence[MiniKaart], ondertitel: str = "") -> bytes:
+    """Alle teams naast elkaar als minikaart (groen = af), voor het live scorebord in Discord."""
+    n = max(1, grootte)
+    raster = n * MINI_CEL + (n - 1) * MINI_GAT
+    paneel_b = max(raster, 220) + 2 * PANEEL_MARGE
+    paneel_h = 58 + raster + PANEEL_MARGE
+    per_rij = max(1, min(4, len(teams) or 1))
+    rijen = max(1, -(-len(teams) // per_rij))
+    breedte = MARGE + per_rij * (paneel_b + MARGE)
+    kop = 78
+    hoogte = kop + rijen * (paneel_h + MARGE)
+    img = Image.new("RGB", (breedte, hoogte), ACHTERGROND)
+    teken = ImageDraw.Draw(img)
+    teken.rectangle((0, 0, breedte, 4), fill=GOUD)
+    teken.text((MARGE + 4, 16), titel[:60], font=_font(26), fill=TEKST)
+    if ondertitel:
+        teken.text((MARGE + 4, 50), ondertitel[:90], font=_font(15), fill=TEKST_2)
+    naam_f, sub_f = _font(17), _font(13)
+    for i, t in enumerate(teams):
+        r, k = divmod(i, per_rij)
+        x = MARGE + k * (paneel_b + MARGE)
+        y = kop + r * (paneel_h + MARGE)
+        kleur = PLEK_KLEUR.get(t.plek, RAND)
+        teken.rounded_rectangle((x, y, x + paneel_b, y + paneel_h), radius=12, fill=VAKJE, outline=kleur,
+                                width=2 if t.plek in PLEK_KLEUR else 1)
+        kopje = _breek(f"{t.plek}. {t.team}", naam_f, paneel_b - 2 * PANEEL_MARGE, teken, 1)[0]
+        teken.text((x + PANEEL_MARGE, y + 10), kopje, font=naam_f, fill=kleur if t.plek in PLEK_KLEUR else TEKST)
+        teken.text((x + PANEEL_MARGE, y + 33), t.tekst[:40], font=sub_f, fill=TEKST_2)
+        x0 = x + (paneel_b - raster) // 2
+        y0 = y + 58
+        for pos in range(n * n):
+            rr, kk = divmod(pos, n)
+            cx = x0 + kk * (MINI_CEL + MINI_GAT)
+            cy = y0 + rr * (MINI_CEL + MINI_GAT)
+            af = pos in t.af
+            teken.rounded_rectangle((cx, cy, cx + MINI_CEL, cy + MINI_CEL), radius=5,
+                                    fill=GROEN if af else VAK_PIL, outline=GROEN if af else RAND, width=1)
+    uit = io.BytesIO()
+    img.save(uit, format="PNG")
+    return uit.getvalue()

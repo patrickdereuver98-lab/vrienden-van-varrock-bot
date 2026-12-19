@@ -10,6 +10,12 @@ export type Bingo = {
   id: string; titel: string; grootte: number; status: BingoStatus; automatisch: boolean; drempel: number;
   door: string | null; created_at: string; achtergrond: string | null; achtergrond_kop: boolean;
   voorstel: string | null;
+  gestart_op?: string | null; geeindigd_op?: string | null; uitslag?: UitslagRij[] | null;
+};
+/** Bevroren eindstand die de bot vastlegt als een bingo afloopt (`bingos.uitslag`). */
+export type UitslagRij = {
+  plek: number; team: string; vakjes: number; totaal: number; lijnen: number; vol: boolean;
+  drops: number; topper: string | null;
 };
 export type Item = { naam: string; aliassen: string[] };
 /** sets → onderdelen → alternatieven. Eén set moet af; elk onderdeel van die set `aantal` keer. */
@@ -205,4 +211,14 @@ export function startProblemen(bingo: Pick<Bingo, "grootte">, vakjes: unknown[],
   if (vakjes.length !== nodig) p.push(`De kaart heeft ${vakjes.length} van de ${nodig} tegels.`);
   if (!teams.length) p.push("Er is nog geen team.");
   return p;
+}
+
+/** "Rood (12/25 vakjes · 2 lijnen)" voor de geschiedenis; gelijk aan winnaar_tekst in de bot. */
+export function winnaarTekst(uitslag: UitslagRij[] | null | undefined): string {
+  if (!uitslag?.length) return "nog geen uitslag";
+  const eerste = uitslag.filter((r) => r.plek === 1);
+  if (!eerste.length || !(eerste[0].vakjes || eerste[0].lijnen)) return "geen winnaar";
+  const r = eerste[0];
+  const lijnen = r.lijnen === 1 ? "1 lijn" : `${r.lijnen} lijnen`;
+  return `${eerste.map((e) => e.team).join(" en ")} (${r.vakjes}/${r.totaal} vakjes · ${lijnen})`;
 }

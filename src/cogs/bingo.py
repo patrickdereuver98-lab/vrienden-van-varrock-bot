@@ -3,7 +3,10 @@
 - Leden plaatsen een screenshot van hun drop in het bingokanaal (instelling `channel_bingo`).
   De bot zet ⏳ eronder, laat Gemini de drop herkennen en beslist via de bingo-engine:
   ✅ afgevinkt (met de bijgewerkte kaart als antwoord), 🔎 staff kijkt (dashboard) of ❌.
-- `/bingo kaart [team]`, `/bingo stand` en (staff) `/bingo team <team> <lid>`.
+- Eén live scorebord per bingo in het bingokanaal (vastgepind), dat de bot bewerkt zodra er iets
+  wordt af- of uitgevinkt. Is de bingo afgelopen, dan wordt het de eindstand en legt de bot de
+  uitslag vast in `bingos.uitslag` (geschiedenis). Geen losse tussenstanden.
+- `/bingo kaart [team]`, `/bingo stand`, `/bingo geschiedenis` en (staff) `/bingo team <team> <lid>`.
 - Vanuit het dashboard komt opdracht `bingo_kaart` binnen (start, goedkeuren, corrigeren).
 """
 
@@ -13,13 +16,25 @@ import asyncio
 import contextlib
 import io
 import logging
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team
+from src.services.bingo_kaart import MiniKaart, teken_overzicht
+from src.services.bingo_scorebord import (
+    eindstand,
+    plek_regel,
+    recente_afvinkingen,
+    scorebord_tekst,
+    stand_sleutel,
+    uitslag_json,
+    winnaar_tekst,
+)
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES, BingoService, BingoStaat, Uitkomst
 from src.services.instellingen import Instellingen
 from src.services.wiki_iconen import WikiIconen
@@ -63,6 +78,12 @@ class Bingo(commands.Cog):
         self.bot = bot
         self.service = BingoService(bot.repo, bot.gemini, WikiIconen(bot.config.wom_user_agent))
         self._slot = asyncio.Lock()  # één screenshot tegelijk: geen dubbele afvinkingen
+        self._bord_slot = asyncio.Lock()  # nooit twee scoreborden tegelijk plaatsen
+        self._sleutels: dict[str, str] = {}  # bingo-id → stand die nu op het scorebord staat
+        self.ververs.start()
+
+    def cog_unload(self) -> None:
+        self.ververs.cancel()
 
     # ------------------------------------------------------------------ hulpjes
     async def _kaartbestand(self, staat: BingoStaat, team: Team) -> discord.File:
@@ -82,6 +103,82 @@ class Bingo(commands.Cog):
                 except discord.HTTPException:
                     bestand = await self._kaartbestand(staat, team) if team else None  # bestand is al gelezen
         return await self.bot.stuur("bingo", tekst, instellingen=inst, bestand=bestand)
+
+    # ------------------------------------------------------------------ live scorebord
+    def _scorebord_inhoud(self, staat: BingoStaat, inst: Instellingen, eind: bool) -> tuple[discord.Embed, bytes]:
+        plekken = eindstand(staat.grootte, staat.teams, staat.vakjes, staat.inzendingen)
+        recent = recente_afvinkingen(staat.vakjes, staat.teams, staat.inzendingen)
+        titel = str(staat.bingo.get("titel") or "PvM-bingo")
+        e = embed(f"{'🏁 Eindstand' if eind else '🎯 Live stand'}: {titel}", scorebord_tekst(plekken, recent, eind))
+        tijd = datetime.now(timezone.utc).astimezone(ZoneInfo(inst.timezone))
+        e.set_footer(text="Afgelopen" if eind else
+                     f"Bijgewerkt {tijd:%H:%M} · post je drop-screenshot hier, de bot vinkt het vakje af")
+        e.set_image(url="attachment://bingostand.png")
+        png = teken_overzicht(titel, staat.grootte,
+                              [MiniKaart(p.team, p.plek, p.af, p.tekst()) for p in plekken],
+                              "Eindstand" if eind else f"Live stand · {tijd:%d-%m %H:%M}")
+        return e, png
+
+    async def werk_scorebord_bij(self, staat: BingoStaat, inst: Instellingen, eind: bool = False) -> None:
+        """Bewerk het ene scorebord-bericht (of plaats het als het er nog niet is).
+
+        Bij `eind` wordt het de eindstand, losgemaakt, en legt de bot de uitslag vast."""
+        async with self._bord_slot:
+            bingo = await self.bot.repo.bingo(str(staat.bingo["id"])) or staat.bingo  # vers bericht-id
+            e, png = self._scorebord_inhoud(staat, inst, eind)
+            kanaal_id = inst.kanaal_voor("bingo")
+            bericht: discord.Message | None = None
+            if bingo.get("stand_bericht_id") and bingo.get("stand_kanaal_id") == str(kanaal_id):
+                kanaal = await self.bot._kanaal(kanaal_id)
+                if isinstance(kanaal, discord.TextChannel | discord.Thread):
+                    try:
+                        bericht = await kanaal.get_partial_message(int(bingo["stand_bericht_id"])).edit(
+                            content=None, embed=e, attachments=[discord.File(io.BytesIO(png), "bingostand.png")])
+                    except discord.HTTPException:
+                        bericht = None  # weggehaald: dan een nieuw bericht
+            velden: dict = {}
+            if bericht is None:
+                # Ook bij de eindstand: zonder scorebord om te bewerken is dit het enige uitslagbericht.
+                bericht = await self.bot.stuur("bingo", None, embed=e, instellingen=inst,
+                                               bestand=discord.File(io.BytesIO(png), "bingostand.png"))
+                if bericht is not None:
+                    velden.update(stand_kanaal_id=str(bericht.channel.id), stand_bericht_id=str(bericht.id))
+                    if not eind:
+                        with contextlib.suppress(discord.HTTPException):  # geen pinrecht: werkt ook zonder
+                            await bericht.pin(reason=f"Live stand {bingo.get('titel')}")
+            elif eind:
+                with contextlib.suppress(discord.HTTPException):
+                    await bericht.unpin(reason=f"{bingo.get('titel')} is afgelopen")
+            if eind:
+                plekken = eindstand(staat.grootte, staat.teams, staat.vakjes, staat.inzendingen)
+                velden["uitslag"] = uitslag_json(plekken)
+                if not bingo.get("geeindigd_op"):
+                    velden["geeindigd_op"] = datetime.now(timezone.utc).isoformat()
+            if velden:
+                await self.bot.repo.werk_bingo_bij(str(bingo["id"]), velden)
+            self._sleutels[str(bingo["id"])] = stand_sleutel(staat.inzendingen, staat.teams)
+
+    @tasks.loop(minutes=1)
+    async def ververs(self) -> None:
+        """Vangt alles op wat niet via een screenshot gaat: staff vinkt af of uit, keurt goed, stopt de bingo."""
+        try:
+            inst = await self.bot.instellingen()
+            if not inst.aan("bingo"):
+                return
+            staat = await self.service.actieve()
+            if staat is not None:
+                sleutel = stand_sleutel(staat.inzendingen, staat.teams)
+                if self._sleutels.get(str(staat.bingo["id"])) != sleutel:
+                    await self.werk_scorebord_bij(staat, inst)
+            for rij in await self.bot.repo.bingos_zonder_uitslag():
+                await self.werk_scorebord_bij(await self.service.staat(rij), inst, eind=True)
+                await self.bot.repo.log(f"🏁 Bingo afgelopen: {rij.get('titel')}, eindstand in #bingo gezet")
+        except Exception:
+            log.exception("Bingo-scorebord bijwerken mislukt")
+
+    @ververs.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ screenshots
     @commands.Cog.listener()
@@ -117,6 +214,10 @@ class Bingo(commands.Cog):
                 await self.bot.repo.log(f"🎯 Bingo: {uitkomst.item or uitkomst.vakje.naam} voor tegel "
                                         f"{uitkomst.vakje.positie + 1} van {uitkomst.team.naam} "
                                         f"(door {bericht.author.display_name}, AI)")
+                try:
+                    await self.werk_scorebord_bij(staat, inst)
+                except Exception:  # het scorebord is bijzaak; de ronde probeert het zo opnieuw
+                    log.exception("Bingo-scorebord bijwerken na screenshot mislukt")
         except Exception:
             log.exception("Bingo-screenshot verwerken mislukt")
             reactie = "⚠️"
@@ -163,6 +264,9 @@ class Bingo(commands.Cog):
             if await self.bot.stuur("bingo", intro, instellingen=inst,
                                     bestand=await self._kaartbestand(staat, team)) is None:
                 raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
+        if payload.get("start"):
+            await self.werk_scorebord_bij(staat, inst)
+            return f"{len(teams)} kaart(en) en het live scorebord geplaatst."
         return f"{len(teams)} kaart(en) geplaatst."
 
     async def lees_kaart(self, payload: dict) -> str:
@@ -202,8 +306,26 @@ class Bingo(commands.Cog):
         if staat is None:
             await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
             return
-        regels = [f"{i}. **{t.naam}**: {v.tekst()}" for i, (t, v) in enumerate(staat.ranglijst(), start=1)]
+        plekken = eindstand(staat.grootte, staat.teams, staat.vakjes, staat.inzendingen)
+        regels = [plek_regel(p) for p in plekken]
         await ctx.send(embed=embed(f"🎯 {staat.bingo['titel']}", "\n".join(regels) or "Nog geen teams."))
+
+    @bingo.command(name="geschiedenis", description="Uitslagen van afgelopen bingo's")
+    async def geschiedenis(self, ctx: commands.Context) -> None:
+        rijen = await self.bot.repo.afgelopen_bingos(10)
+        if not rijen:
+            await ctx.send("Er is nog geen bingo afgelopen.", ephemeral=True)
+            return
+        inst = await self.bot.instellingen()
+        zone = ZoneInfo(inst.timezone)
+        regels = []
+        for r in rijen:
+            eind = r.get("geeindigd_op")
+            datum = (datetime.fromisoformat(str(eind).replace("Z", "+00:00")).astimezone(zone).strftime("%d-%m-%Y")
+                     if eind else "")
+            regels.append(f"**{r['titel']}**{f' · {datum}' if datum else ''}\n🏆 {winnaar_tekst(r.get('uitslag'))}")
+        await ctx.send(embed=embed("📜 Afgelopen bingo's", "\n\n".join(regels)[:4000]),
+                       allowed_mentions=GEEN_MENTIONS)
 
     @bingo.command(name="team", description="(Staff) Zet een lid in een bingoteam")
     @staff

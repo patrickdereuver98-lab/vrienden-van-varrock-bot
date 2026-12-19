@@ -692,3 +692,11 @@ insert into public.stem_opties (groep, naam, emoji, metric, volgorde) values
 ('Raids', 'ToA', '<:ToA:1212790707870507099>', 'tombs_of_amascut', 52),
 ('PvM-bosses', 'TFA', '<:tfa:1567544853494112456>', null, 42)
 on conflict (groep, naam) do nothing;
+
+-- Bingo: live scorebord (één Discord-bericht dat de bot bewerkt) en geschiedenis.
+-- `uitslag` is de bevroren eindstand die de bot vastlegt zodra een bingo is afgelopen.
+alter table public.bingos add column if not exists stand_kanaal_id text;
+alter table public.bingos add column if not exists stand_bericht_id text;
+alter table public.bingos add column if not exists gestart_op timestamptz;
+alter table public.bingos add column if not exists geeindigd_op timestamptz;
+alter table public.bingos add column if not exists uitslag jsonb;

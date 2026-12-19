@@ -215,7 +215,8 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
       ]);
       const problemen = startProblemen(bingo, vakjes ?? [], teams ?? []);
       if (problemen.length) return fout(problemen.join(" "));
-      const res = await db().from("bingos").update({ status: "actief", updated_at: new Date().toISOString() }).eq("id", id);
+      const nu = new Date().toISOString();
+      const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu }).eq("id", id);
       if (res.error?.code === "23505") return fout("Er loopt al een andere bingo. Stop die eerst.");
       await schrijf(Promise.resolve(res));
       await kaartOpdracht(door, { bingo_id: id, start: true });
@@ -224,9 +225,11 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
     }
     if (actie === "stop") {
       if (bingo.status !== "actief") return fout("Deze bingo loopt niet.");
-      await schrijf(db().from("bingos").update({ status: "afgelopen", updated_at: new Date().toISOString() }).eq("id", id));
+      const nu = new Date().toISOString();
+      // De bot ziet de lege uitslag, legt de eindstand vast en maakt van het live scorebord de eindstand.
+      await schrijf(db().from("bingos").update({ status: "afgelopen", geeindigd_op: nu, uitslag: null, updated_at: nu }).eq("id", id));
       await log(`Bingo gestopt: ${bingo.titel}`, door);
-      return ok("Gestopt. Nieuwe screenshots worden niet meer verwerkt.");
+      return ok("Gestopt. De bot zet binnen een minuut de eindstand in #bingo en bewaart hem in de geschiedenis.");
     }
     if (actie === "kaarten") {
       await kaartOpdracht(door, { bingo_id: id });
