@@ -573,3 +573,61 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
                      'bingo_lezen'));
 
 -- ==============================================================
+
+-- ---------------------------------------------------------------------
+-- Stemevents: opties om uit te kiezen
+-- ---------------------------------------------------------------------
+-- Staff kiest in het dashboard welke opties (bosses, skills, minigames, eigen activiteiten)
+-- in een stembericht komen; het bericht wordt daaruit opgebouwd. Elke optie hoort bij een
+-- groep (vrij te kiezen) en heeft een emoji (eigen server-emoji of gewone emoji). Met een
+-- WOM-metric kan de winnaar meteen als event worden gepland.
+create table if not exists public.stem_opties (
+  id         uuid primary key default gen_random_uuid(),
+  groep      text not null check (length(groep) between 1 and 60),
+  naam       text not null check (length(naam) between 1 and 80),
+  emoji      text not null check (length(emoji) between 1 and 80),
+  metric     text,
+  volgorde   int not null default 0,
+  created_at timestamptz not null default now(),
+  unique (groep, naam)
+);
+alter table public.stem_opties enable row level security;
+
+-- De gekozen opties van een geplaatst stembericht (emoji, naam, groep, metric), voor de uitslag.
+alter table public.verzonden_berichten add column if not exists opties jsonb;
+alter table public.verzonden_berichten add column if not exists event_start timestamptz;
+alter table public.verzonden_berichten add column if not exists uitslag_op timestamptz;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag'));
+
+-- Startlijst uit Patricks voorbeeldberichten (18-12-2026). Bestaat een optie al, dan blijft hij ongemoeid.
+insert into public.stem_opties (groep, naam, emoji, metric, volgorde) values
+('Skilling bosses', 'Wintertodt', '<:wintertodt:1340317720406655037>', 'wintertodt', 10),
+('Skilling bosses', 'Tempoross', '<:tempoross:1340317675506761788>', 'tempoross', 11),
+('Skilling bosses', 'Guardians of the Rift', '<:gotr:1284890661874569336>', null, 12),
+('Skilling bosses', 'Zalcano', '<:zalcano:1340318113887158272>', 'zalcano', 13),
+('Minigames & Activiteiten', 'Barbarian Assault', '⚔️', null, 20),
+('Minigames & Activiteiten', 'Castle Wars', '🏰', null, 21),
+('Minigames & Activiteiten', 'Rogue''s chest (wilderness)', '<:Thieving_icon:1084307298140291163>', 'thieving', 22),
+('Minigames & Activiteiten', 'Prayer (wilderness)', '<:Prayer_icon:1084306353612402778>', 'prayer', 23),
+('PvM-bosses', 'Callisto', '<:callistocub:1284909235355783228>', 'callisto', 30),
+('PvM-bosses', 'Vet''ion', '<:vetionjr:1284908273467920426>', 'vetion', 31),
+('PvM-bosses', 'Venenatis', '<:venenatis:1340319709945532419>', 'venenatis', 32),
+('PvM-bosses', 'Scorpia', '<:scorpia:1340320016922579025>', 'scorpia', 33),
+('PvM-bosses', 'Nightmare', '<:nightmare:1340318755275931679>', 'nightmare', 34),
+('PvM-bosses', 'Nex', '<:nex:925471543746781282>', 'nex', 35),
+('PvM-bosses', 'Hueycoatl', '<:hueycoatl:1340328130744811636>', 'the_hueycoatl', 36),
+('PvM-bosses', 'Corporeal Beast', '<:corp:1340318794803052575>', 'corporeal_beast', 37),
+('PvM-bosses', 'Godwars', '<:saradomin:597873908800290826>', null, 38),
+('PvM-bosses', 'Scurrius', '<:scurrius:1340336669345190000>', 'scurrius', 39),
+('PvM-bosses', 'DKS', '<:dks:1340317819048562789>', null, 40),
+('PvM-bosses', 'KBD', '<:kbd:1340318162583031809>', 'king_black_dragon', 41),
+('Raids', 'ToB', '<:ToB:1212790554673291364>', 'theatre_of_blood', 50),
+('Raids', 'CoX', '<:Olm:1212790322942443540>', 'chambers_of_xeric', 51),
+('Raids', 'ToA', '<:ToA:1212790707870507099>', 'tombs_of_amascut', 52),
+('PvM-bosses', 'TFA', '<:tfa:1567544853494112456>', null, 42)
+on conflict (groep, naam) do nothing;

@@ -4,13 +4,16 @@ import Link from "next/link";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { Emoji } from "@/components/DiscordTekst";
+import { StemEventOpsteller } from "@/components/StemEventOpsteller";
 import { TemplateEditor } from "@/components/TemplateEditor";
-import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
-import { telStemmen, verwijderTemplate } from "@/lib/acties-berichten";
+import { Badge, Kaart, kiesTab, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { telStemmen, verwijderStemOptie, verwijderTemplate, zetUitslag } from "@/lib/acties-berichten";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { BOSSES, SKILLS } from "@/lib/domein/osrs";
+import { eventSoort, groepeer } from "@/lib/domein/stemevent";
 import { uitslag, type VerzondenBericht } from "@/lib/domein/templates";
-import { toonTijd } from "@/lib/domein/tijd";
+import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Berichten & polls" };
 
@@ -30,23 +33,94 @@ function Stemmen({ bericht }: { bericht: VerzondenBericht }) {
   );
 }
 
-export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<{ template?: string; nieuw?: string }> }) {
+/** Winnaar van een geteld stemevent, met een link om hem als event te plannen als WOM hem bijhoudt. */
+function Winnaar({ bericht }: { bericht: VerzondenBericht }) {
+  const u = uitslag(bericht);
+  if (!u || !u.max || !bericht.opties?.length) return null;
+  const winnaars = bericht.opties.filter((o) => (bericht.stemmen?.[o.emoji] ?? 0) === u.max);
+  const w = winnaars.length === 1 ? winnaars[0] : null;
+  const soort = eventSoort(w?.metric, BOSSES, SKILLS);
+  const plan = w && soort ? new URLSearchParams({
+    tab: "planning", nieuw: "1", soort, metric: w.metric!, titel: w.naam,
+    ...(bericht.event_start && new Date(bericht.event_start) > new Date() ? { start: utcNaarLokaalVeld(bericht.event_start) } : {}),
+  }) : null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-tekst-2">
+        {w ? <>Winnaar: <Emoji tekst={w.emoji} /> {w.naam}</> : `Gelijkspel: ${winnaars.map((o) => o.naam).join(", ")}`}
+      </span>
+      {plan && <Link href={`/events?${plan}`} className="text-goud-licht hover:underline">Plan als {soort}-event</Link>}
+    </div>
+  );
+}
+
+const TABS: Tab[] = [
+  { sleutel: "stemevent", label: "Stemevent" },
+  { sleutel: "templates", label: "Templates" },
+  { sleutel: "geplaatst", label: "Geplaatst" },
+];
+
+export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<{ template?: string; nieuw?: string; tab?: string }> }) {
   await vereisBeheerder();
-  const { template: gekozenId, nieuw } = await searchParams;
-  const [templates, verzonden] = await Promise.all([data.templates(), data.verzondenBerichten()]);
+  const { template: gekozenId, nieuw, tab: tabParam } = await searchParams;
+  const tab = kiesTab(TABS, tabParam ?? (gekozenId || nieuw ? "templates" : undefined));
+  const [templates, verzonden, opties, emojis] = await Promise.all([
+    data.templates(), data.verzondenBerichten(), data.stemOpties(), data.serverEmojis(),
+  ]);
   const gekozen = nieuw ? undefined : templates.find((t) => t.id === gekozenId) ?? templates[0];
 
   return (
     <>
       <PaginaKop titel="Berichten & polls"
-        uitleg="Kies een template, vul de velden in en laat de bot het bericht plaatsen. Bij een stempoll zet de bot zelf alvast één reactie per optie eronder; leden hoeven alleen te klikken. In Discord kan staff ook /poll gebruiken." />
+        uitleg="Stel een stemevent samen uit de opties die jij kiest, of plaats een bericht uit een template. De bot zet zelf één reactie per optie onder een stembericht; leden hoeven alleen te klikken." />
+      <Tabbladen tabs={TABS.map((t) => (t.sleutel === "geplaatst" ? { ...t, teller: verzonden.filter((b) => !b.message_id).length } : t))}
+        actief={tab} basis="/berichten" label="Onderdelen van berichten" />
 
+      {tab === "stemevent" && (
+        <>
+          <Kaart titel="Stemevent samenstellen"
+            uitleg="Kies wat er op de stemlijst komt. Het bericht wordt opgebouwd uit precies die opties, per groep.">
+            <StemEventOpsteller catalogus={opties} serverEmojis={emojis} />
+          </Kaart>
+          <Kaart titel="Optielijst beheren" className="mt-6">
+            <details>
+              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">
+                {opties.length} opties in {groepeer(opties).length} groepen. Opties die je niet meer gebruikt, kun je hier weghalen.
+              </summary>
+              <div className="mt-4 flex flex-col gap-4">
+                {groepeer(opties).map((g) => (
+                  <div key={g.groep}>
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-tekst-2">{g.groep}</div>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {g.opties.map((o) => (
+                        <li key={o.id}>
+                          <ActieFormulier actie={verwijderStemOptie} className="inline-flex items-center gap-1.5 rounded-full border border-paneel-rand py-0.5 pl-3 pr-1 text-sm">
+                            <input type="hidden" name="id" value={o.id} />
+                            <Emoji tekst={o.emoji} /> {o.naam}
+                            <Knop variant="ghost" klein bevestig={{
+                              vraag: `${o.naam} uit de lijst halen?`,
+                              uitleg: "Berichten die al geplaatst zijn, blijven zoals ze zijn. Je kunt de optie later opnieuw toevoegen.",
+                              ja: "Weghalen", nee: "Laten staan",
+                            }}><span className="sr-only">{o.naam} weghalen</span><span aria-hidden>×</span></Knop>
+                          </ActieFormulier>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </Kaart>
+        </>
+      )}
+
+      {tab === "templates" && (
       <div className="grid gap-6 xl:grid-cols-[16rem_1fr]">
         <Kaart titel="Templates" className="xl:self-start">
           <ul className="flex flex-col gap-1">
             {templates.map((t) => (
               <li key={t.id}>
-                <Link href={`/berichten?template=${t.id}`} aria-current={t.id === gekozen?.id ? "page" : undefined}
+                <Link href={`/berichten?tab=templates&template=${t.id}`} aria-current={t.id === gekozen?.id ? "page" : undefined}
                   className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${t.id === gekozen?.id ? "bg-goud/15 text-goud-licht" : "text-tekst hover:bg-white/5"}`}>
                   <span className="truncate">{t.naam}</span>
                   {t.soort === "poll" && <Badge soort="goud">poll</Badge>}
@@ -54,7 +128,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               </li>
             ))}
           </ul>
-          <Link href="/berichten?nieuw=1" className="mt-3 block rounded-lg border border-dashed border-paneel-rand px-3 py-2 text-center text-sm text-tekst hover:border-goud hover:text-white">
+          <Link href="/berichten?tab=templates&nieuw=1" className="mt-3 block rounded-lg border border-dashed border-paneel-rand px-3 py-2 text-center text-sm text-tekst hover:border-goud hover:text-white">
             + Nieuw template
           </Link>
         </Kaart>
@@ -85,8 +159,10 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
           )}
         </div>
       </div>
+      )}
 
-      <Kaart titel="Geplaatste berichten" className="mt-6">
+      {tab === "geplaatst" && (
+      <Kaart titel="Geplaatste berichten">
         <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!verzonden.length}
           leegTekst="Nog niets geplaatst. Kies hierboven een template of schrijf een bericht of poll.">
           {verzonden.map((b) => (
@@ -95,19 +171,35 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>
               <td className="whitespace-nowrap text-tekst-2">{b.kanaal === "discord" ? "via /poll" : `#${b.kanaal}`}</td>
               <td>{b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}</td>
-              <td>{b.reacties.length ? <Stemmen bericht={b} /> : <span className="text-tekst-3">—</span>}</td>
+              <td>
+                {b.reacties.length ? <Stemmen bericht={b} /> : <span className="text-tekst-3">—</span>}
+                <Winnaar bericht={b} />
+              </td>
               <td className="text-right">
                 {b.message_id && b.reacties.length > 0 && (
-                  <ActieFormulier actie={telStemmen}>
-                    <input type="hidden" name="id" value={b.id} />
-                    <Knop variant="secundair" klein>Stemmen tellen</Knop>
-                  </ActieFormulier>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <ActieFormulier actie={telStemmen}>
+                      <input type="hidden" name="id" value={b.id} />
+                      <Knop variant="secundair" klein>Stemmen tellen</Knop>
+                    </ActieFormulier>
+                    {b.opties?.length ? (
+                      <ActieFormulier actie={zetUitslag}>
+                        <input type="hidden" name="id" value={b.id} />
+                        <Knop variant="secundair" klein bevestig={{
+                          vraag: "Uitslag onder het stembericht zetten?",
+                          uitleg: "De bot telt de stemmen en bewerkt het stembericht in Discord: de winnaar komt eronder. Er komt geen nieuw bericht bij. Opnieuw doen vervangt de vorige uitslag.",
+                          ja: "Uitslag plaatsen", nee: "Nog niet",
+                        }}>{b.uitslag_op ? "Uitslag bijwerken" : "Uitslag plaatsen"}</Knop>
+                      </ActieFormulier>
+                    ) : null}
+                  </div>
                 )}
               </td>
             </tr>
           ))}
         </Tabel>
       </Kaart>
+      )}
     </>
   );
 }

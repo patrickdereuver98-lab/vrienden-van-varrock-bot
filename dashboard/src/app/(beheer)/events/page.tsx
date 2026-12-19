@@ -26,7 +26,7 @@ const STATUS_KLEUR: Record<string, BadgeSoort> = {
 
 const SLEUTELS = ["type", "status", "doel"] as const;
 const STATUS_ALIAS: Record<string, string> = { bezig: "actief", loopt: "actief", klaar: "afgelopen", open: "gepland" };
-type Zoek = { q?: string; type?: string; status?: string; tab?: string; nieuw?: string };
+type Zoek = { q?: string; type?: string; status?: string; tab?: string; nieuw?: string; soort?: string; metric?: string; titel?: string; start?: string };
 
 export default async function EventsPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
@@ -50,7 +50,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   const tab = tabs.some((t) => t.sleutel === p.tab) ? p.tab! : standaard;
   const hier = tab === standaard ? "/events" : `/events?tab=${tab}`;
   const nieuwHref = `${hier}${hier.includes("?") ? "&" : "?"}nieuw=1`;
-  const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && k !== "nieuw")) as Record<string, string>;
+  const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && !["nieuw", "soort", "metric", "titel", "start"].includes(k))) as Record<string, string>;
 
   return (
     <>
@@ -158,7 +158,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
       {p.nieuw && (
         <ZijPaneel titel="Nieuw event" sluitHref={hier}>
-          <EventFormulier />
+          <EventFormulier voorstel={{ type: p.soort, metric: p.metric, titel: p.titel, start: p.start }} />
         </ZijPaneel>
       )}
     </>
