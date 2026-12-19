@@ -756,3 +756,11 @@ update public.bot_log
    set door = substring(bericht from '\(gevraagd door ([^)]+)\)'),
        bericht = regexp_replace(bericht, ' \(gevraagd door [^)]+\)', '')
  where door is null and bron = 'bot' and bericht ~ '\(gevraagd door [^)]+\)';
+
+-- Bingo: live scorebord (één Discord-bericht dat de bot bewerkt) en geschiedenis.
+-- `uitslag` is de bevroren eindstand die de bot vastlegt zodra een bingo is afgelopen.
+alter table public.bingos add column if not exists stand_kanaal_id text;
+alter table public.bingos add column if not exists stand_bericht_id text;
+alter table public.bingos add column if not exists gestart_op timestamptz;
+alter table public.bingos add column if not exists geeindigd_op timestamptz;
+alter table public.bingos add column if not exists uitslag jsonb;
