@@ -62,6 +62,18 @@ export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<Ac
   });
 }
 
+/** Welke Discord-rol (en hoger) bij drop-events als staff telt: ✅/❌ onder een screenshot = besluit. */
+export async function slaDropStaffOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/events", async (door) => {
+    const rol = tekst(fd, "rol");
+    if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
+    await schrijf(db().from("bot_settings").upsert({ key: "event_staff_vanaf_rol", value: rol || null }));
+    await log(`Staff bij drop-events: ${rol ? `rol ${tekst(fd, "rol_naam") || rol} en hoger` : "standaard (Captain en hoger)"}`,
+      door, "info", { actie: "drop.staffrol" });
+    return ok("Opgeslagen. De bot gebruikt dit meteen.");
+  });
+}
+
 /** Staff kijkt een screenshot na: goedkeuren (met de juiste items) of afkeuren met reden. */
 export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const eventId = tekst(fd, "event_id");

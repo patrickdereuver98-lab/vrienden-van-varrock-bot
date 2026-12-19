@@ -66,6 +66,21 @@ MAX_BIJLAGEN = 4
 ERNST = ("⚠️", REACTIE[AFGEKEURD], REACTIE[TWIJFEL], REACTIE["dubbel"], REACTIE[GOEDGEKEURD])
 
 
+def _is_staff(lid: discord.Member, inst: Instellingen) -> bool:
+    """Staff voor drop-events: de gekozen rol (dashboard > Events) of hoger, standaard "Captain" en hoger.
+
+    Wie de server of berichten mag beheren telt altijd mee."""
+    rechten = lid.guild_permissions
+    if rechten.manage_guild or rechten.manage_messages:
+        return True
+    if inst.staff_role_id and any(r.id == inst.staff_role_id for r in lid.roles):
+        return True
+    drempel = lid.guild.get_role(inst.event_staff_vanaf_rol) if inst.event_staff_vanaf_rol else None
+    if drempel is None:
+        drempel = discord.utils.find(lambda r: r.name.strip().lower() == "captain", lid.guild.roles)
+    return drempel is not None and lid.top_role.position >= drempel.position
+
+
 def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
     """Alle bruikbare screenshots in een bericht (bv. kist én clanchat), max. 4."""
     uit = []
@@ -175,9 +190,7 @@ class DropEvents(commands.Cog):
         if lid is None or lid.bot:
             return
         inst = await self.bot.instellingen()
-        rechten = lid.guild_permissions
-        if not (rechten.manage_guild or rechten.manage_messages
-                or (inst.staff_role_id and any(r.id == inst.staff_role_id for r in lid.roles))):
+        if not _is_staff(lid, inst):
             return
         rijen = [r for r in await self.bot.repo.drop_inzendingen_van_bericht(str(payload.message_id))
                  if r.get("status") in (TWIJFEL, GOEDGEKEURD, AFGEKEURD)]
@@ -259,7 +272,8 @@ class DropEvents(commands.Cog):
                                     mention_author=False)
             if uitkomst.soort == TWIJFEL:
                 # Patrick (2026-12-19): bij 🔎 staff erbij halen, met de reden van de twijfel.
-                rol = f"<@&{inst.staff_role_id}> " if inst.staff_role_id and not inst.test_mode else "Staff, "
+                rol_id = inst.staff_role_id or inst.event_staff_vanaf_rol
+                rol = f"<@&{rol_id}> " if rol_id and not inst.test_mode else "Staff, "
                 await bericht.reply(f"🔎 {rol}kijk even mee: {uitkomst.reden}"[:1900],
                                     allowed_mentions=discord.AllowedMentions(users=False, roles=True, everyone=False),
                                     mention_author=False)

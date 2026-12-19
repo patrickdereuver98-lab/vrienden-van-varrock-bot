@@ -71,6 +71,15 @@ class Polls(commands.Cog):
             await self.bot.repo.zet_instelling("server_emojis", emojis[:2000])
         except Exception:  # noqa: BLE001 - niet kritiek, volgende ronde opnieuw
             log.warning("Server-emoji opslaan mislukt", exc_info=True)
+        # Rollen van de clanserver, hoogste eerst: het dashboard kiest daaruit "staff vanaf rol".
+        guild = self.bot.guild()
+        if guild is not None:
+            rollen = [{"id": str(r.id), "naam": r.name, "positie": r.position}
+                      for r in sorted(guild.roles, key=lambda r: -r.position) if not r.is_default() and not r.managed]
+            try:
+                await self.bot.repo.zet_instelling("server_rollen", rollen[:250])
+            except Exception:  # noqa: BLE001
+                log.warning("Serverrollen opslaan mislukt", exc_info=True)
 
     @emoji_ronde.before_loop
     async def _wacht(self) -> None:
