@@ -43,6 +43,7 @@ class DropRegels:
     drempel: float = STANDAARD_DREMPEL  # minimale zekerheid van Gemini voor automatisch goedkeuren
     automatisch: bool = True            # uit = staff keurt alles zelf goed
     tijd_controleren: bool = True       # uit = alleen voor een testevent met oude screenshots
+    rsn_controleren: bool = True        # uit = staff post screenshots voor anderen (RSN hoort niet bij de poster)
     screenshot_tijdzone: str = "UTC"    # de Clan Events-plugin toont UTC
     marge_minuten: int = 15             # zo lang na het einde mag je nog inleveren
     dubbel_minuten: int = 2             # zelfde speler + item binnen zoveel minuten = waarschijnlijk dezelfde drop
@@ -83,6 +84,7 @@ def regels_uit_json(data: object) -> DropRegels:
         drempel=drempel,
         automatisch=data.get("automatisch") is not False,
         tijd_controleren=data.get("tijd_controleren") is not False,
+        rsn_controleren=data.get("rsn_controleren") is not False,
         screenshot_tijdzone=tz,
         marge_minuten=_getal(data.get("marge_minuten"), 15, 0, 24 * 60),
         dubbel_minuten=_getal(data.get("dubbel_minuten"), 2, 0, 60),
@@ -423,7 +425,8 @@ def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context) -> DropB
                                            overlay))
     tijd, moment = controleer_tijd(lezing, regels, ctx)
     controles.append(tijd)
-    controles.append(controleer_rsn(lezing.rsn, ctx))
+    if regels.rsn_controleren:
+        controles.append(controleer_rsn(lezing.rsn, ctx))
 
     if not lezing.plugin_zichtbaar and lezing.tijd_bron != "ingame_chat":
         controles.append(Controle("plugin", TWIJFEL, "De Clan Events-plugin is niet te zien."))
