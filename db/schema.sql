@@ -572,6 +572,67 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen'));
 
+-- Itemlijst van de OSRS Wiki voor de zoekbalk in de bingo-editor (cache: weinig wiki-verzoeken).
+-- bron 'ge' = uit de prijzen-mapping (alle verhandelbare items), 'drop' = uit een droptabel
+-- (ook niet-verhandelbare uniques en pets). icoon = bestandsnaam op de wiki.
+create table if not exists public.osrs_items (
+  naam          text primary key check (length(naam) between 1 and 80),
+  item_id       int,
+  icoon         text,
+  members       boolean,
+  bron          text not null default 'ge' check (bron in ('ge', 'drop')),
+  bijgewerkt_op timestamptz not null default now()
+);
+-- Opgehaalde droptabellen per wikipagina (boss), een week geldig.
+create table if not exists public.osrs_droptabellen (
+  pagina       text primary key,
+  drops        jsonb not null default '[]'::jsonb,
+  opgehaald_op timestamptz not null default now()
+);
+alter table public.osrs_items        enable row level security;
+alter table public.osrs_droptabellen enable row level security;
+
+-- Speelsterkte per actief lid voor de teamindeling van de bingo (dashboard rekent combat en niveau uit).
+-- security_invoker: de RLS van de onderliggende tabellen geldt, dus alleen de service-role leest dit.
+-- Eigen niveau voor de bingo-teamindeling, als staff het beter weet dan de berekening.
+alter table public.members add column if not exists niveau_override text;
+alter table public.members drop constraint if exists members_niveau_override_check;
+alter table public.members add constraint members_niveau_override_check
+  check (niveau_override is null or niveau_override in ('beginner', 'midgame', 'endgame'));
+
+create or replace view public.lid_stats with (security_invoker = true) as
+select m.id as member_id,
+       m.discord_id,
+       coalesce(a.rsn, m.discord_name) as naam,
+       m.discord_name,
+       m.ehb,
+       sum(s.level)::int as totaal,
+       max(s.level) filter (where s.skill = 'attack')    as attack,
+       max(s.level) filter (where s.skill = 'strength')  as strength,
+       max(s.level) filter (where s.skill = 'defence')   as defence,
+       max(s.level) filter (where s.skill = 'hitpoints') as hitpoints,
+       max(s.level) filter (where s.skill = 'ranged')    as ranged,
+       max(s.level) filter (where s.skill = 'magic')     as magic,
+       max(s.level) filter (where s.skill = 'prayer')    as prayer,
+       a.wom_player_id,
+       m.niveau_override
+from public.members m
+left join public.member_accounts a on a.member_id = m.id and a.is_primary
+left join public.skill_levels s on s.account_id = a.id
+where m.status = 'actief'
+group by m.id, a.rsn, a.wom_player_id;
+
+-- Actuele WOM-waarden voor de teamindeling (ehb, ehp en boss-KC van de bosses op de kaart).
+-- Het dashboard haalt per metric één groepsranglijst op en bewaart die hier een paar uur.
+create table if not exists public.wom_hiscores (
+  metric        text not null,
+  wom_player_id bigint not null,
+  waarde        numeric not null default 0,
+  opgehaald_op  timestamptz not null default now(),
+  primary key (metric, wom_player_id)
+);
+alter table public.wom_hiscores enable row level security;
+
 -- ==============================================================
 
 -- ---------------------------------------------------------------------

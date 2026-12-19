@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
+import { ItemZoeker } from "@/components/ItemZoeker";
+import { TeamIndeler } from "@/components/TeamIndeler";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import {
   beoordeel, bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaTeamOp, slaVakjesOp, verwijderBingo, verwijderTeam,
@@ -17,7 +19,10 @@ import {
   voortgangTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "@/lib/domein/bingo";
+import { BOSSES, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd } from "@/lib/domein/tijd";
+import { bossesOpKaart } from "@/lib/domein/teamindeling";
+import { icoonUrl, wikiPagina } from "@/lib/domein/wiki";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
 
@@ -142,6 +147,11 @@ export default async function BingoDetail({ params, searchParams }: {
   const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
   if (!detail) notFound();
   const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
+  const bekend = achtergrond ? new Map<string, string>() : await data.itemIconen(vakjes.map((v) => itemsVan(v)[0]?.naam ?? ""));
+  const iconen = Object.fromEntries(vakjes.flatMap((v) => {
+    const url = icoonUrl(bekend.get((itemsVan(v)[0]?.naam ?? "").toLowerCase()));
+    return url ? [[v.id, url]] : [];
+  }));
 
   const teBeoordelen = inzendingen.filter((i) => i.status === "twijfel").reverse();
   const stand = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
@@ -157,6 +167,11 @@ export default async function BingoDetail({ params, searchParams }: {
   ];
   const standaard = bingo.status === "concept" ? "opzet" : teBeoordelen.length ? "beoordelen" : "kaart";
   const tab = tabs.some((t) => t.sleutel === tabParam) ? tabParam! : standaard;
+  // Teamindeling: stats van de leden, de bosses van deze kaart en bewaarde WOM-waarden.
+  const bossOpties = BOSSES.map((b) => ({ sleutel: b, label: metricLabel(b), pagina: wikiPagina(b) }));
+  const [lidRijen, dropNamen] = tab === "opzet" ? await Promise.all([data.lidStats(), data.dropNamen()]) : [[], {}];
+  const kaartBosses = bossesOpKaart(vakjes.flatMap((v) => [v.naam, ...itemsVan(v).map((i) => i.naam)]), dropNamen, bossOpties);
+  const wom = tab === "opzet" ? (await data.womWaarden(["ehb", "ehp", ...kaartBosses])).waarden : {};
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
   return (
@@ -233,7 +248,7 @@ export default async function BingoDetail({ params, searchParams }: {
           )}
           {team && vakjes.length ? (
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
-              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"}
+              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"} iconen={iconen}
               achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
           ) : <LegeStaat>Nog geen tegels. Vul ze in bij <Link href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</Link>.</LegeStaat>}
         </Kaart>
@@ -297,7 +312,11 @@ export default async function BingoDetail({ params, searchParams }: {
               </ActieFormulier>
             </Kaart>
           )}
-          <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Gebruik de itemnamen van de OSRS Wiki.`}>
+          <Kaart titel="Tegels" uitleg={`Eén tegel per regel, met het nummer van de kaart ervoor (${bingo.grootte * bingo.grootte} in totaal). Zoek items hieronder of typ ze zelf, met de namen van de OSRS Wiki.`}>
+            {bingo.status !== "afgelopen" && (
+              <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
+                bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
+            )}
             <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
               <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
               <li><code className="text-tekst">7. Dragon axe / Dragon dagger</code>: een van (Or, Any, Any Piece)</li>
@@ -308,7 +327,7 @@ export default async function BingoDetail({ params, searchParams }: {
             </ul>
             <ActieFormulier actie={slaVakjesOp} className="space-y-3">
               <input type="hidden" name="id" value={bingo.id} />
-              <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
+              <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={vakjesAlsTekst(vakjes)}
                 aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
                 className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />
               {bingo.status !== "afgelopen" && <Knop>Tegels opslaan</Knop>}
@@ -350,7 +369,7 @@ export default async function BingoDetail({ params, searchParams }: {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Kaart titel="Teams" uitleg="Leden horen bij een team via de Discord-rol, of via /bingo team in Discord. Met één team hoort iedereen erbij.">
+          <Kaart titel="Teams" uitleg="Leden horen bij een team via Teamleden hieronder, /bingo team in Discord, of de Discord-rol. Met één team hoort iedereen erbij.">
             <ul className="flex flex-col gap-3">
               {teams.map((t) => (
                 <li key={t.id} className="rounded-lg border border-paneel-rand p-3">
@@ -364,7 +383,7 @@ export default async function BingoDetail({ params, searchParams }: {
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
                   <div className="mt-2 flex items-center justify-between gap-2 text-hulp text-tekst-3">
-                    <span>{t.leden.length ? `${t.leden.length} ${t.leden.length === 1 ? "lid" : "leden"} toegevoegd via /bingo team` : "Nog niemand toegevoegd via /bingo team"}</span>
+                    <span>{t.leden.length ? `${t.leden.length} ${t.leden.length === 1 ? "lid" : "leden"} (zie Teamleden)` : "Nog geen leden; voeg ze toe bij Teamleden of via /bingo team"}</span>
                     {teams.length > 1 && (
                       <ActieFormulier actie={verwijderTeam}>
                         <input type="hidden" name="id" value={t.id} />
@@ -390,6 +409,13 @@ export default async function BingoDetail({ params, searchParams }: {
                 <Knop>Toevoegen</Knop>
               </ActieFormulier>
             )}
+          </Kaart>
+
+          <Kaart titel="Teamleden" uitleg="Zoek leden of plak de inschrijflijst, en laat ze eerlijk verdelen: elk team krijgt evenveel beginners, midgamers en endgamers. Het niveau weegt combat, totaal level, EHP, EHB en de KC op de bosses van deze kaart.">
+            <TeamIndeler key={teams.map((t) => `${t.id}:${t.leden.join(",")}`).join("|")} bingoId={bingo.id}
+              teams={teams.map((t) => ({ id: t.id, naam: t.naam, leden: t.leden }))} rijen={lidRijen} wom={wom}
+              kaartBosses={kaartBosses} bossOpties={bossOpties.map(({ sleutel, label }) => ({ sleutel, label }))}
+              bewerkbaar={bingo.status !== "afgelopen"} />
           </Kaart>
 
           <Kaart titel="Instellingen">

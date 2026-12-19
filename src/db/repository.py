@@ -339,6 +339,18 @@ class Repository:
         await (self.db.table("bingos").update({"voorstel": voorstel, "updated_at": _nu_iso()})
                .eq("id", bingo_id).execute())
 
+    async def item_iconen(self, namen: list[str]) -> dict[str, str]:
+        """itemnaam (kleine letters) → bestandsnaam van het wiki-icoon, uit de itemcache van het dashboard."""
+        uniek = sorted({n for n in namen if n})[:300]
+        if not uniek:
+            return {}
+        try:
+            res = await self.db.table("osrs_items").select("naam,icoon").in_("naam", uniek).execute()
+        except Exception as fout:  # tabel nog niet gemigreerd: wiki-conventie volstaat
+            log.info("Itemcache niet gelezen: %s", type(fout).__name__)
+            return {}
+        return {str(r["naam"]).lower(): str(r["icoon"]) for r in (res.data or []) if r.get("icoon")}
+
     async def download_bestand(self, pad: str) -> bytes | None:
         """Bestand uit de privé-bucket `bingo` (bv. het kaartplaatje). None als het niet lukt."""
         try:

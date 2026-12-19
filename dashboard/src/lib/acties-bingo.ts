@@ -160,6 +160,34 @@ export async function slaTeamOp(_: ActieResultaat, fd: FormData): Promise<ActieR
   });
 }
 
+/** Teamindeling uit het dashboard: per team de Discord-ID's van de leden (vervangt de oude lijst). */
+export async function slaTeamIndelingOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const bingoId = tekst(fd, "bingo_id");
+  return beveiligd(pad(bingoId), async (door) => {
+    const bingo = await haalBingo(bingoId);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
+    let indeling: Record<string, string[]>;
+    try { indeling = JSON.parse(tekst(fd, "indeling") || "{}"); } catch { return fout("De indeling is niet goed doorgekomen. Probeer het opnieuw."); }
+    const { data: teams } = await db().from("bingo_teams").select("id").eq("bingo_id", bingoId);
+    const geldig = new Set((teams ?? []).map((t) => t.id as string));
+    const gezien = new Set<string>();
+    for (const [teamId, leden] of Object.entries(indeling)) {
+      if (!geldig.has(teamId) || !Array.isArray(leden)) return fout("Een van de teams bestaat niet meer. Ververs de pagina.");
+      for (const id of leden) {
+        if (typeof id !== "string" || !/^\d{17,20}$/.test(id)) return fout("Ongeldig Discord-ID in de indeling.");
+        if (gezien.has(id)) return fout("Iemand staat in twee teams.");
+        gezien.add(id);
+      }
+    }
+    for (const teamId of geldig) {
+      await schrijf(db().from("bingo_teams").update({ leden: indeling[teamId] ?? [] }).eq("id", teamId).eq("bingo_id", bingoId));
+    }
+    await log(`Bingoteams ingedeeld: ${bingo.titel} (${gezien.size} leden)`, door);
+    return ok(`Indeling opgeslagen: ${gezien.size} ${gezien.size === 1 ? "lid" : "leden"} in ${geldig.size} teams.`);
+  });
+}
+
 export async function verwijderTeam(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const bingoId = tekst(fd, "bingo_id");
   return beveiligd(pad(bingoId), async (door) => {

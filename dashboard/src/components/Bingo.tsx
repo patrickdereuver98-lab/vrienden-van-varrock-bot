@@ -44,11 +44,13 @@ function uitsnede(url: string, grootte: number, kop: boolean, positie: number): 
 /**
  * De kaart van één team. Elk vakje is een knop: klikken vinkt de hele tegel aan of uit.
  * Tegels die meer nodig hebben (3x, +, sets) tonen hun stand, bv. 2/3.
- * Met een kaartplaatje zie je per tegel het plaatje; anders de naam.
+ * Met een kaartplaatje zie je per tegel het plaatje; anders het wiki-icoon (als dat bekend is) en de naam.
  */
-export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkbaar, achtergrond }: {
+export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkbaar, achtergrond, iconen = {} }: {
   bingoId: string; teamId: string; grootte: number; vakjes: BingoVakje[]; standen: Map<string, TegelStand>;
   bewerkbaar: boolean; achtergrond?: { url: string; kop: boolean } | null;
+  /** vakje-id → wiki-icoon (alleen zonder kaartplaatje) */
+  iconen?: Record<string, string>;
 }) {
   const perPositie = new Map(vakjes.map((v) => [v.positie, v]));
   return (
@@ -69,7 +71,16 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
             {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-goed p-0.5 text-white" />}
             {plaatje
               ? <span className="sr-only">{titel}</span>
-              : <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>}
+              : (
+                <>
+                  {vakje && iconen[vakje.id] && (
+                    // eslint-disable-next-line @next/next/no-img-element -- klein wiki-icoon
+                    <img src={iconen[vakje.id]} alt="" aria-hidden loading="lazy"
+                      className={`mb-1 size-7 object-contain [image-rendering:pixelated] sm:size-9 ${af ? "opacity-70" : ""}`} />
+                  )}
+                  <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>
+                </>
+              )}
             {stand && !af && stand.nodig > 1 && (
               <span className={`absolute bottom-1 right-1 rounded-full border px-1.5 text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-black/70 text-goud-licht" : "border-paneel-rand bg-black/50 text-tekst-2"}`}>
                 {stand.gehaald}/{stand.nodig}
