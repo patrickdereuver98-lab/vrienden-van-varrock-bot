@@ -645,3 +645,27 @@ def tekst_waarden(titel: str, start: datetime, eind: datetime, r: DropRegels, wa
         "wachtwoord": wachtwoord,
         "kanaal": f"<#{kanaal_id}>" if kanaal_id else "dit kanaal",
     }
+
+
+def herinnering_tekst(w: Mapping[str, str], minuten: int) -> str:
+    """Eén bericht ruim voor de start (standaard een uur), zonder wachtwoord."""
+    wanneer = "over een uur" if minuten == 60 else f"over {minuten} minuten"
+    return (f"⏰ **{w['titel']}** begint {wanneer}: van **{w['start']} tot {w['einde']}**. "
+            f"Zet de Clan Events-plugin vast klaar. Het wachtwoord en de uitleg volgen om {w['start']} hier.")
+
+
+def einde_tekst(w: Mapping[str, str], marge_minuten: int) -> str:
+    """Op de eindtijd. Inleveren kan nog even; de uitslag volgt als alles is nagekeken."""
+    if marge_minuten > 0:
+        return (f"🏁 **{w['titel']}** is voorbij! Drops van vóór {w['einde']} kun je nog tot "
+                f"**{w['inleveren_tot']}** inleveren. Daarna volgt de uitslag.")
+    return f"🏁 **{w['titel']}** is voorbij! De uitslag volgt zodra alle screenshots zijn nagekeken."
+
+
+def agenda_omschrijving(w: Mapping[str, str], r: DropRegels) -> str:
+    """Tekst voor het Discord-agenda-item (max. 1000 tekens)."""
+    prijs = f"Prijzenpot {w['pot']}"
+    if r.hoofdprijs_gp:
+        prijs += f", hoofdprijs {w['hoofdprijs']} voor de meeste items"
+    return (f"{w['datum']} van {w['start']} tot {w['einde']}. Pak zoveel mogelijk items en lever je screenshots in "
+            f"bij {w['kanaal']}. {prijs}. Gebruik de Clan Events-plugin; het wachtwoord komt bij de start.")[:1000]

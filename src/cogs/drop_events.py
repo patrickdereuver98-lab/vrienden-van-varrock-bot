@@ -30,8 +30,11 @@ from src.services.drop_event_engine import (
     DropRegels,
     SpelerStand,
     Uitslag,
+    agenda_omschrijving,
     bereken_uitslag,
+    einde_tekst,
     gp_tekst,
+    herinnering_tekst,
     inlever_einde,
     inleveren_open,
     live_json,
@@ -80,6 +83,7 @@ class DropEvents(commands.Cog):
         self._stand_slot = asyncio.Lock()  # ronde en screenshot niet tegelijk een standbericht laten plaatsen
         self._sleutels: dict[str, str] = {}  # event-ID → laatst getoonde stand (alleen bewerken bij verandering)
         self._prijzen_geprobeerd: dict[str, datetime] = {}
+        self._agenda_mislukt: set[str] = set()
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
 
@@ -267,6 +271,40 @@ class DropEvents(commands.Cog):
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
         await self.bot.repo.log(f"📣 Drop-event gestart: {event['title']}")
 
+    async def _agenda(self, event: dict, regels: DropRegels, inst: Instellingen, nu: datetime) -> None:
+        """Discord-agenda-item, één keer, meteen bij het plannen (annuleren ruimt het op via de events-cog)."""
+        guild = self.bot.guild()
+        start, eind = _tijd(event["starts_at"]), _tijd(event["ends_at"])
+        if (guild is None or event.get("discord_event_id") or str(event["id"]) in self._agenda_mislukt
+                or nu >= start - timedelta(minutes=2)):
+            return
+        try:
+            se = await guild.create_scheduled_event(
+                name=str(event["title"])[:100],
+                description=agenda_omschrijving(self._waarden(event, regels, inst), regels),
+                start_time=start, end_time=eind, entity_type=discord.EntityType.external,
+                privacy_level=discord.PrivacyLevel.guild_only, location="Old School RuneScape — Clan Events-plugin",
+            )
+        except discord.HTTPException as fout:
+            await self.bot.log_staff(f"⚠️ Discord-agenda-item voor {event['title']} niet aangemaakt: {fout}", inst,
+                                     niveau="waarschuwing")
+            self._agenda_mislukt.add(str(event["id"]))  # niet elke minuut opnieuw proberen
+            return
+        event["discord_event_id"] = str(se.id)
+        await self.bot.repo.werk_event_bij(str(event["id"]), {"discord_event_id": str(se.id)})
+        await self.bot.repo.log(f"📅 Drop-event in de Discord-agenda: {event['title']}")
+
+    async def _kort_bericht(self, event: dict, soort: str, tekst: str, inst: Instellingen) -> None:
+        """Herinnering of eindbericht in het eventkanaal; idempotent (les 2)."""
+        sleutel = f"drop:{event['id']}:{soort}"
+        if not await self.bot.repo.claim_melding(f"drop_{soort}", sleutel, event_id=event["id"]):
+            return
+        bericht = await self.bot.stuur("events", tekst, instellingen=inst)
+        if bericht is None:
+            await self.bot.repo.geef_claim_vrij(sleutel)
+            return
+        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+
     async def _prijzen(self, event: dict, regels: DropRegels, nu: datetime) -> None:
         """GE-waarden één keer bij de start vastleggen (zelfde waarden voor live stand en uitslag)."""
         bekend = dict(event.get("item_waarden") or {})
@@ -379,7 +417,13 @@ class DropEvents(commands.Cog):
     async def _verwerk(self, event: dict, inst: Instellingen, nu: datetime) -> None:
         regels = regels_van(event)
         start, eind = _tijd(event["starts_at"]), _tijd(event["ends_at"])
+        await self._agenda(event, regels, inst, nu)
         if nu < start:
+            over = round((start - nu).total_seconds() / 60)
+            if 10 <= over <= inst.reminder_minutes:  # te laat (bv. na een herstart) = geen herinnering meer
+                minuten = inst.reminder_minutes if over >= inst.reminder_minutes - 2 else over
+                await self._kort_bericht(event, "herinnering", herinnering_tekst(
+                    self._waarden(event, regels, inst), minuten), inst)
             return
         await self._prijzen(event, regels, nu)
         if nu < eind and not event.get("announce_message_id"):
@@ -390,6 +434,9 @@ class DropEvents(commands.Cog):
         if event.get("status") == "gepland":
             await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "actief"})
         await self._werk_stand_bij(event, inst)
+        if nu >= eind and event.get("announce_message_id"):
+            await self._kort_bericht(event, "einde", einde_tekst(self._waarden(event, regels, inst),
+                                                                 regels.marge_minuten), inst)
         klaar = nu >= inlever_einde(eind, regels) + timedelta(minutes=1)
         if klaar and not self._bezig.get(str(event["id"])) and not any(r.get("status") in OPEN for r in rijen):
             await self._uitslag(await self.bot.repo.event(str(event["id"])) or event, regels, inst)
