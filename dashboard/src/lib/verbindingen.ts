@@ -1,7 +1,7 @@
 import "server-only";
 
 import * as data from "@/lib/data";
-import { dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
+import { actueel, dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
 import { geleden, toonTijd } from "@/lib/domein/tijd";
 import { WIKI } from "@/lib/domein/wiki";
 import { botOnline } from "@/lib/status";
@@ -61,7 +61,8 @@ export async function checkSupabase(): Promise<Check> {
 export async function laadChecks(inst: data.Instellingen, status: data.BotStatus | null): Promise<Check[]> {
   const [supabase, wom, wiki, bot, fouten] = await Promise.all([
     checkSupabase(), checkWom(Number(inst.wom_group_id) || 24359), checkWiki(),
-    data.koppelingStatus().catch(() => ({} as Record<string, data.KoppelingStatus>)),
+    data.koppelingStatus().catch(() => ({} as Record<string, data.KoppelingStatus>))
+      .then((rijen) => Object.fromEntries(Object.entries(rijen).map(([k, v]) => [k, actueel(v)]))),
     data.dashboardFouten(24).catch(() => ({ aantal: 0, laatste: null })),
   ]);
   const online = botOnline(status);

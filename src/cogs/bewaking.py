@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -89,9 +89,10 @@ class Bewaking(commands.Cog):
 
         for koppeling, (gelukt, detail) in uitkomsten.items():
             oud = self.staten.get(koppeling) or se.KoppelingStaat(koppeling)
-            # Het dashboard bundelt zelf al (2+ fouten in 15 min): dan meteen melden.
+            # Het dashboard bundelt zelf al (3+ fouten in 15 min): dan meteen melden.
             drempel = 1 if koppeling == "dashboard" else 2
-            nieuw, actie = se.verwerk(oud, gelukt, detail, nu, drempel=drempel)
+            nieuw, actie = se.verwerk(oud, gelukt, detail, nu, drempel=drempel,
+                                      reset_bij_geen=koppeling == "gemini")
             nieuw = await self._voer_uit(nieuw, actie)
             self.staten[koppeling] = nieuw
             if supabase_ok:
@@ -121,6 +122,10 @@ class Bewaking(commands.Cog):
 
     async def _check_wom(self) -> tuple[bool | None, str | None]:
         if self._inst is None:
+            return None, None
+        if self.bot.wom.pauze_resterend:
+            # De client wacht na een limiet of storing; dan sturen we niets en tellen we niets.
+            # Na de pauze laat de volgende controle zien of WOM echt plat ligt.
             return None, None
         try:
             leden = await self.bot.wom.groepsleden(self._inst.wom_group_id)
@@ -162,21 +167,24 @@ class Bewaking(commands.Cog):
             bericht = await self.bot.stuur("bot_logs", tekst, instellingen=self._inst)
             if bericht is None:
                 return s
-            return se.KoppelingStaat(**{**asdict(s), "kanaal_id": str(bericht.channel.id),
-                                        "bericht_id": str(bericht.id)})
-        await self._bewerk(s, tekst)
-        return s
+            return replace(s, kanaal_id=str(bericht.channel.id), bericht_id=str(bericht.id))
+        if await self._bewerk(s, tekst) or actie is se.Actie.HERSTEL:
+            return s
+        # Bericht weg (verwijderd of kanaal onbereikbaar) terwijl het weer misgaat: nieuw bericht.
+        return await self._voer_uit(replace(s, kanaal_id=None, bericht_id=None), se.Actie.MELD)
 
-    async def _bewerk(self, s: se.KoppelingStaat, tekst: str) -> None:
+    async def _bewerk(self, s: se.KoppelingStaat, tekst: str) -> bool:
         if not (s.kanaal_id and s.bericht_id):
-            return
+            return False
         kanaal = self.bot.get_channel(int(s.kanaal_id))
         if not isinstance(kanaal, discord.abc.Messageable):
-            return
+            return False
         try:
             await kanaal.get_partial_message(int(s.bericht_id)).edit(content=tekst)
+            return True
         except discord.HTTPException as fout:
             log.warning("Storingsbericht bijwerken mislukt: %s", fout)
+            return False
 
 
 async def setup(bot: VvvBot) -> None:

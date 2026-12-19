@@ -51,12 +51,17 @@ class KoppelingStaat:
 
 
 def verwerk(oud: KoppelingStaat, gelukt: bool | None, detail: str | None, nu: datetime,
-            drempel: int = 2) -> tuple[KoppelingStaat, Actie]:
-    """Nieuwe staat na één controle. `gelukt=None` = geen gegevens (bv. Gemini zonder aanroepen)."""
+            drempel: int = 2, reset_bij_geen: bool = False) -> tuple[KoppelingStaat, Actie]:
+    """Nieuwe staat na één controle. `gelukt=None` = geen gegevens (bv. Gemini zonder aanroepen).
+
+    `reset_bij_geen`: een ronde zonder gegevens breekt de reeks mislukte controles (voor Gemini,
+    zodat twee losse fouten uren uit elkaar geen storing worden).
+    """
     if gelukt is None:
         if oud.staat == "storing":
             return oud, Actie.GEEN  # geen nieuws: storing blijft staan tot een controle slaagt
-        return replace(oud, detail=detail if detail is not None else oud.detail, sinds=oud.sinds or nu), Actie.GEEN
+        return replace(oud, detail=detail if detail is not None else oud.detail, sinds=oud.sinds or nu,
+                       fouten_op_rij=0 if reset_bij_geen else oud.fouten_op_rij), Actie.GEEN
 
     if gelukt:
         if oud.staat == "storing":
@@ -67,7 +72,9 @@ def verwerk(oud: KoppelingStaat, gelukt: bool | None, detail: str | None, nu: da
 
     fouten = oud.fouten_op_rij + 1
     if oud.staat == "storing":
-        return replace(oud, detail=detail or oud.detail, fouten_op_rij=fouten), Actie.GEEN
+        nieuw = replace(oud, detail=detail or oud.detail, fouten_op_rij=fouten)
+        # Het storingsbericht is (nog) niet geplaatst, bv. kanaal onbekend: opnieuw proberen.
+        return nieuw, (Actie.GEEN if oud.bericht_id else Actie.MELD)
     if fouten < drempel:
         return replace(oud, detail=detail or oud.detail, fouten_op_rij=fouten), Actie.GEEN
 
@@ -118,7 +125,7 @@ def offline_tekst(laatst_gezien: datetime, nu: datetime) -> str | None:
             f"({duur_tekst(laatst_gezien, nu)}). Hij draait weer.")
 
 
-def dashboard_gelukt(fouten_recent: int, grens: int = 2) -> bool:
+def dashboard_gelukt(fouten_recent: int, grens: int = 3) -> bool:
     """Het dashboard is in storing als er in het venster `grens` of meer onverwachte fouten waren.
 
     Eén losse fout staat alleen in het logboek; pas bij herhaling is het een storing.

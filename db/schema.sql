@@ -709,7 +709,7 @@ create index if not exists bot_log_fouten_idx on public.bot_log (bron, niveau, c
 -- ---------------------------------------------------------------------
 -- De WOM-sync ziet een nieuwe naam bij hetzelfde speler-ID ('sync'); daarnaast leest de bot de
 -- goedgekeurde naamswijzigingen van de WOM-groep ('wom', met `wom_id`). `sleutel` voorkomt dat
--- dezelfde wijziging dubbel in de lijst komt.
+-- dezelfde wijziging dubbel in de lijst komt (per lid: `member_id:oud>nieuw`, genormaliseerd).
 create table if not exists public.rsn_historie (
   id            bigint generated always as identity primary key,
   member_id     uuid not null references public.members(id) on delete cascade,
@@ -717,13 +717,15 @@ create table if not exists public.rsn_historie (
   oude_rsn      text not null,
   nieuwe_rsn    text not null,
   bron          text not null default 'sync' check (bron in ('sync', 'wom', 'staff')),
-  wom_id        bigint unique,
+  wom_id        bigint,
   sleutel       text not null unique,
   gewijzigd_op  timestamptz not null default now(),
   created_at    timestamptz not null default now()
 );
 create index if not exists rsn_historie_lid_idx on public.rsn_historie (member_id, gewijzigd_op desc);
 create index if not exists rsn_historie_tijd_idx on public.rsn_historie (gewijzigd_op desc);
+-- Eén ontdubbelsleutel (`sleutel`); `wom_id` is alleen informatie.
+alter table public.rsn_historie drop constraint if exists rsn_historie_wom_id_key;
 alter table public.rsn_historie enable row level security;
 
 -- ---------------------------------------------------------------------

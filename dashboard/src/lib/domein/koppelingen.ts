@@ -5,7 +5,18 @@ export type CheckStaat = "ok" | "probleem" | "optioneel" | "onbekend";
 export type Check = { naam: string; staat: CheckStaat; detail: string };
 
 /** Wat de bot elke 10 minuten zelf vastlegt in `koppeling_status`. */
-export type BotControle = { staat: "ok" | "storing" | "onbekend"; detail: string | null; storing_sinds: string | null };
+export type BotControle = {
+  staat: "ok" | "storing" | "onbekend"; detail: string | null; storing_sinds: string | null; laatst_gecontroleerd?: string;
+};
+
+/** De bot controleert elke 10 minuten; is de laatste controle ouder, dan geldt hij niet meer. */
+export const BOT_CONTROLE_GELDIG_MS = 25 * 60_000;
+
+/** Alleen controles die nog actueel zijn (de bot kan offline zijn). */
+export function actueel<T extends BotControle>(c: T | undefined, nu = Date.now()): T | undefined {
+  if (!c?.laatst_gecontroleerd) return c;
+  return nu - Date.parse(c.laatst_gecontroleerd) <= BOT_CONTROLE_GELDIG_MS ? c : undefined;
+}
 
 /**
  * Combineert een live controle van het dashboard met wat de bot ziet. De bot draait ergens anders

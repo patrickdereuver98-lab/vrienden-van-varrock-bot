@@ -416,10 +416,6 @@ class Repository:
             await (self.db.table("rsn_historie")
                    .upsert(rijen, on_conflict="sleutel", ignore_duplicates=True).execute())
 
-    async def heeft_wom_naamwijzigingen(self) -> bool:
-        res = await self.db.table("rsn_historie").select("id").eq("bron", "wom").limit(1).execute()
-        return bool(res.data)
-
     # ------------------------------------------------------------------ bewaking
     async def vorige_hartslag(self) -> datetime | None:
         res = await self.db.table("bot_status").select("laatst_gezien").eq("id", 1).limit(1).execute()

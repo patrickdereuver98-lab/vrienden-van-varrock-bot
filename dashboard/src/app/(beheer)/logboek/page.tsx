@@ -5,7 +5,7 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
+import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
 
@@ -22,8 +22,8 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
   const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
   const [bronnen, personen] = await Promise.all([data.logBronnen(), data.logPersonen()]);
   // Eén persoon gekozen: dan filtert de database, zodat je ook oudere acties van die persoon ziet.
-  const gekozen = zoek.filters.wie?.length === 1 ? zoek.filters.wie[0].toLowerCase() : null;
-  const wie = gekozen ? personen.find((p) => p.toLowerCase() === gekozen) : undefined;
+  const gekozen = zoek.filters.wie?.length === 1 ? zoek.filters.wie[0] : null;
+  const wie = gekozen ? personen.find((p) => normaliseer(p) === gekozen) : undefined;
   const opgehaald = await data.logboek(300, niveau, zoek.tekst.join(" ") || undefined, wie);
   const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron) && eenVan(zoek.filters.wie, r.door ?? ""));
   return (

@@ -95,5 +95,18 @@ def test_offline_melding_alleen_na_lange_stilte():
 
 
 def test_dashboard_een_losse_fout_is_geen_storing():
-    assert dashboard_gelukt(0) and dashboard_gelukt(1)
-    assert not dashboard_gelukt(2)
+    assert dashboard_gelukt(0) and dashboard_gelukt(2)
+    assert not dashboard_gelukt(3)
+
+
+def test_niet_geplaatst_storingsbericht_wordt_opnieuw_geprobeerd():
+    s = KoppelingStaat("supabase", staat="storing", fouten_op_rij=2, storing_sinds=T0)
+    _, a = verwerk(s, False, "x", _na(10))
+    assert a is Actie.MELD
+
+
+def test_gemini_losse_fouten_met_rust_ertussen_geen_storing():
+    s, _ = verwerk(KoppelingStaat("gemini", staat="ok"), False, "time-out", T0)
+    s, _ = verwerk(s, None, None, _na(10), reset_bij_geen=True)
+    s, a = verwerk(s, False, "time-out", _na(240))
+    assert a is Actie.GEEN and s.staat == "ok" and s.fouten_op_rij == 1

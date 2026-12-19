@@ -16,6 +16,21 @@ import { authClient } from "@/lib/supabase/server";
 
 const remRaden = () => new Promise((r) => setTimeout(r, 800));
 
+/**
+ * Mislukte inlogpoging in het logboek. Alleen de naam als die echt bestaat (een getypt wachtwoord
+ * in het naamveld komt er zo nooit in), en hooguit 20 regels per 10 minuten tegen volspammen.
+ */
+async function logMisluktInloggen(invoer: string) {
+  const { count } = await db().from("bot_log").select("id", { count: "exact", head: true })
+    .eq("actie", "inloggen.mislukt").gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
+  if ((count ?? 0) >= 20) return;
+  const naam = normaliseerGebruikersnaam(invoer);
+  const { data } = controleerGebruikersnaam(naam) ? { data: null }
+    : await db().from("dashboard_gebruikers").select("gebruikersnaam").eq("gebruikersnaam", naam).maybeSingle();
+  await log(data ? `Mislukte inlogpoging voor ${data.gebruikersnaam}` : "Mislukte inlogpoging (onbekende naam)",
+    data?.gebruikersnaam ?? "onbekend", "waarschuwing", { actie: "inloggen.mislukt" });
+}
+
 // ------------------------------------------------------------------ inloggen
 export async function inloggen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const invoer = tekst(fd, "naam");
@@ -25,7 +40,7 @@ export async function inloggen(_: ActieResultaat, fd: FormData): Promise<ActieRe
     ? await supabase.auth.signInWithPassword({ email: loginNaarEmail(invoer), password: wachtwoord })
     : { error: true };
   if (error) {
-    if (invoer) await log(`Mislukte inlogpoging voor "${invoer.slice(0, 64)}"`, "onbekend", "waarschuwing", { actie: "inloggen.mislukt" });
+    if (invoer) await logMisluktInloggen(invoer);
     await remRaden();
     return fout("Inloggen mislukt. Controleer je gebruikersnaam en wachtwoord.");
   }

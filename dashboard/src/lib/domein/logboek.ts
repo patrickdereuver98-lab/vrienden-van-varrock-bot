@@ -35,8 +35,23 @@ export function wijzigingTekst(w: Wijzigingen, labels: Record<string, string> = 
  */
 export function isSysteemFout(e: unknown): boolean {
   if (!(e instanceof Error)) return true;
+  // Dubbele invoer of een regel in de database (unique, check, foreign key, not-null) is een invoerfout.
+  if (/duplicate key|violates (unique|check|foreign key|not-null)/i.test(e.message)) return false;
   if (/^(Opslaan mislukt|Database:)/.test(e.message)) return true;
   return e.constructor !== Error;
+}
+
+/**
+ * Remt herhaalde foutregels af: dezelfde regel hooguit eens per `perRegelMs`, en in totaal
+ * hooguit `maxPerMinuut` per minuut. Puur: `staat` is van de aanroeper (een Map in het geheugen).
+ */
+export function magLoggen(staat: Map<string, number>, regel: string, nu: number, perRegelMs = 60_000, maxPerMinuut = 20): boolean {
+  for (const [k, t] of staat) if (nu - t > Math.max(perRegelMs, 60_000)) staat.delete(k);
+  const vorige = staat.get(regel);
+  if (vorige !== undefined && nu - vorige < perRegelMs) return false;
+  if (staat.size >= maxPerMinuut) return false;
+  staat.set(regel, nu);
+  return true;
 }
 
 /** Korte, veilige omschrijving voor het logboek: geen querystring en hooguit 300 tekens. */

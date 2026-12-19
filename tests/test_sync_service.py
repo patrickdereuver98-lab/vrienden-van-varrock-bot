@@ -26,8 +26,9 @@ class NepWom:
 class NepRepo:
     def __init__(self, leden, had_historie=False):
         self.leden, self.lid_updates, self.acc_updates, self.nieuw = leden, {}, {}, []
-        self.namen, self.had_historie = [], had_historie
-    async def heeft_wom_naamwijzigingen(self): return self.had_historie
+        self.namen, self.instellingen = [], {"naamgeschiedenis_geladen": True} if had_historie else {}
+    async def instelling(self, key): return self.instellingen.get(key)
+    async def zet_instelling(self, key, value): self.instellingen[key] = value
     async def sla_naamwijzigingen_op(self, rijen): self.namen.extend(rijen)
     async def alle_leden(self): return self.leden
     async def werk_lid_bij(self, member_id, velden): self.lid_updates.setdefault(member_id, {}).update(velden)
@@ -118,9 +119,11 @@ def test_naamswijziging_komt_in_de_historie():
     repo = NepRepo([_lid(1, "Oudenaam", wom_id=1)])
     res = asyncio.run(sync_leden(repo, NepWom([_wom(1, "Nieuwenaam")]), 1, {"Protector"}))
     assert res.naamwijzigingen == [("Oudenaam", "Nieuwenaam")]
-    assert repo.namen == [{"member_id": "m1", "account_id": "a1", "oude_rsn": "Oudenaam",
-                           "nieuwe_rsn": "Nieuwenaam", "bron": "sync",
-                           "sleutel": "a1:oudenaam>nieuwenaam"}]
+    rij = repo.namen[0]
+    assert len(repo.namen) == 1 and rij["gewijzigd_op"] and rij["wom_id"] is None
+    assert {k: rij[k] for k in ("member_id", "account_id", "oude_rsn", "nieuwe_rsn", "bron", "sleutel")} == {
+        "member_id": "m1", "account_id": "a1", "oude_rsn": "Oudenaam", "nieuwe_rsn": "Nieuwenaam",
+        "bron": "sync", "sleutel": "m1:oudenaam>nieuwenaam"}
 
 
 def test_wom_naamgeschiedenis_eerst_alles_daarna_alleen_nieuwste():
@@ -130,6 +133,7 @@ def test_wom_naamgeschiedenis_eerst_alles_daarna_alleen_nieuwste():
     wom = NepWom([_wom(1, "Speler1")], wom_wijz)
     asyncio.run(sync_leden(repo, wom, 1, {"Protector"}))
     assert wom.gevraagd == [500]  # eerste keer: geschiedenis ophalen
+    assert repo.instellingen["naamgeschiedenis_geladen"] is True  # daarna nooit meer 500
     assert [(r["oude_rsn"], r["wom_id"], r["bron"]) for r in repo.namen] == [("Heel Oud", 7, "wom")]
     assert repo.namen[0]["gewijzigd_op"] == op.isoformat()
 
@@ -146,7 +150,7 @@ def test_wom_storing_bij_naamgeschiedenis_breekt_de_sync_niet():
 
 
 def test_naam_sleutel_normaliseert_en_hoofdletters_tellen_niet():
-    assert naam_sleutel("a1", "Oude Naam", "nieuwe_naam") == "a1:oude naam>nieuwe naam"
+    assert naam_sleutel("m1", "Oude Naam", "nieuwe_naam") == "m1:oude naam>nieuwe naam"
     acc = {"id": "a1", "member_id": "m1"}
     rijen = wom_naamwijzigingen_rijen([WomNaamwijziging(1, 5, "speler een", "Speler_Een", None)], {5: acc})
     assert rijen == []
@@ -156,3 +160,13 @@ def test_sync_samenvatting_noemt_nieuwe_namen():
     from src.services.sync_service import LedenSyncResultaat, LevelSyncResultaat, sync_samenvatting
     tekst, _ = sync_samenvatting(LedenSyncResultaat(wom_leden=3, naamwijzigingen=[("A", "B")]), LevelSyncResultaat())
     assert "Nieuwe naam: A → B" in tekst
+
+
+def test_databasefout_bij_naamhistorie_breekt_de_sync_niet():
+    class KapotteRepo(NepRepo):
+        async def sla_naamwijzigingen_op(self, rijen): raise RuntimeError("tabel bestaat niet")
+    repo = KapotteRepo([_lid(1, "Oudenaam", wom_id=1)])
+    wom = NepWom([_wom(1, "Nieuwenaam")], [WomNaamwijziging(3, 1, "Oudenaam", "Nieuwenaam", None)])
+    res = asyncio.run(sync_leden(repo, wom, 1, {"Protector"}))
+    assert res.naamwijzigingen == [("Oudenaam", "Nieuwenaam")]
+    assert repo.acc_updates["a1"]["rsn"] == "Nieuwenaam"

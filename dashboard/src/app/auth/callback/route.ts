@@ -28,9 +28,7 @@ export async function GET(request: NextRequest) {
       const { error: fout } = await db().from("dashboard_gebruikers")
         .insert({ user_id: user.id, gebruikersnaam: naam, methode: "discord", discord_id: discordId });
       if (!fout) {
-        await db().from("bot_log").insert({
-          bericht: `Nieuwe aanvraag voor dashboardtoegang: ${naam} (via Discord)`, niveau: "info", bron: "dashboard",
-        });
+        await log(`Nieuwe aanvraag voor dashboardtoegang: ${naam} (via Discord)`, naam, "info", { actie: "account.aanvraag" });
       }
     }
   }

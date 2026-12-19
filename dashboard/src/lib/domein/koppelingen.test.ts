@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dashboardCheck, geminiCheck, metBotControle, totaal, type Check } from "./koppelingen";
+import { actueel, dashboardCheck, geminiCheck, metBotControle, totaal, type Check } from "./koppelingen";
 
 const ok: Check = { naam: "Wise Old Man", staat: "ok", detail: "Groep bereikbaar" };
 const sinds = (iso: string) => iso.slice(11, 16);
@@ -39,5 +39,14 @@ describe("totaal", () => {
     expect(totaal([ok])).toBe("ok");
     expect(totaal([ok, { ...ok, staat: "onbekend" }])).toBe("let-op");
     expect(totaal([ok, { ...ok, staat: "probleem" }, { ...ok, staat: "onbekend" }])).toBe("probleem");
+  });
+});
+
+describe("actueel", () => {
+  it("negeert een controle van meer dan 25 minuten oud", () => {
+    const nu = Date.parse("2026-12-19T08:00:00Z");
+    const c = { staat: "storing" as const, detail: null, storing_sinds: null, laatst_gecontroleerd: "2026-12-19T07:40:00Z" };
+    expect(actueel(c, nu)).toBe(c);
+    expect(actueel({ ...c, laatst_gecontroleerd: "2026-12-19T07:30:00Z" }, nu)).toBeUndefined();
   });
 });

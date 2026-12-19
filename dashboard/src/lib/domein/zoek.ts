@@ -68,6 +68,7 @@ export function eenVan(filters: string[] | undefined, waarde: string | null | un
 /** Zoektekst plus de gekozen filters uit de URL (?status=actief) als één zoekopdracht. */
 export function zoekUitParams(p: Record<string, string | undefined>, sleutels: readonly string[]): string {
   const delen = [p.q ?? ""];
-  for (const s of sleutels) if (p[s]) delen.push(`${s}:${p[s]}`);
+  // Waarden met een spatie (bv. een naam) tussen aanhalingstekens, anders vallen ze uiteen.
+  for (const s of sleutels) if (p[s]) delen.push(/\s/.test(p[s]!) ? `${s}:"${p[s]!.replace(/"/g, "")}"` : `${s}:${p[s]}`);
   return delen.join(" ").trim();
 }

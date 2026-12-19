@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { foutRegel, isSysteemFout, wijzigingTekst, wijzigingen } from "./logboek";
+import { foutRegel, isSysteemFout, magLoggen, wijzigingTekst, wijzigingen } from "./logboek";
 
 describe("wijzigingen", () => {
   it("geeft alleen velden die echt veranderden", () => {
@@ -25,6 +25,7 @@ describe("isSysteemFout", () => {
     expect(isSysteemFout(new TypeError("x is undefined"))).toBe(true);
     expect(isSysteemFout("kapot")).toBe(true);
     expect(isSysteemFout(new Error("Ongeldige tijd '25:00'."))).toBe(false);
+    expect(isSysteemFout(new Error('Opslaan mislukt: duplicate key value violates unique constraint "x"'))).toBe(false);
   });
 });
 
@@ -32,5 +33,17 @@ describe("foutRegel", () => {
   it("laat de querystring weg en kort af", () => {
     expect(foutRegel("/leden?q=geheim", new TypeError("x"))).toBe("Fout op /leden: TypeError: x");
     expect(foutRegel("/", new Error("a".repeat(500)))).toHaveLength(300);
+  });
+});
+
+describe("magLoggen", () => {
+  it("laat dezelfde regel hooguit eens per minuut door en begrenst het totaal", () => {
+    const staat = new Map<string, number>();
+    expect(magLoggen(staat, "a", 0)).toBe(true);
+    expect(magLoggen(staat, "a", 30_000)).toBe(false);
+    expect(magLoggen(staat, "a", 61_000)).toBe(true);
+    const vol = new Map<string, number>();
+    for (let i = 0; i < 3; i++) expect(magLoggen(vol, `r${i}`, 0, 60_000, 3)).toBe(true);
+    expect(magLoggen(vol, "r9", 1000, 60_000, 3)).toBe(false);
   });
 });
