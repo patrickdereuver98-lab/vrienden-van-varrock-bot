@@ -98,10 +98,11 @@ class Progressie(commands.Cog):
             except WomFout as fout:
                 await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
                 log.warning("WOM-sync mislukt: %s", fout)
+                # Alleen in het logboek: een echte WOM-storing meldt de bewaking één keer in Discord.
                 if self.bot.wom_demper.mag("wom"):
                     tekst = (wom_melding(self.bot.wom.pauze_resterend) if isinstance(fout, WomPauze)
                              else f"WOM-sync mislukt: {fout}.")
-                    await self._waarschuw(tekst, inst)
+                    await self.bot.repo.log(f"⚠️ {tekst}", "waarschuwing")
                 return f"Sync mislukt: {fout}"
             except Exception as fout:
                 # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.

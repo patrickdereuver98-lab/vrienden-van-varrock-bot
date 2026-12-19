@@ -6,6 +6,7 @@ import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
 } from "@/lib/domein/instellingen";
+import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
 import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
@@ -140,11 +141,14 @@ export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<Acti
 }
 
 // ------------------------------------------------------------------ leden
+const LID_VELDEN = { current_rank: "rank", joined_clan_at: "join-datum", manual_override: "rank vast", niveau_override: "niveau" };
+
 export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/leden", async (door) => {
     const id = tekst(fd, "id");
-    const huidig = await schrijf<{ current_rank: string | null; joined_clan_at: string | null } | null>(
-      db().from("members").select("current_rank,joined_clan_at").eq("id", id).maybeSingle());
+    const huidig = await schrijf<{ current_rank: string | null; joined_clan_at: string | null;
+      manual_override: boolean; niveau_override: string | null } | null>(
+      db().from("members").select("current_rank,joined_clan_at,manual_override,niveau_override").eq("id", id).maybeSingle());
     if (!huidig) return fout("Lid niet gevonden.");
     const joined = tekst(fd, "joined_clan_at") || null;
     if (joined && (!/^\d{4}-\d{2}-\d{2}$/.test(joined) || joined > new Date().toISOString().slice(0, 10))) {
@@ -168,7 +172,12 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
       }));
     }
-    await log(`Lid bijgewerkt (${tekst(fd, "rsn") || id}): rank ${rank}${vastzetten ? " (vast)" : ""}, join-datum ${joined ?? "onbekend"}${niveau ? `, niveau ${niveau}` : ""}`, door);
+    const veranderd = wijzigingen(huidig, {
+      current_rank: rank, joined_clan_at: joined, manual_override: vastzetten,
+      ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
+    });
+    await log(`Lid ${tekst(fd, "rsn") || id} bijgewerkt: ${wijzigingTekst(veranderd, LID_VELDEN) || "niets veranderd"}`, door, "info",
+      { actie: "lid.bijwerken", details: { member_id: id, ...veranderd } });
     return ok(rank !== huidig.current_rank
       ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
       : "Lid opgeslagen.");
@@ -183,7 +192,8 @@ export async function zetNiveau(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
     if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
     await schrijf(db().from("members").update({ niveau_override: niveau || null }).eq("id", id));
-    await log(`Niveau van ${tekst(fd, "rsn") || id}: ${niveau || "automatisch"}`, door);
+    await log(`Niveau van ${tekst(fd, "rsn") || id}: ${niveau || "automatisch"}`, door, "info",
+      { actie: "lid.niveau", details: { member_id: id, niveau_override: { naar: niveau || null } } });
     return ok(niveau ? "Eigen niveau opgeslagen." : "Niveau staat weer op automatisch.");
   });
 }

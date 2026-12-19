@@ -14,6 +14,8 @@ import { icoonUrl } from "@/lib/domein/wiki";
 export type PopupLid = {
   member_id: string; rsn: string; rank: string | null; niveau: Niveau; berekend: Niveau; reden: string; eigen: Niveau | null;
   combat: number; totaal: number; ehb: number; ehp: number | null; raids: number | null;
+  /** Eerdere RSN's, nieuwste eerst; `tot` = wanneer de naam veranderde. */
+  eerdereNamen?: { naam: string; tot: string }[];
 };
 
 const getal = (n: number) => new Intl.NumberFormat("nl-NL").format(n);
@@ -68,6 +70,11 @@ export function LidPopup({ lid, children }: { lid: PopupLid; children: ReactNode
               <NiveauBadge niveau={lid.niveau} eigen={!!lid.eigen} />
               {lid.rank && <span>{lid.rank}</span>}
             </div>
+            {lid.eerdereNamen?.length ? (
+              <p className="mt-1 text-hulp text-tekst-3">
+                Eerder: {lid.eerdereNamen.map((n) => `${n.naam} (tot ${new Date(n.tot).toLocaleDateString("nl-NL", { dateStyle: "medium", timeZone: "Europe/Amsterdam" })})`).join(", ")}
+              </p>
+            ) : null}
           </div>
           <button type="button" onClick={() => dialoog.current?.close()} aria-label="Sluiten"
             className="rounded-lg p-2 text-tekst-3 hover:bg-white/5 hover:text-white"><X aria-hidden className="size-5" /></button>

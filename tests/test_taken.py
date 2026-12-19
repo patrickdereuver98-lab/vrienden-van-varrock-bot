@@ -29,8 +29,8 @@ class NepRepo:
     async def rond_opdracht_af(self, opdracht_id, ok, resultaat):
         self.afgerond.append((opdracht_id, ok, resultaat))
 
-    async def log(self, bericht, niveau="info"):
-        self.logs.append((bericht, niveau))
+    async def log(self, bericht, niveau="info", door=None, actie=None):
+        self.logs.append((bericht, niveau, door, actie))
 
     async def meldingen(self, ids):
         return [{"id": i, "channel_id": None, "message_id": None} for i in ids]
@@ -92,7 +92,7 @@ async def test_ronde_herstelt_eenmalig_en_voert_opdracht_uit():
     assert repo.hartslagen[0]["latency_ms"] is None  # NaN-latency wordt geen kapotte waarde
     assert repo.hartslagen[0]["aantal_commands"] == 3
     assert repo.afgerond[0] == (1, True, "12 leden bijgewerkt.")
-    assert "patrick" in repo.logs[0][0] and repo.logs[0][1] == "info"
+    assert repo.logs[0][1:] == ("info", "patrick", "taak.wom_sync")
 
 
 async def test_mislukte_opdracht_wordt_fout_met_reden():

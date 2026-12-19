@@ -6,8 +6,8 @@ import { startOpdracht } from "@/lib/acties";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { geleden, toonTijd } from "@/lib/domein/tijd";
-import { checkSupabase, checkWom, type Check, type CheckStaat } from "@/lib/verbindingen";
+import { toonTijd } from "@/lib/domein/tijd";
+import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Status" };
 
@@ -56,38 +56,12 @@ export default async function VerbindingenPagina() {
   await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ inst, status, runs, online }, opdrachten, supabase] = await Promise.all([
-    laadAandacht(admin), data.opdrachten(15), checkSupabase(),
-  ]);
-  const wom = await checkWom(Number(inst.wom_group_id) || 24359);
-
-  const checks: Check[] = [
-    {
-      naam: "Discord-bot", staat: !status ? "onbekend" : online ? "ok" : "probleem",
-      detail: status
-        ? `${online ? "Online" : "Offline"} · laatst gezien ${geleden(status.laatst_gezien)}`
-          + (status.guild_naam ? ` · server “${status.guild_naam}”` : "")
-          + (status.latency_ms != null ? ` · ${status.latency_ms} ms` : "")
-          + (status.aantal_commands != null ? ` · ${status.aantal_commands} commands` : "")
-        : "Nog nooit gezien: de bot draait nog niet of is nog niet bijgewerkt.",
-    },
-    supabase,
-    wom,
-    {
-      naam: "Gemini (AI-teksten)", staat: !status ? "onbekend" : status.gemini_actief ? "ok" : "optioneel",
-      detail: status?.gemini_actief ? "Sleutel ingesteld, de bot schrijft felicitaties met AI."
-        : status ? "Geen sleutel: de bot gebruikt de vaste teksten." : "Onbekend tot de bot online is.",
-    },
-    {
-      naam: "Wise Old Man API-sleutel", staat: !status ? "onbekend" : status.wom_api_key ? "ok" : "optioneel",
-      detail: !status ? "Onbekend tot de bot online is."
-        : status.wom_api_key ? "Ingesteld (hogere limiet, snellere sync)." : "Niet ingesteld: werkt, maar syncs zijn trager.",
-    },
-  ];
+  const [{ inst, status, runs, online }, opdrachten] = await Promise.all([laadAandacht(admin), data.opdrachten(15)]);
+  const checks = await laadChecks(inst, status);
 
   return (
     <>
-      <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
+      <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? De bot controleert ze elke 10 minuten en meldt een storing één keer in #bot-logs. Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
       <div className="grid gap-6 xl:grid-cols-2">
         <Kaart titel="Verbindingen">
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>

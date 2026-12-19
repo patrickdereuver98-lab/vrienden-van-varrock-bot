@@ -69,11 +69,16 @@ class Repository:
         return {r["key"]: r["inhoud"] for r in res.data}
 
     # ------------------------------------------------------------------ logboek
-    async def log(self, bericht: str, niveau: str = "info") -> None:
-        """Regel in `bot_log` (zichtbaar in het dashboard). Mag nooit de bot laten crashen."""
+    async def log(self, bericht: str, niveau: str = "info", *, door: str | None = None,
+                  actie: str | None = None) -> None:
+        """Regel in `bot_log` (zichtbaar in het dashboard). Mag nooit de bot laten crashen.
+
+        `door` = wie het vroeg (dashboardgebruiker of Discord-naam); leeg = de bot zelf.
+        """
         try:
             await self.db.table("bot_log").insert(
-                {"bericht": bericht[:2000], "niveau": niveau, "bron": "bot"}).execute()
+                {"bericht": bericht[:2000], "niveau": niveau, "bron": "bot", "door": door,
+                 "actie": actie}).execute()
         except Exception as fout:
             log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
 
@@ -403,3 +408,32 @@ class Repository:
         await self.db.table("sync_runs").update(
             {"finished_at": _nu_iso(), "status": "ok" if ok else "fout", "details": details}
         ).eq("id", run_id).execute()
+
+    # ------------------------------------------------------------------ naamgeschiedenis
+    async def sla_naamwijzigingen_op(self, rijen: list[dict[str, Any]]) -> None:
+        """Dubbele wijzigingen (zelfde `sleutel`) worden overgeslagen."""
+        if rijen:
+            await (self.db.table("rsn_historie")
+                   .upsert(rijen, on_conflict="sleutel", ignore_duplicates=True).execute())
+
+    async def heeft_wom_naamwijzigingen(self) -> bool:
+        res = await self.db.table("rsn_historie").select("id").eq("bron", "wom").limit(1).execute()
+        return bool(res.data)
+
+    # ------------------------------------------------------------------ bewaking
+    async def vorige_hartslag(self) -> datetime | None:
+        res = await self.db.table("bot_status").select("laatst_gezien").eq("id", 1).limit(1).execute()
+        return _tijd(res.data[0]["laatst_gezien"]) if res.data else None
+
+    async def koppeling_statussen(self) -> list[dict[str, Any]]:
+        res = await self.db.table("koppeling_status").select("*").execute()
+        return res.data
+
+    async def zet_koppeling_status(self, velden: dict[str, Any]) -> None:
+        await self.db.table("koppeling_status").upsert(velden).execute()
+
+    async def dashboard_fouten_sinds(self, sinds: datetime) -> list[dict[str, Any]]:
+        res = await (self.db.table("bot_log").select("bericht,created_at")
+                     .eq("bron", "dashboard").eq("niveau", "fout").gte("created_at", sinds.isoformat())
+                     .order("created_at", desc=True).limit(20).execute())
+        return res.data

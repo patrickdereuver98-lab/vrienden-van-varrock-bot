@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { log } from "@/lib/actie-hulp";
 import { huidigeToegang } from "@/lib/auth";
 import { naamUitDiscord, vrijeNaam } from "@/lib/domein/accounts";
 import { db } from "@/lib/supabase/admin";
@@ -35,7 +36,10 @@ export async function GET(request: NextRequest) {
   }
 
   const toegang = await huidigeToegang();
-  if (toegang.soort === "toegang") return NextResponse.redirect(new URL("/", request.url));
+  if (toegang.soort === "toegang") {
+    await log("Ingelogd met Discord", toegang.naam, "info", { actie: "inloggen" });
+    return NextResponse.redirect(new URL("/", request.url));
+  }
   await supabase.auth.signOut();
   return naarLogin(toegang.soort);
 }

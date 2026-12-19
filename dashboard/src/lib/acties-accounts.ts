@@ -25,10 +25,12 @@ export async function inloggen(_: ActieResultaat, fd: FormData): Promise<ActieRe
     ? await supabase.auth.signInWithPassword({ email: loginNaarEmail(invoer), password: wachtwoord })
     : { error: true };
   if (error) {
+    if (invoer) await log(`Mislukte inlogpoging voor "${invoer.slice(0, 64)}"`, "onbekend", "waarschuwing", { actie: "inloggen.mislukt" });
     await remRaden();
     return fout("Inloggen mislukt. Controleer je gebruikersnaam en wachtwoord.");
   }
   const toegang = await huidigeToegang();
+  if (toegang.soort === "toegang") await log("Ingelogd met wachtwoord", toegang.naam, "info", { actie: "inloggen" });
   if (toegang.soort !== "toegang") {
     await supabase.auth.signOut();
     return fout({
@@ -53,6 +55,8 @@ export async function inloggenMetDiscord() {
 }
 
 export async function uitloggen() {
+  const toegang = await huidigeToegang();
+  if (toegang.soort === "toegang") await log("Uitgelogd", toegang.naam, "info", { actie: "uitloggen" });
   const supabase = await authClient();
   await supabase.auth.signOut();
   redirect("/login");

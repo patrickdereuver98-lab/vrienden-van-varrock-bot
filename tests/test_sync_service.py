@@ -1,18 +1,34 @@
 """Tests voor de ledensync met WOM: koppelen, nieuwe leden, vertrek en terugkeer."""
 
 import asyncio
+from datetime import datetime, timezone
 
-from src.services.sync_service import mag_vertrek_markeren, sync_leden
-from src.services.wom_client import WomLid
+from src.services.sync_service import (
+    mag_vertrek_markeren,
+    naam_sleutel,
+    sync_leden,
+    wom_naamwijzigingen_rijen,
+)
+from src.services.wom_client import WomFout, WomLid, WomNaamwijziging
 
 
 class NepWom:
-    def __init__(self, leden): self.leden = leden
+    def __init__(self, leden, wijzigingen=(), fout=False):
+        self.leden, self.wijzigingen, self.fout, self.gevraagd = leden, list(wijzigingen), fout, []
     async def groepsleden(self, group_id): return self.leden
+    async def groep_naamwijzigingen(self, group_id, max_aantal=50):
+        self.gevraagd.append(max_aantal)
+        if self.fout:
+            raise WomFout("WOM plat")
+        return self.wijzigingen
 
 
 class NepRepo:
-    def __init__(self, leden): self.leden, self.lid_updates, self.acc_updates, self.nieuw = leden, {}, {}, []
+    def __init__(self, leden, had_historie=False):
+        self.leden, self.lid_updates, self.acc_updates, self.nieuw = leden, {}, {}, []
+        self.namen, self.had_historie = [], had_historie
+    async def heeft_wom_naamwijzigingen(self): return self.had_historie
+    async def sla_naamwijzigingen_op(self, rijen): self.namen.extend(rijen)
     async def alle_leden(self): return self.leden
     async def werk_lid_bij(self, member_id, velden): self.lid_updates.setdefault(member_id, {}).update(velden)
     async def werk_account_bij(self, account_id, velden): self.acc_updates.setdefault(account_id, {}).update(velden)
@@ -79,8 +95,7 @@ def test_sync_samenvatting_zonder_nieuws_is_kort_en_stil():
 
 def test_sync_samenvatting_met_nieuws():
     from src.services.progression_engine import Mijlpaal
-    from src.services.sync_service import (LedenSyncResultaat, LevelSyncResultaat, NieuweMijlpaal,
-                                           sync_samenvatting)
+    from src.services.sync_service import LedenSyncResultaat, LevelSyncResultaat, NieuweMijlpaal, sync_samenvatting
     leden = LedenSyncResultaat(wom_leden=343, nieuw_aangemaakt=["Fiaresu"], teruggekeerd=["Oud Lid"])
     m = Mijlpaal("a1", "level_99", "mining", 1)
     levels = LevelSyncResultaat(nieuwe_mijlpalen=[NieuweMijlpaal(m, "Barteman1993", "m1", None)])
@@ -97,3 +112,47 @@ def test_sync_samenvatting_kapt_lange_lijsten_af():
     namen = [f"lid{i}" for i in range(25)]
     tekst, _ = sync_samenvatting(LedenSyncResultaat(wom_leden=25, nieuw_aangemaakt=namen), LevelSyncResultaat())
     assert "lid19 en nog 5" in tekst and "lid20" not in tekst
+
+
+def test_naamswijziging_komt_in_de_historie():
+    repo = NepRepo([_lid(1, "Oudenaam", wom_id=1)])
+    res = asyncio.run(sync_leden(repo, NepWom([_wom(1, "Nieuwenaam")]), 1, {"Protector"}))
+    assert res.naamwijzigingen == [("Oudenaam", "Nieuwenaam")]
+    assert repo.namen == [{"member_id": "m1", "account_id": "a1", "oude_rsn": "Oudenaam",
+                           "nieuwe_rsn": "Nieuwenaam", "bron": "sync",
+                           "sleutel": "a1:oudenaam>nieuwenaam"}]
+
+
+def test_wom_naamgeschiedenis_eerst_alles_daarna_alleen_nieuwste():
+    op = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    wom_wijz = [WomNaamwijziging(7, 1, "Heel Oud", "Speler1", op), WomNaamwijziging(8, 99, "Vreemde", "Ander", op)]
+    repo = NepRepo([_lid(1, "Speler1", wom_id=1)])
+    wom = NepWom([_wom(1, "Speler1")], wom_wijz)
+    asyncio.run(sync_leden(repo, wom, 1, {"Protector"}))
+    assert wom.gevraagd == [500]  # eerste keer: geschiedenis ophalen
+    assert [(r["oude_rsn"], r["wom_id"], r["bron"]) for r in repo.namen] == [("Heel Oud", 7, "wom")]
+    assert repo.namen[0]["gewijzigd_op"] == op.isoformat()
+
+    repo2 = NepRepo([_lid(1, "Speler1", wom_id=1)], had_historie=True)
+    wom2 = NepWom([_wom(1, "Speler1")])
+    asyncio.run(sync_leden(repo2, wom2, 1, {"Protector"}))
+    assert wom2.gevraagd == [50]
+
+
+def test_wom_storing_bij_naamgeschiedenis_breekt_de_sync_niet():
+    repo = NepRepo([_lid(1, "Speler1", wom_id=1)])
+    res = asyncio.run(sync_leden(repo, NepWom([_wom(1, "Speler1")], fout=True), 1, {"Protector"}))
+    assert res.wom_leden == 1 and repo.namen == []
+
+
+def test_naam_sleutel_normaliseert_en_hoofdletters_tellen_niet():
+    assert naam_sleutel("a1", "Oude Naam", "nieuwe_naam") == "a1:oude naam>nieuwe naam"
+    acc = {"id": "a1", "member_id": "m1"}
+    rijen = wom_naamwijzigingen_rijen([WomNaamwijziging(1, 5, "speler een", "Speler_Een", None)], {5: acc})
+    assert rijen == []
+
+
+def test_sync_samenvatting_noemt_nieuwe_namen():
+    from src.services.sync_service import LedenSyncResultaat, LevelSyncResultaat, sync_samenvatting
+    tekst, _ = sync_samenvatting(LedenSyncResultaat(wom_leden=3, naamwijzigingen=[("A", "B")]), LevelSyncResultaat())
+    assert "Nieuwe naam: A → B" in tekst

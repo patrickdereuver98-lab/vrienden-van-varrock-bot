@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
         "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls",
-        "src.cogs.bingo")
+        "src.cogs.bingo", "src.cogs.bewaking")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
@@ -44,8 +44,14 @@ class VvvBot(commands.Bot):
         self.gemini = gemini
         self._ai_hersteld = False
         self.gestart_op = datetime.now(timezone.utc)
+        self.vorige_hartslag: datetime | None = None  # voor de "was offline"-melding na een herstart
 
     async def setup_hook(self) -> None:
+        # Vóór de eerste nieuwe hartslag: hoe lang waren we weg?
+        try:
+            self.vorige_hartslag = await self.repo.vorige_hartslag()
+        except Exception as fout:
+            log.warning("Vorige hartslag niet gelezen: %s", type(fout).__name__)
         for cog in COGS:
             await self.load_extension(cog)
         await self.sync_commands()

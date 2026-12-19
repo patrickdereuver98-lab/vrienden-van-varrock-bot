@@ -22,7 +22,7 @@ from src.services.rank_engine import (
     beoordeel_lid,
     komende_rankups,
 )
-from src.services.wom_client import WomClient
+from src.services.wom_client import WomClient, WomFout, WomNaamwijziging
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +45,42 @@ class LedenSyncResultaat:
     niet_meer_in_wom: list[str] = field(default_factory=list)
     teruggekeerd: list[str] = field(default_factory=list)
     vertrek_overgeslagen: bool = False  # te veel vermisten: niet als vertrokken gemarkeerd
+    naamwijzigingen: list[tuple[str, str]] = field(default_factory=list)  # (oud, nieuw)
+
+
+# Eerste keer: de geschiedenis van de WOM-groep ophalen (max. 10 pagina's); daarna alleen de nieuwste.
+NAAMWIJZIGINGEN_EERSTE_KEER = 500
+NAAMWIJZIGINGEN_PER_SYNC = 50
+
+
+def naam_sleutel(account_id: str, oud: str, nieuw: str) -> str:
+    """Zelfde wijziging = zelfde sleutel, of hij nu uit de sync of uit de WOM-lijst komt."""
+    return f"{account_id}:{normaliseer_rsn(oud)}>{normaliseer_rsn(nieuw)}"
+
+
+def naamwijziging_rij(acc: dict[str, Any], oud: str, nieuw: str, bron: str,
+                      op: datetime | None = None, wom_id: int | None = None) -> dict[str, Any]:
+    rij: dict[str, Any] = {
+        "member_id": acc["member_id"], "account_id": acc["id"], "oude_rsn": oud, "nieuwe_rsn": nieuw,
+        "bron": bron, "sleutel": naam_sleutel(acc["id"], oud, nieuw),
+    }
+    if op:
+        rij["gewijzigd_op"] = op.isoformat()
+    if wom_id is not None:
+        rij["wom_id"] = wom_id
+    return rij
+
+
+def wom_naamwijzigingen_rijen(wijzigingen: Iterable[WomNaamwijziging],
+                              per_wom_id: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Alleen wijzigingen van spelers die we kennen; zelfde naam (alleen hoofdletters) telt niet."""
+    rijen = []
+    for w in wijzigingen:
+        acc = per_wom_id.get(w.player_id)
+        if acc is None or normaliseer_rsn(w.oude_naam) == normaliseer_rsn(w.nieuwe_naam):
+            continue
+        rijen.append(naamwijziging_rij(acc, w.oude_naam, w.nieuwe_naam, "wom", w.op, w.id))
+    return rijen
 
 
 def mag_vertrek_markeren(aantal_leden: int, aantal_vermist: int, wom_leden: int) -> bool:
@@ -105,14 +141,17 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
             or per_rsn.get(normaliseer_rsn(w.username))
         if acc:
             gezien.add(acc["id"])
+            per_wom_id[w.player_id] = acc
             wijzig: dict[str, Any] = {}
             if acc.get("wom_player_id") != w.player_id:
                 wijzig["wom_player_id"] = w.player_id
                 resultaat.gekoppeld_aan_bestaand += 1
             nieuwe_norm = normaliseer_rsn(w.display_name)
             if nieuwe_norm != acc["rsn_normalized"] and nieuwe_norm not in per_rsn:
-                # Naamswijziging in OSRS: WOM volgt het speler-ID, wij volgen mee.
+                # Naamswijziging in OSRS: WOM volgt het speler-ID, wij volgen mee en bewaren de oude naam.
                 wijzig.update({"rsn": w.display_name, "rsn_normalized": nieuwe_norm})
+                await repo.sla_naamwijzigingen_op([naamwijziging_rij(acc, acc["rsn"], w.display_name, "sync")])
+                resultaat.naamwijzigingen.append((acc["rsn"], w.display_name))
             if wijzig:
                 await repo.werk_account_bij(acc["id"], wijzig)
             eigenaar = lid_per_id.get(acc["member_id"])
@@ -136,6 +175,7 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
             "wom_player_id": w.player_id, "is_primary": True,
         })
         per_rsn[acc["rsn_normalized"]] = acc
+        per_wom_id[w.player_id] = acc
         gezien.add(acc["id"])
         resultaat.nieuw_aangemaakt.append(w.display_name)
 
@@ -153,7 +193,22 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
     elif vermist:
         resultaat.vertrek_overgeslagen = True
 
+    await _haal_naamwijzigingen(repo, wom, group_id, per_wom_id)
     return resultaat
+
+
+async def _haal_naamwijzigingen(repo: Any, wom: WomClient, group_id: int,
+                                per_wom_id: dict[int, dict[str, Any]]) -> None:
+    """Naamgeschiedenis uit WOM aanvullen. Mislukt dit, dan gaat de sync gewoon door."""
+    try:
+        eerste_keer = not await repo.heeft_wom_naamwijzigingen()
+        wijzigingen = await wom.groep_naamwijzigingen(
+            group_id, NAAMWIJZIGINGEN_EERSTE_KEER if eerste_keer else NAAMWIJZIGINGEN_PER_SYNC)
+        rijen = wom_naamwijzigingen_rijen(wijzigingen, per_wom_id)
+        if rijen:
+            await repo.sla_naamwijzigingen_op(rijen)
+    except WomFout as fout:
+        log.warning("Naamswijzigingen ophalen mislukt: %s", fout)
 
 
 async def sync_levels(repo: Any, wom: WomClient, group_id: int,
@@ -249,6 +304,8 @@ def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat) -> 
         regels.append(f"Niet meer in de WOM-groep ({status}): {_namen(leden.niet_meer_in_wom)}")
     if leden.teruggekeerd:
         regels.append(f"Weer terug in de clan: {_namen(leden.teruggekeerd)}")
+    if leden.naamwijzigingen:
+        regels.append("Nieuwe naam: " + _namen([f"{oud} → {nieuw}" for oud, nieuw in leden.naamwijzigingen]))
     if levels.nieuwe_mijlpalen:
         regels.append(f"Nieuwe 99/max: {_namen([nm.rsn for nm in levels.nieuwe_mijlpalen])}")
     kop = f"WOM-sync: {leden.wom_leden} leden"
