@@ -1,0 +1,292 @@
+"""Drop-events (Barrows): controles, telling, potverdeling en hoofdprijs."""
+
+from datetime import datetime, timedelta, timezone
+
+from src.services.drop_event_engine import (
+    AFGEKEURD,
+    FOUT,
+    GOED,
+    GOEDGEKEURD,
+    TWIJFEL,
+    Context,
+    DropLezing,
+    DropRegels,
+    EerderItem,
+    Inlevering,
+    afstand,
+    bereken_uitslag,
+    beslis,
+    controleer_wachtwoord,
+    drop_prompt,
+    gp_tekst,
+    inleveren_open,
+    lees_datum,
+    lees_drop_antwoord,
+    lees_gp,
+    lees_tijd,
+    prijzen_regels,
+    regels_uit_json,
+    stand,
+    stand_regels,
+    stand_sleutel,
+    uitslag_json,
+    verdeel_pot,
+)
+
+UTC = timezone.utc
+# 20:30-21:30 Nederlandse tijd (winter, UTC+1) = 19:30-20:30 UTC
+START = datetime(2026, 12, 20, 19, 30, tzinfo=UTC)
+EIND = datetime(2026, 12, 20, 20, 30, tzinfo=UTC)
+ITEMS = ("Dharok's helm", "Dharok's platebody", "Karil's crossbow", "Ahrim's staff")
+REGELS = DropRegels(items=ITEMS, pot_gp=20_000_000, hoofdprijs_gp=5_000_000)
+
+
+def ctx(**kw) -> Context:
+    basis = dict(start=START, eind=EIND, geplaatst_op=datetime(2026, 12, 20, 20, 0, tzinfo=UTC),
+                 wachtwoord="Broederliefde", lid_rsns=frozenset({"pietje"}))
+    basis.update(kw)
+    return Context(**basis)
+
+
+def lezing(**kw) -> DropLezing:
+    basis = dict(rsn="Pietje", datum="2026-12-20", tijd="19:47", tijd_bron="plugin", wachtwoord="Broederliefde",
+                 plugin_zichtbaar=True, bron="chest", items=(("Dharok's helm", 1),), zekerheid=0.95,
+                 uitleg="Kist met Dharok's helm")
+    basis.update(kw)
+    return DropLezing(**basis)
+
+
+# ------------------------------------------------------------------ Gemini-antwoord
+
+def test_lees_antwoord_volledig():
+    tekst = ('{"rsn": "Pietje", "datum": "2026-12-20", "tijd": "19:47:12", "tijd_bron": "plugin", '
+             '"wachtwoord": "Broederliefde", "plugin_zichtbaar": true, "bron": "beide", '
+             '"items": [{"naam": "Dharok\'s helm", "aantal": 1}, {"naam": "Bolt rack", "aantal": 120}], '
+             '"geen_drop": false, "lijkt_bewerkt": false, "zekerheid": 0.9, "uitleg": "Kist"}')
+    lz = lees_drop_antwoord(tekst)
+    assert lz is not None
+    assert lz.rsn == "Pietje" and lz.tijd == "19:47:12" and lz.plugin_zichtbaar
+    assert lz.items == (("Dharok's helm", 1), ("Bolt rack", 100))  # aantal begrensd
+
+
+def test_lees_antwoord_ongeldig():
+    assert lees_drop_antwoord(None) is None
+    assert lees_drop_antwoord("geen json") is None
+    lz = lees_drop_antwoord('{"zekerheid": "veel", "tijd_bron": "raar", "items": "x"}')
+    assert lz is not None and lz.zekerheid == 0 and lz.tijd_bron == "onbekend" and lz.items == ()
+
+
+def test_prompt_noemt_items_maar_niet_het_wachtwoord():
+    p = drop_prompt(ITEMS)
+    assert "Dharok's helm" in p and "Broederliefde" not in p
+
+
+# ------------------------------------------------------------------ losse controles
+
+def test_datum_en_tijd_lezen():
+    assert lees_datum("2026-12-20").day == 20
+    assert lees_datum("20-12-2026").month == 12
+    assert lees_datum("20/12/26").year == 2026
+    assert lees_datum("32-13-2026") is None
+    assert lees_datum("") is None
+    assert lees_tijd("19:47").minute == 47
+    assert lees_tijd("19.47.12").second == 12
+    assert lees_tijd("25:00") is None
+
+
+def test_wachtwoord():
+    assert afstand("broederliefde", "broederlefde") == 1
+    assert controleer_wachtwoord("broeder liefde", "Broederliefde", 0.9, 0.8).uitkomst == GOED
+    assert controleer_wachtwoord("Broederlefde", "Broederliefde", 0.9, 0.8).uitkomst == TWIJFEL
+    assert controleer_wachtwoord("", "Broederliefde", 0.9, 0.8).uitkomst == TWIJFEL
+    assert controleer_wachtwoord("Zusterliefde", "Broederliefde", 0.9, 0.8).uitkomst == FOUT
+    assert controleer_wachtwoord("Zusterliefde", "Broederliefde", 0.5, 0.8).uitkomst == TWIJFEL
+
+
+def test_regels_uit_json_robuust():
+    r = regels_uit_json({"items": ["A", "a", "", None, "B"], "pot_gp": "20000000", "drempel": 5,
+                         "screenshot_tijdzone": "Mars/Olympus", "automatisch": False})
+    assert r.items == ("A", "B") and r.pot_gp == 20_000_000 and r.drempel == 1.0
+    assert r.screenshot_tijdzone == "UTC" and r.automatisch is False
+    assert regels_uit_json(None) == DropRegels()
+
+
+def test_inleveren_open_met_marge():
+    assert not inleveren_open(START - timedelta(seconds=1), START, EIND, REGELS)
+    assert inleveren_open(EIND + timedelta(minutes=14), START, EIND, REGELS)
+    assert not inleveren_open(EIND + timedelta(minutes=15), START, EIND, REGELS)
+
+
+# ------------------------------------------------------------------ beslissen
+
+def test_alles_klopt_is_goedgekeurd():
+    b = beslis(lezing(), REGELS, ctx())
+    assert b.status == GOEDGEKEURD
+    assert b.items == (("Dharok's helm", 1),)
+    assert b.screenshot_tijd == datetime(2026, 12, 20, 19, 47, tzinfo=UTC)
+
+
+def test_geen_lezing_is_twijfel():
+    assert beslis(None, REGELS, ctx()).status == TWIJFEL
+
+
+def test_plugin_tijd_is_utc():
+    # 21:47 op de screenshot is als UTC 22:47 Nederlandse tijd: buiten het event.
+    b = beslis(lezing(tijd="21:47"), REGELS, ctx())
+    assert b.status == AFGEKEURD and "Buiten de eventtijd" in b.reden
+
+
+def test_tijd_alleen_goed_in_andere_tijdzone_is_twijfel():
+    # 20:47 als UTC = 21:47 NL (na het einde); als NL-tijd zou het wel passen.
+    b = beslis(lezing(tijd="20:47"), REGELS, ctx(geplaatst_op=EIND + timedelta(minutes=20)))
+    assert b.status == TWIJFEL and "tijdzone" in b.reden
+
+
+def test_ingame_chat_is_nederlandse_tijd_maar_zonder_plugin_geen_twijfel_om_plugin():
+    b = beslis(lezing(tijd="20:47", tijd_bron="ingame_chat", plugin_zichtbaar=False), REGELS, ctx())
+    assert b.status == GOEDGEKEURD
+
+
+def test_geen_datum_is_twijfel():
+    b = beslis(lezing(datum=""), REGELS, ctx())
+    assert b.status == TWIJFEL and "geen datum" in b.reden
+
+
+def test_tijd_na_posten_is_twijfel():
+    b = beslis(lezing(tijd="19:59"), REGELS, ctx(geplaatst_op=datetime(2026, 12, 20, 19, 40, tzinfo=UTC)))
+    assert b.status == TWIJFEL
+
+
+def test_testevent_slaat_tijd_over():
+    r = DropRegels(items=ITEMS, tijd_controleren=False)
+    b = beslis(lezing(datum="2025-01-01", tijd="10:00"), r, ctx())
+    assert b.status == GOEDGEKEURD
+
+
+def test_verkeerd_wachtwoord_is_afgekeurd():
+    b = beslis(lezing(wachtwoord="Kippensoep"), REGELS, ctx())
+    assert b.status == AFGEKEURD and "wachtwoord" in b.reden
+
+
+def test_rsn_van_een_ander_of_niet_gekoppeld_is_twijfel():
+    assert beslis(lezing(rsn="Henkie"), REGELS, ctx()).status == TWIJFEL
+    assert beslis(lezing(), REGELS, ctx(lid_rsns=frozenset())).status == TWIJFEL
+    assert beslis(lezing(rsn="pietje "), REGELS, ctx()).status == GOEDGEKEURD
+
+
+def test_item_niet_van_de_lijst():
+    assert beslis(lezing(items=(("Bolt rack", 50),)), REGELS, ctx()).status == TWIJFEL
+    b = beslis(lezing(items=(), geen_drop=True), REGELS, ctx())
+    assert b.status == AFGEKEURD
+
+
+def test_meerdere_items_in_een_kist():
+    b = beslis(lezing(items=(("Dharok's helm", 1), ("karils crossbow", 1))), REGELS, ctx())
+    assert b.status == GOEDGEKEURD and b.aantal == 2
+
+
+def test_lage_zekerheid_bewerkt_en_geen_plugin_zijn_twijfel():
+    assert beslis(lezing(zekerheid=0.5), REGELS, ctx()).status == TWIJFEL
+    assert beslis(lezing(lijkt_bewerkt=True), REGELS, ctx()).status == TWIJFEL
+    assert beslis(lezing(plugin_zichtbaar=False), REGELS, ctx()).status == TWIJFEL
+
+
+def test_zelfde_item_rond_dezelfde_tijd_is_twijfel():
+    eerder = (EerderItem("Dharok's helm", datetime(2026, 12, 20, 19, 46, tzinfo=UTC)),)
+    assert beslis(lezing(), REGELS, ctx(eerder=eerder)).status == TWIJFEL
+    later = (EerderItem("Dharok's helm", datetime(2026, 12, 20, 19, 40, tzinfo=UTC)),)
+    assert beslis(lezing(), REGELS, ctx(eerder=later)).status == GOEDGEKEURD
+
+
+def test_automatisch_uit_laat_staff_goedkeuren():
+    r = DropRegels(items=ITEMS, automatisch=False)
+    assert beslis(lezing(), r, ctx()).status == TWIJFEL
+
+
+# ------------------------------------------------------------------ telling en prijzen
+
+def inl(sleutel: str, naam: str, *items: str, minuut: int = 0) -> Inlevering:
+    return Inlevering(sleutel, naam, tuple((i, 1) for i in items), START + timedelta(minutes=minuut))
+
+
+def test_voorbeeld_van_patrick():
+    """Pietje 2, Henkie 3, Rickert 1 → 6,66m / 10m / 3,33m (naar beneden op 10k)."""
+    waarden = {"dharok's helm": 1_000_000}
+    s = stand([inl("p", "Pietje", "Dharok's helm", "Dharok's helm"),
+               inl("h", "Henkie", "Dharok's helm", "Dharok's helm", "Dharok's helm"),
+               inl("r", "Rickert", "Dharok's helm")], waarden)
+    u = bereken_uitslag(s, REGELS)
+    assert [r.naam for r in s] == ["Henkie", "Pietje", "Rickert"]
+    assert u.pot_delen == {"h": 10_000_000, "p": 6_660_000, "r": 3_330_000}
+    assert u.rest_gp == 10_000
+    assert u.hoofdprijs is not None and u.hoofdprijs.naam == "Henkie"
+    assert u.prijs_van("h", REGELS.hoofdprijs_gp) == 15_000_000
+    tekst = prijzen_regels(u, REGELS)
+    assert "**Henkie**: 10m (3/6) + 5m hoofdprijs" in tekst and "**Rickert**: 3,33m (1/6)" in tekst
+
+
+def test_alts_tellen_samen_per_sleutel():
+    s = stand([inl("lid1", "Pietje", "Ahrim's staff"), inl("lid1", "Pietje", "Karil's crossbow", minuut=5)], {})
+    assert len(s) == 1 and s[0].items == 2 and s[0].zonder_prijs == 2
+
+
+def test_gelijkspel_laagste_waarde_wint():
+    waarden = {"dharok's platebody": 2_000_000, "ahrim's staff": 100_000}
+    s = stand([inl("a", "Duur", "Dharok's platebody"), inl("b", "Goedkoop", "Ahrim's staff")], waarden)
+    u = bereken_uitslag(s, REGELS)
+    assert u.hoofdprijs.naam == "Goedkoop" and "laagste waarde" in u.hoofdprijs_uitleg
+
+
+def test_gelijkspel_zelfde_waarde_eerste_laatste_item_wint():
+    s = stand([inl("a", "Later", "Ahrim's staff", minuut=30), inl("b", "Eerder", "Ahrim's staff", minuut=10)],
+              {"ahrim's staff": 100_000})
+    u = bereken_uitslag(s, REGELS)
+    assert u.hoofdprijs.naam == "Eerder" and "het eerst" in u.hoofdprijs_uitleg
+
+
+def test_geen_drops():
+    u = bereken_uitslag([], REGELS)
+    assert u.hoofdprijs is None and u.rest_gp == REGELS.pot_gp
+    assert "pot blijft staan" in prijzen_regels(u, REGELS)
+    assert "Nog geen" in stand_regels([])
+
+
+def test_verdeel_pot_nooit_meer_dan_pot():
+    s = stand([inl(str(i), f"S{i}", "Ahrim's staff") for i in range(7)], {})
+    delen = verdeel_pot(s, 20_000_000, 10_000)
+    assert sum(delen.values()) <= 20_000_000 and all(d == 2_850_000 for d in delen.values())
+
+
+def test_stand_tekst_en_sleutel():
+    s = stand([inl("h", "Henkie", "Dharok's helm")], {"dharok's helm": 1_250_000})
+    assert stand_regels(s) == "🥇 **Henkie** · 1 item · 1,25m"
+    a = stand_sleutel([inl("h", "Henkie", "Dharok's helm")])
+    assert a == stand_sleutel([inl("h", "Henkie", "Dharok's helm", minuut=3)])
+    assert a != stand_sleutel([inl("h", "Henkie", "Dharok's helm", "Ahrim's staff")])
+
+
+def test_uitslag_json():
+    s = stand([inl("h", "Henkie", "Dharok's helm")], {"dharok's helm": 1_000_000})
+    j = uitslag_json(bereken_uitslag(s, REGELS), REGELS, {"dharok's helm": 1_000_000})
+    assert j["regels"][0]["prijs"] == 25_000_000 and j["hoofdprijs"] == "h"
+
+
+def test_gp_tekst_en_lees_gp():
+    assert gp_tekst(20_000_000) == "20m"
+    assert gp_tekst(3_330_000) == "3,33m"
+    assert gp_tekst(450_000) == "450k"
+    assert gp_tekst(1_500) == "1,5k"
+    assert gp_tekst(800) == "800 gp"
+    assert lees_gp("20m") == 20_000_000
+    assert lees_gp("2,5M gp") == 2_500_000
+    assert lees_gp("500k") == 500_000
+    assert lees_gp("1500000") == 1_500_000
+    assert lees_gp("veel") is None
+
+
+def test_tekst_waarden_in_nederlandse_tijd():
+    from src.services.drop_event_engine import tekst_waarden
+    w = tekst_waarden("Barrows", START, EIND, REGELS, "Broederliefde", "123")
+    assert w["start"] == "20:30" and w["einde"] == "21:30" and w["inleveren_tot"] == "21:45"
+    assert w["datum"] == "zondag 20 december" and w["pot"] == "20m" and w["hoofdprijs"] == "5m"
+    assert w["kanaal"] == "<#123>"

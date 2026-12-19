@@ -170,6 +170,10 @@ class Events(commands.Cog):
         if rij is None:
             await ctx.send("Er is geen gepland of lopend event.", ephemeral=True)
             return
+        if rij.get("type") == "DROP":
+            await ctx.send("Een drop-event heeft zijn eigen berichten; dit commando is voor BOTW en SOTW.",
+                           ephemeral=True)
+            return
         inst = await self.bot.instellingen()
         geplaatst = await self.plaats_bericht(event_uit_rij(rij), wens, inst)
         if geplaatst is None:
@@ -203,6 +207,9 @@ class Events(commands.Cog):
         if rij is None:
             await ctx.send("Event niet gevonden. Kies er een uit de lijst of gebruik (een deel van) de titel.",
                            ephemeral=True)
+            return
+        if rij.get("type") == "DROP":
+            await ctx.send("Voor een drop-event staat de live stand in het inleverkanaal.", ephemeral=True)
             return
         ev = event_uit_rij(rij)
         if ev.starts_at > datetime.now(timezone.utc):

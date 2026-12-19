@@ -1,0 +1,99 @@
+"use server";
+
+import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropEvent } from "@/lib/domein/drop";
+import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { db } from "@/lib/supabase/admin";
+
+// Drop-events (bv. het Barrows-event): plannen vanuit een template en screenshots nakijken.
+// De bot doet de rest: startbericht, live stand, uitslag (src/cogs/drop_events.py).
+
+const UUR_MINUUT = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function veldTijd(fd: FormData, naam: string): Date {
+  try {
+    return lokaalNaarUtc(tekst(fd, naam));
+  } catch {
+    return new Date(NaN);
+  }
+}
+
+/** Nieuw drop-event. Met "opslaan als template" worden de instellingen ook de nieuwe standaard. */
+export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/events", async (door) => {
+    const titel = tekst(fd, "titel");
+    const start = veldTijd(fd, "start");
+    const eind = veldTijd(fd, "eind");
+    if (Number.isNaN(start.getTime())) return fout("Kies een starttijd.", "start");
+    if (Number.isNaN(eind.getTime())) return fout("Kies een eindtijd.", "eind");
+    const items = parseItems(tekst(fd, "items"));
+    const pot = leesGp(tekst(fd, "pot"));
+    const hoofdprijs = leesGp(tekst(fd, "hoofdprijs"));
+    const wachtwoord = tekst(fd, "wachtwoord");
+    const kanaal = tekst(fd, "kanaal");
+    const marge = Number(tekst(fd, "marge") || "15");
+    const probleem = valideerDropEvent({ titel, start, eind, items, pot, hoofdprijs, wachtwoord, kanaal, marge });
+    if (probleem) return fout(probleem[1], probleem[0]);
+
+    const oud = regelsUit(null);
+    const regels = {
+      ...oud, items, pot_gp: pot!, hoofdprijs_gp: hoofdprijs!, marge_minuten: marge,
+      automatisch: fd.get("automatisch") === "on", tijd_controleren: fd.get("tijd_controleren") === "on",
+    };
+    const teksten = { start: tekst(fd, "tekst_start").slice(0, 1900), eisen: tekst(fd, "tekst_eisen").slice(0, 1500) };
+    const event = await schrijf<{ id: string }>(db().from("events").insert({
+      type: "DROP", title: titel, metric: "", starts_at: start.toISOString(), ends_at: eind.toISOString(),
+      status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
+      wachtwoord, inlever_kanaal_id: kanaal, regels, teksten,
+    }).select("id").single());
+
+    const templateNaam = tekst(fd, "template_naam");
+    if (fd.get("als_template") === "on" && templateNaam) {
+      const lokaal = (d: string) => (UUR_MINUUT.test(d) ? d : null);
+      await schrijf(db().from("event_templates").upsert({
+        naam: templateNaam.slice(0, 60), titel, teksten, regels, inlever_kanaal_id: kanaal, wachtwoord,
+        start_tijd: lokaal(tekst(fd, "start").slice(11, 16)), eind_tijd: lokaal(tekst(fd, "eind").slice(11, 16)),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "naam" }));
+    }
+    await log(`Drop-event aangemaakt: ${titel} (pot ${gpTekst(pot!)}, ${items.length} items)`, door,
+      "info", { actie: "drop.aanmaken", details: { event_id: event.id } });
+    return ok(`${titel} staat klaar. Op de starttijd plaatst de bot het startbericht met het wachtwoord en het eisenbericht.`);
+  });
+}
+
+/** Staff kijkt een screenshot na: goedkeuren (met de juiste items) of afkeuren met reden. */
+export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const eventId = tekst(fd, "event_id");
+  return beveiligd(`/events/${eventId}`, async (door) => {
+    const id = tekst(fd, "id");
+    const [{ data: inz }, { data: event }] = await Promise.all([
+      db().from("event_inzendingen").select("id,status,naam,rsn").eq("id", id).eq("event_id", eventId).maybeSingle(),
+      db().from("events").select("regels,status").eq("id", eventId).maybeSingle(),
+    ]);
+    if (!inz || !event) return fout("Inzending niet gevonden.");
+    if (event.status === "afgelopen") return fout("De uitslag is al gepost; dit telt niet meer mee.");
+    if (inz.status === "nieuw") return fout("De bot is deze screenshot nog aan het lezen. Probeer het zo opnieuw.");
+    const goed = tekst(fd, "besluit") === "goed";
+    const nu = new Date().toISOString();
+    if (goed) {
+      const { items, onbekend } = parseNakijkItems(tekst(fd, "items"), regelsUit(event.regels).items);
+      if (onbekend.length) return fout(`Niet in de itemlijst: ${onbekend.join(", ")}.`, "items");
+      if (!items.length) return fout("Zet minstens één item in de lijst, of keur af.", "items");
+      const rsn = tekst(fd, "rsn").slice(0, 40) || inz.rsn;
+      await schrijf(db().from("event_inzendingen").update({
+        status: "goedgekeurd", items, rsn, reden: "Goedgekeurd door staff.", beoordeeld_door: door, beoordeeld_op: nu,
+        gemeld: false,
+      }).eq("id", id));
+    } else {
+      const reden = tekst(fd, "reden").slice(0, 200) || "Afgekeurd door staff.";
+      await schrijf(db().from("event_inzendingen").update({
+        status: "afgekeurd", reden, beoordeeld_door: door, beoordeeld_op: nu, gemeld: false,
+      }).eq("id", id));
+    }
+    await log(`Drop-screenshot ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.rsn ?? inz.naam ?? "onbekend"})`, door,
+      "info", { actie: "drop.nakijken" });
+    return ok(goed ? "Goedgekeurd. De bot past de reactie en de stand binnen een minuut aan."
+      : "Afgekeurd. De bot zet de reden binnen een minuut onder de screenshot.");
+  });
+}

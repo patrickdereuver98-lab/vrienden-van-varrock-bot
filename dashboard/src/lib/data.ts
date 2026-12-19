@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
+import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
@@ -28,6 +29,9 @@ export type EventRij = {
   id: string; type: string; title: string; metric: string; starts_at: string; ends_at: string;
   status: string; bron: string; announce_message_id: string | null; discord_event_id: string | null;
   created_by: string | null; prijzen: unknown; live_stand: unknown; stand_bijgewerkt_op: string | null;
+  /** Alleen bij drop-events (type DROP). */
+  wachtwoord?: string | null; inlever_kanaal_id?: string | null; regels?: unknown; teksten?: unknown;
+  uitslag?: unknown; item_waarden?: Record<string, number> | null;
 };
 
 export type Concept = {
@@ -340,6 +344,46 @@ export async function itemIconen(namen: string[]): Promise<Map<string, string>> 
   return new Map((data ?? []).filter((r) => r.icoon).map((r) => [String(r.naam).toLowerCase(), String(r.icoon)]));
 }
 
+// ------------------------------------------------------------------ drop-events (bv. Barrows)
+export type EventTemplate = {
+  id: string; naam: string; titel: string; teksten: { start?: string; eisen?: string } | null; regels: unknown;
+  start_tijd: string | null; eind_tijd: string | null; inlever_kanaal_id: string | null; wachtwoord: string | null;
+};
+
+export async function eventTemplates(): Promise<EventTemplate[]> {
+  const { data, error } = await db().from("event_templates").select("*").order("naam");
+  return error ? [] : (data as EventTemplate[]); // tabel nog niet gemigreerd: geen templates
+}
+
+export type DropEventDetail = {
+  event: EventRij; inzendingen: DropInzending[];
+  /** inzending-id → tijdelijke link (1 uur) naar de screenshot */
+  screenshots: Record<string, string>;
+};
+
+export async function dropEventDetail(id: string): Promise<DropEventDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).eq("type", "DROP").maybeSingle());
+  if (!event) return null;
+  const inzendingen = check<DropInzending[]>(await db().from("event_inzendingen").select("*").eq("event_id", id)
+    .order("created_at", { ascending: false }).limit(500));
+  // Eerst de na te kijken screenshots, dan de nieuwste.
+  const paden = [...inzendingen.filter((i) => i.status === "twijfel"), ...inzendingen.filter((i) => i.status !== "twijfel")]
+    .filter((i) => i.bestand).slice(0, 100).map((i) => i.bestand!);
+  const screenshots: Record<string, string> = {};
+  if (paden.length) {
+    const { data: links } = await db().storage.from("bingo").createSignedUrls(paden, 3600);
+    const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
+    for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
+  }
+  return { event, inzendingen, screenshots };
+}
+
+/** Screenshots van drop-events waar staff naar moet kijken. */
+export function aantalDropTeBeoordelen(): Promise<number> {
+  return tel(db().from("event_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel"));
+}
+
 export async function aantalTeBeoordelen(): Promise<number> {
   const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
   return count ?? 0;
@@ -371,10 +415,10 @@ export function aantalPrijzenOpen(): Promise<number> {
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
 export async function menuTellers(admin: boolean): Promise<Record<string, number>> {
-  const [gebruikers, bingo, rankups, voorstellen, prijzen] = await Promise.all([
+  const [gebruikers, bingo, rankups, voorstellen, prijzen, drops] = await Promise.all([
     admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
     aantalTeBeoordelen().catch(() => 0),
-    aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(),
+    aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
   ]);
-  return { "/gebruikers": gebruikers, "/bingo": bingo, "/rankups": rankups, "/events": voorstellen, "/winnaars": prijzen };
+  return { "/gebruikers": gebruikers, "/bingo": bingo, "/rankups": rankups, "/events": voorstellen + drops, "/winnaars": prijzen };
 }

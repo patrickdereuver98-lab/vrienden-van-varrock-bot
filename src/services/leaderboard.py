@@ -47,6 +47,8 @@ def hall_of_fame(winnaars: list[Winnaar], top: int = 10) -> list[HofRegel]:
     for w in winnaars:
         if w.positie > PODIUM:  # prijswinnaars buiten het podium tellen niet mee
             continue
+        if w.event_type == "DROP":  # drop-events (Barrows) tellen niet mee in de hall of fame
+            continue
         sleutel = normaliseer_rsn(w.rsn)
         teller = tellers.setdefault(sleutel, [0, 0])
         teller[1] += 1
@@ -100,7 +102,7 @@ def hof_tekst(regels: list[HofRegel]) -> str:
 def recente_tekst(winnaars: list[Winnaar], tz_naam: str = "Europe/Amsterdam") -> str:
     if not winnaars:
         return "Nog geen winnaars."
-    eenheid = {"BOTW": "kc", "SOTW": "XP"}
+    eenheid = {"BOTW": "kc", "SOTW": "XP", "DROP": "items"}
     uit = []
     for w in winnaars:
         datum = lokale_datum(w.geeindigd_op, tz_naam)

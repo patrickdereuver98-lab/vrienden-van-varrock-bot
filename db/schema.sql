@@ -764,3 +764,112 @@ alter table public.bingos add column if not exists stand_bericht_id text;
 alter table public.bingos add column if not exists gestart_op timestamptz;
 alter table public.bingos add column if not exists geeindigd_op timestamptz;
 alter table public.bingos add column if not exists uitslag jsonb;
+
+-- ---------------------------------------------------------------------
+-- Bijwerken naar wat de live database al had (events: prijzen, live stand; voorstellen)
+-- ---------------------------------------------------------------------
+alter table public.events add column if not exists prijzen jsonb not null default '[]'::jsonb;
+alter table public.events add column if not exists live_stand jsonb;
+alter table public.events add column if not exists stand_bijgewerkt_op timestamptz;
+alter table public.events add column if not exists stand_kanaal_id text;
+alter table public.events add column if not exists stand_bericht_id text;
+alter table public.event_winners add column if not exists prijs text;
+alter table public.event_winners add column if not exists prijs_uitgekeerd boolean not null default false;
+
+create table if not exists public.event_concepten (
+  id              uuid primary key default gen_random_uuid(),
+  type            text not null,
+  metric          text not null,
+  title           text not null,
+  starts_at       timestamptz not null,
+  ends_at         timestamptz not null,
+  prijzen         jsonb not null default '[]'::jsonb,
+  reden           text,
+  status          text not null default 'open',
+  event_id        uuid,
+  beoordeeld_door text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create unique index if not exists event_concepten_een_open on public.event_concepten (type) where status = 'open';
+alter table public.event_concepten enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Drop-events (bv. het Barrows-event): screenshots inleveren binnen een tijdvak.
+-- Zie src/services/drop_event_engine.py. type 'DROP'; metric mag leeg zijn.
+-- ---------------------------------------------------------------------
+alter table public.events drop constraint if exists events_type_check;
+alter table public.events add constraint events_type_check check (type in ('BOTW', 'SOTW', 'DROP'));
+alter table public.events add column if not exists wachtwoord text;
+alter table public.events add column if not exists inlever_kanaal_id text;
+-- items, pot_gp, hoofdprijs_gp, afronding_gp, drempel, automatisch, tijd_controleren, marge_minuten …
+alter table public.events add column if not exists regels jsonb;
+-- {"start": "...", "eisen": "..."} met placeholders {start} {einde} {pot} {hoofdprijs} {wachtwoord} {kanaal}
+alter table public.events add column if not exists teksten jsonb;
+-- Bevroren eindstand met verdeling, hoofdprijs en de gebruikte GE-waarden.
+alter table public.events add column if not exists uitslag jsonb;
+-- GE-waarden (itemnaam in kleine letters → gp), één keer opgehaald bij de start.
+alter table public.events add column if not exists item_waarden jsonb;
+
+create table if not exists public.event_inzendingen (
+  id              uuid primary key default gen_random_uuid(),
+  event_id        uuid not null references public.events (id) on delete cascade,
+  status          text not null default 'nieuw' check (status in ('nieuw', 'goedgekeurd', 'twijfel', 'afgekeurd')),
+  bron            text not null default 'discord' check (bron in ('discord', 'handmatig')),
+  discord_id      text,
+  member_id       uuid references public.members (id) on delete set null,
+  naam            text,                            -- weergavenaam van de indiener in Discord
+  rsn             text,                            -- RSN die op de screenshot staat (of door staff gezet)
+  items           jsonb not null default '[]'::jsonb,  -- [{"naam": "Dharok's helm", "aantal": 1}]
+  screenshot_tijd timestamptz,                     -- tijd op de screenshot (UTC)
+  hash            text,                            -- sha256 van de screenshot (dubbele inzendingen)
+  bestand         text,                            -- pad in storage-bucket 'bingo' (events/<event_id>/...)
+  channel_id      text,
+  message_id      text,
+  ai              jsonb,                           -- wat Gemini las
+  controles       jsonb,                           -- [{"naam", "uitkomst", "tekst"}]
+  reden           text,
+  beoordeeld_door text,
+  beoordeeld_op   timestamptz,
+  gemeld          boolean not null default true,   -- false = staff besliste, bot moet de reactie in Discord nog aanpassen
+  created_at      timestamptz not null default now(),
+  unique (event_id, hash)
+);
+create index if not exists event_inzendingen_event_idx on public.event_inzendingen (event_id, status);
+alter table public.event_inzendingen enable row level security;
+
+create table if not exists public.event_templates (
+  id                uuid primary key default gen_random_uuid(),
+  naam              text not null unique check (length(naam) between 1 and 60),
+  titel             text not null check (length(titel) between 1 and 90),
+  teksten           jsonb not null default '{}'::jsonb,
+  regels            jsonb not null default '{}'::jsonb,
+  start_tijd        text,                          -- 'UU:MM' Nederlandse tijd
+  eind_tijd         text,
+  inlever_kanaal_id text,
+  wachtwoord        text,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+alter table public.event_templates enable row level security;
+
+insert into public.event_templates (naam, titel, teksten, regels, start_tijd, eind_tijd, inlever_kanaal_id, wachtwoord)
+values ('Barrows-event', 'Barrows-event', jsonb_build_object(
+  'start', E'Hallo Vrienden<:VVV:1081190829416263740>\n\nHet is tijd voor het Barrows event.\n\nDit is hoe het werkt:\nVan **{start} tot {einde}** hebben jullie de tijd om Barrows te grinden. Het doel is om zoveel mogelijk unique Barrows items te pakken.\n\nPak je een item?\nDan kan je deze in {kanaal} inleveren\nLet erop dat het aan alle eisen moet voldoen!\n\nPlug-in: ''Clan Events''\nWachtwoord: **{wachtwoord}**\n\nDe prijzenpot voor dit event is **{pot} gp**. Deze pot wordt verdeeld onder het aantal barrows items dat binnen dit uur is gepakt.\n\nVoorbeeld:\nPietje: 2 items\nHenkie: 3 items\nRickert: 1 item\nDan krijgt Rickert 3.3m (1/6), Pietje 6.6m (2/6) en Henkie 10m (3/6).\n\nDaarnaast is er een hoofdprijs van {hoofdprijs} voor de speler die de meeste items heeft gehaald. Wanneer hier een gelijkspel is gaat de prijs naar de speler waarvan de totale waarde van de Barrow''s items het LAAGSTE is.\n\nSucces!',
+  'eisen', E'Hier kunnen jullie je Barrows drops inleveren\n\nEisen van je screenshot:\n- Gebruik de ''Clan Events'' Plug-in (mobile users mogen de in-game chat gebruiken)\n- Je RSN\n- De datum+tijd\n- Het event wachtwoord\n- De Barrows drop in de chest óf clan chat.\nLet op! Wanneer je een drop pakt die al in je collection log staat, komt deze waarschijnlijk niet in de clanchat te staan. Zorg dus dat je op tijd je screenshot maakt (damage pakken naast te chest zorgt ervoor dat de chest interface zichzelf sluit). Dit kan worden geautomatiseerd met de ''screenshot'' plug-in\n\nHet eventwachtwoord is: **{wachtwoord}**'
+), jsonb_build_object(
+  'items', jsonb_build_array(
+    'Ahrim''s hood', 'Ahrim''s robetop', 'Ahrim''s robeskirt', 'Ahrim''s staff',
+    'Dharok''s helm', 'Dharok''s platebody', 'Dharok''s platelegs', 'Dharok''s greataxe',
+    'Guthan''s helm', 'Guthan''s platebody', 'Guthan''s chainskirt', 'Guthan''s warspear',
+    'Karil''s coif', 'Karil''s leathertop', 'Karil''s leatherskirt', 'Karil''s crossbow',
+    'Torag''s helm', 'Torag''s platebody', 'Torag''s platelegs', 'Torag''s hammers',
+    'Verac''s helm', 'Verac''s brassard', 'Verac''s plateskirt', 'Verac''s flail'),
+  'pot_gp', 20000000, 'hoofdprijs_gp', 5000000, 'afronding_gp', 10000, 'drempel', 0.8,
+  'automatisch', true, 'tijd_controleren', true, 'screenshot_tijdzone', 'UTC', 'marge_minuten', 15
+), '20:30', '21:30', '1583126568002265212', 'Broederliefde')
+on conflict (naam) do nothing;
+-- Indexen voor drop-events: hergebruikte screenshots over events heen, de nakijkteller en ledenkoppeling.
+create index if not exists event_inzendingen_hash_idx on public.event_inzendingen (hash);
+create index if not exists event_inzendingen_twijfel_idx on public.event_inzendingen (event_id) where status = 'twijfel';
+create index if not exists event_inzendingen_member_idx on public.event_inzendingen (member_id) where member_id is not null;

@@ -1,0 +1,120 @@
+import Link from "next/link";
+
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { Schakelaar } from "@/components/ui";
+import { maakDropEvent } from "@/lib/acties-drop";
+import type { EventTemplate } from "@/lib/data";
+import { PLACEHOLDERS, gpTekst, regelsUit } from "@/lib/domein/drop";
+import { plusDagen, utcNaarLokaalVeld, vandaagLokaal } from "@/lib/domein/tijd";
+
+/** Eerstvolgende moment met deze klok-tijd (vandaag, of morgen als het al geweest is). */
+function eerstvolgende(uurMinuut: string | null, standaard: string): string {
+  const tijd = /^\d{2}:\d{2}$/.test(uurMinuut ?? "") ? uurMinuut! : standaard;
+  const vandaag = vandaagLokaal();
+  const nu = utcNaarLokaalVeld(new Date());
+  const kandidaat = `${vandaag}T${tijd}`;
+  return kandidaat > nu ? kandidaat : `${plusDagen(vandaag, 1)}T${tijd}`;
+}
+
+/**
+ * Drop-event plannen (bv. Barrows). Kies bovenin een template; alle velden blijven aan te passen.
+ * De bot plaatst op de starttijd het startbericht en het eisenbericht met de live stand.
+ */
+export function DropEventFormulier({ templates, gekozen, basisHref }: {
+  templates: EventTemplate[]; gekozen: EventTemplate | null; basisHref: string;
+}) {
+  const t = gekozen;
+  const regels = regelsUit(t?.regels);
+  const start = eerstvolgende(t?.start_tijd ?? null, "20:30");
+  const eindTijd = /^\d{2}:\d{2}$/.test(t?.eind_tijd ?? "") ? t!.eind_tijd! : "21:30";
+  // Eind op dezelfde dag als de start, of de dag erna als de eindtijd "vóór" de starttijd ligt.
+  const eind = `${eindTijd > start.slice(11) ? start.slice(0, 10) : plusDagen(start.slice(0, 10), 1)}T${eindTijd}`;
+  const sleutel = t?.id ?? "leeg";
+  return (
+    <div className="space-y-4">
+      {templates.length > 0 && (
+        <nav aria-label="Templates" className="flex flex-wrap gap-2">
+          {templates.map((x) => (
+            <Link key={x.id} href={`${basisHref}&template=${x.id}`} scroll={false} replace
+              aria-current={x.id === t?.id ? "true" : undefined}
+              className={`rounded-full border px-3 py-1.5 text-sm ${x.id === t?.id ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+              {x.naam}
+            </Link>
+          ))}
+          <Link href={`${basisHref}&template=leeg`} scroll={false} replace
+            className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+            Leeg beginnen
+          </Link>
+        </nav>
+      )}
+      <ActieFormulier key={sleutel} actie={maakDropEvent} className="space-y-4">
+        <div>
+          <label className="label" htmlFor="titel">Titel</label>
+          <input id="titel" name="titel" required maxLength={90} defaultValue={t?.titel ?? ""} placeholder="bv. Barrows-event" className="veld" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <DatumTijdVeld id="start" name="start" label="Start (NL-tijd)" required defaultValue={start} />
+          <DatumTijdVeld id="eind" name="eind" label="Einde (NL-tijd)" required defaultValue={eind} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="pot">Prijzenpot</label>
+            <input id="pot" name="pot" required defaultValue={regels.pot_gp ? gpTekst(regels.pot_gp) : ""} placeholder="bv. 20m" className="veld" />
+          </div>
+          <div>
+            <label className="label" htmlFor="hoofdprijs">Hoofdprijs</label>
+            <input id="hoofdprijs" name="hoofdprijs" defaultValue={regels.hoofdprijs_gp ? gpTekst(regels.hoofdprijs_gp) : ""} placeholder="bv. 5m (leeg = geen)" className="veld" />
+          </div>
+        </div>
+        <p className="-mt-2 text-hulp text-tekst-3">
+          De pot wordt verdeeld naar het aantal items (naar beneden afgerond op 10k). De hoofdprijs gaat naar wie de meeste items heeft;
+          bij gelijkspel wint de laagste totale GE-waarde.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
+            <input id="wachtwoord" name="wachtwoord" required maxLength={40} defaultValue={t?.wachtwoord ?? ""} className="veld" autoComplete="off" />
+          </div>
+          <div>
+            <label className="label" htmlFor="marge">Inleveren na einde (min)</label>
+            <input id="marge" name="marge" type="number" min={0} max={240} defaultValue={regels.marge_minuten} className="veld" />
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
+          <input id="kanaal" name="kanaal" required inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? ""} className="veld" />
+          <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="items">Items die meetellen (één per regel)</label>
+          <textarea id="items" name="items" required rows={6} defaultValue={regels.items.join("\n")} className="veld font-mono text-sm" />
+        </div>
+        <div>
+          <label className="label" htmlFor="tekst_start">Startbericht</label>
+          <textarea id="tekst_start" name="tekst_start" rows={8} maxLength={1900} defaultValue={t?.teksten?.start ?? ""} className="veld text-sm" />
+        </div>
+        <div>
+          <label className="label" htmlFor="tekst_eisen">Eisenbericht (met de live stand eronder)</label>
+          <textarea id="tekst_eisen" name="tekst_eisen" rows={6} maxLength={1500} defaultValue={t?.teksten?.eisen ?? ""} className="veld text-sm" />
+          <p className="mt-1 text-hulp text-tekst-3">
+            Placeholders: {PLACEHOLDERS.map((p) => `{${p}}`).join(" ")}. Tijden in Nederlandse tijd.
+          </p>
+        </div>
+        <div className="divide-y divide-paneel-rand rounded-lg border border-paneel-rand px-3">
+          <Schakelaar naam="automatisch" label="Automatisch goedkeuren" aan={regels.automatisch}
+            uitleg="Klopt alles op de screenshot, dan telt hij meteen. Uit = staff keurt alles zelf goed." />
+          <Schakelaar naam="tijd_controleren" label="Datum en tijd controleren" aan={regels.tijd_controleren}
+            uitleg="Alleen uitzetten voor een test met oude screenshots." />
+          <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
+            uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />
+        </div>
+        <div>
+          <label className="label" htmlFor="template_naam">Naam van de template</label>
+          <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
+        </div>
+        <Knop>Drop-event plannen</Knop>
+      </ActieFormulier>
+    </div>
+  );
+}
