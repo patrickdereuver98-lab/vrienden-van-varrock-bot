@@ -350,7 +350,8 @@ class Repository:
 
     async def afgelopen_bingos(self, aantal: int = 10) -> list[dict[str, Any]]:
         res = await (self.db.table("bingos").select("id,titel,grootte,gestart_op,geeindigd_op,updated_at,uitslag")
-                     .eq("status", "afgelopen").order("created_at", desc=True).limit(aantal).execute())
+                     .eq("status", "afgelopen").order("geeindigd_op", desc=True, nullsfirst=False)
+                     .limit(aantal).execute())
         return res.data
 
     async def zet_bingo_voorstel(self, bingo_id: str, voorstel: str) -> None:

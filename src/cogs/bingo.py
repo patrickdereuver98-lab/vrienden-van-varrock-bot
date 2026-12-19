@@ -134,15 +134,19 @@ class Bingo(commands.Cog):
                     try:
                         bericht = await kanaal.get_partial_message(int(bingo["stand_bericht_id"])).edit(
                             content=None, embed=e, attachments=[discord.File(io.BytesIO(png), "bingostand.png")])
-                    except discord.HTTPException:
-                        bericht = None  # weggehaald: dan een nieuw bericht
+                    except (discord.NotFound, discord.Forbidden):
+                        bericht = None  # weggehaald of geen toegang meer: dan een nieuw bericht
+                    # Andere fouten (429, 5xx) gaan omhoog: de ronde probeert het over een minuut opnieuw,
+                    # zonder een tweede scorebord te plaatsen.
             velden: dict = {}
             if bericht is None:
                 # Ook bij de eindstand: zonder scorebord om te bewerken is dit het enige uitslagbericht.
                 bericht = await self.bot.stuur("bingo", None, embed=e, instellingen=inst,
                                                bestand=discord.File(io.BytesIO(png), "bingostand.png"))
                 if bericht is not None:
-                    velden.update(stand_kanaal_id=str(bericht.channel.id), stand_bericht_id=str(bericht.id))
+                    # Meteen bewaren, zodat een latere fout nooit tot een tweede bericht leidt.
+                    await self.bot.repo.werk_bingo_bij(str(bingo["id"]), {
+                        "stand_kanaal_id": str(bericht.channel.id), "stand_bericht_id": str(bericht.id)})
                     if not eind:
                         with contextlib.suppress(discord.HTTPException):  # geen pinrecht: werkt ook zonder
                             await bericht.pin(reason=f"Live stand {bingo.get('titel')}")
@@ -171,8 +175,11 @@ class Bingo(commands.Cog):
                 if self._sleutels.get(str(staat.bingo["id"])) != sleutel:
                     await self.werk_scorebord_bij(staat, inst)
             for rij in await self.bot.repo.bingos_zonder_uitslag():
-                await self.werk_scorebord_bij(await self.service.staat(rij), inst, eind=True)
-                await self.bot.repo.log(f"🏁 Bingo afgelopen: {rij.get('titel')}, eindstand in #bingo gezet")
+                try:
+                    await self.werk_scorebord_bij(await self.service.staat(rij), inst, eind=True)
+                    await self.bot.repo.log(f"🏁 Bingo afgelopen: {rij.get('titel')}, eindstand in #bingo gezet")
+                except Exception:  # één bingo mag de rest niet ophouden
+                    log.exception("Eindstand van bingo %s vastleggen mislukt", rij.get("id"))
         except Exception:
             log.exception("Bingo-scorebord bijwerken mislukt")
 
