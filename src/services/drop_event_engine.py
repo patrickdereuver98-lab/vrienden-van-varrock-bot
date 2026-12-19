@@ -141,9 +141,14 @@ def drop_prompt(items: Sequence[str]) -> str:
         "(chest) of in een clanchatbericht zoals 'X received a drop: ...' of 'Valuable drop'.\n\n"
         f"Items die meetellen:\n{lijst}\n\n"
         "Tel alleen items uit deze lijst. Staat hetzelfde item er in kist én clanchat, dan is dat één drop.\n"
-        "Let goed op kleine wapen-iconen in de kist (staf, hamers, speer, flail, kruisboog, bijl): dat zijn ook "
-        "Barrows-items. Een item dat al in het collection log staat, komt niet in de chat; kijk dus vooral naar "
-        "de kist. Twijfel je of een icoon een item uit de lijst is, zet geen_drop dan op false.\n"
+        "Bekijk ELK icoon in het venster 'Barrows chest' apart. Een Barrows-kist geeft verder alleen: munten "
+        "(coins), runes, bolt racks, een half key, een dragon med helm of een clue scroll. Elk ander icoon in de "
+        "kist is dus vrijwel zeker een Barrows-item: kies het best passende item uit de lijst. Wapens zijn kleine "
+        "iconen: Ahrim's staff (lange staf), Dharok's greataxe (grote bijl), Guthan's warspear (speer), "
+        "Karil's crossbow (kruisboog), Torag's hammers (twee hamers), Verac's flail (knots met stekelbal, lijkt op "
+        "een houweel). Een item dat al in het collection log staat, komt niet in de chat; kijk dus vooral naar "
+        "de kist. Twijfel je welk item het is, noem dan je beste gok en geef een lagere zekerheid; zet geen_drop "
+        "alleen op true als er echt niets anders dan bovenstaande gewone beloningen in de kist ligt.\n"
         "Antwoord uitsluitend met JSON in deze vorm:\n"
         '{"rsn": "<naam of leeg>", "datum": "<JJJJ-MM-DD of leeg>", "tijd": "<UU:MM of UU:MM:SS of leeg>", '
         '"tijd_bron": "<plugin | ingame_chat | onbekend>", "wachtwoord": "<precies zoals te zien, of leeg>", '
