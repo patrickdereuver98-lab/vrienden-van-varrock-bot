@@ -11,6 +11,7 @@ import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Bad
 import { ZijPaneel } from "@/components/ZijPaneel";
 import { annuleerEvent } from "@/lib/acties";
 import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
+import { slaDropStaffOp } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
@@ -42,9 +43,11 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   await vereisBeheerder();
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
-  const [events, inst, concepten, templates] = await Promise.all([
+  const [events, inst, concepten, templates, rollen] = await Promise.all([
     data.events(100), data.instellingen(), data.concepten(), p.drop ? data.eventTemplates() : Promise.resolve([]),
+    data.serverRollen(),
   ]);
+  const staffRol = typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : "";
   const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
   const zoek = parseZoek(q, SLEUTELS);
   const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, doelVan(e), e.type])
@@ -190,6 +193,23 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
               </tr>
             ))}
           </Tabel>
+        </Kaart>
+      )}
+
+      {tab === "planning" && (
+        <Kaart titel="Staff bij drop-events" className="mt-6"
+          uitleg="Wie deze rol of een hogere heeft, telt als staff: een ✅ of ❌ van hen onder een screenshot is het besluit, en bij 🔎 tagt de bot deze rol. Wie berichten of de server mag beheren, telt altijd mee.">
+          <ActieFormulier actie={slaDropStaffOp} className="flex flex-wrap items-end gap-3">
+            <label className="flex min-w-60 flex-col gap-1 text-hulp text-tekst-2" htmlFor="drop-staff-rol">
+              Staff vanaf rol
+              <select id="drop-staff-rol" name="rol" className="veld" defaultValue={staffRol}>
+                <option value="">Standaard: Captain en hoger</option>
+                {rollen.map((r) => <option key={r.id} value={r.id}>{r.naam}</option>)}
+              </select>
+            </label>
+            <Knop>Opslaan</Knop>
+          </ActieFormulier>
+          {!rollen.length && <p className="mt-2 text-hulp text-tekst-3">De rollenlijst verschijnt zodra de bot hem heeft opgehaald (bij het opstarten en elke 6 uur).</p>}
         </Kaart>
       )}
 

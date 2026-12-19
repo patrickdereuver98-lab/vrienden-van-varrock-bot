@@ -235,6 +235,17 @@ export async function serverEmojis(): Promise<string[]> {
   return Array.isArray(waarde) ? waarde.filter((e): e is string => typeof e === "string") : [];
 }
 
+export type ServerRol = { id: string; naam: string; positie: number };
+
+/** Rollen van de clanserver, hoogste eerst (elke 6 uur bijgewerkt door de bot). */
+export async function serverRollen(): Promise<ServerRol[]> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "server_rollen").maybeSingle();
+  const waarde = (data as { value?: unknown } | null)?.value;
+  if (!Array.isArray(waarde)) return [];
+  return waarde.filter((r): r is ServerRol => !!r && typeof r === "object"
+    && typeof (r as ServerRol).id === "string" && typeof (r as ServerRol).naam === "string");
+}
+
 export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[]> {
   return check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
     .order("created_at", { ascending: false }).limit(limiet));

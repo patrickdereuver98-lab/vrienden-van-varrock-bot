@@ -48,6 +48,7 @@ class Instellingen:
     rank_check_interval_minutes: int = 360
     kanalen: dict[str, int | None] = field(default_factory=lambda: {k: None for k in KANAAL_SOORTEN})
     staff_role_id: int | None = None
+    event_staff_vanaf_rol: int | None = None  # drop-events: deze rol en hoger = staff (leeg = rol "Captain")
     last_wom_sync: str | None = None
     features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
     prefix: str = PREFIX_STANDAARD
@@ -108,6 +109,7 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     for soort in KANAAL_SOORTEN:
         i.kanalen[soort] = _int_of_none(rijen.get(f"channel_{soort}"))
     i.staff_role_id = _int_of_none(rijen.get("staff_role_id"))
+    i.event_staff_vanaf_rol = _int_of_none(rijen.get("event_staff_vanaf_rol"))
     for feature in FEATURES:
         waarde = rijen.get(f"feature_{feature}")
         if isinstance(waarde, bool):
