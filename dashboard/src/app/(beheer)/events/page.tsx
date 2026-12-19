@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { ConceptKaart } from "@/components/ConceptKaart";
+import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier } from "@/components/EventFormulier";
 import { LiveTop } from "@/components/LiveTop";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -13,6 +14,7 @@ import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
+import { dropStandUit, gpTekst, regelsUit } from "@/lib/domein/drop";
 import { metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
@@ -26,16 +28,26 @@ const STATUS_KLEUR: Record<string, BadgeSoort> = {
 
 const SLEUTELS = ["type", "status", "doel"] as const;
 const STATUS_ALIAS: Record<string, string> = { bezig: "actief", loopt: "actief", klaar: "afgelopen", open: "gepland" };
-type Zoek = { q?: string; type?: string; status?: string; tab?: string; nieuw?: string; soort?: string; metric?: string; titel?: string; start?: string };
+type Zoek = {
+  q?: string; type?: string; status?: string; tab?: string; nieuw?: string; soort?: string; metric?: string; titel?: string;
+  start?: string; drop?: string; template?: string;
+};
+
+/** "Drop-event" i.p.v. een boss of skill. */
+function doelVan(e: { type: string; metric: string }): string {
+  return e.type === "DROP" ? "Drop-event" : metricLabel(e.metric);
+}
 
 export default async function EventsPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
-  const [events, inst, concepten] = await Promise.all([data.events(100), data.instellingen(), data.concepten()]);
+  const [events, inst, concepten, templates] = await Promise.all([
+    data.events(100), data.instellingen(), data.concepten(), p.drop ? data.eventTemplates() : Promise.resolve([]),
+  ]);
   const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
   const zoek = parseZoek(q, SLEUTELS);
-  const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, metricLabel(e.metric), e.type])
+  const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, doelVan(e), e.type])
     && eenVan(zoek.filters.type, e.type)
     && eenVan(zoek.filters.status, e.status, STATUS_ALIAS)
     && (!zoek.filters.doel || zoek.filters.doel.every((d) => bevatAlles([d], [e.metric, metricLabel(e.metric)]))));
@@ -50,11 +62,14 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   const tab = tabs.some((t) => t.sleutel === p.tab) ? p.tab! : standaard;
   const hier = tab === standaard ? "/events" : `/events?tab=${tab}`;
   const nieuwHref = `${hier}${hier.includes("?") ? "&" : "?"}nieuw=1`;
-  const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && !["nieuw", "soort", "metric", "titel", "start"].includes(k))) as Record<string, string>;
+  const dropHref = `${hier}${hier.includes("?") ? "&" : "?"}drop=1`;
+  const gekozenTemplate = p.template === "leeg" ? null : templates.find((t) => t.id === p.template) ?? templates[0] ?? null;
+  const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && !["nieuw", "soort", "metric", "titel", "start", "drop", "template"].includes(k))) as Record<string, string>;
 
   return (
     <>
-      <PaginaKop titel="Events" uitleg="Boss of the Week en Skill of the Week. De bot kondigt een nieuw event binnen een minuut aan in #events en zet het in de Discord-agenda.">
+      <PaginaKop titel="Events" uitleg="Boss of the Week, Skill of the Week en drop-events (zoals Barrows). De bot kondigt een nieuw BOTW/SOTW binnen een minuut aan; een drop-event start op de starttijd.">
+        <Link href={dropHref} scroll={false} className="knop-secundair"><Plus aria-hidden className="size-4" /> Nieuw drop-event</Link>
         <Link href={nieuwHref} scroll={false} className="knop-primair"><Plus aria-hidden className="size-4" /> Nieuw event</Link>
       </PaginaKop>
       {inst.feature_events === false && (
@@ -67,6 +82,26 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
       {tab === "lopend" && (lopend.length ? (
         <div className="grid gap-6 lg:grid-cols-2">
           {lopend.map((e) => {
+            if (e.type === "DROP") {
+              const stand = dropStandUit(e.live_stand);
+              const r = regelsUit(e.regels);
+              return (
+                <Kaart key={e.id} titel={e.title} className="flex flex-col"
+                  uitleg={`Drop-event · t/m ${toonTijd(e.ends_at, "kort")} · pot ${gpTekst(r.pot_gp)}${r.hoofdprijs_gp ? ` + ${gpTekst(r.hoofdprijs_gp)} hoofdprijs` : ""}`}>
+                  {stand.length ? (
+                    <ol className="space-y-1 text-sm">
+                      {stand.slice(0, 10).map((s) => (
+                        <li key={s.positie} className="flex justify-between gap-3">
+                          <span className="text-white">{s.positie}. {s.rsn}</span>
+                          <span className="text-tekst-2">{s.items} item{s.items === 1 ? "" : "s"} · {gpTekst(s.waarde)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="text-sm text-tekst-2">Nog geen goedgekeurde drops.</p>}
+                  <Link href={`/events/${e.id}`} className="mt-4 text-sm text-goud-licht underline">Inzendingen en nakijken</Link>
+                </Kaart>
+              );
+            }
             const prijzen = prijzenUit(e.prijzen);
             return (
               <Kaart key={e.id} titel={e.title} className="flex flex-col"
@@ -126,15 +161,17 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         <Kaart>
           <Zoekbalk placeholder="Zoek op titel, boss of skill" waarden={waarden} aantal={gefilterd.length}
             totaal={events.length} eenheid="events" filters={[
-              { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }] },
+              { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }, { waarde: "DROP", label: "Drop-event" }] },
               { naam: "status", label: "Status", opties: Object.entries(STATUS_LABELS).map(([k, v]) => ({ waarde: k, label: v })) },
             ]} />
           <Tabel koppen={["Event", "Doel", "Periode", "Status", "In Discord", ""]} leeg={!gefilterd.length}
             leegTekst="Geen events gevonden. Pas je zoekopdracht aan of maak een nieuw event.">
             {gefilterd.map((e) => (
               <tr key={e.id}>
-                <td><span className="flex items-center gap-2"><Badge>{e.type}</Badge><span className="font-medium text-white">{e.title}</span></span></td>
-                <td>{metricLabel(e.metric)}</td>
+                <td><span className="flex items-center gap-2"><Badge>{e.type}</Badge>{e.type === "DROP"
+                  ? <Link href={`/events/${e.id}`} className="font-medium text-white underline">{e.title}</Link>
+                  : <span className="font-medium text-white">{e.title}</span>}</span></td>
+                <td>{doelVan(e)}</td>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-hulp text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
                 <td><Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge></td>
                 <td>{e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : <Badge>nog niet</Badge>}</td>
@@ -154,6 +191,12 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             ))}
           </Tabel>
         </Kaart>
+      )}
+
+      {p.drop && (
+        <ZijPaneel titel="Nieuw drop-event" sluitHref={hier}>
+          <DropEventFormulier templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
+        </ZijPaneel>
       )}
 
       {p.nieuw && (

@@ -265,7 +265,9 @@ class DropEvents(commands.Cog):
             bericht = kanaal.get_partial_message(int(r["message_id"]))
             with contextlib.suppress(discord.HTTPException):
                 if self.bot.user:
-                    await bericht.remove_reaction(REACTIE[TWIJFEL], self.bot.user)
+                    for oud in (REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD]):
+                        if oud != REACTIE[r["status"]]:
+                            await bericht.remove_reaction(oud, self.bot.user)
                 await bericht.add_reaction(REACTIE[r["status"]])
                 if r["status"] == AFGEKEURD:
                     await bericht.reply(f"❌ Telt niet: {r.get('reden') or 'afgekeurd door staff.'}",

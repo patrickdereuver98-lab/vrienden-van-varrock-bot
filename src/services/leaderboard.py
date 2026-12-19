@@ -100,7 +100,7 @@ def hof_tekst(regels: list[HofRegel]) -> str:
 def recente_tekst(winnaars: list[Winnaar], tz_naam: str = "Europe/Amsterdam") -> str:
     if not winnaars:
         return "Nog geen winnaars."
-    eenheid = {"BOTW": "kc", "SOTW": "XP"}
+    eenheid = {"BOTW": "kc", "SOTW": "XP", "DROP": "items"}
     uit = []
     for w in winnaars:
         datum = lokale_datum(w.geeindigd_op, tz_naam)

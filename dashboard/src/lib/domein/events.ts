@@ -36,9 +36,9 @@ export function prijzenUit(waarde: unknown): string[] {
   return Array.isArray(waarde) ? waarde.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
 }
 
-/** SOTW telt XP, BOTW telt kc. */
+/** SOTW telt XP, BOTW telt kc, een drop-event telt items. */
 export function eenheid(type: string): string {
-  return type === "BOTW" ? "kc" : "XP";
+  return type === "BOTW" ? "kc" : type === "DROP" ? "items" : "XP";
 }
 
 export type LiveRegel = { positie: number; rsn: string; gained: number };
