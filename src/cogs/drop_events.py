@@ -5,7 +5,8 @@ Zo min mogelijk berichten (les 19). Per event plaatst de bot alleen:
 2. het eisenbericht met de live stand in het inleverkanaal (één bericht dat steeds wordt bewerkt
    en aan het eind de eindstand wordt) en
 3. de uitslag met de prijzen (zodra inleveren dicht is en staff alles heeft nagekeken).
-Onder elke screenshot alleen een reactie (✅ 🔎 ❌ ♻️ ⏰), plus een korte reden bij ❌.
+Onder elke screenshot alleen een reactie (✅ 🔎 ❌ ♻️ ⏰), plus een korte reden bij ❌ en bij 🔎
+(daar met de staffrol erbij).
 Rekenwerk en controles: `services/drop_event_engine.py`. Beheer: dashboard > Events.
 """
 
@@ -84,6 +85,7 @@ class DropEvents(commands.Cog):
         self._sleutels: dict[str, str] = {}  # event-ID → laatst getoonde stand (alleen bewerken bij verandering)
         self._prijzen_geprobeerd: dict[str, datetime] = {}
         self._agenda_mislukt: set[str] = set()
+        self._start_gecontroleerd: dict[str, str] = {}  # event-ID → wachtwoord waarmee het startbericht klopt
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
 
@@ -158,6 +160,12 @@ class DropEvents(commands.Cog):
                     geplaatst_op=bericht.created_at, tijdzone=inst.timezone)
             if uitkomst.soort == AFGEKEURD:
                 await bericht.reply(f"❌ Telt niet: {uitkomst.reden}", allowed_mentions=GEEN_MENTIONS,
+                                    mention_author=False)
+            if uitkomst.soort == TWIJFEL:
+                # Patrick (2026-12-19): bij 🔎 staff erbij halen, met de reden van de twijfel.
+                rol = f"<@&{inst.staff_role_id}> " if inst.staff_role_id and not inst.test_mode else "Staff, "
+                await bericht.reply(f"🔎 {rol}kijk even mee: {uitkomst.reden}"[:1900],
+                                    allowed_mentions=discord.AllowedMentions(users=False, roles=True, everyone=False),
                                     mention_author=False)
             if uitkomst.soort == GOEDGEKEURD:
                 try:
@@ -252,16 +260,40 @@ class DropEvents(commands.Cog):
         await self.bot.repo.werk_event_bij(str(rij["id"]), velden)
         self._sleutels[str(rij["id"])] = sleutel
 
+    def _start_tekst(self, event: dict, regels: DropRegels, inst: Instellingen) -> str:
+        w = self._waarden(event, regels, inst)
+        tekst = vul_in(str((event.get("teksten") or {}).get("start") or ""), w)
+        if not tekst.strip():
+            tekst = (f"**{event['title']}** is begonnen! Van **{w['start']} tot {w['einde']}**. "
+                     f"Lever je drops in bij {w['kanaal']}. Wachtwoord: **{w['wachtwoord']}**")
+        return tekst
+
+    async def _start_bijwerken(self, event: dict, regels: DropRegels, inst: Instellingen) -> None:
+        """Wachtwoord of tekst tijdens het event aangepast in het dashboard: startbericht meebewerken."""
+        sleutel = str(event.get("wachtwoord") or "") + "|" + str((event.get("teksten") or {}).get("start") or "")
+        if self._start_gecontroleerd.get(str(event["id"])) == sleutel:
+            return
+        kanaal = await self.bot._kanaal(inst.kanaal_voor("events"))
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        try:
+            bericht = await kanaal.fetch_message(int(event["announce_message_id"]))
+            tekst = self._start_tekst(event, regels, inst)
+            if bericht.content != tekst:
+                await bericht.edit(content=tekst)
+        except discord.NotFound:
+            pass
+        except discord.HTTPException as fout:
+            log.warning("Startbericht bijwerken mislukt: %s", fout)
+            return
+        self._start_gecontroleerd[str(event["id"])] = sleutel
+
     async def _start(self, event: dict, regels: DropRegels, inst: Instellingen) -> None:
         """Startbericht (met wachtwoord) in het eventkanaal; idempotent via claim_melding (les 2)."""
         sleutel = f"drop:{event['id']}:start"
         if not await self.bot.repo.claim_melding("drop_start", sleutel, event_id=event["id"]):
             return
-        tekst = vul_in(str((event.get("teksten") or {}).get("start") or ""), self._waarden(event, regels, inst))
-        if not tekst.strip():
-            w = self._waarden(event, regels, inst)
-            tekst = (f"**{event['title']}** is begonnen! Van **{w['start']} tot {w['einde']}**. "
-                     f"Lever je drops in bij {w['kanaal']}. Wachtwoord: **{w['wachtwoord']}**")
+        tekst = self._start_tekst(event, regels, inst)
         bericht = await self.bot.stuur("events", tekst, instellingen=inst)
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
@@ -434,6 +466,8 @@ class DropEvents(commands.Cog):
         if event.get("status") == "gepland":
             await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "actief"})
         await self._werk_stand_bij(event, inst)
+        if (nu < eind and not inst.test_mode and str(event.get("announce_message_id") or "").isdigit()):
+            await self._start_bijwerken(event, regels, inst)
         if nu >= eind and event.get("announce_message_id"):
             await self._kort_bericht(event, "einde", einde_tekst(self._waarden(event, regels, inst),
                                                                  regels.marge_minuten), inst)
