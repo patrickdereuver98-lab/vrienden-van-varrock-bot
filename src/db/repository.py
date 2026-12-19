@@ -308,7 +308,7 @@ class Repository:
                         .order("positie").execute())
         teams = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
         inz = await (self.db.table("bingo_inzendingen")
-                     .select("id,team_id,vakje_id,status,naam,item,aantal,created_at,channel_id,message_id")
+                     .select("id,team_id,vakje_id,status,bron,naam,item,aantal,created_at,channel_id,message_id")
                      .eq("bingo_id", bingo_id).neq("status", "afgekeurd").execute())
         return vakjes.data, teams.data, inz.data
 
@@ -334,6 +334,25 @@ class Repository:
 
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def werk_bingo_bij(self, bingo_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("bingos").update(velden).eq("id", bingo_id).execute()
+
+    async def bingos_zonder_uitslag(self) -> list[dict[str, Any]]:
+        """Afgelopen bingo's waarvan de bot de eindstand nog moet vastleggen en het scorebord afsluiten.
+
+        Alleen met `geeindigd_op` (gezet door Stoppen in het dashboard): bingo's van vóór het scorebord
+        krijgen zo geen late uitslag in Discord."""
+        res = await (self.db.table("bingos").select("*").eq("status", "afgelopen").is_("uitslag", "null")
+                     .not_.is_("geeindigd_op", "null")
+                     .order("updated_at").limit(5).execute())
+        return res.data
+
+    async def afgelopen_bingos(self, aantal: int = 10) -> list[dict[str, Any]]:
+        res = await (self.db.table("bingos").select("id,titel,grootte,gestart_op,geeindigd_op,updated_at,uitslag")
+                     .eq("status", "afgelopen").order("geeindigd_op", desc=True, nullsfirst=False)
+                     .limit(aantal).execute())
+        return res.data
 
     async def zet_bingo_voorstel(self, bingo_id: str, voorstel: str) -> None:
         await (self.db.table("bingos").update({"voorstel": voorstel, "updated_at": _nu_iso()})

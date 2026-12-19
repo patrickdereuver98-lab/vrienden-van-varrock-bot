@@ -7,7 +7,7 @@ import { Kaart, LegeStaat, Melding, PaginaKop } from "@/components/ui";
 import { maakBingo } from "@/lib/acties-bingo";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { MAX_GROOTTE, MIN_GROOTTE } from "@/lib/domein/bingo";
+import { MAX_GROOTTE, MIN_GROOTTE, winnaarTekst } from "@/lib/domein/bingo";
 import { toonTijd } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
@@ -15,6 +15,8 @@ export const metadata: Metadata = { title: "PvM-bingo" };
 export default async function BingoPagina() {
   await vereisBeheerder();
   const [bingos, inst] = await Promise.all([data.bingos(), data.instellingen()]);
+  const lopend = bingos.filter((b) => b.status !== "afgelopen");
+  const afgelopen = bingos.filter((b) => b.status === "afgelopen");
   const groottes = Array.from({ length: MAX_GROOTTE - MIN_GROOTTE + 1 }, (_, i) => MIN_GROOTTE + i);
 
   return (
@@ -44,9 +46,9 @@ export default async function BingoPagina() {
           </ActieFormulier>
         </Kaart>
         <Kaart titel="Bingo's">
-          {bingos.length ? (
+          {lopend.length ? (
             <ul className="divide-y divide-paneel-rand/70">
-              {bingos.map((b) => (
+              {lopend.map((b) => (
                 <li key={b.id}>
                   <Link href={`/bingo/${b.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-white">
                     <span className="min-w-0">
@@ -58,9 +60,29 @@ export default async function BingoPagina() {
                 </li>
               ))}
             </ul>
-          ) : <LegeStaat>Nog geen bingo&apos;s. Maak er links een aan.</LegeStaat>}
+          ) : <LegeStaat>Geen lopende bingo. Maak er links een aan.</LegeStaat>}
         </Kaart>
       </div>
+      <Kaart titel="Geschiedenis" className="mt-6"
+        uitleg="Afgelopen bingo's met de winnaar. De bot legt de eindstand vast zodra je een bingo stopt.">
+        {afgelopen.length ? (
+          <ul className="divide-y divide-paneel-rand/70">
+            {afgelopen.map((b) => (
+              <li key={b.id}>
+                <Link href={`/bingo/${b.id}?tab=kaart`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-white">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-white">{b.titel}</span>
+                    <span className="text-hulp text-tekst-3">
+                      {b.gestart_op ? `${toonTijd(b.gestart_op, "kort")} tot ` : ""}{toonTijd(b.geeindigd_op ?? b.created_at, "kort")}
+                    </span>
+                  </span>
+                  <span className="text-sm text-tekst-2">🏆 {winnaarTekst(b.uitslag)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <LegeStaat>Nog geen afgelopen bingo&apos;s.</LegeStaat>}
+      </Kaart>
     </>
   );
 }

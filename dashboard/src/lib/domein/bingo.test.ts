@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   eisOmschrijving, lijnen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
-  vakjesAlsTekst, voortgang, voortgangTekst,
+  vakjesAlsTekst, voortgang, voortgangTekst, winnaarTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "./bingo";
 
@@ -105,5 +105,18 @@ describe("standen en ranglijst", () => {
   it("startProblemen", () => {
     expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [1])).toEqual([]);
     expect(startProblemen({ grootte: 2 }, [1], [])).toHaveLength(2);
+  });
+});
+
+describe("winnaarTekst", () => {
+  const rij = (plek: number, team: string, vakjes: number, lijnen: number) =>
+    ({ plek, team, vakjes, totaal: 25, lijnen, vol: false, drops: vakjes, topper: null });
+  it("noemt de winnaar, ook bij een gedeelde eerste plek", () => {
+    expect(winnaarTekst([rij(1, "Rood", 12, 2), rij(2, "Blauw", 9, 1)])).toBe("Rood (12/25 vakjes · 2 lijnen)");
+    expect(winnaarTekst([rij(1, "Rood", 5, 1), rij(1, "Blauw", 5, 1)])).toBe("Rood en Blauw (5/25 vakjes · 1 lijn)");
+  });
+  it("zonder uitslag of zonder vakjes", () => {
+    expect(winnaarTekst(null)).toBe("nog geen uitslag");
+    expect(winnaarTekst([rij(1, "Rood", 0, 0)])).toBe("geen winnaar");
   });
 });

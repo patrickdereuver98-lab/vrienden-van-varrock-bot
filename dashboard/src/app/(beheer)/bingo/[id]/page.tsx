@@ -26,6 +26,8 @@ import { icoonUrl, wikiPagina } from "@/lib/domein/wiki";
 
 export const metadata: Metadata = { title: "PvM-bingo" };
 
+const MEDAILLE: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
+
 function Screenshot({ url, klein = false }: { url?: string; klein?: boolean }) {
   if (!url) {
     return (
@@ -253,7 +255,24 @@ export default async function BingoDetail({ params, searchParams }: {
           ) : <LegeStaat>Nog geen tegels. Vul ze in bij <Link href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</Link>.</LegeStaat>}
         </Kaart>
 
-        <Kaart titel="Stand" className="xl:self-start">
+        {bingo.uitslag?.length ? (
+          <Kaart titel="Eindstand" className="xl:self-start"
+            uitleg={bingo.geeindigd_op ? `Afgelopen ${toonTijd(bingo.geeindigd_op, "kort")}. Zo staat hij in de geschiedenis.` : undefined}>
+            <ol className="flex flex-col gap-3">
+              {bingo.uitslag.map((r) => (
+                <li key={r.team} className="text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-medium text-white">{MEDAILLE[r.plek] ?? `${r.plek}.`} {r.team}</span>
+                    <span className="text-right text-tekst-2">{r.vakjes}/{r.totaal} vakjes · {r.lijnen === 1 ? "1 lijn" : `${r.lijnen} lijnen`}</span>
+                  </div>
+                  {r.topper && <div className="text-hulp text-tekst-3">Meeste drops: {r.topper} ({r.drops} in totaal)</div>}
+                </li>
+              ))}
+            </ol>
+          </Kaart>
+        ) : (
+        <Kaart titel="Stand" className="xl:self-start"
+          uitleg={bingo.status === "actief" ? "Het live scorebord in #bingo werkt zichzelf binnen een minuut bij." : undefined}>
           {stand.length ? (
             <ol className="flex flex-col gap-3">
               {stand.map(({ team: t, voortgang }, i) => (
@@ -265,6 +284,7 @@ export default async function BingoDetail({ params, searchParams }: {
             </ol>
           ) : <LegeStaat>Nog geen teams.</LegeStaat>}
         </Kaart>
+        )}
       </div>
       )}
 
