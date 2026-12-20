@@ -922,8 +922,14 @@ create table if not exists public.ai_voorbeelden (
 create index if not exists ai_voorbeelden_soort_idx on public.ai_voorbeelden (soort, created_at desc) where actief;
 alter table public.ai_voorbeelden enable row level security;
 
+-- ---------------------------------------------------------------------
+-- Review 20-12: kanalen en rollen kiezen op naam, BOTW/SOTW bewerken
+-- ---------------------------------------------------------------------
+-- server_lijsten: dashboard vraagt de bot de kanalen en rollen opnieuw op te halen.
+-- event_bijwerken: een bewerkt BOTW/SOTW ook in Discord bijwerken (aankondiging en agenda).
+-- 'ai_concept' komt uit de AI-concepten (PR 38) en blijft erin staan.
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen', 'stem_uitslag', 'ai_concept'));
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));

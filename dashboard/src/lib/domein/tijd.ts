@@ -87,3 +87,27 @@ export function datumTekst(waarde: string): string | null {
   if (datum.getUTCMonth() !== mnd - 1) return null;
   return `${DAG_MAAND.format(datum)} om ${m[4]}:${m[5]}`;
 }
+
+const VELD = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** Waarde van een datetime-local-veld als minuten sinds 1970 (wandklok, zonder tijdzone). Ongeldig: null. */
+function veldMinuten(waarde: string): number | null {
+  const m = VELD.exec(waarde);
+  if (!m) return null;
+  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  return Number.isNaN(ms) ? null : ms / 60_000;
+}
+
+/** "2026-12-19T20:00" + 90 minuten → "2026-12-19T21:30". Op de wandklok: een week blijft 20:00 tot 20:00. */
+export function veldPlusMinuten(waarde: string, minuten: number): string | null {
+  const basis = veldMinuten(waarde);
+  if (basis == null) return null;
+  return new Date((basis + minuten) * 60_000).toISOString().slice(0, 16);
+}
+
+/** Minuten tussen twee datetime-local-waarden; null als een van beide ongeldig is. */
+export function minutenTussenVelden(van: string, tot: string): number | null {
+  const a = veldMinuten(van);
+  const b = veldMinuten(tot);
+  return a == null || b == null ? null : b - a;
+}

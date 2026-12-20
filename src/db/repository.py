@@ -118,6 +118,19 @@ class Repository:
                      .eq("rsn_normalized", rsn_normalized).limit(1).execute())
         return res.data[0] if res.data else None
 
+    async def rsn_kandidaten(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Alle RSN's met koppelstatus en de oude namen, voor het aanvullen in slash-commando's."""
+        accounts: list[dict[str, Any]] = []
+        for start in range(0, 3000, 1000):  # Supabase geeft hooguit 1000 rijen per verzoek
+            res = await (self.db.table("member_accounts").select("rsn,member_id,members(discord_id,status)")
+                         .order("rsn").range(start, start + 999).execute())
+            accounts += res.data
+            if len(res.data) < 1000:
+                break
+        historie = await (self.db.table("rsn_historie").select("member_id,oude_rsn")
+                          .order("gewijzigd_op", desc=True).limit(1000).execute())
+        return accounts, historie.data
+
     async def maak_lid(self, velden: dict[str, Any]) -> dict[str, Any]:
         res = await self.db.table("members").insert(velden).execute()
         return res.data[0]
@@ -326,6 +339,12 @@ class Repository:
                      .neq("type", "DROP").order("starts_at").execute())
         return res.data
 
+    async def alle_open_events(self) -> list[dict[str, Any]]:
+        """Geplande en lopende events van elke soort (ook drop-events), voor lijsten in Discord."""
+        res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
+                     .order("starts_at").limit(50).execute())
+        return res.data
+
     # ------------------------------------------------------------------ drop-events
     async def open_drop_events(self) -> list[dict[str, Any]]:
         res = await (self.db.table("events").select("*").eq("type", "DROP").in_("status", ["gepland", "actief"])
@@ -386,6 +405,14 @@ class Repository:
     async def actieve_bingo(self) -> dict[str, Any] | None:
         res = await self.db.table("bingos").select("*").eq("status", "actief").limit(1).execute()
         return res.data[0] if res.data else None
+
+    async def actieve_teamnamen(self) -> list[str]:
+        """Teamnamen van de lopende bingo (voor het aanvullen in /bingo)."""
+        bingo = await self.actieve_bingo()
+        if not bingo:
+            return []
+        res = await self.db.table("bingo_teams").select("naam").eq("bingo_id", bingo["id"]).order("naam").execute()
+        return [r["naam"] for r in res.data]
 
     async def bingo(self, bingo_id: str) -> dict[str, Any] | None:
         res = await self.db.table("bingos").select("*").eq("id", bingo_id).limit(1).execute()

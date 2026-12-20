@@ -62,24 +62,39 @@ class Polls(commands.Cog):
     def cog_unload(self) -> None:
         self.emoji_ronde.cancel()
 
-    # ------------------------------------------------------------------ eigen emoji voor het dashboard
+    # ------------------------------------------------------------------ server-lijsten voor het dashboard
     @tasks.loop(hours=6)
     async def emoji_ronde(self) -> None:
+        await self.ververs_serverlijsten()
+
+    async def ververs_serverlijsten(self) -> str:
+        """Eigen emoji, rollen en tekstkanalen in `bot_settings`, zodat het dashboard op naam kan kiezen.
+
+        Draait bij het opstarten, elke 6 uur en op verzoek uit het dashboard (taak `server_lijsten`)."""
         emojis = sorted({str(e) for g in self.bot.guilds for e in g.emojis if e.available},
                         key=lambda e: e.lower())
         try:
             await self.bot.repo.zet_instelling("server_emojis", emojis[:2000])
         except Exception:  # noqa: BLE001 - niet kritiek, volgende ronde opnieuw
             log.warning("Server-emoji opslaan mislukt", exc_info=True)
-        # Rollen van de clanserver, hoogste eerst: het dashboard kiest daaruit "staff vanaf rol".
         guild = self.bot.guild()
-        if guild is not None:
-            rollen = [{"id": str(r.id), "naam": r.name, "positie": r.position}
-                      for r in sorted(guild.roles, key=lambda r: -r.position) if not r.is_default() and not r.managed]
+        if guild is None:
+            return f"{len(emojis)} emoji bijgewerkt; de clanserver is niet gevonden."
+        # Rollen hoogste eerst: het dashboard kiest daaruit "staff vanaf rol", rank- en teamrollen.
+        rollen = [{"id": str(r.id), "naam": r.name, "positie": r.position}
+                  for r in sorted(guild.roles, key=lambda r: -r.position) if not r.is_default() and not r.managed]
+        # Tekstkanalen in de volgorde van Discord, met hun categorie.
+        kanalen = [{"id": str(k.id), "naam": k.name, "categorie": k.category.name if k.category else "",
+                    "positie": i}
+                   for i, k in enumerate(sorted(guild.text_channels,
+                                                key=lambda k: ((k.category.position if k.category else -1),
+                                                               k.position)))]
+        for sleutel, waarde, limiet in (("server_rollen", rollen, 250), ("server_kanalen", kanalen, 500)):
             try:
-                await self.bot.repo.zet_instelling("server_rollen", rollen[:250])
+                await self.bot.repo.zet_instelling(sleutel, waarde[:limiet])
             except Exception:  # noqa: BLE001
-                log.warning("Serverrollen opslaan mislukt", exc_info=True)
+                log.warning("%s opslaan mislukt", sleutel, exc_info=True)
+        return f"{len(kanalen)} kanalen, {len(rollen)} rollen en {len(emojis)} emoji bijgewerkt."
 
     @emoji_ronde.before_loop
     async def _wacht(self) -> None:

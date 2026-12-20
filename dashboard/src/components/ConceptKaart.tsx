@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { PeriodeVelden } from "@/components/PeriodeVelden";
 import { keurConceptGoed, wijsConceptAf } from "@/lib/acties-events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 
@@ -38,9 +38,8 @@ export function ConceptKaart({ c }: { c: ConceptWaarden }) {
               {opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
             </select>
           </div>
-          <DatumTijdVeld id={veld("start")} name="start" label="Start (NL-tijd)" required defaultValue={c.start} />
-          <DatumTijdVeld id={veld("eind")} name="eind" label="Einde (NL-tijd)" required defaultValue={c.eind} />
         </div>
+        <PeriodeVelden start={c.start} eind={c.eind} idVoorvoegsel={veld("")} />
         <div>
           <label className="label" htmlFor={veld("prijzen")}>Prijzen per plek</label>
           <input id={veld("prijzen")} name="prijzen" maxLength={600} defaultValue={c.prijzen.join(", ")}

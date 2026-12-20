@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { startOpdracht } from "@/lib/acties";
-import type { Aandachtspunt, Ernst } from "@/lib/domein/aandacht";
+import type { AandachtGroep, Aandachtspunt, Ernst } from "@/lib/domein/aandacht";
 
 const STIP: Record<Ernst, string> = { fout: "bg-fout", waarschuwing: "bg-let-op", info: "bg-info" };
 
@@ -19,14 +19,9 @@ export function TaakKnop({ taak, label, variant = "secundair", uit }: {
   );
 }
 
-export function AandachtLijst({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
-  if (!punten.length) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-goed">
-        <CheckCircle2 aria-hidden className="size-4" /> Alles loopt. Er is nu niets dat je aandacht nodig heeft.
-      </p>
-    );
-  }
+const GROEP_TITEL: Record<AandachtGroep, string> = { taak: "Te doen", bot: "Bot en instellingen" };
+
+function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
   return (
     <ul className="divide-y divide-paneel-rand/60">
       {punten.map((p) => (
@@ -52,5 +47,33 @@ export function AandachtLijst({ punten, botOnline }: { punten: Aandachtspunt[]; 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Twee blokken: wat staff moet doen, en wat de bot of een instelling nodig heeft. Een storing gaat voor. */
+export function AandachtLijst({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
+  if (!punten.length) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-goed">
+        <CheckCircle2 aria-hidden className="size-4" /> Alles loopt. Er is nu niets dat je aandacht nodig heeft.
+      </p>
+    );
+  }
+  const taken = punten.filter((p) => p.groep === "taak");
+  const bot = punten.filter((p) => p.groep === "bot");
+  if (!taken.length || !bot.length) return <Punten punten={punten} botOnline={botOnline} />;
+  const storing = bot.some((p) => p.ernst === "fout");
+  const blokken: [AandachtGroep, Aandachtspunt[]][] = storing ? [["bot", bot], ["taak", taken]] : [["taak", taken], ["bot", bot]];
+  return (
+    <div className="space-y-5">
+      {blokken.map(([groep, lijst]) => (
+        <section key={groep} aria-label={GROEP_TITEL[groep]}>
+          <h3 className="mb-2 text-hulp font-medium uppercase tracking-wide text-tekst-3">
+            {GROEP_TITEL[groep]} ({lijst.length})
+          </h3>
+          <Punten punten={lijst} botOnline={botOnline} />
+        </section>
+      ))}
+    </div>
   );
 }

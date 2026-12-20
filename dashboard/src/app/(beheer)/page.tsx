@@ -10,8 +10,7 @@ import { Badge, Kaart, KaartLink, LegeStaat } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { STATUS_LABELS } from "@/lib/domein/events";
-import { metricLabel } from "@/lib/domein/osrs";
+import { STATUS_LABELS, doelVan } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
 import { perRank } from "@/lib/domein/statistiek";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
@@ -57,9 +56,10 @@ export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen] = await Promise.all([
+  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen, bingo] = await Promise.all([
     laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
     data.naamwijzigingen(14, 4).catch(() => []), // tabel bestaat pas na de migratie
+    data.lopendeBingo().catch(() => null),
   ]);
 
   const vandaag = vandaagLokaal();
@@ -92,22 +92,22 @@ export default async function OverzichtPagina() {
 
       <div className="grid gap-6">
         {/* 1. Snel iets aanmaken of opzoeken */}
-        <section aria-labelledby="snel-titel">
+        <section aria-labelledby="snel-titel" className={nodig.length ? "order-2 lg:order-1" : undefined}>
           <h2 id="snel-titel" className="mb-3 text-[0.9375rem] font-semibold text-white">Snel aanmaken</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="BOTW of SOTW plannen" />
+            <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="BOTW, SOTW of drop-event" />
             <Snelkoppeling href="/bingo" icoon={Grid3x3} titel="Nieuwe bingo" uitleg="Kaart en teams opzetten" />
             <Snelkoppeling href="/berichten" icoon={Megaphone} titel="Bericht of poll" uitleg="Plaatsen in Discord" />
             <form action="/leden" role="search" className="flex min-h-16 items-center gap-2 rounded-xl border border-paneel-rand bg-paneel px-3 py-3">
               <label htmlFor="snel-zoek" className="sr-only">Lid zoeken</label>
-              <input id="snel-zoek" name="q" placeholder="Lid zoeken (RSN of Discord)" className="veld" />
+              <input id="snel-zoek" name="q" placeholder="Zoek een lid" className="veld" />
               <button className="knop-secundair px-3" aria-label="Zoeken"><Search aria-hidden className="size-4" /></button>
             </form>
           </div>
         </section>
 
         {/* 2. Wat er nu op je wacht, en werken alle koppelingen? */}
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className={`grid gap-6 lg:grid-cols-3 ${nodig.length ? "order-1 lg:order-2" : ""}`}>
           <Kaart titel={nodig.length ? `Nu nodig (${nodig.length})` : "Nu nodig"} className="lg:col-span-2">
             <AandachtLijst punten={nodig} botOnline={online} />
           </Kaart>
@@ -117,7 +117,7 @@ export default async function OverzichtPagina() {
         </div>
 
         {/* 3. Status: rank-ups, events en de clan. Drie gelijke kolommen, gelijke hoogte. */}
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="order-3 grid gap-6 lg:grid-cols-3">
           <Kaart titel="Rank-ups" className="flex flex-col" actie={<KaartLink href="/rankups">Alle rank-ups</KaartLink>}>
             <div className="mb-4 grid grid-cols-3 gap-2">
               <Cijfer waarde={tellers.afvinken} label="afvinken" nadruk={tellers.afvinken > 0} />
@@ -129,7 +129,9 @@ export default async function OverzichtPagina() {
                 {rankups.open.slice(0, 4).map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
                     <span className="min-w-0 truncate">
-                      <span className="font-medium text-white">{m.rsn ?? "Onbekend lid"}</span>
+                      {m.member_id
+                        ? <Link href={`/leden?lid=${m.member_id}`} className="font-medium text-white hover:text-goud-licht hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
+                        : <span className="font-medium text-white">{m.rsn ?? "Onbekend lid"}</span>}
                       <span className="text-tekst-2"> → {m.naar ?? "?"}</span>
                     </span>
                     <span className="shrink-0 text-hulp text-tekst-3">{geleden(m.geplaatst)}</span>
@@ -147,6 +149,23 @@ export default async function OverzichtPagina() {
           </Kaart>
 
           <Kaart titel="Events" className="flex flex-col" actie={<KaartLink href="/events">Alle events</KaartLink>}>
+            {bingo && (
+              <Link href={`/bingo/${bingo.id}`}
+                className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-goud/30 bg-goud/[0.05] px-3 py-2.5 hover:border-goud/60">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge soort="goud">BINGO</Badge>
+                    <span className="truncate font-medium text-white">{bingo.titel}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-hulp text-tekst-3">
+                    {bingo.koploper
+                      ? `${bingo.koploper} staat voor · ${bingo.vakjes}/${bingo.totaal} vakjes${bingo.lijnen ? ` · ${bingo.lijnen} lijn${bingo.lijnen === 1 ? "" : "en"}` : ""}`
+                      : `${bingo.teams} team${bingo.teams === 1 ? "" : "s"} · nog geen vakjes af`}
+                  </div>
+                </div>
+                <Badge soort="goed">{STATUS_LABELS.actief}</Badge>
+              </Link>
+            )}
             {komendeEvents.length ? (
               <ul className="divide-y divide-paneel-rand/60">
                 {komendeEvents.slice(0, 4).map((e) => (
@@ -157,14 +176,14 @@ export default async function OverzichtPagina() {
                         <span className="truncate font-medium text-white">{e.title}</span>
                       </div>
                       <div className="mt-0.5 truncate text-hulp text-tekst-3">
-                        {metricLabel(e.metric)} · {e.loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
+                        {doelVan(e)} · {e.loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
                       </div>
                     </div>
                     <Badge soort={e.loopt ? "goed" : "info"}>{e.loopt ? STATUS_LABELS.actief : STATUS_LABELS.gepland}</Badge>
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : !bingo && (
               <LegeStaat>Geen events gepland.</LegeStaat>
             )}
             <div className="mt-auto flex flex-wrap gap-2 pt-4">

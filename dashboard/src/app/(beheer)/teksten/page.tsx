@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { AiTrainen } from "@/components/AiTrainen";
 import { TekstEditor } from "@/components/TekstEditor";
+import { Zoekbalk } from "@/components/Zoekbalk";
 import { LegeStaat, PaginaKop, Tabbladen, kiesTab, type Tab } from "@/components/ui";
 import type { OpgeslagenTekst } from "@/lib/data";
 import { vereisBeheerder } from "@/lib/auth";
@@ -73,17 +73,9 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   return (
     <>
       <PaginaKop titel="Teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-3">
-        {tab !== GROEPEN[0].groep && <input type="hidden" name="tab" value={tab} />}
-        <label className="sr-only" htmlFor="tekst-zoek">Zoek in teksten</label>
-        <input id="tekst-zoek" name="q" type="search" defaultValue={p.q} placeholder="Zoek op titel of tekst" className="veld max-w-sm flex-1" />
-        <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
-          <input type="checkbox" name="aangepast" value="1" defaultChecked={alleenAangepast} className="size-4 accent-[var(--color-goud)]" />
-          Alleen aangepast
-        </label>
-        <button type="submit" className="knop-secundair">Zoeken</button>
-        {(zoek || alleenAangepast) && <Link href={tab === GROEPEN[0].groep ? "/teksten" : `/teksten?tab=${tab}`} className="text-sm text-tekst-2 hover:text-white">Wissen</Link>}
-      </form>
+      <Zoekbalk placeholder="Zoek op titel of tekst" waarden={{ ...extra, ...(tab !== GROEPEN[0].groep ? { tab } : {}) }}
+        aantal={lijst.length} totaal={DEFINITIES.filter((d) => d.groep === tab).length} eenheid="teksten"
+        filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />
       <Tabbladen tabs={tabs} actief={tab} basis="/teksten" extra={extra} label="Soort teksten" />
       <p className="mb-4 max-w-3xl text-sm text-tekst-2">{groep.uitleg}</p>
       {lijst.length

@@ -7,6 +7,7 @@ import { Emoji } from "@/components/DiscordTekst";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
 import { TemplateEditor } from "@/components/TemplateEditor";
 import { Badge, Kaart, kiesTab, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { Zoekbalk } from "@/components/Zoekbalk";
 import { telStemmen, verwijderStemOptie, verwijderTemplate, zetUitslag } from "@/lib/acties-berichten";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -14,6 +15,7 @@ import { BOSSES, SKILLS } from "@/lib/domein/osrs";
 import { eventSoort, groepeer } from "@/lib/domein/stemevent";
 import { uitslag, type VerzondenBericht } from "@/lib/domein/templates";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
+import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Berichten & polls" };
 
@@ -60,13 +62,22 @@ const TABS: Tab[] = [
   { sleutel: "geplaatst", label: "Geplaatst" },
 ];
 
-export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<{ template?: string; nieuw?: string; tab?: string }> }) {
+type Params = { template?: string; nieuw?: string; tab?: string; q?: string; soort?: string; status?: string };
+
+export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<Params> }) {
   await vereisBeheerder();
-  const { template: gekozenId, nieuw, tab: tabParam } = await searchParams;
+  const p = await searchParams;
+  const { template: gekozenId, nieuw, tab: tabParam } = p;
   const tab = kiesTab(TABS, tabParam ?? (gekozenId || nieuw ? "templates" : undefined));
   const [templates, verzonden, opties, emojis] = await Promise.all([
-    data.templates(), data.verzondenBerichten(), data.stemOpties(), data.serverEmojis(),
+    data.templates(), data.verzondenBerichten(200), data.stemOpties(), data.serverEmojis(),
   ]);
+  const zoekGeplaatst = parseZoek(p.q, []);
+  const geplaatst = verzonden.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
+    && (!p.soort || b.soort === p.soort)
+    && (!p.status || (p.status === "wacht" ? !b.message_id : !!b.message_id)));
+  const geplaatstWaarden = Object.fromEntries(Object.entries({ tab: "geplaatst", q: p.q, soort: p.soort, status: p.status })
+    .filter(([, v]) => v)) as Record<string, string>;
   const gekozen = nieuw ? undefined : templates.find((t) => t.id === gekozenId) ?? templates[0];
 
   return (
@@ -163,9 +174,14 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
 
       {tab === "geplaatst" && (
       <Kaart titel="Geplaatste berichten">
-        <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!verzonden.length}
-          leegTekst="Nog niets geplaatst. Kies hierboven een template of schrijf een bericht of poll.">
-          {verzonden.map((b) => (
+        <Zoekbalk placeholder="Zoek op titel, tekst of wie" waarden={geplaatstWaarden} aantal={geplaatst.length}
+          totaal={verzonden.length} eenheid="berichten" filters={[
+            { naam: "soort", label: "Soort", opties: [{ waarde: "poll", label: "Poll of stemevent" }, { waarde: "bericht", label: "Bericht" }] },
+            { naam: "status", label: "Status", opties: [{ waarde: "geplaatst", label: "Geplaatst" }, { waarde: "wacht", label: "Wacht op bot" }] },
+          ]} />
+        <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!geplaatst.length}
+          leegTekst={verzonden.length ? "Geen berichten gevonden. Pas je zoekopdracht aan." : "Nog niets geplaatst. Kies een template of stel een stemevent samen."}>
+          {geplaatst.map((b) => (
             <tr key={b.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>
               <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>

@@ -1,4 +1,4 @@
-import { BOSSES, SKILLS } from "./osrs";
+import { BOSSES, SKILLS, metricLabel } from "./osrs";
 
 export type EventType = "BOTW" | "SOTW";
 export const EVENT_TYPES: readonly EventType[] = ["BOTW", "SOTW"];
@@ -22,6 +22,11 @@ export function valideerEvent(
 export const STATUS_LABELS: Record<string, string> = {
   gepland: "Gepland", actief: "Loopt", afgelopen: "Afgelopen", annuleren: "Wordt geannuleerd", geannuleerd: "Geannuleerd",
 };
+
+/** Waar een event om draait: de boss of skill, of "Drop-event" (die heeft geen metric). */
+export function doelVan(e: { type: string; metric: string }): string {
+  return e.type === "DROP" ? "Drop-event" : metricLabel(e.metric);
+}
 
 export const MAX_PRIJZEN = 10;
 

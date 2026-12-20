@@ -1,13 +1,14 @@
 import "server-only";
 
 import type { AiConcept, AiVoorbeeld } from "@/lib/domein/ai";
-import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
+import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
+import { normaliseerRsn } from "@/lib/domein/osrs";
 import { db } from "@/lib/supabase/admin";
 
 // Alle leesacties van het dashboard. Alleen aanroepen vanuit pagina's die eerst
@@ -88,6 +89,56 @@ export async function leden(): Promise<Lid[]> {
   }));
 }
 
+export type LidKaart = {
+  lid: Lid & { discord_id: string | null; niveau_override: string | null };
+  accounts: { rsn: string; is_primary: boolean }[];
+  ranks: { from_rank: string | null; to_rank: string; source: string; changed_at: string }[];
+  namen: { oude_rsn: string; nieuwe_rsn: string; gewijzigd_op: string }[];
+  winsten: { event_id: string; titel: string; type: string; positie: number; prijs: string | null; uitgekeerd: boolean; einde: string }[];
+  bingoTeam: { bingo: string; bingo_id: string; team: string } | null;
+};
+
+/** Alles over één lid voor de ledenkaart: koppeling, rankgeschiedenis, oude namen, winsten en bingoteam. */
+export async function lidKaart(id: string): Promise<LidKaart | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const rij = check<(Omit<Lid, "rsn"> & { niveau_override: string | null; member_accounts: AccountRij[] }) | null>(
+    await db().from("members").select(
+      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,member_accounts(rsn,is_primary)",
+    ).eq("id", id).maybeSingle());
+  if (!rij) return null;
+  const { member_accounts: accounts, ...lid } = rij;
+  const normen = accounts.map((a) => normaliseerRsn(a.rsn)).filter(Boolean);
+  const [ranks, namen, winsten, bingo] = await Promise.all([
+    db().from("rank_history").select("from_rank,to_rank,source,changed_at").eq("member_id", id)
+      .order("changed_at", { ascending: false }).limit(25).then((r) => (r.error ? [] : r.data ?? [])),
+    db().from("rsn_historie").select("oude_rsn,nieuwe_rsn,gewijzigd_op").eq("member_id", id)
+      .order("gewijzigd_op", { ascending: false }).limit(25).then((r) => (r.error ? [] : r.data ?? [])),
+    normen.length
+      ? db().from("event_winners").select("event_id,positie,prijs,prijs_uitgekeerd,events(title,type,ends_at)")
+        .in("rsn_normalized", normen).order("created_at", { ascending: false }).limit(50)
+        .then((r) => (r.error ? [] : r.data ?? []))
+      : Promise.resolve([]),
+    lid.discord_id
+      ? db().from("bingo_teams").select("naam,bingo_id,bingos!inner(titel,status)").eq("bingos.status", "actief")
+        .contains("leden", [lid.discord_id]).limit(1).maybeSingle().then((r) => (r.error ? null : r.data))
+      : Promise.resolve(null),
+  ]);
+  type WinRij = { event_id: string; positie: number; prijs: string | null; prijs_uitgekeerd: boolean;
+    events: { title: string; type: string; ends_at: string } | null };
+  const team = bingo as { naam: string; bingo_id: string; bingos: { titel: string } | null } | null;
+  return {
+    lid: { ...lid, rsn: primaireRsn(accounts) },
+    accounts,
+    ranks: ranks as LidKaart["ranks"],
+    namen: namen as LidKaart["namen"],
+    winsten: (winsten as unknown as WinRij[]).map((w) => ({
+      event_id: w.event_id, titel: w.events?.title ?? "Event", type: w.events?.type ?? "", positie: w.positie,
+      prijs: w.prijs, uitgekeerd: w.prijs_uitgekeerd, einde: w.events?.ends_at ?? "",
+    })),
+    bingoTeam: team ? { bingo: team.bingos?.titel ?? "Bingo", bingo_id: team.bingo_id, team: team.naam } : null,
+  };
+}
+
 export async function rankTiers(): Promise<RankTier[]> {
   return check<RankTier[]>(await db().from("rank_tiers").select("*").order("sort_order"));
 }
@@ -112,6 +163,28 @@ export async function aiVoorbeelden(): Promise<AiVoorbeeld[]> {
   return error ? [] : (data as AiVoorbeeld[]);
 }
 
+export type WeekEventDetail = {
+  event: EventRij;
+  winnaars: { positie: number; rsn: string; gained: number; prijs: string | null; prijs_uitgekeerd: boolean }[];
+};
+
+/** Eén BOTW/SOTW met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
+export async function weekEventDetail(id: string): Promise<WeekEventDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle());
+  if (!event) return null;
+  const { data } = await db().from("event_winners").select("positie,rsn,gained,prijs,prijs_uitgekeerd").eq("event_id", id)
+    .order("positie").limit(50);
+  return { event, winnaars: (data ?? []) as WeekEventDetail["winnaars"] };
+}
+
+/** Is dit event een drop-event? null = bestaat niet. */
+export async function eventType(id: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data } = await db().from("events").select("type").eq("id", id).maybeSingle();
+  return (data as { type: string } | null)?.type ?? null;
+}
+
 export async function winnaars(): Promise<Winnaar[]> {
   type Rij = { event_id: string; positie: number; rsn: string; gained: number; prijs: string | null;
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
@@ -130,9 +203,10 @@ export async function concepten(): Promise<Concept[]> {
   return check<Concept[]>(await db().from("event_concepten").select("*").eq("status", "open").order("type"));
 }
 
-export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string): Promise<LogRegel[]> {
+export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
   let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
   if (niveau) q = q.eq("niveau", niveau);
+  if (sinds) q = q.gte("created_at", sinds);
   if (door) q = q.eq("door", door);
   if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
   return check<LogRegel[]>(await q);
@@ -263,26 +337,38 @@ export async function serverRollen(): Promise<ServerRol[]> {
     && typeof (r as ServerRol).id === "string" && typeof (r as ServerRol).naam === "string");
 }
 
+export type ServerKanaal = { id: string; naam: string; categorie: string; positie: number };
+
+/** Tekstkanalen van de clanserver in Discord-volgorde (bij het opstarten, elke 6 uur of via "Lijst vernieuwen"). */
+export async function serverKanalen(): Promise<ServerKanaal[]> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "server_kanalen").maybeSingle();
+  const waarde = (data as { value?: unknown } | null)?.value;
+  if (!Array.isArray(waarde)) return [];
+  return waarde.filter((k): k is ServerKanaal => !!k && typeof k === "object"
+    && typeof (k as ServerKanaal).id === "string" && typeof (k as ServerKanaal).naam === "string")
+    .map((k) => ({ ...k, categorie: typeof k.categorie === "string" ? k.categorie : "" }));
+}
+
 export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[]> {
   return check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
     .order("created_at", { ascending: false }).limit(limiet));
 }
 
 export type RankupMelding = {
-  id: number; rsn: string | null; van: string | null; naar: string | null; geplaatst: string;
+  id: number; member_id: string | null; rsn: string | null; van: string | null; naar: string | null; geplaatst: string;
   afgevinkt_op: string | null; afgevinkt_door: string | null;
 };
 
 /** Rank-up-berichten in Discord: open (nog in-game te geven) en recent afgevinkt. */
 export async function rankupMeldingen(): Promise<{ open: RankupMelding[]; afgevinkt: RankupMelding[] }> {
-  type Rij = { id: number; payload: Record<string, unknown> | null; created_at: string; afgevinkt_op: string | null;
-    afgevinkt_door: string | null; members: { member_accounts: AccountRij[] } | null };
+  type Rij = { id: number; member_id: string | null; payload: Record<string, unknown> | null; created_at: string;
+    afgevinkt_op: string | null; afgevinkt_door: string | null; members: { member_accounts: AccountRij[] } | null };
   const rijen = check<Rij[]>(await db().from("announcements_log")
-    .select("id,payload,created_at,afgevinkt_op,afgevinkt_door,members(member_accounts(rsn,is_primary))")
+    .select("id,member_id,payload,created_at,afgevinkt_op,afgevinkt_door,members(member_accounts(rsn,is_primary))")
     .eq("kind", "rank_up").eq("posted", true).not("message_id", "is", null).not("dedupe_key", "like", "test:%")
     .order("created_at", { ascending: false }).limit(300));
   const naarMelding = (r: Rij): RankupMelding => ({
-    id: r.id, rsn: primaireRsn(r.members?.member_accounts),
+    id: r.id, member_id: r.member_id, rsn: primaireRsn(r.members?.member_accounts),
     van: (r.payload?.van as string | undefined) ?? null, naar: (r.payload?.naar as string | undefined) ?? null,
     geplaatst: r.created_at, afgevinkt_op: r.afgevinkt_op, afgevinkt_door: r.afgevinkt_door,
   });
@@ -298,6 +384,27 @@ export async function rankupMeldingen(): Promise<{ open: RankupMelding[]; afgevi
 // ------------------------------------------------------------------ PvM-bingo
 export async function bingos(): Promise<Bingo[]> {
   return check<Bingo[]>(await db().from("bingos").select("*").order("created_at", { ascending: false }).limit(50));
+}
+
+export type BingoKort = { id: string; titel: string; teams: number; koploper: string | null; vakjes: number; lijnen: number; totaal: number };
+
+/** De lopende bingo met wie er voorstaat, voor de Events-kaart op Overzicht. Licht: geen screenshots. */
+export async function lopendeBingo(): Promise<BingoKort | null> {
+  const { data: b, error } = await db().from("bingos").select("*").eq("status", "actief").limit(1).maybeSingle();
+  if (error || !b) return null;
+  const bingo = b as Bingo;
+  const [vakjes, teams, inzendingen] = await Promise.all([
+    db().from("bingo_vakjes").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoVakje[]>(r)),
+    db().from("bingo_teams").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoTeam[]>(r)),
+    db().from("bingo_inzendingen").select("id,team_id,vakje_id,status,item,aantal,naam,created_at").eq("bingo_id", bingo.id)
+      .eq("status", "goedgekeurd").limit(5000).then((r) => check<Inzending[]>(r)),
+  ]);
+  const [eerste] = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
+  const voor = eerste && (eerste.voortgang.vakjes > 0 || eerste.voortgang.lijnen > 0) ? eerste : null;
+  return {
+    id: bingo.id, titel: bingo.titel, teams: teams.length, koploper: voor?.team.naam ?? null,
+    vakjes: voor?.voortgang.vakjes ?? 0, lijnen: voor?.voortgang.lijnen ?? 0, totaal: bingo.grootte * bingo.grootte,
+  };
 }
 
 export type BingoDetail = {
@@ -318,7 +425,9 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
     db().from("bingo_inzendingen").select("*").eq("bingo_id", id).order("created_at", { ascending: false }).limit(500)
       .then((r) => check<Inzending[]>(r)),
   ]);
-  const paden = inzendingen.filter((i) => i.bestand).slice(0, 100).map((i) => i.bestand!);
+  // Eerst de te beoordelen screenshots, dan de nieuwste (zo ver als de lijst Inzendingen toont).
+  const paden = [...inzendingen.filter((i) => i.status === "twijfel"), ...inzendingen.filter((i) => i.status !== "twijfel")]
+    .filter((i) => i.bestand).slice(0, 200).map((i) => i.bestand!);
   const screenshots: Record<string, string> = {};
   if (paden.length) {
     const { data: links } = await db().storage.from("bingo").createSignedUrls(paden, 3600);
@@ -415,6 +524,27 @@ export function aantalDropTeBeoordelen(): Promise<number> {
 export async function aantalTeBeoordelen(): Promise<number> {
   const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
   return count ?? 0;
+}
+
+/** Drop-screenshots met 🔎, per event (voor "Nu nodig" met een directe link). */
+export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
+  const { data, error } = await db().from("event_inzendingen").select("event_id,events(title)").eq("status", "twijfel").limit(1000);
+  if (error || !data) return [];
+  const per = new Map<string, { id: string; titel: string; aantal: number }>();
+  for (const r of data as unknown as { event_id: string; events: { title: string } | null }[]) {
+    const huidig = per.get(r.event_id) ?? { id: r.event_id, titel: r.events?.title ?? "Drop-event", aantal: 0 };
+    huidig.aantal += 1;
+    per.set(r.event_id, huidig);
+  }
+  return [...per.values()];
+}
+
+/** De bingo met twijfel-screenshots, als het er precies één is (meestal de lopende). */
+export async function bingoMetTwijfel(): Promise<string | null> {
+  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(500);
+  if (error || !data?.length) return null;
+  const ids = new Set((data as { bingo_id: string }[]).map((r) => r.bingo_id));
+  return ids.size === 1 ? [...ids][0] : null;
 }
 
 // ------------------------------------------------------------------ tellers voor "Nu nodig" en het menu

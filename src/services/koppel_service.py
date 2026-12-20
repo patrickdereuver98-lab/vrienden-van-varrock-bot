@@ -110,3 +110,63 @@ async def rank_overzicht(repo: Any, discord_id: str, vandaag: date) -> Uitkomst:
     wanneer = "je komt er nu voor in aanmerking!" if rest == 0 else f"nog {rest} dagen te gaan."
     return Uitkomst(True, f"Je rank is **{rank}** en je zit {dagen} dagen in de clan. "
                           f"Volgende rank: **{volgende.name}**, {wanneer}")
+
+
+# ---------------------------------------------------------------------- RSN aanvullen
+@dataclass(frozen=True)
+class RsnKandidaat:
+    """Eén RSN uit de clanlijst, voor het aanvullen in slash-commando's."""
+
+    rsn: str
+    gekoppeld: bool = False
+    verlaten: bool = False
+    oude_namen: tuple[str, ...] = ()
+
+
+def rsn_kandidaten_uit(accounts: list[dict[str, Any]],
+                       historie: list[dict[str, Any]]) -> list[RsnKandidaat]:
+    """Bouw kandidaten uit `member_accounts` (met `members`) en `rsn_historie`-rijen."""
+    oud_per_lid: dict[str, list[str]] = {}
+    for rij in historie:
+        lid_id, oud = rij.get("member_id"), (rij.get("oude_rsn") or "").strip()
+        if lid_id and oud and oud not in oud_per_lid.setdefault(lid_id, []):
+            oud_per_lid[lid_id].append(oud)
+    uit: list[RsnKandidaat] = []
+    for acc in accounts:
+        rsn = (acc.get("rsn") or "").strip()
+        if not rsn:
+            continue
+        lid = acc.get("members") or {}
+        oude = tuple(o for o in oud_per_lid.get(acc.get("member_id") or "", [])
+                     if normaliseer_rsn(o) != normaliseer_rsn(rsn))
+        uit.append(RsnKandidaat(rsn=rsn, gekoppeld=bool(lid.get("discord_id")),
+                                verlaten=lid.get("status") == "verlaten", oude_namen=oude))
+    return uit
+
+
+def rsn_suggesties(kandidaten: list[RsnKandidaat], invoer: str, *, alleen_vrij: bool = False,
+                   max_aantal: int = 25) -> list[tuple[str, str]]:
+    """(label, waarde) voor Discord-autocomplete.
+
+    Eerst namen die met de invoer beginnen, dan namen waar de invoer in staat, dan
+    treffers op een oude naam ("Nieuw (was Oud)"). De waarde is altijd de huidige RSN.
+    `alleen_vrij` laat gekoppelde en vertrokken leden weg (voor /koppel).
+    """
+    zoek = normaliseer_rsn(invoer)
+    treffers: list[tuple[int, str, str, str]] = []
+    for k in kandidaten:
+        if alleen_vrij and (k.gekoppeld or k.verlaten):
+            continue
+        naam = normaliseer_rsn(k.rsn)
+        extra = " (verlaten)" if k.verlaten else ""
+        if not zoek or naam.startswith(zoek):
+            treffers.append((0, naam, f"{k.rsn}{extra}", k.rsn))
+        elif zoek in naam:
+            treffers.append((1, naam, f"{k.rsn}{extra}", k.rsn))
+        else:
+            oud = next((o for o in k.oude_namen if zoek in normaliseer_rsn(o)), None)
+            if oud:
+                score = 2 if normaliseer_rsn(oud).startswith(zoek) else 3
+                treffers.append((score, naam, f"{k.rsn} (was {oud}){extra}", k.rsn))
+    treffers.sort(key=lambda t: (t[0], t[1]))
+    return [(label[:100], waarde[:100]) for _, _, label, waarde in treffers[:max_aantal]]

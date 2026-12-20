@@ -10,7 +10,7 @@
         "naam",
         "server"
       ],
-      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nLeuk dat je er bent. Koppel eerst je OSRS-naam met `/koppel <rsn>` in de server, dan houdt de bot je rank, je 99's en je eventscores bij.\n\nVragen? Stel ze gerust in de chat of tag iemand van staff.",
+      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nLeuk dat je er bent. Koppel eerst je OSRS-naam met de knop hieronder (of `/koppel` in de server), dan houdt de bot je rank, je 99's en je eventscores bij.\n\nVragen? Stel ze gerust in de chat of tag iemand van staff.",
       "groep": "bericht"
     },
     {
@@ -22,7 +22,7 @@
         "naam",
         "server"
       ],
-      "standaard": "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met `/koppel <rsn>` en lees even de regels met `/regels`. Veel plezier in de clan!",
+      "standaard": "Welkom {mention}! 👋 Je DM's staan dicht, dus zo dan: koppel je OSRS-naam met de knop hieronder en lees even de regels met `/regels`. Veel plezier in de clan!",
       "groep": "bericht"
     },
     {

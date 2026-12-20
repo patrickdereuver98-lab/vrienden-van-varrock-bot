@@ -74,3 +74,42 @@ describe("werk dat wacht", () => {
     expect(aandachtspunten({ ...basis, rankupsAfvinken: 0, voorstellen: 0, prijzenOpen: 0 })).toEqual([]);
   });
 });
+
+describe("groepen en directe links", () => {
+  const basis: AandachtInvoer = {
+    botOnline: true, botOoitGezien: true, testmodus: false, testkanaal: true, syncAchter: false,
+    laatsteSyncMislukt: null, rankupsTeLaat: 0, kanalenZonderId: [], wachtendeAanvragen: 0,
+    eventsZonderUitslag: [], womSleutel: true,
+  };
+
+  it("deelt punten in: werk voor staff tegenover bot en instellingen", () => {
+    const p = aandachtspunten({ ...basis, prijzenOpen: 1, kanalenZonderId: ["gz"], rankupsTeLaat: 1 });
+    expect(Object.fromEntries(p.map((x) => [x.id, x.groep]))).toEqual({ rankups: "taak", prijzen: "taak", kanalen: "bot" });
+  });
+
+  it("drop-screenshots met 🔎 linken naar het event zelf", () => {
+    const p = aandachtspunten({ ...basis, dropTeBeoordelen: [{ id: "e1", titel: "Barrows-event", aantal: 3 }, { id: "e2", titel: "Leeg", aantal: 0 }] });
+    expect(p).toHaveLength(1);
+    expect(p[0]).toMatchObject({ groep: "taak", titel: "3 drop-screenshots wachten op nakijken" });
+    expect(p[0].actie).toEqual({ soort: "link", href: "/events/e1", label: "Nakijken" });
+  });
+
+  it("bingo-screenshots linken naar het tabblad Beoordelen van de bingo", () => {
+    const p = aandachtspunten({ ...basis, bingoTeBeoordelen: 1, bingoId: "b1" });
+    expect(p[0].actie).toEqual({ soort: "link", href: "/bingo/b1?tab=beoordelen", label: "Beoordelen" });
+  });
+
+  it("een voorbij drop-event noemt geen Wise Old Man", () => {
+    const [drop, botw] = aandachtspunten({ ...basis, eventsZonderUitslag: [
+      { id: "d", titel: "Barrows", type: "DROP" }, { id: "b", titel: "Vorkath", type: "BOTW" },
+    ] });
+    expect(drop.uitleg).not.toContain("Wise Old Man");
+    expect(drop.actie).toMatchObject({ href: "/events/d" });
+    expect(botw.uitleg).toContain("Wise Old Man");
+  });
+
+  it("kanaal-links gaan naar het tabblad Kanalen", () => {
+    const p = aandachtspunten({ ...basis, kanalenZonderId: ["gz"] });
+    expect(p[0].actie).toMatchObject({ href: "/instellingen?tab=kanalen" });
+  });
+});

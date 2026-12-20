@@ -1,10 +1,12 @@
-import { CircleAlert, CircleCheck, CircleX, ImageOff, Sparkles } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleX, ExternalLink, ImageOff, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
+import { Zoekbalk } from "@/components/Zoekbalk";
+import { ZijPaneel } from "@/components/ZijPaneel";
 import { beoordeelDrop } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -13,8 +15,11 @@ import {
 } from "@/lib/domein/drop";
 import { STATUS_LABELS } from "@/lib/domein/events";
 import { toonTijd } from "@/lib/domein/tijd";
+import { bevatAlles, eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
-export const metadata: Metadata = { title: "Drop-event" };
+import { WeekEvent } from "./WeekEvent";
+
+export const metadata: Metadata = { title: "Event" };
 
 const STATUS: Record<string, { soort: BadgeSoort; label: string }> = {
   nieuw: { soort: "neutraal", label: "wordt gelezen" },
@@ -101,9 +106,20 @@ function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; 
   );
 }
 
-export default async function DropEventDetail({ params }: { params: Promise<{ id: string }> }) {
+type Params = { q?: string; status?: string; herzie?: string };
+
+export default async function EventDetail({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<Params>;
+}) {
   await vereisBeheerder();
-  const { id } = await params;
+  const [{ id }, p] = await Promise.all([params, searchParams]);
+  const type = await data.eventType(id);
+  if (!type) notFound();
+  if (type !== "DROP") {
+    const [week, inst] = await Promise.all([data.weekEventDetail(id), data.instellingen()]);
+    if (!week) notFound();
+    return <WeekEvent detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)} />;
+  }
   const detail = await data.dropEventDetail(id);
   if (!detail) notFound();
   const { event, inzendingen, screenshots } = detail;
@@ -112,6 +128,13 @@ export default async function DropEventDetail({ params }: { params: Promise<{ id
   const uitslag = dropUitslagUit(event.uitslag);
   const nakijken = inzendingen.filter((i) => i.status === "twijfel").reverse();
   const inleverenTot = new Date(Date.parse(event.ends_at) + regels.marge_minuten * 60_000);
+  const z = parseZoek(zoekUitParams({ q: p.q, status: p.status }, ["status"]), ["status"]);
+  const gefilterd = inzendingen.filter((i) => bevatAlles(z.tekst, [i.rsn, i.naam, itemsTekst(i.items), i.reden])
+    && eenVan(z.filters.status, i.status));
+  const waarden = Object.fromEntries(Object.entries({ q: p.q, status: p.status }).filter(([, v]) => v)) as Record<string, string>;
+  const hier = `/events/${event.id}${Object.keys(waarden).length ? `?${new URLSearchParams(waarden)}` : ""}`;
+  const herzien = event.status !== "afgelopen" ? inzendingen.find((i) => i.id === p.herzie && i.status !== "nieuw") : undefined;
+  const herzieHref = (inzId: string) => `/events/${event.id}?${new URLSearchParams({ ...waarden, herzie: inzId })}`;
 
   return (
     <>
@@ -168,20 +191,45 @@ export default async function DropEventDetail({ params }: { params: Promise<{ id
         </Kaart>
       </div>
 
-      <Kaart titel={`Alle inzendingen (${inzendingen.length})`} className="mt-6">
-        <Tabel koppen={["Speler", "Items", "Tijd op screenshot", "Status", "Reden"]} leeg={!inzendingen.length}
-          leegTekst="Nog geen screenshots ingeleverd.">
-          {inzendingen.map((i) => (
+      <Kaart titel={`Alle inzendingen (${inzendingen.length})`} className="mt-6"
+        uitleg={event.status === "afgelopen" ? undefined : "Klopt een besluit niet? Kies Opnieuw beoordelen; de stand rekent dan mee."}>
+        <Zoekbalk placeholder="Zoek op speler, item of reden" waarden={waarden} aantal={gefilterd.length} totaal={inzendingen.length}
+          eenheid="screenshots" filters={[{ naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) }]} />
+        <Tabel koppen={["Speler", "Items", "Tijd op screenshot", "Status", "Reden", ""]} leeg={!gefilterd.length}
+          leegTekst={inzendingen.length ? "Geen screenshots gevonden. Pas je zoekopdracht aan." : "Nog geen screenshots ingeleverd."}>
+          {gefilterd.map((i) => (
             <tr key={i.id}>
               <td><div className="font-medium text-white">{i.rsn ?? i.naam ?? "?"}</div>{i.rsn && i.naam && <div className="text-hulp text-tekst-3">{i.naam}</div>}</td>
               <td className="whitespace-pre-line text-tekst-2">{itemsTekst(i.items) || "—"}</td>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.screenshot_tijd, "kort")}</td>
               <td><Badge soort={STATUS[i.status]?.soort}>{STATUS[i.status]?.label ?? i.status}</Badge></td>
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
+              <td className="whitespace-nowrap text-right">
+                <span className="inline-flex items-center gap-3">
+                  {screenshots[i.id] && (
+                    <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
+                      Screenshot <ExternalLink aria-hidden className="size-3.5" />
+                    </a>
+                  )}
+                  {event.status !== "afgelopen" && (i.status === "goedgekeurd" || i.status === "afgekeurd") && (
+                    <Link href={herzieHref(i.id)} scroll={false} className="text-sm text-goud-licht hover:underline">Opnieuw beoordelen</Link>
+                  )}
+                </span>
+              </td>
             </tr>
           ))}
         </Tabel>
       </Kaart>
+
+      {herzien && (
+        <ZijPaneel titel={`Opnieuw beoordelen: ${herzien.rsn ?? herzien.naam ?? "inzending"}`} sluitHref={hier}>
+          <p className="mb-4 text-sm text-tekst-2">
+            Nu: <Badge soort={STATUS[herzien.status]?.soort}>{STATUS[herzien.status]?.label ?? herzien.status}</Badge>
+            {herzien.reden && <> · {herzien.reden}</>}
+          </p>
+          <ul><Nakijken inz={herzien} eventId={event.id} url={screenshots[herzien.id]} /></ul>
+        </ZijPaneel>
+      )}
     </>
   );
 }

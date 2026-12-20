@@ -8,7 +8,11 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
  * Paneel dat van rechts inschuift (op een telefoon schermvullend), bv. voor "Nieuw event".
  * Open via een link met een zoekparameter; sluiten (knop, Esc of naast klikken) gaat terug naar `sluitHref`.
  */
-export function ZijPaneel({ titel, sluitHref, children }: { titel: string; sluitHref: string; children: ReactNode }) {
+export function ZijPaneel({ titel, sluitHref, children, breed = false }: {
+  titel: string; sluitHref: string; children: ReactNode;
+  /** Breder paneel, bv. voor de ledenkaart. */
+  breed?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const titelId = useId();
@@ -23,7 +27,7 @@ export function ZijPaneel({ titel, sluitHref, children }: { titel: string; sluit
   return (
     <dialog ref={ref} aria-labelledby={titelId} onClose={sluit}
       onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
-      className="ml-auto mr-0 h-dvh max-h-dvh w-full max-w-none border-l border-paneel-rand bg-paneel p-0 text-tekst shadow-2xl backdrop:bg-black/60 sm:max-w-md">
+      className={`ml-auto mr-0 h-dvh max-h-dvh w-full max-w-none border-l border-paneel-rand bg-paneel p-0 text-tekst shadow-2xl backdrop:bg-black/60 ${breed ? "sm:max-w-2xl" : "sm:max-w-md"}`}>
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between border-b border-paneel-rand px-5 py-3">
           <h2 id={titelId} className="text-base font-semibold text-white">{titel}</h2>

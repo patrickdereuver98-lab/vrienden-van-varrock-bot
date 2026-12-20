@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
         "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls",
-        "src.cogs.bingo", "src.cogs.bewaking", "src.cogs.drop_events")
+        "src.cogs.bingo", "src.cogs.bewaking", "src.cogs.drop_events", "src.cogs.snelmenu")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
@@ -147,7 +147,8 @@ class VvvBot(commands.Bot):
 
     async def stuur(self, soort: str, inhoud: str | None = None, embed: discord.Embed | None = None,
                     instellingen: Instellingen | None = None,
-                    bestand: discord.File | None = None) -> discord.Message | None:
+                    bestand: discord.File | None = None,
+                    view: discord.ui.View | None = None) -> discord.Message | None:
         """Stuur een bericht naar het kanaal voor `soort` (testmodus-routing inbegrepen)."""
         inst = instellingen or await self.instellingen()
         kanaal = await self._kanaal(inst.kanaal_voor(soort))
@@ -158,7 +159,7 @@ class VvvBot(commands.Bot):
             inhoud = f"🧪 *[testmodus → #{soort}]*\n{inhoud}"[:2000]
         try:
             return await kanaal.send(
-                content=inhoud, embed=embed, file=bestand,
+                content=inhoud, embed=embed, file=bestand, view=view,
                 allowed_mentions=discord.AllowedMentions(users=not inst.test_mode, roles=False, everyone=False),
             )
         except discord.HTTPException as fout:

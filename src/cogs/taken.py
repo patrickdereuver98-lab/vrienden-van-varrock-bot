@@ -35,6 +35,8 @@ OPDRACHT_LABELS = {
     "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
     "bingo_lezen": "bingokaart laten lezen",
+    "server_lijsten": "kanalen en rollen ophalen",
+    "event_bijwerken": "event bijwerken in Discord",
 }
 
 
@@ -250,6 +252,19 @@ class Taken(commands.Cog):
             if bingo is None:
                 raise RuntimeError("de bingo-module is niet geladen")
             return await bingo.lees_kaart(payload)
+        if soort == "server_lijsten":
+            polls = self.bot.get_cog("Polls")
+            if polls is None:
+                raise RuntimeError("de polls-module is niet geladen")
+            return await polls.ververs_serverlijsten()
+        if soort == "event_bijwerken":
+            events = self.bot.get_cog("Events")
+            if events is None:
+                raise RuntimeError("de events-module is niet geladen")
+            rij = await self.bot.repo.event(str(payload.get("event_id") or ""))
+            if rij is None:
+                raise RuntimeError("event niet gevonden")
+            return await events.werk_discord_bij(rij, inst)
         raise ValueError(f"onbekende opdracht '{soort}'")
 
 

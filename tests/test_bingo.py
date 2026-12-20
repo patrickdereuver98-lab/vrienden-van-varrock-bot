@@ -406,3 +406,11 @@ async def test_verwerk_onder_de_limiet_gaat_gewoon_door():
     repo, gemini = TelRepo(29), NepGemini(None)
     u = await _verwerk_met_limiet(repo, gemini)
     assert u.soort == TWIJFEL and len(gemini.opdrachten) == 1
+
+
+def test_team_suggesties_begin_eerst():
+    from src.services.bingo_engine import team_suggesties
+
+    namen = ["Team Blauw", "Rood", "Team Rood", "Groen"]
+    assert team_suggesties(namen, "ro") == ["Rood", "Team Rood", "Groen"]
+    assert team_suggesties(namen, "") == namen
