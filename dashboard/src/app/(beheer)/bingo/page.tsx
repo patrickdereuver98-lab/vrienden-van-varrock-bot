@@ -25,12 +25,12 @@ export default async function BingoPagina() {
         uitleg="Maak een kaart met drops en verdeel de clan in teams. Leden plaatsen een screenshot van hun drop in #bingo; Gemini herkent de drop en de bot vinkt het vakje af en stuurt de nieuwe kaart terug. Twijfelt de AI, dan beoordeel je het hier." />
       {!inst.channel_bingo && (
         <Melding soort="waarschuwing">
-          Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/instellingen" className="underline">Instellingen</Link> of
+          Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
           in Discord met <code>/config kanaal bingo</code>. In testmodus luistert de bot in #test.
         </Melding>
       )}
       <div className="grid gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
-        <Kaart titel="Nieuwe bingo" className="xl:self-start">
+        <Kaart titel="Nieuwe bingo" id="nieuwe-bingo" className="xl:self-start">
           <ActieFormulier actie={maakBingo} className="space-y-4">
             <div>
               <label className="label" htmlFor="titel">Titel</label>

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
 import { Kaart, kiesTab, PaginaKop, Schakelaar, Tabbladen, Tabel, type Tab } from "@/components/ui";
-import { slaAiLimietenOp, slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaLadderOp } from "@/lib/acties";
+import {
+  slaAiLimietenOp, slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaLadderOp, slaStaffRolOp, startOpdracht,
+} from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { slaEventInstellingenOp } from "@/lib/acties-events";
@@ -45,8 +48,23 @@ function aiGebruikTekst(gebruik: unknown): string {
 export default async function InstellingenPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await vereisBeheerder();
   const tab = kiesTab(TABS, (await searchParams).tab);
-  const [inst, tiers] = await Promise.all([data.instellingen(), data.rankTiers()]);
+  const [inst, tiers, rollen, kanalen] = await Promise.all([
+    data.instellingen(), data.rankTiers(), data.serverRollen(), data.serverKanalen(),
+  ]);
   const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
+  const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
+  const kanaalOpties: DiscordOptie[] = kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }));
+  const vernieuwLijsten = (
+    <ActieFormulier actie={startOpdracht} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="soort" value="server_lijsten" />
+      <Knop variant="secundair" klein>Lijst vernieuwen</Knop>
+      <span className="text-hulp text-tekst-3">
+        {kanalen.length || rollen.length
+          ? "Nieuw kanaal of nieuwe rol? De bot haalt de lijst elke 6 uur op, of nu met deze knop."
+          : "De bot heeft de kanalen en rollen nog niet opgehaald. Klik op Lijst vernieuwen; tot die tijd vul je een ID in."}
+      </span>
+    </ActieFormulier>
+  );
 
   return (
     <>
@@ -86,20 +104,37 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
               <Knop>Naam en prefix opslaan</Knop>
             </ActieFormulier>
           </Kaart>
+
+          <Kaart titel="Staff-rol"
+            uitleg="Wie deze rol of een hogere heeft, telt als staff: staff-commando's in Discord gebruiken en met ✅ of ❌ beslissen over een drop-screenshot. Bij 🔎 tagt de bot deze rol. Wie de server of berichten mag beheren, telt altijd mee.">
+            <ActieFormulier actie={slaStaffRolOp} className="flex flex-wrap items-end gap-3">
+              <div className="min-w-60 flex-1">
+                <label className="label" htmlFor="staff-rol">Staff vanaf rol</label>
+                <DiscordKiezer id="staff-rol" naam="rol" soort="rol" opties={rolOpties}
+                  waarde={typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : ""}
+                  leeg="Standaard: Captain en hoger" />
+              </div>
+              <Knop>Opslaan</Knop>
+            </ActieFormulier>
+            <div className="mt-4">{vernieuwLijsten}</div>
+          </Kaart>
         </div>
       )}
 
       {tab === "kanalen" && (
         <Kaart titel="Kanalen en tijden"
-          uitleg="Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’.">
+          uitleg={kanalen.length
+            ? "Kies per onderdeel het kanaal waar de bot post."
+            : "Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’."}>
+          <div className="mb-5">{vernieuwLijsten}</div>
           <ActieFormulier actie={slaKanalenOp} bewaak>
             <h3 className="mb-3 text-sm font-semibold text-white">Kanalen</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {Object.entries(KANALEN).map(([k, label]) => (
                 <div key={k}>
                   <label className="label" htmlFor={`channel_${k}`}>{label}</label>
-                  <input id={`channel_${k}`} name={`channel_${k}`} defaultValue={s(`channel_${k}`)} inputMode="numeric"
-                    placeholder="Kanaal-ID" className="veld font-mono" />
+                  <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" waarde={s(`channel_${k}`)}
+                    opties={kanaalOpties} />
                 </div>
               ))}
             </div>
@@ -119,7 +154,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
         <Kaart titel="Rank-ladder"
           uitleg="Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt een lid bij een automatische rank-up.">
           <ActieFormulier actie={slaLadderOp} bewaak>
-            <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol-ID"]}>
+            <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol"]}>
               {tiers.map((t) => (
                 <tr key={t.name}>
                   <td className="font-medium text-white">{t.name}</td>
@@ -131,14 +166,15 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
                     ) : <span className="text-tekst-3">n.v.t.</span>}
                   </td>
                   <td>
-                    <input name={ladderVeld.rol(t.name)} defaultValue={t.discord_role_id ?? ""} placeholder="Rol-ID"
-                      inputMode="numeric" className="veld w-48 font-mono sm:w-56" aria-label={`Discord-rol-ID voor ${t.name}`} />
+                    <DiscordKiezer id={`rol-${t.name.replace(/\W+/g, "-")}`} naam={ladderVeld.rol(t.name)} soort="rol" waarde={t.discord_role_id}
+                      opties={rolOpties} leeg="Geen rol" className="veld w-48 sm:w-56" ariaLabel={`Discord-rol voor ${t.name}`} />
                   </td>
                 </tr>
               ))}
             </Tabel>
             <div className="mt-5"><Knop>Ladder opslaan</Knop></div>
           </ActieFormulier>
+          <div className="mt-5 border-t border-paneel-rand pt-4">{vernieuwLijsten}</div>
         </Kaart>
       )}
 

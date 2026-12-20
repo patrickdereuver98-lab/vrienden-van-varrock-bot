@@ -873,3 +873,15 @@ on conflict (naam) do nothing;
 create index if not exists event_inzendingen_hash_idx on public.event_inzendingen (hash);
 create index if not exists event_inzendingen_twijfel_idx on public.event_inzendingen (event_id) where status = 'twijfel';
 create index if not exists event_inzendingen_member_idx on public.event_inzendingen (member_id) where member_id is not null;
+
+-- ---------------------------------------------------------------------
+-- Review 20-12: kanalen en rollen kiezen op naam, BOTW/SOTW bewerken
+-- ---------------------------------------------------------------------
+-- server_lijsten: dashboard vraagt de bot de kanalen en rollen opnieuw op te halen.
+-- event_bijwerken: een bewerkt BOTW/SOTW ook in Discord bijwerken (aankondiging en agenda).
+-- 'ai_concept' komt uit de AI-concepten (PR 38) en blijft erin staan.
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));

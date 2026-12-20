@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 import discord
 from discord.ext import commands, tasks
 
+from src.bot.commando import is_staff
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
 from src.services.drop_event_engine import (
@@ -64,21 +65,6 @@ def _tijd(waarde: Any) -> datetime:
 
 MAX_BIJLAGEN = 4
 ERNST = ("⚠️", REACTIE[AFGEKEURD], REACTIE[TWIJFEL], REACTIE["dubbel"], REACTIE[GOEDGEKEURD])
-
-
-def _is_staff(lid: discord.Member, inst: Instellingen) -> bool:
-    """Staff voor drop-events: de gekozen rol (dashboard > Events) of hoger, standaard "Captain" en hoger.
-
-    Wie de server of berichten mag beheren telt altijd mee."""
-    rechten = lid.guild_permissions
-    if rechten.manage_guild or rechten.manage_messages:
-        return True
-    if inst.staff_role_id and any(r.id == inst.staff_role_id for r in lid.roles):
-        return True
-    drempel = lid.guild.get_role(inst.event_staff_vanaf_rol) if inst.event_staff_vanaf_rol else None
-    if drempel is None:
-        drempel = discord.utils.find(lambda r: r.name.strip().lower() == "captain", lid.guild.roles)
-    return drempel is not None and lid.top_role.position >= drempel.position
 
 
 def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
@@ -190,7 +176,7 @@ class DropEvents(commands.Cog):
         if lid is None or lid.bot:
             return
         inst = await self.bot.instellingen()
-        if not _is_staff(lid, inst):
+        if not is_staff(lid, inst):
             return
         rijen = [r for r in await self.bot.repo.drop_inzendingen_van_bericht(str(payload.message_id))
                  if r.get("status") in (TWIJFEL, GOEDGEKEURD, AFGEKEURD)]

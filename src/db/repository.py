@@ -118,6 +118,14 @@ class Repository:
                      .eq("rsn_normalized", rsn_normalized).limit(1).execute())
         return res.data[0] if res.data else None
 
+    async def rsn_kandidaten(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Alle RSN's met koppelstatus en de oude namen, voor het aanvullen in slash-commando's."""
+        accounts = await (self.db.table("member_accounts")
+                          .select("rsn,member_id,members(discord_id,status)").limit(2000).execute())
+        historie = await (self.db.table("rsn_historie").select("member_id,oude_rsn")
+                          .order("gewijzigd_op", desc=True).limit(2000).execute())
+        return accounts.data, historie.data
+
     async def maak_lid(self, velden: dict[str, Any]) -> dict[str, Any]:
         res = await self.db.table("members").insert(velden).execute()
         return res.data[0]
@@ -297,6 +305,12 @@ class Repository:
         """Geplande en lopende BOTW/SOTW-events. Drop-events hebben hun eigen cog (drop_events)."""
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
                      .neq("type", "DROP").order("starts_at").execute())
+        return res.data
+
+    async def alle_open_events(self) -> list[dict[str, Any]]:
+        """Geplande en lopende events van elke soort (ook drop-events), voor lijsten in Discord."""
+        res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
+                     .order("starts_at").execute())
         return res.data
 
     # ------------------------------------------------------------------ drop-events

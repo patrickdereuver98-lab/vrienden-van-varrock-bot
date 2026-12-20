@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { rankTiers } from "@/lib/data";
+import { rankTiers, serverRollen } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
@@ -124,6 +124,19 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
   });
 }
 
+/** Vanaf welke Discord-rol iemand staff is: staff-commando's in Discord en ✅/❌ onder drop-screenshots. */
+export async function slaStaffRolOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const rol = tekst(fd, "rol");
+    if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
+    await zetInstellingen({ event_staff_vanaf_rol: rol || null });
+    const naam = (await serverRollen()).find((r) => r.id === rol)?.naam;
+    await log(`Staff-rol: ${rol ? `${naam ?? rol} en hoger` : "standaard (Captain en hoger)"}`, door, "info",
+      { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } });
+    return ok("Opgeslagen. De bot gebruikt dit meteen.");
+  });
+}
+
 /** De hele rank-ladder in één keer; alleen ranks die echt veranderen worden geschreven. */
 export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
@@ -199,7 +212,7 @@ export async function zetNiveau(_: ActieResultaat, fd: FormData): Promise<ActieR
 }
 
 // ------------------------------------------------------------------ taken
-const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht"];
+const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht", "server_lijsten"];
 
 export async function startOpdracht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   // Taken starten kan vanaf Overzicht en Verbindingen: ververs het hele dashboard.

@@ -94,7 +94,7 @@ class Events(commands.Cog):
         self.ronde.cancel()
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_group(name="event", description="BOTW en SOTW")
+    @commands.hybrid_group(name="event", description="BOTW, SOTW en drop-events")
     async def groep(self, ctx: commands.Context) -> None:
         # Alleen bij prefix-gebruik zonder subcommando (`!event`).
         if ctx.invoked_subcommand is None:
@@ -187,18 +187,26 @@ class Events(commands.Cog):
 
     @groep.command(name="lijst", description="Geplande en lopende events")
     async def lijst(self, ctx: commands.Context) -> None:
-        inst = await self.bot.instellingen()
-        rijen = await self.bot.repo.lopende_events()
-        if not rijen:
+        e = await self.lijst_embed()
+        if e is None:
             await ctx.send("Er staan geen events gepland.", ephemeral=True)
             return
+        await ctx.send(embed=e, ephemeral=True)
+
+    async def lijst_embed(self) -> discord.Embed | None:
+        """Alle geplande en lopende events, ook drop-events (die hebben geen skill of boss)."""
+        inst = await self.bot.instellingen()
+        rijen = await self.bot.repo.alle_open_events()
+        if not rijen:
+            return None
         e = embed("Events")
         for r in rijen[:10]:
             ev = event_uit_rij(r)
-            e.add_field(name=f"[{ev.type}] {ev.title} — {metric_label(ev.metric)}", inline=False,
+            doel = "drop-event, screenshots inleveren" if ev.type == "DROP" else metric_label(ev.metric)
+            e.add_field(name=f"[{ev.type}] {ev.title} — {doel}"[:256], inline=False,
                         value=f"{lokale_tijd_tekst(ev.starts_at, inst.timezone)} t/m "
                               f"{lokale_tijd_tekst(ev.ends_at, inst.timezone)} ({ev.status})")
-        await ctx.send(embed=e, ephemeral=True)
+        return e
 
     @groep.command(name="stand", description="Live stand")
     async def stand(self, ctx: commands.Context, *, event: str) -> None:
@@ -316,6 +324,48 @@ class Events(commands.Cog):
                 await self._bewerk(rij.get(kanaal_sleutel) if kanaal_sleutel else inst.kanaal_voor("events"),
                                    rij[bericht_sleutel], weg, losmaken=True)
         await self.bot.repo.log(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}")
+
+    async def werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
+        """Na een wijziging in het dashboard (titel, tijden, prijzen): het agenda-item en de aankondiging
+        bijwerken. Geen nieuw bericht en geen nieuwe AI-tekst; de live stand volgt bij de volgende update."""
+        ev = event_uit_rij(rij)
+        gedaan: list[str] = []
+        guild = self.bot.guild()
+        if guild and rij.get("discord_event_id"):
+            spec = bouw_spec(ev, inst.timezone)
+            try:
+                se = await guild.fetch_scheduled_event(int(rij["discord_event_id"]))
+                velden: dict = {"name": spec.naam, "description": spec.omschrijving, "end_time": spec.eind,
+                                "location": spec.locatie}
+                if se.status == discord.EventStatus.scheduled:
+                    # Een begonnen agenda-item laat Discord niet meer verzetten; alleen het einde.
+                    velden["start_time"] = max(spec.start, datetime.now(timezone.utc) + timedelta(minutes=2))
+                await se.edit(**velden)
+                gedaan.append("agenda-item")
+            except (discord.HTTPException, ValueError) as fout:
+                await self.bot.log_staff(f"⚠️ Discord-agenda-item van {ev.title} niet bijgewerkt: {fout}", inst,
+                                         niveau="waarschuwing")
+        kanaal_id = inst.kanaal_voor("events")
+        if rij.get("announce_message_id") and kanaal_id:
+            kanaal = await self.bot._kanaal(int(kanaal_id))
+            if isinstance(kanaal, discord.TextChannel | discord.Thread):
+                try:
+                    bericht = await kanaal.fetch_message(int(rij["announce_message_id"]))
+                    e = bericht.embeds[0] if bericht.embeds else embed("")
+                    e.title = f"📣 [{ev.type}] {ev.title}"
+                    e.clear_fields()
+                    e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
+                    e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+                    if ev.prijzen:
+                        e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024],
+                                    inline=False)
+                    await bericht.edit(embed=e)
+                    gedaan.append("aankondiging")
+                except discord.HTTPException as fout:
+                    log.warning("Aankondiging van %s niet bijgewerkt: %s", ev.title, fout)
+        if not gedaan:
+            return "Niets bij te werken in Discord (nog niet aangekondigd)."
+        return f"{ev.title}: {' en '.join(gedaan)} bijgewerkt."
 
     async def _bewerk(self, kanaal_id: int | str | None, bericht_id: str, e: discord.Embed,
                       losmaken: bool = False) -> bool:

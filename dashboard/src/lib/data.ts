@@ -246,6 +246,18 @@ export async function serverRollen(): Promise<ServerRol[]> {
     && typeof (r as ServerRol).id === "string" && typeof (r as ServerRol).naam === "string");
 }
 
+export type ServerKanaal = { id: string; naam: string; categorie: string; positie: number };
+
+/** Tekstkanalen van de clanserver in Discord-volgorde (bij het opstarten, elke 6 uur of via "Lijst vernieuwen"). */
+export async function serverKanalen(): Promise<ServerKanaal[]> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "server_kanalen").maybeSingle();
+  const waarde = (data as { value?: unknown } | null)?.value;
+  if (!Array.isArray(waarde)) return [];
+  return waarde.filter((k): k is ServerKanaal => !!k && typeof k === "object"
+    && typeof (k as ServerKanaal).id === "string" && typeof (k as ServerKanaal).naam === "string")
+    .map((k) => ({ ...k, categorie: typeof k.categorie === "string" ? k.categorie : "" }));
+}
+
 export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[]> {
   return check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
     .order("created_at", { ascending: false }).limit(limiet));
@@ -398,6 +410,27 @@ export function aantalDropTeBeoordelen(): Promise<number> {
 export async function aantalTeBeoordelen(): Promise<number> {
   const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
   return count ?? 0;
+}
+
+/** Drop-screenshots met 🔎, per event (voor "Nu nodig" met een directe link). */
+export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
+  const { data, error } = await db().from("event_inzendingen").select("event_id,events(title)").eq("status", "twijfel").limit(1000);
+  if (error || !data) return [];
+  const per = new Map<string, { id: string; titel: string; aantal: number }>();
+  for (const r of data as unknown as { event_id: string; events: { title: string } | null }[]) {
+    const huidig = per.get(r.event_id) ?? { id: r.event_id, titel: r.events?.title ?? "Drop-event", aantal: 0 };
+    huidig.aantal += 1;
+    per.set(r.event_id, huidig);
+  }
+  return [...per.values()];
+}
+
+/** De bingo met twijfel-screenshots, als het er precies één is (meestal de lopende). */
+export async function bingoMetTwijfel(): Promise<string | null> {
+  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(500);
+  if (error || !data?.length) return null;
+  const ids = new Set((data as { bingo_id: string }[]).map((r) => r.bingo_id));
+  return ids.size === 1 ? [...ids][0] : null;
 }
 
 // ------------------------------------------------------------------ tellers voor "Nu nodig" en het menu

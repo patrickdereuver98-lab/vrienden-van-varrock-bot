@@ -11,10 +11,9 @@ import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Bad
 import { ZijPaneel } from "@/components/ZijPaneel";
 import { annuleerEvent } from "@/lib/acties";
 import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
-import { slaDropStaffOp } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
+import { STATUS_LABELS, doelVan, liveStandUit, prijzenUit } from "@/lib/domein/events";
 import { dropStandUit, gpTekst, regelsUit } from "@/lib/domein/drop";
 import { metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
@@ -34,20 +33,15 @@ type Zoek = {
   start?: string; drop?: string; template?: string;
 };
 
-/** "Drop-event" i.p.v. een boss of skill. */
-function doelVan(e: { type: string; metric: string }): string {
-  return e.type === "DROP" ? "Drop-event" : metricLabel(e.metric);
-}
-
 export default async function EventsPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
-  const [events, inst, concepten, templates, rollen] = await Promise.all([
+  const [events, inst, concepten, templates, dropTwijfel] = await Promise.all([
     data.events(100), data.instellingen(), data.concepten(), p.drop ? data.eventTemplates() : Promise.resolve([]),
-    data.serverRollen(),
+    data.dropTwijfelPerEvent(),
   ]);
-  const staffRol = typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : "";
+  const nakijken = new Map(dropTwijfel.map((d) => [d.id, d.aantal]));
   const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
   const zoek = parseZoek(q, SLEUTELS);
   const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, doelVan(e), e.type])
@@ -72,7 +66,6 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   return (
     <>
       <PaginaKop titel="Events" uitleg="Boss of the Week, Skill of the Week en drop-events (zoals Barrows). De bot kondigt een nieuw BOTW/SOTW binnen een minuut aan; een drop-event start op de starttijd.">
-        <Link href={dropHref} scroll={false} className="knop-secundair"><Plus aria-hidden className="size-4" /> Nieuw drop-event</Link>
         <Link href={nieuwHref} scroll={false} className="knop-primair"><Plus aria-hidden className="size-4" /> Nieuw event</Link>
       </PaginaKop>
       {inst.feature_events === false && (
@@ -88,8 +81,10 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             if (e.type === "DROP") {
               const stand = dropStandUit(e.live_stand);
               const r = regelsUit(e.regels);
+              const open = nakijken.get(e.id) ?? 0;
               return (
                 <Kaart key={e.id} titel={e.title} className="flex flex-col"
+                  actie={open ? <Badge soort="waarschuwing">{open} nakijken</Badge> : undefined}
                   uitleg={`Drop-event · t/m ${toonTijd(e.ends_at, "kort")} · pot ${gpTekst(r.pot_gp)}${r.hoofdprijs_gp ? ` + ${gpTekst(r.hoofdprijs_gp)} hoofdprijs` : ""}`}>
                   {stand.length ? (
                     <ol className="space-y-1 text-sm">
@@ -101,7 +96,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                       ))}
                     </ol>
                   ) : <p className="text-sm text-tekst-2">Nog geen goedgekeurde drops.</p>}
-                  <Link href={`/events/${e.id}`} className="mt-4 text-sm text-goud-licht underline">Inzendingen en nakijken</Link>
+                  <Link href={`/events/${e.id}`} className={open ? "knop-primair mt-4 self-start" : "mt-4 text-sm text-goud-licht underline"}>
+                    {open ? `${open} screenshot${open === 1 ? "" : "s"} nakijken` : "Inzendingen en nakijken"}
+                  </Link>
                 </Kaart>
               );
             }
@@ -196,23 +193,6 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         </Kaart>
       )}
 
-      {tab === "planning" && (
-        <Kaart titel="Staff bij drop-events" className="mt-6"
-          uitleg="Wie deze rol of een hogere heeft, telt als staff: een ✅ of ❌ van hen onder een screenshot is het besluit, en bij 🔎 tagt de bot deze rol. Wie berichten of de server mag beheren, telt altijd mee.">
-          <ActieFormulier actie={slaDropStaffOp} className="flex flex-wrap items-end gap-3">
-            <label className="flex min-w-60 flex-col gap-1 text-hulp text-tekst-2" htmlFor="drop-staff-rol">
-              Staff vanaf rol
-              <select id="drop-staff-rol" name="rol" className="veld" defaultValue={staffRol}>
-                <option value="">Standaard: Captain en hoger</option>
-                {rollen.map((r) => <option key={r.id} value={r.id}>{r.naam}</option>)}
-              </select>
-            </label>
-            <Knop>Opslaan</Knop>
-          </ActieFormulier>
-          {!rollen.length && <p className="mt-2 text-hulp text-tekst-3">De rollenlijst verschijnt zodra de bot hem heeft opgehaald (bij het opstarten en elke 6 uur).</p>}
-        </Kaart>
-      )}
-
       {p.drop && (
         <ZijPaneel titel="Nieuw drop-event" sluitHref={hier}>
           <DropEventFormulier templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
@@ -221,7 +201,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
       {p.nieuw && (
         <ZijPaneel titel="Nieuw event" sluitHref={hier}>
-          <EventFormulier voorstel={{ type: p.soort, metric: p.metric, titel: p.titel, start: p.start }} />
+          <EventFormulier voorstel={{ type: p.soort, metric: p.metric, titel: p.titel, start: p.start }}
+            standaardPrijzen={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"])}
+            dropHref={dropHref} />
         </ZijPaneel>
       )}
     </>

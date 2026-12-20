@@ -17,11 +17,11 @@ export function PaginaKop({ titel, uitleg, children }: { titel: string; uitleg?:
   );
 }
 
-export function Kaart({ titel, uitleg, children, className = "", actie }: {
-  titel?: string; uitleg?: string; children: ReactNode; className?: string; actie?: ReactNode;
+export function Kaart({ titel, uitleg, children, className = "", actie, id }: {
+  titel?: string; uitleg?: string; children: ReactNode; className?: string; actie?: ReactNode; id?: string;
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-paneel-rand bg-paneel p-5 sm:p-6 ${className}`}>
+    <section id={id} className={`min-w-0 scroll-mt-20 rounded-xl border border-paneel-rand bg-paneel p-5 sm:p-6 ${className}`}>
       {(titel || actie) && (
         <div className="mb-5 flex items-start justify-between gap-3">
           <div className="min-w-0">

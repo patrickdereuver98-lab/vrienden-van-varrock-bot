@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schakelaar } from "@/components/ui";
 import { maakDropEvent } from "@/lib/acties-drop";
 import type { EventTemplate } from "@/lib/data";
@@ -53,10 +53,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref }: {
           <label className="label" htmlFor="titel">Titel</label>
           <input id="titel" name="titel" required maxLength={90} defaultValue={t?.titel ?? ""} placeholder="bv. Barrows-event" className="veld" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <DatumTijdVeld id="start" name="start" label="Start (NL-tijd)" required defaultValue={start} />
-          <DatumTijdVeld id="eind" name="eind" label="Einde (NL-tijd)" required defaultValue={eind} />
-        </div>
+        <PeriodeVelden start={start} eind={eind} duren={DUUR_DROP} />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="pot">Prijzenpot</label>
