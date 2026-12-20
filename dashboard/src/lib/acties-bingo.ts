@@ -7,6 +7,7 @@ import { vereisBeheerder } from "@/lib/auth";
 import {
   MAX_GROOTTE, MIN_GROOTTE, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoVakje,
 } from "@/lib/domein/bingo";
+import { bewaarLes } from "@/lib/ai-les";
 import { db } from "@/lib/supabase/admin";
 
 const pad = (id: string) => `/bingo/${id}`;
@@ -282,7 +283,9 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     }).eq("id", id));
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });
     await log(`Bingo-inzending ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.naam ?? "onbekend"})`, door);
-    return ok(goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.");
+    const geleerd = await bewaarLes("bingo", tekst(fd, "les"), goed, door, inz.ai);
+    return ok((goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.")
+      + (geleerd ? " De les is bewaard voor de AI." : ""));
   });
 }
 

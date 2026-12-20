@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from src.services.ai_budget import AiBudget
+from src.services.ai_voorbeelden import Voorbeeld, blok_voor
 from src.services.event_engine import Stand, formatteer_getal
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
@@ -157,6 +158,8 @@ class GeminiWriter:
         self.gelukt = 0
         self.mislukt = 0
         self.laatste_fout: str | None = None
+        # Voorbeelden en lessen van staff (tabel `ai_voorbeelden`); de bot ververst ze geregeld.
+        self.voorbeelden: list[Voorbeeld] = []
         if self._client is None and api_key:
             try:
                 from google import genai
@@ -224,11 +227,15 @@ class GeminiWriter:
         return None
 
     async def lees_afbeelding(self, functie: str, afbeelding: bytes, mime: str, opdracht: str,
-                              max_tokens: int = 400) -> str | None:
+                              max_tokens: int = 400, event_type: str | None = None) -> str | None:
         """Laat Gemini een afbeelding bekijken en JSON teruggeven. None bij geen key, fout of timeout.
 
         Wat er met het antwoord gebeurt, beslist de aanroeper deterministisch (zie bingo_engine).
+        Lessen van staff voor deze functie (`ai_voorbeelden`, soort = functie) gaan mee in de opdracht.
         """
+        lessen = blok_voor(self.voorbeelden, functie, event_type)
+        if lessen:
+            opdracht = f"{opdracht}\n\n{lessen}"
         if self._client is None:
             log.info("AI %s: overgeslagen (geen key)", functie)
             return None
@@ -261,8 +268,11 @@ class GeminiWriter:
 
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
-                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None) -> str:
+                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None,
+                      event_type: str | None = None) -> str:
         """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
+
+        Voorbeelden van staff voor deze soort (en dit event-type) gaan als few-shot mee.
 
         `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
         of een mention); ontbreekt er één, dan gaat de vaste tekst. Zo kan AI nooit
@@ -274,6 +284,9 @@ class GeminiWriter:
         opdracht = vul_in(tekst_of_standaard(f"ai_{soort}", dict(prompts)), dict(waarden), limiet=6000)
         if extra:
             opdracht += "\n" + extra
+        voorbeelden = blok_voor(self.voorbeelden, soort, event_type)
+        if voorbeelden:
+            opdracht += "\n\n" + voorbeelden
         stijl = tekst_of_standaard("ai_stijl", dict(prompts))
         tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
         if tekst is None:
@@ -307,7 +320,8 @@ class GeminiWriter:
         }
         if not f.eindstand:  # tussenstanden staan alleen in het live bericht, zonder AI-tekst
             return fallback_stand(f)
-        return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400)
+        return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400,
+                                  event_type=f.type)
 
     async def schrijf_welkom(self, tekst: str, naam: str, server: str, ai: bool = True,
                              prompts: Mapping[str, str] | None = None) -> str:
@@ -323,4 +337,4 @@ class GeminiWriter:
         extra = ("Wens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, prijzen of "
                  f"regels die hier niet staan): {f.wens[:300]}") if f.wens else None
         return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
-                                  max_tokens=300, extra=extra)
+                                  max_tokens=300, extra=extra, event_type=f.type)

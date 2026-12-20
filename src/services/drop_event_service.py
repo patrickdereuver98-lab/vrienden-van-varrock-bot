@@ -120,7 +120,7 @@ class DropEventService:
             pad = f"events/{event_id}/{inzending_id}.{mime.split('/')[-1]}"
             opgeslagen = await self.repo.upload_screenshot(pad, data, mime)
             antwoord = await self.gemini.lees_afbeelding("drop_event", data, mime, drop_prompt(regels.items),
-                                                         max_tokens=600)
+                                                         max_tokens=600, event_type="DROP")
             lezing = lees_drop_antwoord(antwoord)
             ctx = Context(
                 start=_tijd(event["starts_at"]), eind=_tijd(event["ends_at"]), geplaatst_op=geplaatst_op,

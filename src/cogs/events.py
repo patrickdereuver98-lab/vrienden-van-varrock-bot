@@ -42,7 +42,7 @@ from src.services.event_engine import (
     stand_verversen,
     valideer_event,
 )
-from src.services.gemini_writer import FeitenAankondiging, FeitenStand, stand_tekst
+from src.services.gemini_writer import FeitenAankondiging, FeitenStand, fallback_aankondiging, stand_tekst
 from src.services.instellingen import Instellingen
 from src.services.leaderboard import podium
 from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
@@ -242,13 +242,16 @@ class Events(commands.Cog):
         return kandidaten[0] if len(kandidaten) == 1 else None
 
     # ------------------------------------------------------------------ hulpfuncties
-    async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
-                            ai: bool | None = None) -> discord.Embed:
-        """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
-        tekst = await self.bot.gemini.schrijf_aankondiging(
+    async def _aankondigingstekst(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
+                                  ai: bool | None = None) -> str:
+        """De lopende tekst van een aankondiging; Gemini schrijft hem (als AI-teksten aan staan)."""
+        return await self.bot.gemini.schrijf_aankondiging(
             FeitenAankondiging(ev.type, ev.title, ev.metric, wens),
             ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
         )
+
+    def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str) -> discord.Embed:
+        """Aankondiging als embed: de (AI- of staff)tekst met vaste wiki-link, tijden en prijzen."""
         e = embed(f"📣 [{ev.type}] {ev.title}",
                   f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
@@ -258,10 +261,27 @@ class Events(commands.Cog):
         e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
 
-    async def plaats_bericht(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> discord.Message | None:
-        """Extra eventbericht op verzoek van staff (Discord of dashboard), altijd met AI als dat kan."""
-        e = await self._aankondiging(ev, inst, wens=wens, ai=True)
-        return await self.bot.stuur("events", None, embed=e, instellingen=inst)
+    async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
+                            ai: bool | None = None) -> discord.Embed:
+        """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
+        return self._aankondiging_embed(ev, inst, await self._aankondigingstekst(ev, inst, wens, ai))
+
+    async def schrijf_concept(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> tuple[str, bool]:
+        """Tekst voor een extra eventbericht, als concept voor het dashboard (nog niet plaatsen).
+
+        Geeft ook terug of Gemini hem schreef (False = de vaste tekst, bv. budget op of geen key).
+        """
+        tekst = await self._aankondigingstekst(ev, inst, wens=wens, ai=True)
+        return tekst, tekst != fallback_aankondiging(FeitenAankondiging(ev.type, ev.title, ev.metric, wens))
+
+    async def plaats_bericht(self, ev: EventInfo, wens: str | None, inst: Instellingen,
+                             tekst: str | None = None) -> discord.Message | None:
+        """Extra eventbericht in #events. Met `tekst` (concept dat staff heeft nagekeken) gaat
+        precies die tekst mee; zonder schrijft Gemini hem nu (bv. vanuit Discord)."""
+        if tekst is None:
+            tekst = await self._aankondigingstekst(ev, inst, wens=wens, ai=True)
+        return await self.bot.stuur("events", None, embed=self._aankondiging_embed(ev, inst, tekst),
+                                    instellingen=inst)
 
     async def _maak_discord_event(self, ev: EventInfo, inst: Instellingen) -> int | None:
         guild = self.bot.guild()
@@ -504,7 +524,8 @@ class Events(commands.Cog):
         async def kort(soort_ai: str, waarden: dict, fallback: str, emoji: str,
                        wiki: bool = False) -> discord.Message | None:
             tekst = await self.bot.gemini.schrijf(soort_ai, {"titel": ev.title, "doel": doel, **waarden},
-                                                  fallback, ai=ai, prompts=teksten, max_tokens=150)
+                                                  fallback, ai=ai, prompts=teksten, max_tokens=150,
+                                                  event_type=ev.type)
             tekst = tekst if tekst == fallback else f"{emoji} {tekst}"
             if wiki:  # een uur van tevoren: link naar de wiki voor tips en gear
                 tekst += f"\n📖 Tips en gear: [{doel} op de OSRS Wiki](<{wiki_url(ev.metric)}>)"

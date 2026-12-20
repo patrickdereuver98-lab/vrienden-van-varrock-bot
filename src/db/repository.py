@@ -231,6 +231,26 @@ class Repository:
         res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    # ------------------------------------------------------------------ AI-concepten en voorbeelden
+    async def ai_concept(self, concept_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("ai_concepten").select("*").eq("id", concept_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_ai_concept_bij(self, concept_id: str, velden: dict[str, Any], *,
+                                  alleen_als: str | None = None) -> None:
+        """Concept bijwerken; met `alleen_als` alleen als het nog die status heeft (staff kan het
+        intussen hebben weggegooid of opnieuw hebben gevraagd)."""
+        q = self.db.table("ai_concepten").update({**velden, "bijgewerkt_op": _nu_iso()}).eq("id", concept_id)
+        if alleen_als:
+            q = q.eq("status", alleen_als)
+        await q.execute()
+
+    async def ai_voorbeelden(self) -> list[dict[str, Any]]:
+        """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 300)."""
+        res = await (self.db.table("ai_voorbeelden").select("soort,event_type,situatie,tekst,oordeel,actief,created_at")
+                     .eq("actief", True).order("created_at", desc=True).limit(300).execute())
+        return res.data or []
+
     # ------------------------------------------------------------------ berichten en polls
     async def verzonden_bericht(self, bericht_id: str) -> dict[str, Any] | None:
         res = await self.db.table("verzonden_berichten").select("*").eq("id", bericht_id).limit(1).execute()

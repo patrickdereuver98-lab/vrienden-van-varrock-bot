@@ -1,7 +1,8 @@
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { AiBericht } from "@/components/AiBericht";
 import { ConceptKaart } from "@/components/ConceptKaart";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier } from "@/components/EventFormulier";
@@ -10,10 +11,10 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type BadgeSoort, type Tab } from "@/components/ui";
 import { ZijPaneel } from "@/components/ZijPaneel";
 import { annuleerEvent } from "@/lib/acties";
-import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
 import { slaDropStaffOp } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { openConcept } from "@/lib/domein/ai";
 import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
 import { dropStandUit, gpTekst, regelsUit } from "@/lib/domein/drop";
 import { metricLabel } from "@/lib/domein/osrs";
@@ -49,6 +50,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   ]);
   const staffRol = typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : "";
   const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
+  const aiConcepten = await data.aiConcepten(lopend.filter((e) => e.type !== "DROP").map((e) => e.id));
   const zoek = parseZoek(q, SLEUTELS);
   const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, doelVan(e), e.type])
     && eenVan(zoek.filters.type, e.type)
@@ -113,20 +115,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 {prijzen.length > 0 && (
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
-                <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4">
-                  <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-white">
-                    <Sparkles aria-hidden className="size-4" /> Extra bericht met AI…
-                  </summary>
-                  <ActieFormulier actie={eventBerichtMetAi} className="mt-2 grid gap-3">
-                    <input type="hidden" name="event_id" value={e.id} />
-                    <div>
-                      <label className="label" htmlFor={`ai-wens-${e.id}`}>Wens (optioneel)</label>
-                      <input id={`ai-wens-${e.id}`} name="wens" maxLength={300} className="veld"
-                        placeholder="bv. grappig, noem dat het de laatste dag is" />
-                    </div>
-                    <div><Knop variant="secundair">Schrijven en plaatsen in #events</Knop></div>
-                  </ActieFormulier>
-                </details>
+                <AiBericht eventId={e.id} concept={openConcept(aiConcepten, e.id)} />
               </Kaart>
             );
           })}

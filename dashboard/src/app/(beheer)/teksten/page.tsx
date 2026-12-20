@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AiTrainen } from "@/components/AiTrainen";
 import { TekstEditor } from "@/components/TekstEditor";
 import { LegeStaat, PaginaKop, Tabbladen, kiesTab, type Tab } from "@/components/ui";
 import type { OpgeslagenTekst } from "@/lib/data";
@@ -42,16 +43,30 @@ function Editors({ lijst, opgeslagen, openAlles }: {
 
 export default async function TekstenPagina({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; aangepast?: string }> }) {
   await vereisBeheerder();
-  const [p, opgeslagen] = await Promise.all([searchParams, data.teksten()]);
+  const [p, opgeslagen, voorbeelden] = await Promise.all([searchParams, data.teksten(), data.aiVoorbeelden()]);
   const zoek = (p.q ?? "").trim().toLowerCase();
   const alleenAangepast = p.aangepast === "1";
   const past = (d: TekstDefinitie) => (!alleenAangepast || !!opgeslagen[d.key])
     && (!zoek || [d.titel, d.uitleg, d.key, opgeslagen[d.key]?.inhoud ?? d.standaard].some((t) => t.toLowerCase().includes(zoek)));
-  const tabs: Tab[] = GROEPEN.map((g) => ({
+  const tabs: Tab[] = [...GROEPEN.map((g) => ({
     sleutel: g.groep, label: g.titel,
     teller: zoek || alleenAangepast ? DEFINITIES.filter((d) => d.groep === g.groep && past(d)).length : undefined,
-  }));
+  })), { sleutel: "trainen", label: "AI trainen", teller: voorbeelden.filter((v) => v.actief).length }];
   const tab = kiesTab(tabs, p.tab);
+  if (tab === "trainen") {
+    return (
+      <>
+        <PaginaKop titel="Teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
+        <Tabbladen tabs={tabs} actief={tab} basis="/teksten" label="Soort teksten" />
+        <p className="mb-4 max-w-3xl text-sm text-tekst-2">
+          Leer de AI hoe jullie het willen. Bij elke opdracht krijgt Gemini de nieuwste voorbeelden voor die soort mee
+          (eerst die van hetzelfde soort event), en bij screenshots de lessen van de staff. Het model zelf verandert niet:
+          zet je een voorbeeld uit, dan is het meteen weer weg. Aanpassingen op een AI-concept bij Events komen hier vanzelf bij.
+        </p>
+        <AiTrainen voorbeelden={voorbeelden} />
+      </>
+    );
+  }
   const groep = GROEPEN.find((g) => g.groep === tab)!;
   const lijst = DEFINITIES.filter((d) => d.groep === tab && past(d));
   const extra = Object.fromEntries(Object.entries({ q: p.q, aangepast: p.aangepast }).filter(([, v]) => v)) as Record<string, string>;
