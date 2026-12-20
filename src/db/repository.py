@@ -245,6 +245,13 @@ class Repository:
             q = q.eq("status", alleen_als)
         await q.execute()
 
+    async def herstel_hangende_concepten(self) -> None:
+        """Na een herstart: concepten die op 'schrijven' of 'plaatsen' bleven hangen terug naar 'klaar'."""
+        await self.db.table("ai_concepten").update({
+            "status": "klaar", "fout": "Onderbroken door een herstart van de bot. Kijk de tekst na en probeer opnieuw.",
+            "bijgewerkt_op": _nu_iso(),
+        }).in_("status", ["schrijven", "plaatsen"]).execute()
+
     async def ai_voorbeelden(self) -> list[dict[str, Any]]:
         """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 300)."""
         res = await (self.db.table("ai_voorbeelden").select("soort,event_type,situatie,tekst,oordeel,actief,created_at")

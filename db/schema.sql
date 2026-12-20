@@ -897,6 +897,9 @@ create table if not exists public.ai_concepten (
   bijgewerkt_op   timestamptz not null default now()
 );
 create index if not exists ai_concepten_event_idx on public.ai_concepten (event_id, created_at desc);
+-- Eén lopend concept per event (twee klikken tegelijk geven geen twee Gemini-aanroepen).
+create unique index if not exists ai_concepten_lopend_uq on public.ai_concepten (event_id)
+  where status in ('schrijven', 'klaar', 'plaatsen');
 alter table public.ai_concepten enable row level security;
 
 -- Voorbeelden en lessen die als few-shot in de Gemini-opdracht gaan (geen echte modeltraining).

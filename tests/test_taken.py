@@ -96,7 +96,7 @@ def maak_taken(repo, progressie=None, stuur_resultaat=None):
     taken = Taken.__new__(Taken)  # zonder de lus te starten
     taken.bot = bot
     taken._hersteld = False
-    taken._voorbeelden_op = 0.0
+    taken._voorbeelden_op = None
     return taken
 
 

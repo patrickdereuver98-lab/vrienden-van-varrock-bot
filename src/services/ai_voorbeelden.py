@@ -83,6 +83,7 @@ def herkenning_blok(voorbeelden: Sequence[Voorbeeld]) -> str | None:
         label = {"goed": "Wél goed", "fout": "Níet goed"}.get(v.oordeel or "", "Let op")
         situatie = f" Situatie: {_kort(v.situatie)[:300]}." if v.situatie else ""
         regels.append(f"- {label}:{situatie} {_kort(v.tekst)[:400]}")
+    regels.append("Antwoord daarna gewoon in het gevraagde JSON-formaat, zonder extra tekst.")
     return "\n".join(regels)
 
 

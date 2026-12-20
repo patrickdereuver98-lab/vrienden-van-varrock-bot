@@ -14,7 +14,7 @@ import { annuleerEvent } from "@/lib/acties";
 import { slaDropStaffOp } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { openConcept } from "@/lib/domein/ai";
+import { conceptHangt, openConcept } from "@/lib/domein/ai";
 import { STATUS_LABELS, liveStandUit, prijzenUit } from "@/lib/domein/events";
 import { dropStandUit, gpTekst, regelsUit } from "@/lib/domein/drop";
 import { metricLabel } from "@/lib/domein/osrs";
@@ -115,7 +115,8 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 {prijzen.length > 0 && (
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
-                <AiBericht eventId={e.id} concept={openConcept(aiConcepten, e.id)} />
+                <AiBericht eventId={e.id} concept={openConcept(aiConcepten, e.id)}
+                  hangt={conceptHangt(openConcept(aiConcepten, e.id))} />
               </Kaart>
             );
           })}

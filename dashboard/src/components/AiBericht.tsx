@@ -9,7 +9,11 @@ import type { AiConcept } from "@/lib/domein/ai";
  * Extra eventbericht met AI: eerst een concept dat staff kan aanpassen, pas daarna naar #events.
  * Een aangepaste tekst wordt (als het vinkje aan staat) een voorbeeld waar de AI van leert.
  */
-export function AiBericht({ eventId, concept }: { eventId: string; concept: AiConcept | null }) {
+export function AiBericht({ eventId, concept, hangt }: {
+  eventId: string; concept: AiConcept | null;
+  /** Het concept staat al minstens 5 minuten op schrijven/plaatsen: laat staff het weggooien. */
+  hangt: boolean;
+}) {
   const bezig = concept?.status === "schrijven" || concept?.status === "plaatsen";
   return (
     <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4" open={!!concept}>
@@ -29,6 +33,16 @@ export function AiBericht({ eventId, concept }: { eventId: string; concept: AiCo
         <p role="status" className="mt-2 flex items-center gap-2 text-sm text-tekst-2">
           <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> De bot plaatst het bericht in #events…
         </p>
+      )}
+
+      {bezig && hangt && concept && (
+        <div className="mt-2 grid gap-2">
+          <p className="text-sm text-let-op">Dit duurt langer dan normaal. Staat de bot aan (zie Verbindingen)? Je kunt het concept weggooien en opnieuw vragen.</p>
+          <ActieFormulier actie={gooiConceptWeg} stil>
+            <input type="hidden" name="id" value={concept.id} />
+            <Knop variant="secundair" klein>Weggooien</Knop>
+          </ActieFormulier>
+        </div>
       )}
 
       {concept?.status === "geplaatst" && (

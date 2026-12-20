@@ -53,7 +53,12 @@ export function controleerVoorbeeld(v: { soort: string; event_type: string; teks
 /** Heeft staff de AI-tekst echt aangepast (meer dan witruimte)? Dan wordt het een voorbeeld. */
 export function isCorrectie(aiTekst: string | null | undefined, tekst: string | null | undefined): boolean {
   const schoon = (t: string | null | undefined) => (t ?? "").split(/\s+/).filter(Boolean).join(" ");
-  return !!schoon(tekst) && schoon(aiTekst) !== schoon(tekst);
+  return !!schoon(aiTekst) && !!schoon(tekst) && schoon(aiTekst) !== schoon(tekst);
+}
+
+/** Staat een concept al 5 minuten op schrijven of plaatsen? Dan hangt het (bot uit of herstart). */
+export function conceptHangt(c: AiConcept | null, nu = Date.now()): boolean {
+  return !!c && ["schrijven", "plaatsen"].includes(c.status) && nu - Date.parse(c.bijgewerkt_op) >= 5 * 60_000;
 }
 
 /**

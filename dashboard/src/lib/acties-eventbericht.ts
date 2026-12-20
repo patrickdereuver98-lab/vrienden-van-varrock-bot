@@ -6,6 +6,20 @@ import { db } from "@/lib/supabase/admin";
 
 // Extra eventbericht met AI: de bot schrijft eerst een concept, staff past het aan en plaatst het pas daarna.
 
+/** Een concept dat zo lang op schrijven/plaatsen staat, hangt (bot herstart of storing): mag weg. */
+const HANGT_NA_MS = 5 * 60_000;
+
+/** Weggooien mag bij schrijven/klaar, en bij plaatsen als het al 5 minuten hangt. */
+async function gooiWeg(filter: { id?: string; eventId?: string }) {
+  const nu = new Date();
+  const oud = new Date(nu.getTime() - HANGT_NA_MS).toISOString();
+  let q = db().from("ai_concepten").update({ status: "weggegooid", bijgewerkt_op: nu.toISOString() })
+    .or(`status.in.(schrijven,klaar),and(status.eq.plaatsen,bijgewerkt_op.lt.${oud})`);
+  if (filter.id) q = q.eq("id", filter.id);
+  if (filter.eventId) q = q.eq("event_id", filter.eventId);
+  await schrijf(q);
+}
+
 async function lopendEvent(eventId: string) {
   const { data: ev } = await db().from("events").select("id,type,status").eq("id", eventId).maybeSingle();
   return ev && ["gepland", "actief"].includes(ev.status) ? ev : null;
@@ -16,13 +30,17 @@ export async function vraagConcept(_: ActieResultaat, fd: FormData): Promise<Act
   return beveiligd("/events", async (door) => {
     const eventId = tekst(fd, "event_id");
     const wens = tekst(fd, "wens").slice(0, 300);
-    if (!eventId || !(await lopendEvent(eventId))) return fout("Dat event is niet (meer) gepland of bezig.");
-    // Eén lopend concept per event: een nieuwe vraag vervangt het vorige concept.
-    await schrijf(db().from("ai_concepten").update({ status: "weggegooid", bijgewerkt_op: new Date().toISOString() })
-      .eq("event_id", eventId).in("status", ["schrijven", "klaar"]));
-    const [concept] = await schrijf<{ id: string }[]>(db().from("ai_concepten").insert({
+    const ev = eventId ? await lopendEvent(eventId) : null;
+    if (!ev) return fout("Dat event is niet (meer) gepland of bezig.");
+    if (ev.type === "DROP") return fout("Een drop-event heeft zijn eigen berichten.");
+    // Eén lopend concept per event (unieke index): een nieuwe vraag vervangt het vorige concept.
+    await gooiWeg({ eventId });
+    const { data: nieuw, error } = await db().from("ai_concepten").insert({
       event_id: eventId, wens: wens || null, aangevraagd_door: door,
-    }).select("id"));
+    }).select("id");
+    if (error?.code === "23505") return fout("Er wordt al een bericht voor dit event geschreven of geplaatst. Wacht even.");
+    if (error || !nieuw?.length) throw new Error(`Opslaan mislukt: ${error?.message ?? "geen rij"}`);
+    const concept = nieuw[0] as { id: string };
     await schrijf(db().from("bot_opdrachten").insert({
       soort: "ai_concept", aangevraagd_door: door, payload: { concept_id: concept.id },
     }));
@@ -49,11 +67,13 @@ export async function plaatsConcept(_: ActieResultaat, fd: FormData): Promise<Ac
     await schrijf(db().from("bot_opdrachten").insert({
       soort: "event_bericht", aangevraagd_door: door, payload: { concept_id: id },
     }));
-    const geleerd = fd.get("leren") === "ja" && isCorrectie(c.ai_tekst, nieuweTekst);
+    let geleerd = fd.get("leren") === "ja" && isCorrectie(c.ai_tekst, nieuweTekst);
     if (geleerd) {
-      await schrijf(db().from("ai_voorbeelden").insert({
+      // Het bericht staat al klaar om te plaatsen: een mislukt voorbeeld mag dat niet als fout tonen.
+      const { error } = await db().from("ai_voorbeelden").insert({
         soort: "aankondiging", event_type: ev.type, situatie: c.wens, tekst: nieuweTekst, bron: "correctie", door,
-      }));
+      });
+      if (error) { console.error("AI-voorbeeld niet opgeslagen:", error.message); geleerd = false; }
     }
     await log("AI-eventbericht goedgekeurd om te plaatsen", door, "info", {
       actie: "ai.concept_plaatsen", details: { aangepast: isCorrectie(c.ai_tekst, nieuweTekst), voorbeeld: geleerd },
@@ -64,8 +84,9 @@ export async function plaatsConcept(_: ActieResultaat, fd: FormData): Promise<Ac
 
 export async function gooiConceptWeg(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/events", async () => {
-    await schrijf(db().from("ai_concepten").update({ status: "weggegooid", bijgewerkt_op: new Date().toISOString() })
-      .eq("id", tekst(fd, "id")).in("status", ["schrijven", "klaar"]));
+    const id = tekst(fd, "id");
+    if (!id) return fout("Concept niet gevonden.");
+    await gooiWeg({ id });
     return ok("Concept weggegooid.");
   });
 }
@@ -92,6 +113,7 @@ export async function wijzigVoorbeeld(_: ActieResultaat, fd: FormData): Promise<
   return beveiligd("/teksten", async (door) => {
     const id = tekst(fd, "id");
     const actie = tekst(fd, "actie");
+    if (!id || !["aan", "uit", "verwijder"].includes(actie)) return fout("Onbekende actie.");
     if (actie === "verwijder") {
       await schrijf(db().from("ai_voorbeelden").delete().eq("id", id));
       await log("AI-voorbeeld verwijderd", door, "info", { actie: "ai.voorbeeld" });

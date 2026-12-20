@@ -42,7 +42,7 @@ class Taken(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
         self._hersteld = False
-        self._voorbeelden_op = 0.0
+        self._voorbeelden_op: float | None = None
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -53,6 +53,10 @@ class Taken(commands.Cog):
         try:
             if not self._hersteld:
                 await self.bot.repo.herstel_hangende_opdrachten()
+                try:
+                    await self.bot.repo.herstel_hangende_concepten()
+                except Exception as fout:  # tabel nog niet gemigreerd: niet de hele ronde laten vallen
+                    log.warning("Concepten herstellen mislukt: %s", type(fout).__name__)
                 self._hersteld = True
             await self._hartslag()
             await self.bot.bewaar_ai_gebruik()
@@ -71,7 +75,8 @@ class Taken(commands.Cog):
 
     async def _ververs_voorbeelden(self, nu: bool = False) -> None:
         """Voorbeelden en lessen van staff naar de Gemini-writer (elke 2 minuten, of meteen)."""
-        if not nu and time.monotonic() - self._voorbeelden_op < VOORBEELDEN_VERVERSEN:
+        vorige = self._voorbeelden_op
+        if not nu and vorige is not None and time.monotonic() - vorige < VOORBEELDEN_VERVERSEN:
             return
         self._voorbeelden_op = time.monotonic()
         try:
@@ -171,17 +176,19 @@ class Taken(commands.Cog):
             return "Concept was al geplaatst of weggegooid."
         tekst = str(concept.get("tekst") or "").strip()
         if not tekst:
-            await self.bot.repo.werk_ai_concept_bij(concept_id, {"status": "klaar", "fout": "De tekst is leeg."})
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {"status": "klaar", "fout": "De tekst is leeg."},
+                                                    alleen_als="plaatsen")
             raise RuntimeError("de tekst is leeg")
         try:
             bericht = await self._events().plaats_bericht(event_uit_rij(rij), None, inst, tekst=tekst)
         except Exception as fout:
+            # Alleen terug naar 'klaar' als er zeker niets in Discord kwam (anders dubbel plaatsen).
             await self.bot.repo.werk_ai_concept_bij(concept_id, {
-                "status": "klaar", "fout": f"Plaatsen mislukte: {fout}"[:300]})
+                "status": "klaar", "fout": f"Plaatsen mislukte: {fout}"[:300]}, alleen_als="plaatsen")
             raise
         if bericht is None:
             await self.bot.repo.werk_ai_concept_bij(concept_id, {
-                "status": "klaar", "fout": "Geen kanaal ingesteld (in testmodus: #test)."})
+                "status": "klaar", "fout": "Geen kanaal ingesteld (in testmodus: #test)."}, alleen_als="plaatsen")
             raise RuntimeError("geen kanaal ingesteld (in testmodus: #test)")
         await self.bot.repo.werk_ai_concept_bij(concept_id, {
             "status": "geplaatst", "bericht_id": str(bericht.id), "fout": None})

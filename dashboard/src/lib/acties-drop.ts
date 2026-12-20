@@ -3,7 +3,7 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropEvent } from "@/lib/domein/drop";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
-import { bewaarLes } from "@/lib/ai-les";
+import { bewaarLes, lesMelding } from "@/lib/ai-les";
 import { db } from "@/lib/supabase/admin";
 
 // Drop-events (bv. het Barrows-event): plannen vanuit een template en screenshots nakijken.
@@ -81,7 +81,7 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
   return beveiligd(`/events/${eventId}`, async (door) => {
     const id = tekst(fd, "id");
     const [{ data: inz }, { data: event }] = await Promise.all([
-      db().from("event_inzendingen").select("id,status,naam,rsn,ai").eq("id", id).eq("event_id", eventId).maybeSingle(),
+      db().from("event_inzendingen").select("id,status,naam,rsn").eq("id", id).eq("event_id", eventId).maybeSingle(),
       db().from("events").select("regels,status").eq("id", eventId).maybeSingle(),
     ]);
     if (!inz || !event) return fout("Inzending niet gevonden.");
@@ -106,8 +106,8 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
     }
     await log(`Drop-screenshot ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.rsn ?? inz.naam ?? "onbekend"})`, door,
       "info", { actie: "drop.nakijken" });
-    const geleerd = await bewaarLes("drop_event", tekst(fd, "les"), goed, door, inz.ai, "DROP");
+    const les = await bewaarLes("drop_event", tekst(fd, "les"), goed, door, "DROP");
     return ok((goed ? "Goedgekeurd. De bot past de reactie en de stand binnen een minuut aan."
-      : "Afgekeurd. De bot zet de reden binnen een minuut onder de screenshot.") + (geleerd ? " De les is bewaard voor de AI." : ""));
+      : "Afgekeurd. De bot zet de reden binnen een minuut onder de screenshot.") + lesMelding[les]);
   });
 }
