@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import io
 import logging
+import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -24,7 +25,7 @@ from discord.ext import commands, tasks
 
 from src.bot.commando import staff
 from src.bot.vvv_bot import VvvBot, embed
-from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team
+from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team, team_suggesties
 from src.services.bingo_kaart import MiniKaart, teken_overzicht
 from src.services.bingo_scorebord import (
     eindstand,
@@ -78,6 +79,8 @@ class Bingo(commands.Cog):
         self.bot = bot
         self.service = BingoService(bot.repo, bot.gemini, WikiIconen(bot.config.wom_user_agent))
         self._slot = asyncio.Lock()  # één screenshot tegelijk: geen dubbele afvinkingen
+        self._teamnamen: list[str] = []
+        self._teamnamen_tijd = 0.0
         self._bord_slot = asyncio.Lock()  # nooit twee scoreborden tegelijk plaatsen
         self._sleutels: dict[str, str] = {}  # bingo-id → stand die nu op het scorebord staat
         self.ververs.start()
@@ -353,6 +356,25 @@ class Bingo(commands.Cog):
         if lid_id not in doel.leden:
             await self.bot.repo.zet_teamleden(doel.id, [*doel.leden, lid_id])
         await ctx.send(f"{lid.display_name} zit nu in team {doel.naam}.", allowed_mentions=GEEN_MENTIONS)
+
+    async def _team_keuzes(self, huidig: str) -> list[discord.app_commands.Choice[str]]:
+        """Teamnamen van de lopende bingo; hooguit één keer per minuut uit de database."""
+        if time.monotonic() - self._teamnamen_tijd > 60:
+            try:
+                self._teamnamen = await self.bot.repo.actieve_teamnamen()
+                self._teamnamen_tijd = time.monotonic()
+            except Exception:  # noqa: BLE001 - aanvullen mag nooit een fout tonen
+                return []
+        return [discord.app_commands.Choice(name=n[:100], value=n[:100])
+                for n in team_suggesties(self._teamnamen, huidig)]
+
+    @bingo.autocomplete("team")
+    async def _bingo_team(self, interaction: discord.Interaction, huidig: str):
+        return await self._team_keuzes(huidig)
+
+    @team.autocomplete("teamnaam")
+    async def _team_teamnaam(self, interaction: discord.Interaction, huidig: str):
+        return await self._team_keuzes(huidig)
 
 
 async def setup(bot: VvvBot) -> None:

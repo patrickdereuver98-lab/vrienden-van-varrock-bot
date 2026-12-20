@@ -374,6 +374,14 @@ class Repository:
         res = await self.db.table("bingos").select("*").eq("status", "actief").limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def actieve_teamnamen(self) -> list[str]:
+        """Teamnamen van de lopende bingo (voor het aanvullen in /bingo)."""
+        bingo = await self.actieve_bingo()
+        if not bingo:
+            return []
+        res = await self.db.table("bingo_teams").select("naam").eq("bingo_id", bingo["id"]).order("naam").execute()
+        return [r["naam"] for r in res.data]
+
     async def bingo(self, bingo_id: str) -> dict[str, Any] | None:
         res = await self.db.table("bingos").select("*").eq("id", bingo_id).limit(1).execute()
         return res.data[0] if res.data else None

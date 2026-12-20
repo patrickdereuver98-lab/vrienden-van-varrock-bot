@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { LOG_PERIODES, detailRegels, periodeSinds } from "@/lib/domein/logboek";
 import { toonTijd } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
@@ -10,21 +12,33 @@ import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek
 export const metadata: Metadata = { title: "Logboek" };
 
 const FILTERS = ["niveau", "bron", "wie"];
+const STAP = 300;
+const MAX = 3000;
+/** Leesbare namen voor velden in de details (de rest: underscores worden spaties). */
+const VELDEN: Record<string, string> = {
+  current_rank: "rank", joined_clan_at: "join-datum", manual_override: "rank vast", niveau_override: "niveau",
+  event_staff_vanaf_rol: "staff-rol", member_id: "lid",
+};
+
+type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string };
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
-export default async function LogboekPagina({ searchParams }: { searchParams: Promise<{ q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string }> }) {
+export default async function LogboekPagina({ searchParams }: { searchParams: Promise<Params> }) {
   await vereisBeheerder();
   const p = await searchParams;
   // Oude links met ?niveau= en ?zoek= blijven werken.
-  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron, wie: p.wie })
+  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron, wie: p.wie, periode: p.periode })
     .filter(([, v]) => v)) as Record<string, string>;
+  const aantal = Math.min(MAX, Math.max(STAP, Math.round(Number(p.aantal) / STAP) * STAP || STAP));
   const zoek = parseZoek(zoekUitParams(waarden, FILTERS), FILTERS);
   const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
   const [bronnen, personen] = await Promise.all([data.logBronnen(), data.logPersonen()]);
   // Eén persoon gekozen: dan filtert de database, zodat je ook oudere acties van die persoon ziet.
   const gekozen = zoek.filters.wie?.length === 1 ? zoek.filters.wie[0] : null;
   const wie = gekozen ? personen.find((p) => normaliseer(p) === gekozen) : undefined;
-  const opgehaald = await data.logboek(300, niveau, zoek.tekst.join(" ") || undefined, wie);
+  const opgehaald = await data.logboek(aantal, niveau, zoek.tekst.join(" ") || undefined, wie, periodeSinds(p.periode));
+  const meer = opgehaald.length === aantal && aantal < MAX
+    ? `/logboek?${new URLSearchParams({ ...waarden, aantal: String(aantal + STAP) })}` : null;
   const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron) && eenVan(zoek.filters.wie, r.door ?? ""));
   return (
     <>
@@ -35,6 +49,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
             { waarde: "fout", label: "Fouten" }, { waarde: "waarschuwing", label: "Waarschuwingen" }, { waarde: "info", label: "Info" }] },
           { naam: "bron", label: "Bron", opties: bronnen.map((b) => ({ waarde: b, label: b })) },
           { naam: "wie", label: "Wie", opties: personen.map((p) => ({ waarde: p, label: p })) },
+          { naam: "periode", label: "Periode", opties: Object.entries(LOG_PERIODES).map(([k, v]) => ({ waarde: k, label: v.label })) },
         ]} />
       <Kaart>
         <Tabel koppen={["Wanneer", "Wie", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}
@@ -45,10 +60,26 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
               <td className="whitespace-nowrap">{r.door ?? <span className="text-tekst-3">{r.bron === "bot" ? "bot" : "—"}</span>}</td>
               <td><Badge soort={NIVEAUS[r.niveau]}>{r.niveau}</Badge></td>
               <td className="text-tekst-2">{r.bron}</td>
-              <td className="whitespace-pre-wrap">{r.bericht}</td>
+              <td className="whitespace-pre-wrap">
+                {r.bericht}
+                {r.details && Object.keys(r.details).length > 0 && (
+                  <details className="mt-1 text-hulp text-tekst-3">
+                    <summary className="cursor-pointer hover:text-white">Details</summary>
+                    <ul className="mt-1 space-y-0.5">{detailRegels(r.details, VELDEN).map((d, i) => <li key={i}>{d}</li>)}</ul>
+                  </details>
+                )}
+              </td>
             </tr>
           ))}
         </Tabel>
+        {meer && (
+          <div className="mt-4 text-center">
+            <Link href={meer} scroll={false} className="knop-secundair">Meer laden</Link>
+          </div>
+        )}
+        {!meer && opgehaald.length >= MAX && (
+          <p className="mt-4 text-center text-hulp text-tekst-3">Je ziet de nieuwste {MAX} regels. Kies een periode of zoek om verder terug te kijken.</p>
+        )}
       </Kaart>
     </>
   );

@@ -27,6 +27,32 @@ export function wijzigingTekst(w: Wijzigingen, labels: Record<string, string> = 
   return Object.entries(w).map(([veld, { van, naar }]) => `${labels[veld] ?? veld}: ${toon(van)} → ${toon(naar)}`).join(", ");
 }
 
+/** Periodefilter van het logboek → vanaf welk moment (ISO), of null voor alles. */
+export const LOG_PERIODES: Record<string, { label: string; dagen: number }> = {
+  vandaag: { label: "Laatste 24 uur", dagen: 1 }, week: { label: "Laatste 7 dagen", dagen: 7 },
+  maand: { label: "Laatste 30 dagen", dagen: 30 }, kwartaal: { label: "Laatste 90 dagen", dagen: 90 },
+};
+export function periodeSinds(periode: string | undefined, nu: Date = new Date()): string | null {
+  const p = periode ? LOG_PERIODES[periode] : undefined;
+  return p ? new Date(nu.getTime() - p.dagen * 86_400_000).toISOString() : null;
+}
+
+/**
+ * Details van een logregel als leesbare regels. Wijzigingen ({van, naar}) als "veld: oud → nieuw",
+ * andere waarden als "veld: waarde".
+ */
+export function detailRegels(details: Record<string, unknown> | null | undefined, labels: Record<string, string> = {}): string[] {
+  if (!details) return [];
+  return Object.entries(details).map(([veld, w]) => {
+    const naam = labels[veld] ?? veld.replace(/_/g, " ");
+    if (w && typeof w === "object" && !Array.isArray(w) && ("van" in w || "naar" in w)) {
+      const { van, naar } = w as Wijziging;
+      return "van" in w ? `${naam}: ${toon(van)} → ${toon(naar)}` : `${naam}: ${toon(naar)}`;
+    }
+    return `${naam}: ${toon(w)}`;
+  });
+}
+
 /**
  * Is dit een fout van het systeem (database, bug) en niet van de invoer?
  * Validatie gooit een gewone `Error` met een uitleg voor de gebruiker; die hoort niet als storing

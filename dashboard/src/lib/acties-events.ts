@@ -63,6 +63,28 @@ export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promi
   });
 }
 
+/** Meerdere prijzen tegelijk als uitgekeerd markeren. Elke keuze is "event_id|rsn_normalized". */
+export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/winnaars", async (door) => {
+    const keuzes = [...new Set(fd.getAll("prijs").map(String))]
+      .map((k) => k.split("|"))
+      .filter((d): d is [string, string] => d.length === 2 && /^[0-9a-f-]{36}$/i.test(d[0]) && !!d[1] && d[1].length <= 40)
+      .slice(0, 200);
+    if (!keuzes.length) return fout("Vink eerst minstens één prijs aan.");
+    const namen: string[] = [];
+    for (const [eventId, rsn] of keuzes) {
+      const rijen = await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
+        .update({ prijs_uitgekeerd: true }).eq("event_id", eventId).eq("rsn_normalized", rsn)
+        .eq("prijs_uitgekeerd", false).select("rsn,prijs"));
+      for (const r of rijen ?? []) namen.push(`${r.prijs ?? "?"} aan ${r.rsn}`);
+    }
+    if (!namen.length) return fout("Deze prijzen waren al uitgekeerd.");
+    await log(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} uitgekeerd: ${namen.join(", ")}`, door, "info",
+      { actie: "prijzen.uitgekeerd" });
+    return ok(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} gemarkeerd als uitgekeerd.`);
+  });
+}
+
 export async function slaEventInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
     const waarden = {

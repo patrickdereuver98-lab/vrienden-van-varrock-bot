@@ -104,8 +104,13 @@ function metLabels(knopen: ReactNode, koppen: string[]): ReactNode {
 }
 
 /** Tabel die op brede schermen een gewone tabel is en op een telefoon per rij een kaartje wordt. */
-export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen." }: {
+/** Sorteerbare kolom: waar een klik heen gaat en of hij nu de sortering bepaalt. */
+export type KolomSortering = { href: string; actief: "oplopend" | "aflopend" | null };
+
+export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
+  /** Per kop (zelfde tekst als in `koppen`) een link om op die kolom te sorteren. */
+  sorteer?: Record<string, KolomSortering>;
 }) {
   if (leeg) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
@@ -113,11 +118,21 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
       <table role="table" className="tabel-stapel w-full text-left text-sm tabular-nums">
         <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr role="row">
-            {koppen.map((k, i) => (
-              <th key={`${k}-${i}`} scope="col" role="columnheader" className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
-                {k || <span className="sr-only">Acties</span>}
-              </th>
-            ))}
+            {koppen.map((k, i) => {
+              const s = sorteer?.[k];
+              return (
+                <th key={`${k}-${i}`} scope="col" role="columnheader"
+                  aria-sort={s?.actief === "oplopend" ? "ascending" : s?.actief === "aflopend" ? "descending" : undefined}
+                  className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
+                  {s ? (
+                    <Link href={s.href} scroll={false} className={`inline-flex items-center gap-1 hover:text-white ${s.actief ? "text-goud-licht" : ""}`}>
+                      {k}
+                      <span aria-hidden className="text-[0.625rem]">{s.actief === "oplopend" ? "▲" : s.actief === "aflopend" ? "▼" : "↕"}</span>
+                    </Link>
+                  ) : k || <span className="sr-only">Acties</span>}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody role="rowgroup" className="divide-y divide-paneel-rand/70 [&_td]:px-3 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 sm:[&_td:first-child]:pl-6 sm:[&_td:last-child]:pr-6 [&_tr]:transition-colors [&_tr:hover]:bg-white/[0.02]">

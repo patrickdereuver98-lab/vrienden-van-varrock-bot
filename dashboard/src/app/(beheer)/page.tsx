@@ -56,9 +56,10 @@ export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen] = await Promise.all([
+  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen, bingo] = await Promise.all([
     laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
     data.naamwijzigingen(14, 4).catch(() => []), // tabel bestaat pas na de migratie
+    data.lopendeBingo().catch(() => null),
   ]);
 
   const vandaag = vandaagLokaal();
@@ -146,6 +147,23 @@ export default async function OverzichtPagina() {
           </Kaart>
 
           <Kaart titel="Events" className="flex flex-col" actie={<KaartLink href="/events">Alle events</KaartLink>}>
+            {bingo && (
+              <Link href={`/bingo/${bingo.id}`}
+                className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-goud/30 bg-goud/[0.05] px-3 py-2.5 hover:border-goud/60">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge soort="goud">BINGO</Badge>
+                    <span className="truncate font-medium text-white">{bingo.titel}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-hulp text-tekst-3">
+                    {bingo.koploper
+                      ? `${bingo.koploper} staat voor · ${bingo.vakjes}/${bingo.totaal} vakjes${bingo.lijnen ? ` · ${bingo.lijnen} lijn${bingo.lijnen === 1 ? "" : "en"}` : ""}`
+                      : `${bingo.teams} team${bingo.teams === 1 ? "" : "s"} · nog geen vakjes af`}
+                  </div>
+                </div>
+                <Badge soort="goed">{STATUS_LABELS.actief}</Badge>
+              </Link>
+            )}
             {komendeEvents.length ? (
               <ul className="divide-y divide-paneel-rand/60">
                 {komendeEvents.slice(0, 4).map((e) => (
@@ -163,7 +181,7 @@ export default async function OverzichtPagina() {
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : !bingo && (
               <LegeStaat>Geen events gepland.</LegeStaat>
             )}
             <div className="mt-auto flex flex-wrap gap-2 pt-4">

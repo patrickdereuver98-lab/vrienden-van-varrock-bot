@@ -13,6 +13,7 @@ import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 import { volgendeRankup } from "@/lib/domein/ranks";
+import { leesSortering, sorteerOp, volgendeSortering } from "@/lib/domein/sorteren";
 import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -24,7 +25,17 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; bewerk?: string; tab?: string };
+type Zoek = {
+  q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; bewerk?: string;
+  tab?: string; sort?: string;
+};
+
+/** Kolom → sorteersleutel. Diensttijd en join-datum zijn dezelfde volgorde, andersom. */
+const SORTEER_KOLOM: Record<string, { sleutel: string; eerstAflopend?: boolean }> = {
+  RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveau", eerstAflopend: true }, Rank: { sleutel: "rank", eerstAflopend: true },
+  "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgende" },
+};
+const MAX_RIJEN = 500;
 
 const SLEUTELS = ["rank", "status", "discord", "dagen", "vast", "niveau"] as const;
 const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "namen", label: "Naamwijzigingen" }];
@@ -63,10 +74,25 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       && (discord == null || Boolean(l.discord_id) === discord)
       && (vast == null || Boolean(l.manual_override) === vast)
       && eenVan(f.niveau, niveaus.get(l.id)?.niveau ?? "")
-      && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))))
-    .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? "", "nl"));
+      && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))));
+  const sortering = leesSortering(p.sort, Object.values(SORTEER_KOLOM).map((k) => k.sleutel), { sleutel: "rsn", aflopend: false });
+  const rankVolgorde = new Map(tiers.map((t, i) => [t.name, i]));
+  const niveauVolgorde = new Map<string, number>(NIVEAUS.map((n, i) => [n.niveau, NIVEAUS.length - i]));
+  const sorteerWaarde: Record<string, (l: data.Lid) => string | number | null> = {
+    rsn: (l) => l.rsn ?? null,
+    niveau: (l) => niveauVolgorde.get(niveaus.get(l.id)?.niveau ?? "") ?? null,
+    rank: (l) => (l.current_rank ? rankVolgorde.get(l.current_rank) ?? null : null),
+    join: (l) => l.joined_clan_at,
+    dagen: (l) => (l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null),
+    volgende: (l) => volgendeRankup(l, tiers)?.datum ?? null,
+  };
+  const gesorteerd = sorteerOp(gefilterd, sorteerWaarde[sortering.sleutel], sortering.aflopend);
   const geselecteerd = leden.find((l) => l.id === bewerk);
   const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "tab" && v)) as Record<string, string>;
+  const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => [kop, {
+    href: `/leden?${new URLSearchParams({ ...filterParams, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
+    actief: sortering.sleutel === k.sleutel ? (sortering.aflopend ? "aflopend" : "oplopend") : null,
+  } as const]));
   const terug = `/leden?${new URLSearchParams(filterParams)}`;
 
   return (
@@ -121,9 +147,14 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         ]} />
 
       <Kaart>
-        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}
-          leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan.">
-          {gefilterd.slice(0, 500).map((l) => {
+        {gesorteerd.length > MAX_RIJEN && (
+          <p className="mb-3 text-hulp text-let-op">
+            Je ziet de eerste {MAX_RIJEN} van {gesorteerd.length} leden. Zoek of filter om de rest te vinden.
+          </p>
+        )}
+        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
+          leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
+          {gesorteerd.slice(0, MAX_RIJEN).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
               <tr key={l.id} className={l.id === bewerk ? "bg-goud/5" : undefined}>

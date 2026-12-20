@@ -536,3 +536,11 @@ def lees_kaart_antwoord(tekst: str | None, grootte: int, drempel: float = 0.7) -
             twijfel += 1
         regels.append(regel)
     return regels, twijfel
+
+
+def team_suggesties(namen: list[str], invoer: str, max_aantal: int = 25) -> list[str]:
+    """Teamnamen voor autocomplete: eerst namen die met de invoer beginnen, dan namen waar hij in staat."""
+    zoek = invoer.strip().lower()
+    begin = [n for n in namen if n.lower().startswith(zoek)]
+    midden = [n for n in namen if zoek in n.lower() and n not in begin]
+    return (begin + midden)[:max_aantal]

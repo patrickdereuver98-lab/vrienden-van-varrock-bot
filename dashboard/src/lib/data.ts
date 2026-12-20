@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Bingo, BingoTeam, BingoVakje, Inzending } from "@/lib/domein/bingo";
+import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
@@ -113,9 +113,10 @@ export async function concepten(): Promise<Concept[]> {
   return check<Concept[]>(await db().from("event_concepten").select("*").eq("status", "open").order("type"));
 }
 
-export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string): Promise<LogRegel[]> {
+export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
   let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
   if (niveau) q = q.eq("niveau", niveau);
+  if (sinds) q = q.gte("created_at", sinds);
   if (door) q = q.eq("door", door);
   if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
   return check<LogRegel[]>(await q);
@@ -295,6 +296,27 @@ export async function bingos(): Promise<Bingo[]> {
   return check<Bingo[]>(await db().from("bingos").select("*").order("created_at", { ascending: false }).limit(50));
 }
 
+export type BingoKort = { id: string; titel: string; teams: number; koploper: string | null; vakjes: number; lijnen: number; totaal: number };
+
+/** De lopende bingo met wie er voorstaat, voor de Events-kaart op Overzicht. Licht: geen screenshots. */
+export async function lopendeBingo(): Promise<BingoKort | null> {
+  const { data: b, error } = await db().from("bingos").select("*").eq("status", "actief").limit(1).maybeSingle();
+  if (error || !b) return null;
+  const bingo = b as Bingo;
+  const [vakjes, teams, inzendingen] = await Promise.all([
+    db().from("bingo_vakjes").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoVakje[]>(r)),
+    db().from("bingo_teams").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoTeam[]>(r)),
+    db().from("bingo_inzendingen").select("*").eq("bingo_id", bingo.id).eq("status", "goedgekeurd").limit(5000)
+      .then((r) => check<Inzending[]>(r)),
+  ]);
+  const [eerste] = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
+  const voor = eerste && (eerste.voortgang.vakjes > 0 || eerste.voortgang.lijnen > 0) ? eerste : null;
+  return {
+    id: bingo.id, titel: bingo.titel, teams: teams.length, koploper: voor?.team.naam ?? null,
+    vakjes: voor?.voortgang.vakjes ?? 0, lijnen: voor?.voortgang.lijnen ?? 0, totaal: bingo.grootte * bingo.grootte,
+  };
+}
+
 export type BingoDetail = {
   bingo: Bingo; vakjes: BingoVakje[]; teams: BingoTeam[]; inzendingen: Inzending[];
   /** inzending-id → tijdelijke link (1 uur) naar de screenshot */
@@ -313,7 +335,9 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
     db().from("bingo_inzendingen").select("*").eq("bingo_id", id).order("created_at", { ascending: false }).limit(500)
       .then((r) => check<Inzending[]>(r)),
   ]);
-  const paden = inzendingen.filter((i) => i.bestand).slice(0, 100).map((i) => i.bestand!);
+  // Eerst de te beoordelen screenshots, dan de nieuwste (zo ver als de lijst Inzendingen toont).
+  const paden = [...inzendingen.filter((i) => i.status === "twijfel"), ...inzendingen.filter((i) => i.status !== "twijfel")]
+    .filter((i) => i.bestand).slice(0, 200).map((i) => i.bestand!);
   const screenshots: Record<string, string> = {};
   if (paden.length) {
     const { data: links } = await db().storage.from("bingo").createSignedUrls(paden, 3600);

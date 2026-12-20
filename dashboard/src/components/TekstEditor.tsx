@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DiscordTekst } from "@/components/DiscordTekst";
 import { Badge } from "@/components/ui";
 import { slaTekstOp } from "@/lib/acties";
 import { VOORBEELD, maxLengte, onbekendePlaceholders, vulIn, type TekstDefinitie } from "@/lib/domein/teksten";
@@ -20,6 +21,20 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
   }
   const limiet = maxLengte(definitie.key);
   const onbekend = onbekendePlaceholders(definitie.key, inhoud);
+  const veld = useRef<HTMLTextAreaElement>(null);
+
+  /** Placeholder invoegen waar de cursor staat (of de selectie vervangen), en de cursor erachter zetten. */
+  const voegIn = (placeholder: string) => {
+    const el = veld.current;
+    const stuk = `{${placeholder}}`;
+    const van = el?.selectionStart ?? inhoud.length;
+    const tot = el?.selectionEnd ?? inhoud.length;
+    setInhoud(inhoud.slice(0, van) + stuk + inhoud.slice(tot));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(van + stuk.length, van + stuk.length);
+    });
+  };
 
   return (
     <details open={open} className="group min-w-0 overflow-hidden rounded-lg border border-paneel-rand bg-paneel">
@@ -38,14 +53,14 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
         <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2">
           Invullen:
           {definitie.placeholders.map((p) => (
-            <button key={p} type="button" onClick={() => setInhoud((t) => `${t}{${p}}`)}
+            <button key={p} type="button" onClick={() => voegIn(p)}
               className="rounded bg-white/5 px-1.5 font-mono text-goud-licht hover:bg-white/10">{`{${p}}`}</button>
           ))}
         </p>
       )}
       <ActieFormulier actie={slaTekstOp}>
         <input type="hidden" name="key" value={definitie.key} />
-        <textarea name="inhoud" value={inhoud} onChange={(e) => setInhoud(e.target.value)} maxLength={limiet} rows={8}
+        <textarea ref={veld} name="inhoud" value={inhoud} onChange={(e) => setInhoud(e.target.value)} maxLength={limiet} rows={8}
           className="veld font-mono" aria-label={definitie.titel} />
         <div className="mt-1 text-right text-hulp text-tekst-3">{inhoud.length} / {limiet}</div>
         {onbekend.length > 0 && (
@@ -53,11 +68,17 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
             Deze placeholders kent de bot niet en blijven letterlijk staan: {onbekend.map((p) => `{${p}}`).join(", ")}
           </p>
         )}
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-tekst-2 hover:text-white">Voorbeeld</summary>
-          <p className="mt-2 whitespace-pre-wrap rounded-lg bg-achtergrond p-3 text-tekst">
-            {vulIn(inhoud, VOORBEELD, limiet)}
-          </p>
+        <details className="mt-3 text-sm" open={definitie.groep === "bericht"}>
+          <summary className="cursor-pointer text-tekst-2 hover:text-white">
+            {definitie.groep === "bericht" ? "Zo ziet het eruit in Discord" : "Voorbeeld"}
+          </summary>
+          {definitie.groep === "bericht" ? (
+            <div className="mt-2"><DiscordTekst tekst={vulIn(inhoud, VOORBEELD, limiet)} /></div>
+          ) : (
+            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-achtergrond p-3 text-tekst">
+              {vulIn(inhoud, VOORBEELD, limiet)}
+            </p>
+          )}
         </details>
         <div className="mt-4 flex gap-2">
           <Knop>Opslaan</Knop>
