@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { RankupVinklijst } from "@/components/RankupVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
@@ -54,7 +55,8 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
             leegTekst="Nog niets afgevinkt.">
             {meldingen.afgevinkt.slice(0, 30).map((m) => (
               <tr key={m.id}>
-                <td className="font-medium">{m.rsn ?? "—"}</td>
+                <td className="font-medium">{m.member_id && m.rsn
+                  ? <Link href={`/leden?lid=${m.member_id}`} className="text-goud-licht hover:underline">{m.rsn}</Link> : m.rsn ?? "—"}</td>
                 <td>{m.naar ?? "—"}</td>
                 <td className="text-tekst-3">{(m.afgevinkt_door ?? "—").replace(/^(dashboard|discord):/, "")}</td>
                 <td className="text-tekst-3">{toonTijd(m.afgevinkt_op, "kort")}</td>
@@ -79,7 +81,9 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
             leegTekst="Niemand in deze periode.">
             {komend.slice(0, 200).map((r) => (
               <tr key={r.lid.id}>
-                <td className="font-medium">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</td>
+                <td className="font-medium">
+                  <Link href={`/leden?lid=${r.lid.id}`} className="text-goud-licht hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
+                </td>
                 <td>{r.lid.current_rank ?? "—"}</td>
                 <td className="text-goud">{r.rank}</td>
                 <td>{toonTijd(`${r.datum}T12:00:00Z`, "datum")}</td>

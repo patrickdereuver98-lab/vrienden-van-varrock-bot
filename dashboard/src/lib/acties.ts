@@ -197,17 +197,18 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
   });
 }
 
-/** Eigen niveau (bingo-teamindeling) voor één lid; leeg = weer automatisch. */
-export async function zetNiveau(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+/** Discord-koppeling van een lid weghalen (bv. verkeerd gekoppeld). Het lid kan daarna opnieuw /koppel doen. */
+export async function ontkoppelLid(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/leden", async (door) => {
-    const id = tekst(fd, "member_id");
-    const niveau = tekst(fd, "niveau_override");
+    const id = tekst(fd, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
-    if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
-    await schrijf(db().from("members").update({ niveau_override: niveau || null }).eq("id", id));
-    await log(`Niveau van ${tekst(fd, "rsn") || id}: ${niveau || "automatisch"}`, door, "info",
-      { actie: "lid.niveau", details: { member_id: id, niveau_override: { naar: niveau || null } } });
-    return ok(niveau ? "Eigen niveau opgeslagen." : "Niveau staat weer op automatisch.");
+    const rijen = await schrijf<{ discord_name: string | null }[]>(db().from("members")
+      .update({ discord_id: null, status: "koppeling_nodig" }).eq("id", id).not("discord_id", "is", null)
+      .select("discord_name"));
+    if (!rijen?.length) return fout("Dit lid was al niet gekoppeld.");
+    await log(`Lid ${tekst(fd, "rsn") || id} ontkoppeld van Discord (${rijen[0].discord_name ?? "onbekend"})`, door, "info",
+      { actie: "lid.ontkoppelen", details: { member_id: id } });
+    return ok("Ontkoppeld. Het lid kan zich opnieuw koppelen met /koppel.");
   });
 }
 

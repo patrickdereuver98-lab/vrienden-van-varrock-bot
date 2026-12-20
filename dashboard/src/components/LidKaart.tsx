@@ -1,0 +1,166 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { LidStats } from "@/components/LidStats";
+import { NIVEAU_LABEL, NiveauBadge } from "@/components/Niveau";
+import { Badge, Plek } from "@/components/ui";
+import { ontkoppelLid, werkLidBij } from "@/lib/acties";
+import type { LidKaart as LidKaartData } from "@/lib/data";
+import { volgendeRankup, type RankTier } from "@/lib/domein/ranks";
+import type { Kandidaat } from "@/lib/domein/teamindeling";
+import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
+
+const STATUS: Record<string, { label: string; soort: "goed" | "neutraal" }> = {
+  actief: { label: "actief", soort: "goed" },
+  koppeling_nodig: { label: "geen Discord", soort: "neutraal" },
+  verlaten: { label: "vertrokken", soort: "neutraal" },
+};
+
+const BRON: Record<string, string> = { auto: "automatisch", import: "import" };
+function bronTekst(bron: string): string {
+  if (bron.startsWith("staff:dashboard:")) return `dashboard (${bron.slice(16)})`;
+  if (bron.startsWith("staff:")) return "staff in Discord";
+  return BRON[bron] ?? bron;
+}
+
+function Blok({ titel, children }: { titel: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-paneel-rand pt-4">
+      <h3 className="mb-3 text-sm font-semibold text-white">{titel}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
+export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null }) {
+  const { lid, ranks, namen, winsten, bingoTeam } = kaart;
+  const rsn = lid.rsn ?? "Onbekend";
+  const vandaag = vandaagLokaal();
+  const dagen = lid.joined_clan_at ? dagenTussen(lid.joined_clan_at, vandaag) : null;
+  const volgende = volgendeRankup(lid, tiers);
+  const status = STATUS[lid.status];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-tekst-2">
+        {status && <Badge soort={status.soort}>{status.label}</Badge>}
+        {niveau && <NiveauBadge niveau={niveau.niveau} eigen={!!niveau.eigen} />}
+        <span>{lid.current_rank ?? "geen rank"}{lid.manual_override ? " (vast)" : ""}</span>
+        {dagen != null && <span>· {dagen} dagen in de clan</span>}
+        {volgende && <span>· {volgende.rank} op {toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}</span>}
+      </div>
+      {kaart.accounts.length > 1 && (
+        <p className="-mt-3 text-hulp text-tekst-3">Accounts: {kaart.accounts.map((a) => a.rsn).join(", ")}</p>
+      )}
+
+      <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
+
+      <Blok titel="Rank, join-datum en niveau">
+        <ActieFormulier actie={werkLidBij} className="grid gap-3 sm:grid-cols-2 sm:items-end">
+          <input type="hidden" name="id" value={lid.id} />
+          <input type="hidden" name="rsn" value={rsn} />
+          <div>
+            <label className="label" htmlFor="kaart-rank">Rank</label>
+            <select id="kaart-rank" name="current_rank" defaultValue={lid.current_rank ?? ""} className="veld">
+              {tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="kaart-joined">Join-datum</label>
+            <input id="kaart-joined" name="joined_clan_at" type="date" defaultValue={lid.joined_clan_at ?? ""} className="veld" />
+          </div>
+          <div>
+            <label className="label" htmlFor="kaart-niveau">Niveau voor de bingo</label>
+            <select id="kaart-niveau" name="niveau_override" defaultValue={lid.niveau_override ?? ""} className="veld">
+              <option value="">Automatisch{niveau ? ` (${NIVEAU_LABEL[niveau.berekend]})` : ""}</option>
+              <option value="beginner">Beginner</option>
+              <option value="midgame">Midgame</option>
+              <option value="endgame">Endgame</option>
+            </select>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
+            <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-goud" />
+            Rank vastzetten (bot past niets meer aan)
+          </label>
+          <div className="sm:col-span-2"><Knop>Opslaan</Knop></div>
+        </ActieFormulier>
+        <p className="mt-2 text-hulp text-tekst-3">
+          {niveau ? `Niveau berekend: ${NIVEAU_LABEL[niveau.berekend]} (${niveau.reden}). ` : ""}
+          Een nieuwe rank komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om. Ken hem ook in-game toe.
+        </p>
+      </Blok>
+
+      <Blok titel="Discord">
+        {lid.discord_id ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm">
+              <div className="text-white">{lid.discord_name ?? "Gekoppeld"}</div>
+              <div className="font-mono text-hulp text-tekst-3">{lid.discord_id}</div>
+            </div>
+            <ActieFormulier actie={ontkoppelLid}>
+              <input type="hidden" name="id" value={lid.id} />
+              <input type="hidden" name="rsn" value={rsn} />
+              <Knop variant="gevaar" klein bevestig={{
+                vraag: `${rsn} ontkoppelen van Discord?`,
+                uitleg: "Het lid krijgt geen tags of rollen meer tot het zich opnieuw koppelt met /koppel. De rank blijft gewoon staan.",
+                ja: "Ontkoppelen", nee: "Laten staan",
+              }}>Ontkoppelen</Knop>
+            </ActieFormulier>
+          </div>
+        ) : (
+          <p className="text-sm text-tekst-2">Niet gekoppeld. Het lid koppelt zich met <code>/koppel</code>, of staff met <code>/koppellid</code>.</p>
+        )}
+        {bingoTeam && (
+          <p className="mt-3 text-sm text-tekst-2">
+            Bingo: team <strong className="text-white">{bingoTeam.team}</strong> in{" "}
+            <Link href={`/bingo/${bingoTeam.bingo_id}`} className="text-goud-licht underline">{bingoTeam.bingo}</Link>
+          </p>
+        )}
+      </Blok>
+
+      <Blok titel="Rankgeschiedenis">
+        {ranks.length ? (
+          <ul className="space-y-1 text-sm">
+            {ranks.map((r, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span><span className="text-tekst-3">{r.from_rank ?? "—"}</span> → <span className="text-white">{r.to_rank}</span></span>
+                <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(r.changed_at, "datum")} · {bronTekst(r.source)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-tekst-3">Nog geen rankwijzigingen bekend.</p>}
+      </Blok>
+
+      {namen.length > 0 && (
+        <Blok titel="Eerdere namen">
+          <ul className="space-y-1 text-sm">
+            {namen.map((n, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span><span className="text-tekst-3">{n.oude_rsn}</span> → <span className="text-white">{n.nieuwe_rsn}</span></span>
+                <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(n.gewijzigd_op, "datum")}</span>
+              </li>
+            ))}
+          </ul>
+        </Blok>
+      )}
+
+      <Blok titel="Events gewonnen">
+        {winsten.length ? (
+          <ul className="space-y-1.5 text-sm">
+            {winsten.map((w) => (
+              <li key={w.event_id} className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-2"><Plek positie={w.positie} />
+                  <span className="truncate"><span className="text-hulp text-tekst-3">[{w.type}]</span> {w.titel}</span></span>
+                <span className="shrink-0 text-hulp text-tekst-3">
+                  {w.prijs ? <>{w.prijs} · {w.uitgekeerd ? "uitgekeerd" : <span className="text-let-op">nog uitkeren</span>}</> : w.einde ? toonTijd(w.einde, "datum") : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-tekst-3">Nog geen podiumplek.</p>}
+      </Blok>
+    </div>
+  );
+}

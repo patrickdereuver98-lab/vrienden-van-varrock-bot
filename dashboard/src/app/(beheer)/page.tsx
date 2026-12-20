@@ -129,7 +129,9 @@ export default async function OverzichtPagina() {
                 {rankups.open.slice(0, 4).map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
                     <span className="min-w-0 truncate">
-                      <span className="font-medium text-white">{m.rsn ?? "Onbekend lid"}</span>
+                      {m.member_id
+                        ? <Link href={`/leden?lid=${m.member_id}`} className="font-medium text-white hover:text-goud-licht hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
+                        : <span className="font-medium text-white">{m.rsn ?? "Onbekend lid"}</span>}
                       <span className="text-tekst-2"> → {m.naar ?? "?"}</span>
                     </span>
                     <span className="shrink-0 text-hulp text-tekst-3">{geleden(m.geplaatst)}</span>

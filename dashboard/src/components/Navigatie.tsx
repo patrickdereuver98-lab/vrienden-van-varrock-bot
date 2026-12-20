@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { NieuwMenu } from "@/components/NieuwMenu";
+import { ZoekKnop, Zoekpalet } from "@/components/Zoekpalet";
 
 type Item = { href: string; label: string; icoon: LucideIcon };
 type Groep = { titel?: string; items: Item[]; alleenAdmin?: boolean };
@@ -116,9 +117,13 @@ export function Navigatie({ admin, tellers, kop, voet }: {
 
   return (
     <>
+      <Zoekpalet />
       <div className="flex items-center justify-between border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker px-4 py-2 lg:hidden">
         {kop}
-        <NieuwMenu compact />
+        <div className="flex items-center gap-1">
+          <ZoekKnop compact />
+          <NieuwMenu compact />
+        </div>
       </div>
       {open && (
         <nav id="mobiel-menu" aria-label="Hoofdmenu"
@@ -161,7 +166,7 @@ export function Navigatie({ admin, tellers, kop, voet }: {
 
       <aside className="hidden border-r border-paneel-rand bg-paneel lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col">
         <div className="mb-4 border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker px-5 pb-5 pt-5">{kop}</div>
-        <div className="mb-4 px-3"><NieuwMenu /></div>
+        <div className="mb-4 flex flex-col gap-2 px-3"><ZoekKnop /><NieuwMenu /></div>
         <nav aria-label="Hoofdmenu" className="flex-1 overflow-y-auto px-3 pb-4">
           <Lijst admin={admin} tellers={tellers} pad={pad} />
         </nav>
