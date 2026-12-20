@@ -45,13 +45,15 @@ Online zetten (bot op Railway, dashboard op Vercel): zie [`DEPLOY.md`](DEPLOY.md
   De eerste WOM-sync legt bestaande 99's als baseline vast, zonder berichten.
 
 ## Commands
-Leden: `/koppel`, `/ontkoppel`, `/mijnrank`, `/event lijst`, `/event stand`, `/top`, `/regels`,
-`/status`, `/help`.
-Staff: `/sync`, `/rankcheck`, `/koppellid`, `/joindatum`, `/zetrank`, `/event nieuw`, `/event bericht`,
-`/event annuleer`, `/welkomtest`, `/testmodus`, `/config …`. De oude namen werken nog als prefix-alias.
+Leden: `/vvv` (snelmenu met knoppen), `/koppel`, `/ontkoppel`, `/mijnrank`, `/rankups`, `/event lijst`,
+`/event stand`, `/bingo`, `/bingo stand`, `/bingo geschiedenis`, `/top`, `/regels`, `/status`, `/help`.
+Staff (rol vanaf "staff vanaf rol" in het dashboard, standaard Captain): `/sync`, `/rankcheck`, `/koppellid`,
+`/joindatum`, `/zetrank`, `/event nieuw`, `/event bericht`, `/event annuleer`, `/bingo team`, `/poll`, `/welkomtest`.
+Beheer (Server beheren): `/testmodus`, `/config …`. De oude namen werken nog als prefix-alias.
+RSN's en bingoteams vullen aan terwijl je typt. `/help` toont alleen wat jij mag gebruiken.
 
 ## Dashboard
-Map `dashboard/` (Next.js, App Router). Pagina's: **Overzicht** (kerncijfers, bot online/offline,
+Map `dashboard/` (Next.js, App Router). Zoeken door alles met Ctrl+K (of ⌘K), iets nieuws maken met "+ Nieuw" in het menu. Pagina's: **Overzicht** (kerncijfers, bot online/offline,
 recente en komende rank-ups, meldingen, syncs), **Leden** (zoeken, join-datum en rank aanpassen),
 **Events** (plannen en annuleren), **Winnaars** (hall of fame en geschiedenis), **Teksten** (welkom,
 regels, felicitaties, rank-up), **Bot-instellingen** (functies aan/uit, testmodus, kanalen, tijden,

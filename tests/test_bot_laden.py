@@ -19,7 +19,7 @@ def test_alle_cogs_laden_en_commands_bestaan():
         return namen
 
     namen = asyncio.run(laad())
-    for verwacht in ("top", "regels", "welkomtest", "event", "status", "config", "koppel", "sync"):
+    for verwacht in ("top", "regels", "welkomtest", "event", "status", "config", "koppel", "sync", "vvv"):
         assert verwacht in namen
 
 
@@ -46,6 +46,7 @@ def test_help_volgt_de_commandolijst_en_rechten():
     assert groep["`/bingo team`"] == "staff"
     assert groep["`/config kanaal`"] == "beheer"
     assert groep["`/testmodus`"] == "beheer"
+    assert groep["`/vvv`"] == "leden"
     assert "`/help`" not in groep
     assert not any("(Staff)" in r for r, _ in regels)
     for g in ("leden", "staff", "beheer"):

@@ -146,6 +146,28 @@ export async function events(limiet = 100): Promise<EventRij[]> {
   return check<EventRij[]>(await db().from("events").select("*").order("starts_at", { ascending: false }).limit(limiet));
 }
 
+export type WeekEventDetail = {
+  event: EventRij;
+  winnaars: { positie: number; rsn: string; gained: number; prijs: string | null; prijs_uitgekeerd: boolean }[];
+};
+
+/** Eén BOTW/SOTW met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
+export async function weekEventDetail(id: string): Promise<WeekEventDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle());
+  if (!event) return null;
+  const { data } = await db().from("event_winners").select("positie,rsn,gained,prijs,prijs_uitgekeerd").eq("event_id", id)
+    .order("positie").limit(50);
+  return { event, winnaars: (data ?? []) as WeekEventDetail["winnaars"] };
+}
+
+/** Is dit event een drop-event? null = bestaat niet. */
+export async function eventType(id: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data } = await db().from("events").select("type").eq("id", id).maybeSingle();
+  return (data as { type: string } | null)?.type ?? null;
+}
+
 export async function winnaars(): Promise<Winnaar[]> {
   type Rij = { event_id: string; positie: number; rsn: string; gained: number; prijs: string | null;
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };

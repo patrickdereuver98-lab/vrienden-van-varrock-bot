@@ -178,10 +178,13 @@ class Admin(commands.Cog):
     # ------------------------------------------------------------------ /help
     @commands.hybrid_command(name="help", description="Alle commands")
     async def help(self, ctx: commands.Context) -> None:
+        await ctx.send(**await self.help_inhoud(ctx.author), ephemeral=True)
+
+    async def help_inhoud(self, gebruiker: discord.abc.User) -> dict:
         """Opgebouwd uit de commandolijst zelf, dus nooit verouderd. Staff ziet ook het staffdeel."""
         p = self.bot.prefix
-        staff_lid = await is_staff_lid(self.bot, ctx.author)
-        beheerder = isinstance(ctx.author, discord.Member) and ctx.author.guild_permissions.manage_guild
+        staff_lid = await is_staff_lid(self.bot, gebruiker)
+        beheerder = isinstance(gebruiker, discord.Member) and gebruiker.guild_permissions.manage_guild
         groepen: dict[str, list[str]] = {"leden": [], "staff": [], "beheer": []}
         for naam, cmd in help_regels(self.bot.commands):
             groepen[cmd].append(naam)
@@ -191,7 +194,7 @@ class Admin(commands.Cog):
             if zichtbaar:
                 for i, blok in enumerate(veld_blokken(groepen[sleutel])):
                     e.add_field(name=titel if i == 0 else f"{titel} (vervolg)", inline=False, value=blok)
-        await ctx.send(embed=e, ephemeral=True)
+        return {"embed": e}
 
 
 def veld_blokken(regels: list[str], max_tekens: int = 1024) -> list[str]:

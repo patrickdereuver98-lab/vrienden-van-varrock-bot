@@ -1,7 +1,8 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
+import { parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
+import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { geheelGetal, parseUurMinuut } from "@/lib/domein/instellingen";
 import { metricLabel } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -36,6 +37,47 @@ export async function keurConceptGoed(_: ActieResultaat, fd: FormData): Promise<
     await schrijf(db().from("event_concepten").update({ event_id: event.id }).eq("id", id));
     await log(`Voorstel goedgekeurd: [${concept.type}] ${titel} (${metricLabel(metric)})`, door);
     return ok(`${titel} staat gepland. De bot kondigt het binnen een minuut aan; daarna volgt een nieuw voorstel.`);
+  });
+}
+
+/**
+ * BOTW/SOTW aanpassen: titel, tijden en prijzen. De start kan alleen zolang het event nog niet loopt.
+ * Is het al aangekondigd, dan werkt de bot de aankondiging en het agenda-item bij (geen nieuw bericht).
+ */
+export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(`/events/${id}`, async (door) => {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
+    type Rij = { type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
+      prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null };
+    const e = await schrijf<Rij | null>(db().from("events")
+      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id").eq("id", id).maybeSingle());
+    if (!e || e.type === "DROP") return fout("Event niet gevonden.");
+    if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
+    const titel = tekst(fd, "titel");
+    const start = e.status === "gepland" ? lokaalNaarUtc(tekst(fd, "start")) : new Date(e.starts_at);
+    const eind = lokaalNaarUtc(tekst(fd, "eind"));
+    if (Number.isNaN(start.getTime())) return fout("Kies een starttijd.", "start");
+    if (Number.isNaN(eind.getTime())) return fout("Kies een eindtijd.", "eind");
+    const probleem = valideerEvent(e.type, titel, e.metric, start, eind);
+    if (probleem) return fout(probleem);
+    if (e.status === "gepland" && start.getTime() !== Date.parse(e.starts_at) && start <= new Date()) {
+      return fout("Kies een starttijd in de toekomst, of laat hem staan.", "start");
+    }
+    const nieuw = { title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
+    const veranderd = wijzigingen(
+      { title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
+      nieuw);
+    if (!Object.keys(veranderd).length) return ok("Er was niets veranderd.");
+    const rijen = await schrijf<unknown[]>(db().from("events").update(nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
+    if (!rijen?.length) return fout("Dit event is intussen afgelopen of geannuleerd.");
+    const inDiscord = !!(e.announce_message_id || e.discord_event_id);
+    if (inDiscord) {
+      await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
+    }
+    await log(`Event aangepast: [${e.type}] ${titel}: ${wijzigingTekst(veranderd, { title: "titel", starts_at: "start", ends_at: "einde" })}`,
+      door, "info", { actie: "event.bewerken", details: veranderd });
+    return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
   });
 }
 

@@ -24,6 +24,7 @@ import discord
 from discord.ext import commands, tasks
 
 from src.bot.commando import staff
+from src.bot.knoppen import GeenInhoud, Inhoud, stuur_met_delen
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team, team_suggesties
 from src.services.bingo_kaart import MiniKaart, teken_overzicht
@@ -288,44 +289,35 @@ class Bingo(commands.Cog):
         extra = f", {twijfel} om te controleren" if twijfel else ""
         return f"Voorstel klaar: {len(regels)} tegels{extra}. Bekijk het in het dashboard."
 
-    # ------------------------------------------------------------------ commando's
-    @commands.hybrid_group(name="bingo", description="PvM-bingo: kaart en stand", fallback="kaart",
-                           invoke_without_command=True)
-    async def bingo(self, ctx: commands.Context, *, team: str | None = None) -> None:
-        """Toon de bingokaart van je eigen team, of van een ander team."""
+    # ------------------------------------------------------------------ inhoud (ook voor /vvv)
+    async def kaart_inhoud(self, gebruiker: discord.abc.User, team: str | None = None) -> Inhoud:
+        """Bingokaart van je eigen team, of van het team dat je noemt."""
         staat = await self.service.actieve()
         if staat is None:
-            await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
-            return
+            raise GeenInhoud("Er loopt nu geen bingo.")
         if team:
             gekozen = staat.team_op_naam(team)
         else:
-            rollen = [str(r.id) for r in getattr(ctx.author, "roles", [])]
-            gekozen = kies_team(staat.teams, str(ctx.author.id), rollen)
+            rollen = [str(r.id) for r in getattr(gebruiker, "roles", [])]
+            gekozen = kies_team(staat.teams, str(gebruiker.id), rollen)
         if gekozen is None:
             namen = ", ".join(t.naam for t in staat.teams) or "nog geen"
-            await ctx.send(f"Welk team? Teams: {namen}", ephemeral=True)
-            return
-        await ctx.defer()
-        await ctx.send(f"**{staat.bingo['titel']}** · team {gekozen.naam}",
-                       file=await self._kaartbestand(staat, gekozen), allowed_mentions=GEEN_MENTIONS)
+            raise GeenInhoud(f"Welk team? Teams: {namen}" if team or staat.teams else "Er zijn nog geen teams.")
+        return {"content": f"**{staat.bingo['titel']}** · team {gekozen.naam}",
+                "file": await self._kaartbestand(staat, gekozen)}
 
-    @bingo.command(name="stand", description="Stand van alle bingoteams")
-    async def stand(self, ctx: commands.Context) -> None:
+    async def stand_inhoud(self) -> Inhoud:
         staat = await self.service.actieve()
         if staat is None:
-            await ctx.send("Er loopt nu geen bingo.", ephemeral=True)
-            return
+            raise GeenInhoud("Er loopt nu geen bingo.")
         plekken = eindstand(staat.grootte, staat.teams, staat.vakjes, staat.inzendingen)
         regels = [plek_regel(p) for p in plekken]
-        await ctx.send(embed=embed(f"🎯 {staat.bingo['titel']}", "\n".join(regels) or "Nog geen teams."))
+        return {"embed": embed(f"🎯 {staat.bingo['titel']}", "\n".join(regels) or "Nog geen teams.")}
 
-    @bingo.command(name="geschiedenis", description="Uitslagen van afgelopen bingo's")
-    async def geschiedenis(self, ctx: commands.Context) -> None:
+    async def geschiedenis_inhoud(self) -> Inhoud:
         rijen = await self.bot.repo.afgelopen_bingos(10)
         if not rijen:
-            await ctx.send("Er is nog geen bingo afgelopen.", ephemeral=True)
-            return
+            raise GeenInhoud("Er is nog geen bingo afgelopen.")
         inst = await self.bot.instellingen()
         zone = ZoneInfo(inst.timezone)
         regels = []
@@ -334,8 +326,23 @@ class Bingo(commands.Cog):
             datum = (datetime.fromisoformat(str(eind).replace("Z", "+00:00")).astimezone(zone).strftime("%d-%m-%Y")
                      if eind else "")
             regels.append(f"**{r['titel']}**{f' · {datum}' if datum else ''}\n🏆 {winnaar_tekst(r.get('uitslag'))}")
-        await ctx.send(embed=embed("📜 Afgelopen bingo's", "\n\n".join(regels)[:4000]),
-                       allowed_mentions=GEEN_MENTIONS)
+        return {"embed": embed("📜 Afgelopen bingo's", "\n\n".join(regels)[:4000])}
+
+    # ------------------------------------------------------------------ commando's
+    # Kaart, stand en geschiedenis zie je eerst alleen zelf; met "Delen in kanaal" ziet iedereen het.
+    @commands.hybrid_group(name="bingo", description="PvM-bingo: kaart en stand", fallback="kaart",
+                           invoke_without_command=True)
+    async def bingo(self, ctx: commands.Context, *, team: str | None = None) -> None:
+        """Toon de bingokaart van je eigen team, of van een ander team."""
+        await stuur_met_delen(ctx, lambda: self.kaart_inhoud(ctx.author, team))
+
+    @bingo.command(name="stand", description="Stand van alle bingoteams")
+    async def stand(self, ctx: commands.Context) -> None:
+        await stuur_met_delen(ctx, self.stand_inhoud)
+
+    @bingo.command(name="geschiedenis", description="Uitslagen van afgelopen bingo's")
+    async def geschiedenis(self, ctx: commands.Context) -> None:
+        await stuur_met_delen(ctx, self.geschiedenis_inhoud)
 
     @bingo.command(name="team", description="(Staff) Zet een lid in een bingoteam")
     @staff

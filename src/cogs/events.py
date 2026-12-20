@@ -19,6 +19,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from src.bot.commando import keuze_waarde, staff
+from src.bot.knoppen import GeenInhoud
 from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
@@ -52,6 +53,7 @@ log = logging.getLogger(__name__)
 
 # Eén WOM-verzoek per event: de top 50 is ruim genoeg voor de live top 10 en de uitslag.
 WOM_TOP = 50
+GEEN_EVENTS = "Er staan geen events gepland."
 
 
 SOORT_KEUZES = [
@@ -188,10 +190,14 @@ class Events(commands.Cog):
     @groep.command(name="lijst", description="Geplande en lopende events")
     async def lijst(self, ctx: commands.Context) -> None:
         e = await self.lijst_embed()
+        await ctx.send(**({"embed": e} if e else {"content": GEEN_EVENTS}), ephemeral=True)
+
+    async def lijst_inhoud(self, _gebruiker: discord.abc.User | None = None) -> dict:
+        """Voor het snelmenu /vvv."""
+        e = await self.lijst_embed()
         if e is None:
-            await ctx.send("Er staan geen events gepland.", ephemeral=True)
-            return
-        await ctx.send(embed=e, ephemeral=True)
+            raise GeenInhoud(GEEN_EVENTS)
+        return {"embed": e}
 
     async def lijst_embed(self) -> discord.Embed | None:
         """Alle geplande en lopende events, ook drop-events (die hebben geen skill of boss)."""

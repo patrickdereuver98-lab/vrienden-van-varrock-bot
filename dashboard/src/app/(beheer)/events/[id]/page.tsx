@@ -17,7 +17,9 @@ import { STATUS_LABELS } from "@/lib/domein/events";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
-export const metadata: Metadata = { title: "Drop-event" };
+import { WeekEvent } from "./WeekEvent";
+
+export const metadata: Metadata = { title: "Event" };
 
 const STATUS: Record<string, { soort: BadgeSoort; label: string }> = {
   nieuw: { soort: "neutraal", label: "wordt gelezen" },
@@ -104,11 +106,18 @@ function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; 
 
 type Params = { q?: string; status?: string; herzie?: string };
 
-export default async function DropEventDetail({ params, searchParams }: {
+export default async function EventDetail({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Params>;
 }) {
   await vereisBeheerder();
   const [{ id }, p] = await Promise.all([params, searchParams]);
+  const type = await data.eventType(id);
+  if (!type) notFound();
+  if (type !== "DROP") {
+    const [week, inst] = await Promise.all([data.weekEventDetail(id), data.instellingen()]);
+    if (!week) notFound();
+    return <WeekEvent detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)} />;
+  }
   const detail = await data.dropEventDetail(id);
   if (!detail) notFound();
   const { event, inzendingen, screenshots } = detail;

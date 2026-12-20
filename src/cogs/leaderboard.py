@@ -26,9 +26,12 @@ class Leaderboard(commands.Cog):
     async def leaderboard(self, ctx: commands.Context,
                           soort: str | None = None) -> None:
         await ctx.defer()
-        inst = await self.bot.instellingen()
         waarde = keuze_waarde(soort, SOORTEN) or "alles"
-        filter_type = None if waarde == "alles" else waarde
+        await ctx.send(**await self.top_inhoud(None if waarde == "alles" else waarde))
+
+    async def top_inhoud(self, filter_type: str | None = None) -> dict:
+        """Hall of fame en laatste winnaars; ook voor het snelmenu /vvv."""
+        inst = await self.bot.instellingen()
         alle = await self.bot.repo.winnaars()
         gefilterd = [w for w in alle if filter_type is None or w.event_type == filter_type]
 
@@ -37,7 +40,11 @@ class Leaderboard(commands.Cog):
         e.add_field(name="Laatste winnaars", inline=False,
                     value=recente_tekst(recente_winnaars(gefilterd), inst.timezone)[:1024])
         e.set_footer(text="Winst = 1e plek · podium = top 3")
-        await ctx.send(embed=e)
+        return {"embed": e}
+
+    async def top_inhoud_voor(self, _gebruiker=None) -> dict:
+        """Snelmenu /vvv: BOTW en SOTW samen."""
+        return await self.top_inhoud()
 
 
 async def setup(bot: VvvBot) -> None:

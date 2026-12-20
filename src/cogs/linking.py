@@ -10,6 +10,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from src.bot.commando import staff
+from src.bot.knoppen import KoppelKnop
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import koppel_service, sync_service
 from src.services.event_engine import lokale_datum
@@ -36,6 +37,26 @@ class Koppelen(commands.Cog):
 
     def _vergeet_kandidaten(self) -> None:
         self._kandidaten_tijd = 0.0
+
+    async def cog_load(self) -> None:
+        # De knop "Koppel je RSN" onder welkomstberichten blijft zo ook na een herstart werken.
+        self.bot.add_view(self.koppel_knop())
+
+    def koppel_knop(self) -> KoppelKnop:
+        return KoppelKnop(self.koppel_via_knop)
+
+    async def koppel_via_knop(self, gebruiker: discord.abc.User, rsn: str) -> str:
+        """Formulier achter de knop "Koppel je RSN": zelfde regels als /koppel."""
+        uitkomst = await koppel_service.koppel(self.bot.repo, str(gebruiker.id), gebruiker.display_name, rsn)
+        if uitkomst.ok:
+            self._vergeet_kandidaten()
+            await self.bot.log_staff(f"🔗 {gebruiker.mention} koppelde RSN `{rsn}` (via de knop).")
+        return uitkomst.boodschap
+
+    async def rank_inhoud(self, gebruiker: discord.abc.User) -> dict:
+        """Voor het snelmenu: hetzelfde antwoord als /mijnrank."""
+        uitkomst = await koppel_service.rank_overzicht(self.bot.repo, str(gebruiker.id), await self._vandaag())
+        return {"content": uitkomst.boodschap}
 
     async def _vandaag(self):
         inst = await self.bot.instellingen()
