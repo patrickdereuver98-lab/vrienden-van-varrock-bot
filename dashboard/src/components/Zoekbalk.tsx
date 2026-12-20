@@ -25,7 +25,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
   const pad = usePathname();
   const [bezig, start] = useTransition();
   const [tekst, setTekst] = useState(waarden.q ?? "");
-  const overslaan = useRef(true); // eerste render en "wissen" sturen zelf al een nieuwe URL
+  const overslaan = useRef(false); // "wissen" stuurt zelf al een nieuwe URL
 
   const ga = (wijziging: Record<string, string>) => {
     const p = new URLSearchParams();
@@ -37,6 +37,9 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
   // Zoeken terwijl je typt, met een korte pauze zodat niet elke toetsaanslag een verzoek wordt.
   useEffect(() => {
     if (overslaan.current) { overslaan.current = false; return; }
+    // Staat de tekst al in de link (eerste render, ook de dubbele van React in dev), dan niets doen:
+    // anders valt bv. een open ledenkaart (?lid=) weg.
+    if (tekst.trim() === (waarden.q ?? "").trim()) return;
     const t = setTimeout(() => ga({ q: tekst.trim() }), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
