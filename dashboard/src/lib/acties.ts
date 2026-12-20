@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { rankTiers } from "@/lib/data";
+import { rankTiers, serverRollen } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
@@ -124,6 +124,20 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
   });
 }
 
+/** Vanaf welke Discord-rol iemand staff is: staff-commando's in Discord en ✅/❌ onder drop-screenshots. */
+export async function slaStaffRolOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const rol = tekst(fd, "rol");
+    if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
+    const naam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
+    if (rol && (!naam || naam === "@everyone")) return fout("Kies een rol uit de lijst.", "rol");
+    await zetInstellingen({ event_staff_vanaf_rol: rol || null });
+    await log(`Staff-rol: ${rol ? `${naam ?? rol} en hoger` : "standaard (Captain en hoger)"}`, door, "info",
+      { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } });
+    return ok("Opgeslagen. De bot gebruikt dit meteen.");
+  });
+}
+
 /** De hele rank-ladder in één keer; alleen ranks die echt veranderen worden geschreven. */
 export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
@@ -184,22 +198,27 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
   });
 }
 
-/** Eigen niveau (bingo-teamindeling) voor één lid; leeg = weer automatisch. */
-export async function zetNiveau(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+/** Discord-koppeling van een lid weghalen (bv. verkeerd gekoppeld). Het lid kan daarna opnieuw /koppel doen. */
+export async function ontkoppelLid(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/leden", async (door) => {
-    const id = tekst(fd, "member_id");
-    const niveau = tekst(fd, "niveau_override");
+    const id = tekst(fd, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
-    if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
-    await schrijf(db().from("members").update({ niveau_override: niveau || null }).eq("id", id));
-    await log(`Niveau van ${tekst(fd, "rsn") || id}: ${niveau || "automatisch"}`, door, "info",
-      { actie: "lid.niveau", details: { member_id: id, niveau_override: { naar: niveau || null } } });
-    return ok(niveau ? "Eigen niveau opgeslagen." : "Niveau staat weer op automatisch.");
+    const lid = await schrijf<{ status: string; discord_id: string | null; discord_name: string | null } | null>(
+      db().from("members").select("status,discord_id,discord_name").eq("id", id).maybeSingle());
+    if (!lid?.discord_id) return fout("Dit lid was al niet gekoppeld.");
+    // Een vertrokken lid blijft vertrokken; alleen een actief lid moet zich opnieuw koppelen.
+    const velden = { discord_id: null, discord_name: null, ...(lid.status === "actief" ? { status: "koppeling_nodig" } : {}) };
+    const rijen = await schrijf<unknown[]>(db().from("members").update(velden).eq("id", id)
+      .eq("discord_id", lid.discord_id).select("id"));
+    if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
+    await log(`Lid ${tekst(fd, "rsn") || id} ontkoppeld van Discord (${lid.discord_name ?? "onbekend"})`, door, "info",
+      { actie: "lid.ontkoppelen", details: { member_id: id } });
+    return ok("Ontkoppeld. Het lid kan zich opnieuw koppelen met /koppel.");
   });
 }
 
 // ------------------------------------------------------------------ taken
-const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht"];
+const OPDRACHTEN = ["wom_sync", "rankcheck", "commands_sync", "test_bericht", "server_lijsten"];
 
 export async function startOpdracht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   // Taken starten kan vanaf Overzicht en Verbindingen: ververs het hele dashboard.

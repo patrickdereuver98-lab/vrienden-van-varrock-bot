@@ -10,10 +10,11 @@ export const KANALEN_NODIG = ["events", "ranks", "gz", "bot_logs"];
 
 /** Haalt alles op wat Overzicht en Verbindingen nodig hebben om "wat vraagt aandacht" te tonen. */
 export async function laadAandacht(admin: boolean) {
-  const [inst, status, leden, tiers, events, runs, wachtend, bingo, afvinken, voorstellen, prijzen] = await Promise.all([
+  const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, voorstellen, prijzen] = await Promise.all([
     data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
     admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
     data.aantalTeBeoordelen().catch(() => 0), // tabel bestaat pas na de bingo-migratie
+    data.bingoMetTwijfel(), data.dropTwijfelPerEvent(),
     data.aantalRankupsAfTeVinken(), data.aantalOpenVoorstellen(), data.aantalPrijzenOpen(),
   ]);
   const vandaag = vandaagLokaal();
@@ -33,9 +34,11 @@ export async function laadAandacht(admin: boolean) {
     wachtendeAanvragen: wachtend,
     eventsZonderUitslag: events
       .filter((e) => (e.status === "gepland" || e.status === "actief") && new Date(e.ends_at).getTime() < nu)
-      .map((e) => e.title),
+      .map((e) => ({ id: e.id, titel: e.title, type: e.type })),
     womSleutel: status?.wom_api_key ?? null,
     bingoTeBeoordelen: bingo,
+    bingoId,
+    dropTeBeoordelen: drops,
     rankupsAfvinken: afvinken,
     voorstellen,
     prijzenOpen: prijzen,
@@ -46,6 +49,6 @@ export async function laadAandacht(admin: boolean) {
     .map((e) => ({ ...e, loopt: new Date(e.starts_at).getTime() <= nu }));
   return {
     punten, inst, status, leden, tiers, komendeEvents, runs, teLaat, online: botOnline(status),
-    tellers: { afvinken, voorstellen, prijzen, bingo },
+    tellers: { afvinken, voorstellen, prijzen, bingo, drops: drops.reduce((n, d) => n + d.aantal, 0) },
   };
 }

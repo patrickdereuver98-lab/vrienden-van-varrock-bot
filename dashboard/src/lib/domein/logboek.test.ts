@@ -47,3 +47,20 @@ describe("magLoggen", () => {
     expect(magLoggen(vol, "r9", 1000, 60_000, 3)).toBe(false);
   });
 });
+
+describe("logboek: details en periode", () => {
+  it("toont wijzigingen als oud → nieuw en andere waarden gewoon", async () => {
+    const { detailRegels } = await import("./logboek");
+    expect(detailRegels({ current_rank: { van: "Bronze", naar: "Iron" }, member_id: "abc", rol: { naar: null } },
+      { current_rank: "rank" })).toEqual(["rank: Bronze → Iron", "member id: abc", "rol: leeg"]);
+    expect(detailRegels(null)).toEqual([]);
+  });
+
+  it("rekent de periode terug vanaf nu", async () => {
+    const { periodeSinds } = await import("./logboek");
+    const nu = new Date("2026-12-20T12:00:00Z");
+    expect(periodeSinds("week", nu)).toBe("2026-12-13T12:00:00.000Z");
+    expect(periodeSinds("onzin", nu)).toBeNull();
+    expect(periodeSinds("constructor", nu)).toBeNull();
+  });
+});

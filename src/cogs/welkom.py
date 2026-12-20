@@ -29,6 +29,15 @@ class Welkom(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
 
+    def _koppel_knop(self) -> discord.ui.View | None:
+        """Knop "Koppel je RSN" onder het welkomstbericht (als de koppel-module geladen is)."""
+        koppelen = self.bot.get_cog("Koppelen")
+        return koppelen.koppel_knop() if koppelen is not None else None
+
+    async def regels_inhoud(self, _gebruiker: discord.abc.User | None = None) -> dict:
+        teksten = await self.bot.teksten()
+        return {"embed": regels_embed(tekst_of_standaard("clanregels", teksten))}
+
     # ------------------------------------------------------------------ nieuw lid
     @commands.Cog.listener()
     async def on_member_join(self, lid: discord.Member) -> None:
@@ -58,16 +67,16 @@ class Welkom(commands.Cog):
         if inst.test_mode:
             # Testmodus: geen DM naar echte leden, wel een voorbeeld in het testkanaal.
             bericht = await self.bot.stuur("welkom", f"Voorbeeld welkomst-DM voor {lid.display_name}:\n\n{dm_tekst}",
-                                           embed=regels, instellingen=inst)
+                                           embed=regels, instellingen=inst, view=self._koppel_knop())
             route = "testkanaal"
         else:
             try:
-                bericht = await lid.send(dm_tekst, embed=regels)
+                bericht = await lid.send(dm_tekst, embed=regels, view=self._koppel_knop())
                 route = "DM"
             except discord.HTTPException:
                 # DM's dicht (Forbidden) of een andere fout: dan in het welkomstkanaal.
                 kanaal_tekst = vul_in(tekst_of_standaard("welkom_kanaal", teksten), waarden)
-                bericht = await self.bot.stuur("welkom", kanaal_tekst, instellingen=inst)
+                bericht = await self.bot.stuur("welkom", kanaal_tekst, instellingen=inst, view=self._koppel_knop())
                 route = "welkomstkanaal"
 
         if bericht is None:
@@ -81,9 +90,7 @@ class Welkom(commands.Cog):
     # ------------------------------------------------------------------ commands
     @commands.hybrid_command(name="regels", description="De clanregels")
     async def regels(self, ctx: commands.Context) -> None:
-        teksten = await self.bot.teksten()
-        await ctx.send(embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
-                                                ephemeral=True)
+        await ctx.send(**await self.regels_inhoud(), ephemeral=True)
 
     @commands.hybrid_command(name="welkomtest", aliases=["welkom_test"], description="(Staff) Welkom-DM naar jezelf")
     @staff
@@ -97,8 +104,8 @@ class Welkom(commands.Cog):
             dm_tekst = await self.bot.gemini.schrijf_welkom(
                 vul_in(tekst_of_standaard("welkom_dm", teksten), waarden), lid.display_name, waarden["server"],
                 ai=inst.aan("ai_teksten"), prompts=teksten)
-            await lid.send(dm_tekst,
-                           embed=regels_embed(tekst_of_standaard("clanregels", teksten)))
+            await lid.send(dm_tekst, embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
+                           view=self._koppel_knop())
             antwoord = "Verstuurd, kijk in je DM's."
         except discord.HTTPException:
             antwoord = "Ik kan je geen DM sturen. Staan je DM's voor deze server uit?"

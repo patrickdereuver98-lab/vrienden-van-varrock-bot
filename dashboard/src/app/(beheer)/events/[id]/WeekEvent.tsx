@@ -1,0 +1,112 @@
+import { CalendarPlus } from "lucide-react";
+import Link from "next/link";
+
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { LiveTop } from "@/components/LiveTop";
+import { PeriodeVelden } from "@/components/PeriodeVelden";
+import { Badge, Kaart, LegeStaat, PaginaKop, Plek, Tabel, type BadgeSoort } from "@/components/ui";
+import { annuleerEvent } from "@/lib/acties";
+import { bewerkEvent } from "@/lib/acties-events";
+import type { WeekEventDetail } from "@/lib/data";
+import { STATUS_LABELS, eenheid, liveStandUit, prijzenUit } from "@/lib/domein/events";
+import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
+import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
+
+const STATUS_KLEUR: Record<string, BadgeSoort> = {
+  gepland: "info", actief: "goed", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
+};
+
+/** Detail van een BOTW of SOTW: stand of uitslag, aanpassen zolang het loopt, en nog eens plannen. */
+export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; standInterval: number }) {
+  const { event: e, winnaars } = detail;
+  const open = e.status === "gepland" || e.status === "actief";
+  const prijzen = prijzenUit(e.prijzen);
+  const opnieuw = `/events?${new URLSearchParams({ nieuw: "1", soort: e.type, metric: e.metric, titel: e.title })}`;
+
+  return (
+    <>
+      <PaginaKop titel={e.title}
+        uitleg={`${e.type === "BOTW" ? "Boss of the Week" : "Skill of the Week"} · ${metricLabel(e.metric)} · ${toonTijd(e.starts_at, "kort")} t/m ${toonTijd(e.ends_at, "kort")}`}>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/events?tab=planning" className="knop-secundair">Alle events</Link>
+          <Link href={opnieuw} className="knop-primair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
+        </div>
+      </PaginaKop>
+      <div className="mb-6 flex flex-wrap gap-2">
+        <Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge>
+        {e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : open && <Badge>nog niet aangekondigd</Badge>}
+        {e.discord_event_id && <Badge>in de Discord-agenda</Badge>}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {e.status === "afgelopen" ? (
+          <Kaart titel="Uitslag">
+            <Tabel koppen={["Plek", "RSN", "Score", "Prijs"]} leeg={!winnaars.length} leegTekst="De bot heeft (nog) geen uitslag opgeslagen.">
+              {winnaars.map((w) => (
+                <tr key={w.rsn}>
+                  <td><Plek positie={w.positie} /></td>
+                  <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-goud-licht hover:underline">{w.rsn}</Link></td>
+                  <td>{formatteerGetal(w.gained)} {eenheid(e.type)}</td>
+                  <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
+                </tr>
+              ))}
+            </Tabel>
+            {winnaars.some((w) => w.prijs && !w.prijs_uitgekeerd) && (
+              <div className="mt-4"><Link href="/winnaars?tab=prijzen" className="knop-secundair">Prijzen uitkeren</Link></div>
+            )}
+          </Kaart>
+        ) : (
+          <Kaart titel="Stand" uitleg={e.status === "actief" ? `In Discord elk ${standInterval} min bijgewerkt.` : "De stand begint bij de start."}>
+            {e.status === "actief" ? <LiveTop type={e.type} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
+              : <LegeStaat>{e.status === "gepland" ? `Begint ${toonTijd(e.starts_at, "kort")}.` : "Dit event loopt niet meer."}</LegeStaat>}
+            {prijzen.length > 0 && <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>}
+          </Kaart>
+        )}
+
+        {open ? (
+          <Kaart titel="Aanpassen"
+            uitleg={e.status === "actief"
+              ? "Het event loopt: de start staat vast, het einde, de titel en de prijzen kun je nog aanpassen."
+              : "Is het al aangekondigd, dan werkt de bot de aankondiging en de Discord-agenda bij. Er komt geen nieuw bericht."}>
+            <ActieFormulier actie={bewerkEvent} className="space-y-4" bewaak>
+              <input type="hidden" name="id" value={e.id} />
+              <div>
+                <label className="label" htmlFor="bewerk-titel">Titel</label>
+                <input id="bewerk-titel" name="titel" required maxLength={90} defaultValue={e.title} className="veld" />
+              </div>
+              {e.status === "gepland" ? (
+                <PeriodeVelden start={utcNaarLokaalVeld(e.starts_at)} eind={utcNaarLokaalVeld(e.ends_at)} idVoorvoegsel="bewerk-" />
+              ) : (
+                <div>
+                  <label className="label" htmlFor="bewerk-eind">Einde (NL-tijd)</label>
+                  <input id="bewerk-eind" name="eind" type="datetime-local" required defaultValue={utcNaarLokaalVeld(e.ends_at)} className="veld" />
+                </div>
+              )}
+              <div>
+                <label className="label" htmlFor="bewerk-prijzen">Prijzen per plek</label>
+                <input id="bewerk-prijzen" name="prijzen" maxLength={600} defaultValue={prijzen.join(", ")}
+                  placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
+              </div>
+              <Knop>Opslaan</Knop>
+            </ActieFormulier>
+            <div className="mt-5 border-t border-paneel-rand pt-4">
+              <ActieFormulier actie={annuleerEvent}>
+                <input type="hidden" name="id" value={e.id} />
+                <Knop variant="gevaar" klein bevestig={{
+                  vraag: `${e.title} annuleren?`,
+                  uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+                  ja: "Event annuleren", nee: "Laten staan",
+                }}>Event annuleren</Knop>
+              </ActieFormulier>
+            </div>
+          </Kaart>
+        ) : (
+          <Kaart titel="Nog eens?">
+            <p className="text-sm text-tekst-2">Plan hetzelfde event opnieuw; titel, soort en {e.type === "BOTW" ? "boss" : "skill"} staan dan al ingevuld.</p>
+            <div className="mt-4"><Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link></div>
+          </Kaart>
+        )}
+      </div>
+    </>
+  );
+}

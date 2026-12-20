@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.bot.commando import staff
+from src.bot.commando import is_staff_lid, staff
+from src.bot.knoppen import KoppelKnop
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import koppel_service, sync_service
 from src.services.event_engine import lokale_datum
@@ -18,20 +20,72 @@ from src.services.rank_engine import komende_rankups_tekst
 class Koppelen(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
+        self._kandidaten: list[koppel_service.RsnKandidaat] = []
+        self._kandidaten_tijd = 0.0
+
+    async def _rsn_keuzes(self, huidig: str, *, alleen_vrij: bool) -> list[app_commands.Choice[str]]:
+        """RSN's aanvullen; de lijst komt hooguit elke 5 minuten uit de database."""
+        if time.monotonic() - self._kandidaten_tijd > 300:
+            try:
+                accounts, historie = await self.bot.repo.rsn_kandidaten()
+                self._kandidaten = koppel_service.rsn_kandidaten_uit(accounts, historie)
+                self._kandidaten_tijd = time.monotonic()
+            except Exception:  # noqa: BLE001 - aanvullen mag nooit een fout tonen
+                return []
+        return [app_commands.Choice(name=label, value=waarde) for label, waarde in
+                koppel_service.rsn_suggesties(self._kandidaten, huidig, alleen_vrij=alleen_vrij)]
+
+    async def _staff_rsn_keuzes(self, interaction: discord.Interaction, huidig: str, *,
+                                alleen_vrij: bool) -> list[app_commands.Choice[str]]:
+        """Staff-commando's staan voor iedereen in het menu; de ledenlijst krijgt alleen staff te zien."""
+        if not await is_staff_lid(self.bot, interaction.user):
+            return []
+        return await self._rsn_keuzes(huidig, alleen_vrij=alleen_vrij)
+
+    def _vergeet_kandidaten(self) -> None:
+        self._kandidaten_tijd = 0.0
+
+    async def cog_load(self) -> None:
+        # De knop "Koppel je RSN" onder welkomstberichten blijft zo ook na een herstart werken.
+        self.bot.add_view(self.koppel_knop())
+
+    def koppel_knop(self) -> KoppelKnop:
+        return KoppelKnop(self.koppel_via_knop)
+
+    async def koppel_via_knop(self, gebruiker: discord.abc.User, rsn: str) -> str:
+        """Formulier achter de knop "Koppel je RSN": zelfde regels als /koppel."""
+        uitkomst = await koppel_service.koppel(self.bot.repo, str(gebruiker.id), gebruiker.display_name, rsn)
+        if uitkomst.ok:
+            self._vergeet_kandidaten()
+            await self.bot.log_staff(f"🔗 {gebruiker.mention} koppelde RSN `{rsn}` (via de knop).")
+        return uitkomst.boodschap
+
+    async def rank_inhoud(self, gebruiker: discord.abc.User) -> dict:
+        """Voor het snelmenu: hetzelfde antwoord als /mijnrank."""
+        uitkomst = await koppel_service.rank_overzicht(self.bot.repo, str(gebruiker.id), await self._vandaag())
+        return {"content": uitkomst.boodschap}
 
     async def _vandaag(self):
         inst = await self.bot.instellingen()
         return lokale_datum(datetime.now().astimezone(), inst.timezone)
 
     @commands.hybrid_command(name="koppel", description="Koppel je RSN aan je Discord")
-    @app_commands.describe(rsn="Je in-game naam, precies zoals in de clan")
+    @app_commands.describe(rsn="Je in-game naam; begin te typen en kies uit de lijst")
     async def koppel(self, ctx: commands.Context, *, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
         uitkomst = await koppel_service.koppel(self.bot.repo, str(ctx.author.id),
                                                ctx.author.display_name, rsn)
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
+            self._vergeet_kandidaten()
             await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde RSN `{rsn}`.")
+
+    @koppel.autocomplete("rsn")
+    async def _koppel_rsn(self, interaction: discord.Interaction, huidig: str):
+        # Pas vanaf 3 tekens: zo is /koppel geen lijst om vrije namen uit te kiezen.
+        if len(huidig.strip()) < 3:
+            return []
+        return await self._rsn_keuzes(huidig, alleen_vrij=True)
 
     @commands.hybrid_command(name="ontkoppel", description="Haal je RSN-koppeling weg")
     async def ontkoppel(self, ctx: commands.Context) -> None:
@@ -39,6 +93,7 @@ class Koppelen(commands.Cog):
         uitkomst = await koppel_service.ontkoppel(self.bot.repo, str(ctx.author.id))
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
+            self._vergeet_kandidaten()
             await self.bot.log_staff(f"✂️ {ctx.author.mention} heeft zich ontkoppeld.")
 
     @commands.hybrid_command(name="mijnrank", aliases=["rank"], description="Je rank en de volgende")
@@ -70,7 +125,12 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap.replace("Je bent", f"{lid.mention} is"),
                                         ephemeral=True)
         if uitkomst.ok:
+            self._vergeet_kandidaten()
             await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde {lid.mention} aan `{rsn}`.")
+
+    @koppel_lid.autocomplete("rsn")
+    async def _koppellid_rsn(self, interaction: discord.Interaction, huidig: str):
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=True)
 
     @commands.hybrid_command(name="joindatum", aliases=["zet_joindatum"], description="(Staff) Join-datum aanpassen")
     @app_commands.describe(datum="Bijvoorbeeld 2024-11-16")
@@ -82,6 +142,10 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             await self.bot.log_staff(f"📅 {ctx.author.mention}: {uitkomst.boodschap}")
 
+    @zet_joindatum.autocomplete("rsn")
+    async def _joindatum_rsn(self, interaction: discord.Interaction, huidig: str):
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=False)
+
     @commands.hybrid_command(name="zetrank", aliases=["zet_rank"], description="(Staff) Rank handmatig zetten")
     @app_commands.describe(vastzetten="Ja = de bot past deze rank nooit meer automatisch aan")
     @staff
@@ -92,6 +156,10 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             await self.bot.log_staff(f"🎖️ {ctx.author.mention}: {uitkomst.boodschap}")
+
+    @zet_rank.autocomplete("rsn")
+    async def _zetrank_rsn(self, interaction: discord.Interaction, huidig: str):
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=False)
 
     @zet_rank.autocomplete("rank")
     async def _rank_autocomplete(self, interaction: discord.Interaction, huidig: str):

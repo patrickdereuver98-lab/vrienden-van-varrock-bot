@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { DiscordKiezer } from "@/components/DiscordKiezer";
+import { bevatAlles, eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
+import { Zoekbalk } from "@/components/Zoekbalk";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
 import { ItemZoeker } from "@/components/ItemZoeker";
@@ -142,11 +145,13 @@ function Stappen({ status }: { status: string }) {
 }
 
 export default async function BingoDetail({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string; tab?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string; tab?: string; q?: string; status?: string; inzteam?: string }>;
 }) {
   await vereisBeheerder();
-  const [{ id }, { team: teamParam, tab: tabParam }] = await Promise.all([params, searchParams]);
-  const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
+  const [{ id }, zoekParams] = await Promise.all([params, searchParams]);
+  const { team: teamParam, tab: tabParam } = zoekParams;
+  const [detail, inst, rollen] = await Promise.all([data.bingoDetail(id), data.instellingen(), data.serverRollen()]);
+  const rolOpties = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   if (!detail) notFound();
   const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
   const bekend = achtergrond ? new Map<string, string>() : await data.itemIconen(vakjes.map((v) => itemsVan(v)[0]?.naam ?? ""));
@@ -213,7 +218,7 @@ export default async function BingoDetail({ params, searchParams }: {
       )}
       {bingo.status !== "afgelopen" && !inst.channel_bingo && (
         <Melding soort="waarschuwing">
-          Er is nog geen #bingo-kanaal ingesteld (<Link href="/instellingen" className="underline">Instellingen</Link>).
+          Er is nog geen #bingo-kanaal ingesteld (<Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
         </Melding>
       )}
 
@@ -288,11 +293,24 @@ export default async function BingoDetail({ params, searchParams }: {
       </div>
       )}
 
-      {tab === "inzendingen" && (
-      <Kaart titel="Inzendingen" uitleg={inzendingen.length > 100 ? "De laatste 100 screenshots." : undefined}>
-        <Tabel koppen={["Wanneer", "Wie", "Team", "Vakje", "Status", "Toelichting", ""]} leeg={!inzendingen.length}
-          leegTekst="Nog geen screenshots ingediend.">
-          {inzendingen.slice(0, 100).map((i) => (
+      {tab === "inzendingen" && (() => {
+        const z = parseZoek(zoekUitParams({ q: zoekParams.q, status: zoekParams.status }, ["status"]), ["status"]);
+        const gefilterd = inzendingen.filter((i) => bevatAlles(z.tekst, [i.naam, i.item, i.reden, i.vakje_id ? vakjeNaam.get(i.vakje_id) : null])
+          && eenVan(z.filters.status, i.status) && (!zoekParams.inzteam || i.team_id === zoekParams.inzteam));
+        const waarden = Object.fromEntries(Object.entries({ tab: "inzendingen", q: zoekParams.q, status: zoekParams.status, inzteam: zoekParams.inzteam })
+          .filter(([, v]) => v)) as Record<string, string>;
+        return (
+      <Kaart titel="Inzendingen" uitleg={gefilterd.length > 200 ? "Je ziet de nieuwste 200; zoek of filter om verder te kijken." : undefined}>
+        <Zoekbalk placeholder="Zoek op naam, item of vakje" waarden={waarden} aantal={gefilterd.length} totaal={inzendingen.length}
+          eenheid="screenshots" filters={[
+            { naam: "status", label: "Status", opties: [
+              { waarde: "goedgekeurd", label: "Goedgekeurd" }, { waarde: "twijfel", label: "Te beoordelen" },
+              { waarde: "afgekeurd", label: "Afgekeurd" }, { waarde: "nieuw", label: "Wordt gelezen" }] },
+            ...(teams.length > 1 ? [{ naam: "inzteam", label: "Team", opties: teams.map((t) => ({ waarde: t.id, label: t.naam })) }] : []),
+          ]} />
+        <Tabel koppen={["Wanneer", "Wie", "Team", "Vakje", "Status", "Toelichting", ""]} leeg={!gefilterd.length}
+          leegTekst={inzendingen.length ? "Geen screenshots gevonden. Pas je zoekopdracht aan." : "Nog geen screenshots ingediend."}>
+          {gefilterd.slice(0, 200).map((i) => (
             <tr key={i.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.created_at, "kort")}</td>
               <td className="font-medium">{i.naam ?? "—"}{i.bron === "handmatig" && <div className="text-xs font-normal text-tekst-3">met de hand</div>}</td>
@@ -312,7 +330,8 @@ export default async function BingoDetail({ params, searchParams }: {
           ))}
         </Tabel>
       </Kaart>
-      )}
+        );
+      })()}
 
       {tab === "opzet" && (
       <div className="grid gap-6 xl:grid-cols-2">
@@ -398,8 +417,8 @@ export default async function BingoDetail({ params, searchParams }: {
                     <input type="hidden" name="bingo_id" value={bingo.id} />
                     <div><label className="label" htmlFor={`naam-${t.id}`}>Naam</label>
                       <input id={`naam-${t.id}`} name="naam" defaultValue={t.naam} maxLength={40} required className="veld" /></div>
-                    <div><label className="label" htmlFor={`rol-${t.id}`}>Discord-rol-ID</label>
-                      <input id={`rol-${t.id}`} name="rol_id" defaultValue={t.rol_id ?? ""} inputMode="numeric" placeholder="optioneel" className="veld" /></div>
+                    <div><label className="label" htmlFor={`rol-${t.id}`}>Discord-rol</label>
+                      <DiscordKiezer id={`rol-${t.id}`} naam="rol_id" soort="rol" waarde={t.rol_id} opties={rolOpties} leeg="Geen rol" /></div>
                     <Knop variant="secundair">Opslaan</Knop>
                   </ActieFormulier>
                   <div className="mt-2 flex items-center justify-between gap-2 text-hulp text-tekst-3">
@@ -424,8 +443,8 @@ export default async function BingoDetail({ params, searchParams }: {
                 <input type="hidden" name="bingo_id" value={bingo.id} />
                 <div><label className="label" htmlFor="nieuw-team">Nieuw team</label>
                   <input id="nieuw-team" name="naam" maxLength={40} required placeholder="bv. Team Rood" className="veld" /></div>
-                <div><label className="label" htmlFor="nieuw-rol">Discord-rol-ID</label>
-                  <input id="nieuw-rol" name="rol_id" inputMode="numeric" placeholder="optioneel" className="veld" /></div>
+                <div><label className="label" htmlFor="nieuw-rol">Discord-rol</label>
+                  <DiscordKiezer id="nieuw-rol" naam="rol_id" soort="rol" opties={rolOpties} leeg="Geen rol" /></div>
                 <Knop>Toevoegen</Knop>
               </ActieFormulier>
             )}

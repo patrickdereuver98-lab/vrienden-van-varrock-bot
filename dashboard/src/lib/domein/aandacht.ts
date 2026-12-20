@@ -5,7 +5,14 @@ export type Ernst = "fout" | "waarschuwing" | "info";
 export type AandachtActie =
   | { soort: "taak"; taak: "wom_sync" | "rankcheck" | "test_bericht"; label: string }
   | { soort: "link"; href: string; label: string };
-export type Aandachtspunt = { id: string; ernst: Ernst; titel: string; uitleg?: string; actie?: AandachtActie };
+/** "taak" = werk voor staff (beoordelen, afvinken, uitkeren); "bot" = de bot of een instelling vraagt aandacht. */
+export type AandachtGroep = "taak" | "bot";
+export type Aandachtspunt = {
+  id: string; ernst: Ernst; groep: AandachtGroep; titel: string; uitleg?: string; actie?: AandachtActie;
+};
+
+export type EventZonderUitslag = { id: string; titel: string; type: string };
+export type DropTeBeoordelen = { id: string; titel: string; aantal: number };
 
 export type AandachtInvoer = {
   botOnline: boolean;
@@ -17,9 +24,11 @@ export type AandachtInvoer = {
   rankupsTeLaat: number;
   kanalenZonderId: string[];
   wachtendeAanvragen: number; // alleen voor admins > 0
-  eventsZonderUitslag: string[]; // titels van events die voorbij zijn maar nog geen uitslag hebben
+  eventsZonderUitslag: EventZonderUitslag[]; // events die voorbij zijn maar nog geen uitslag hebben
   womSleutel: boolean | null;
   bingoTeBeoordelen?: number; // screenshots waar de AI over twijfelde
+  bingoId?: string | null; // de bingo met die screenshots (als het er één is), voor een directe link
+  dropTeBeoordelen?: DropTeBeoordelen[]; // drop-screenshots met 🔎, per event
   rankupsAfvinken?: number; // rank-ups in Discord die nog in-game gegeven moeten worden
   voorstellen?: number; // open SOTW/BOTW-voorstellen van de bot
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
@@ -34,7 +43,9 @@ export function leesbareFout(fout: string): string {
 const VOLGORDE: Record<Ernst, number> = { fout: 0, waarschuwing: 1, info: 2 };
 
 export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
-  const p: Aandachtspunt[] = [];
+  const p: Omit<Aandachtspunt, "groep">[] = [];
+  const taken = new Set<string>();
+  const taak = (punt: Omit<Aandachtspunt, "groep">) => { taken.add(punt.id); p.push(punt); };
   if (!i.botOnline) {
     p.push({
       id: "bot", ernst: "fout",
@@ -47,26 +58,35 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "testkanaal", ernst: "fout", titel: "Testmodus staat aan, maar er is geen testkanaal",
       uitleg: "In testmodus gaat alles naar #test. Zonder dat kanaal post de bot nergens. "
         + "Stel het in, of typ in Discord /config kanaal.",
-      actie: { soort: "link", href: "/instellingen", label: "Kanaal instellen" },
+      actie: { soort: "link", href: "/instellingen?tab=kanalen", label: "Kanaal instellen" },
     });
   }
   if (i.wachtendeAanvragen > 0) {
-    p.push({
+    taak({
       id: "aanvragen", ernst: "waarschuwing",
       titel: `${i.wachtendeAanvragen} ${i.wachtendeAanvragen === 1 ? "aanvraag wacht" : "aanvragen wachten"} op goedkeuring`,
       actie: { soort: "link", href: "/gebruikers", label: "Beoordelen" },
     });
   }
   if (i.bingoTeBeoordelen) {
-    p.push({
+    taak({
       id: "bingo", ernst: "waarschuwing",
       titel: `${i.bingoTeBeoordelen} bingo-screenshot${i.bingoTeBeoordelen === 1 ? " wacht" : "s wachten"} op beoordeling`,
       uitleg: "De AI twijfelde; kies het juiste vakje of keur af.",
-      actie: { soort: "link", href: "/bingo", label: "Beoordelen" },
+      actie: { soort: "link", href: i.bingoId ? `/bingo/${i.bingoId}?tab=beoordelen` : "/bingo", label: "Beoordelen" },
+    });
+  }
+  for (const d of i.dropTeBeoordelen ?? []) {
+    if (!d.aantal) continue;
+    taak({
+      id: `drop-${d.id}`, ernst: "waarschuwing",
+      titel: `${d.aantal} drop-screenshot${d.aantal === 1 ? " wacht" : "s wachten"} op nakijken`,
+      uitleg: `${d.titel}: de bot twijfelde (🔎). Keur goed met de juiste items of keur af.`,
+      actie: { soort: "link", href: `/events/${d.id}`, label: "Nakijken" },
     });
   }
   if (i.rankupsAfvinken) {
-    p.push({
+    taak({
       id: "afvinken", ernst: "waarschuwing",
       titel: `${i.rankupsAfvinken} rank-up${i.rankupsAfvinken === 1 ? " wacht" : "s wachten"} op afvinken`,
       uitleg: "Geef de rank in-game en vink hem daarna af.",
@@ -74,7 +94,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
     });
   }
   if (i.voorstellen) {
-    p.push({
+    taak({
       id: "voorstellen", ernst: "info",
       titel: i.voorstellen === 1 ? "Er staat een voorstel voor BOTW of SOTW klaar" : `Er staan ${i.voorstellen} voorstellen voor BOTW en SOTW klaar`,
       uitleg: "Keur goed of pas aan, dan wordt het een gewoon event.",
@@ -82,7 +102,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
     });
   }
   if (i.prijzenOpen) {
-    p.push({
+    taak({
       id: "prijzen", ernst: "info",
       titel: `${i.prijzenOpen} ${i.prijzenOpen === 1 ? "prijs moet" : "prijzen moeten"} nog uitgekeerd worden`,
       actie: { soort: "link", href: "/winnaars", label: "Uitkeren" },
@@ -106,18 +126,21 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
     });
   }
   if (i.rankupsTeLaat > 0) {
-    p.push({
+    taak({
       id: "rankups", ernst: "waarschuwing",
       titel: `${i.rankupsTeLaat} ${i.rankupsTeLaat === 1 ? "lid heeft" : "leden hebben"} recht op een rank-up`,
       uitleg: "Een rank-check zet ze op de juiste rank (in testmodus alleen een melding, geen rollen).",
       actie: { soort: "taak", taak: "rankcheck", label: "Rank-check starten" },
     });
   }
-  for (const titel of i.eventsZonderUitslag) {
+  for (const e of i.eventsZonderUitslag) {
+    const drop = e.type === "DROP";
     p.push({
-      id: `uitslag-${titel}`, ernst: "info", titel: `“${titel}” is voorbij, de uitslag volgt nog`,
-      uitleg: "De bot post de uitslag zodra Wise Old Man de stand geeft.",
-      actie: { soort: "link", href: "/events", label: "Events" },
+      id: `uitslag-${e.id}`, ernst: "info", titel: `“${e.titel}” is voorbij, de uitslag volgt nog`,
+      uitleg: drop
+        ? "De bot post de uitslag zodra alle screenshots zijn nagekeken."
+        : "De bot post de uitslag zodra Wise Old Man de stand geeft.",
+      actie: { soort: "link", href: `/events/${e.id}`, label: "Bekijken" },
     });
   }
   if (i.kanalenZonderId.length) {
@@ -125,7 +148,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "kanalen", ernst: "info",
       titel: `Nog geen kanaal voor ${i.kanalenZonderId.map((k) => `#${k}`).join(", ")}`,
       uitleg: "Zonder kanaal kan de bot die meldingen niet plaatsen.",
-      actie: { soort: "link", href: "/instellingen", label: "Instellen" },
+      actie: { soort: "link", href: "/instellingen?tab=kanalen", label: "Instellen" },
     });
   }
   if (i.testmodus) {
@@ -135,5 +158,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       actie: { soort: "link", href: "/instellingen", label: "Instellingen" },
     });
   }
-  return p.sort((a, b) => VOLGORDE[a.ernst] - VOLGORDE[b.ernst]);
+  return p
+    .map((punt) => ({ ...punt, groep: (taken.has(punt.id) ? "taak" : "bot") as AandachtGroep }))
+    .sort((a, b) => VOLGORDE[a.ernst] - VOLGORDE[b.ernst]);
 }

@@ -2,17 +2,17 @@ import { Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { LidPopup, type PopupLid } from "@/components/LidPopup";
+import { LidKaart } from "@/components/LidKaart";
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, PaginaKop, Tabbladen, Tabel, kiesTab, type Tab } from "@/components/ui";
 import { WomVernieuwKnop } from "@/components/WomVernieuwKnop";
-import { werkLidBij } from "@/lib/acties";
+import { ZijPaneel } from "@/components/ZijPaneel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 import { volgendeRankup } from "@/lib/domein/ranks";
+import { leesSortering, sorteerOp, volgendeSortering } from "@/lib/domein/sorteren";
 import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -24,7 +24,19 @@ const STATUS: Record<string, { label: string; soort: "goed" | "waarschuwing" | "
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-type Zoek = { q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; bewerk?: string; tab?: string };
+type Zoek = {
+  q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string;
+  /** Ledenkaart open voor dit lid (`bewerk` is de oude naam). */
+  lid?: string; bewerk?: string;
+  tab?: string; sort?: string;
+};
+
+/** Kolom → sorteersleutel. Diensttijd en join-datum zijn dezelfde volgorde, andersom. */
+const SORTEER_KOLOM: Record<string, { sleutel: string; eerstAflopend?: boolean }> = {
+  RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveau", eerstAflopend: true }, Rank: { sleutel: "rank", eerstAflopend: true },
+  "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgende" },
+};
+const MAX_RIJEN = 500;
 
 const SLEUTELS = ["rank", "status", "discord", "dagen", "vast", "niveau"] as const;
 const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "namen", label: "Naamwijzigingen" }];
@@ -36,21 +48,18 @@ const STATUS_ALIAS: Record<string, string> = {
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
-  const { bewerk } = p;
+  const gekozenId = p.lid ?? p.bewerk;
   const q = zoekUitParams(p, SLEUTELS);
   const tab = kiesTab(TABS, p.tab);
-  const [leden, tiers, stats, wom, namen] = await Promise.all([
+  const [leden, tiers, stats, wom, namen, kaart] = await Promise.all([
     data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS]),
     data.naamwijzigingen().catch(() => [] as data.Naamwijziging[]), // tabel bestaat pas na de migratie
+    gekozenId ? data.lidKaart(gekozenId) : Promise.resolve(null),
   ]);
   const niveaus = new Map(kandidaten(stats, wom.waarden, [], true).map((k) => [k.member_id, k]));
   // Eerdere namen per lid (nieuwste eerst), voor de popup en om op een oude naam te kunnen zoeken.
   const oudeNamen = new Map<string, data.Naamwijziging[]>();
   for (const n of namen) oudeNamen.set(n.member_id, [...(oudeNamen.get(n.member_id) ?? []), n]);
-  const popup = (id: string, rsn: string | null, rank: string | null): PopupLid | null => {
-    const k = niveaus.get(id);
-    return k ? { ...k, rsn: rsn ?? k.naam, rank, eerdereNamen: (oudeNamen.get(id) ?? []).map((n) => ({ naam: n.oude_rsn, tot: n.gewijzigd_op })) } : null;
-  };
   const vandaag = vandaagLokaal();
   const zoek = parseZoek(q, SLEUTELS);
   const f = zoek.filters;
@@ -63,50 +72,43 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       && (discord == null || Boolean(l.discord_id) === discord)
       && (vast == null || Boolean(l.manual_override) === vast)
       && eenVan(f.niveau, niveaus.get(l.id)?.niveau ?? "")
-      && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))))
-    .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? "", "nl"));
-  const geselecteerd = leden.find((l) => l.id === bewerk);
-  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "tab" && v)) as Record<string, string>;
-  const terug = `/leden?${new URLSearchParams(filterParams)}`;
+      && (!f.dagen || f.dagen.every((d) => getalPast(d, l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null))));
+  const sortering = leesSortering(p.sort, Object.values(SORTEER_KOLOM).map((k) => k.sleutel), { sleutel: "rsn", aflopend: false });
+  const rankVolgorde = new Map(tiers.map((t, i) => [t.name, i]));
+  const niveauVolgorde = new Map<string, number>(NIVEAUS.map((n, i) => [n.niveau, NIVEAUS.length - i]));
+  const sorteerWaarde: Record<string, (l: data.Lid) => string | number | null> = {
+    rsn: (l) => l.rsn ?? null,
+    niveau: (l) => niveauVolgorde.get(niveaus.get(l.id)?.niveau ?? "") ?? null,
+    rank: (l) => (l.current_rank ? rankVolgorde.get(l.current_rank) ?? null : null),
+    join: (l) => l.joined_clan_at,
+    dagen: (l) => (l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null),
+    volgende: (l) => volgendeRankup(l, tiers)?.datum ?? null,
+  };
+  const gesorteerd = sorteerOp(gefilterd, sorteerWaarde[sortering.sleutel], sortering.aflopend);
+  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "lid" && k !== "tab" && v)) as Record<string, string>;
+  const tabParams: Record<string, string> = tab === "leden" ? {} : { tab };
+  const kaartHref = (id: string) => `/leden?${new URLSearchParams({ ...tabParams, ...filterParams, lid: id })}`;
+  const sluitHref = `/leden${Object.keys({ ...tabParams, ...filterParams }).length ? `?${new URLSearchParams({ ...tabParams, ...filterParams })}` : ""}`;
+  const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => [kop, {
+    href: `/leden?${new URLSearchParams({ ...filterParams, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
+    actief: sortering.sleutel === k.sleutel ? (sortering.aflopend ? "aflopend" : "oplopend") : null,
+  } as const]));
 
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de stats." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de ledenkaart." />
 
       <Tabbladen tabs={TABS} actief={tab} basis="/leden" label="Leden en niveaus" />
 
-      {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} />}
-      {tab === "namen" && <Namen namen={namen} leden={leden} />}
-      {tab === "leden" && (<>
-
-      {geselecteerd && (
-        <Kaart titel={`Bewerk ${geselecteerd.rsn ?? "lid"}`} className="mb-6"
-          actie={<Link href={terug} className="text-sm text-tekst-2 hover:text-white">Sluiten</Link>}>
-          <ActieFormulier actie={werkLidBij} className="grid gap-4 sm:grid-cols-4 sm:items-end">
-            <input type="hidden" name="id" value={geselecteerd.id} />
-            <input type="hidden" name="rsn" value={geselecteerd.rsn ?? ""} />
-            <div>
-              <label className="label" htmlFor="joined">Join-datum</label>
-              <input id="joined" name="joined_clan_at" type="date" defaultValue={geselecteerd.joined_clan_at ?? ""} className="veld" />
-            </div>
-            <div>
-              <label className="label" htmlFor="rank">Rank</label>
-              <select id="rank" name="current_rank" defaultValue={geselecteerd.current_rank ?? ""} className="veld">
-                {tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-sm text-tekst">
-              <input type="checkbox" name="manual_override" defaultChecked={geselecteerd.manual_override} className="accent-goud" />
-              Rank vastzetten (bot past niets meer aan)
-            </label>
-            <div><Knop>Opslaan</Knop></div>
-          </ActieFormulier>
-          <p className="mt-3 text-hulp text-tekst-3">
-            Een rankwijziging komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om.
-            Ken de rank ook in-game toe.
-          </p>
-        </Kaart>
+      {kaart && (
+        <ZijPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref} breed>
+          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null} />
+        </ZijPaneel>
       )}
+
+      {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref} />}
+      {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
+      {tab === "leden" && (<>
 
       <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
         totaal={leden.length} eenheid="leden" filters={[
@@ -121,22 +123,22 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         ]} />
 
       <Kaart>
-        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gefilterd.length}
-          leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan.">
-          {gefilterd.slice(0, 500).map((l) => {
+        {gesorteerd.length > MAX_RIJEN && (
+          <p className="mb-3 text-hulp text-let-op">
+            Je ziet de eerste {MAX_RIJEN} van {gesorteerd.length} leden. Zoek of filter om de rest te vinden.
+          </p>
+        )}
+        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
+          leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
+          {gesorteerd.slice(0, MAX_RIJEN).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
-              <tr key={l.id} className={l.id === bewerk ? "bg-goud/5" : undefined}>
+              <tr key={l.id} className={l.id === gekozenId ? "bg-goud/5" : undefined}>
                 <td>
-                  {(() => {
-                    const pl = popup(l.id, l.rsn, l.current_rank);
-                    return pl ? <LidPopup lid={pl}>{l.rsn ?? "?"}</LidPopup> : <span className="font-medium">{l.rsn ?? "?"}</span>;
-                  })()}
+                  <Link href={kaartHref(l.id)} scroll={false} className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
                   {oudeNamen.get(l.id)?.length ? (
                     <div className="text-hulp text-tekst-3">was {oudeNamen.get(l.id)![0].oude_rsn}</div>
                   ) : null}
-                  <Link href={`/leden?${new URLSearchParams({ ...filterParams, bewerk: l.id })}`}
-                    className="ml-2 text-hulp text-tekst-3 hover:text-white">bewerk</Link>
                 </td>
                 <td>{niveaus.get(l.id) ? <NiveauBadge niveau={niveaus.get(l.id)!.niveau} eigen={!!niveaus.get(l.id)!.eigen} /> : "—"}</td>
                 <td>{l.current_rank ?? "—"}{l.manual_override && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}</td>
@@ -158,7 +160,9 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 }
 
 /** Tabblad Niveaus: waarop het niveau is gebaseerd, en per lid de cijfers. Klik op een naam voor de popup. */
-function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rsn: string | null; current_rank: string | null }[] }) {
+function Niveaus({ lijst, leden, kaartHref }: {
+  lijst: Kandidaat[]; leden: { id: string; rsn: string | null; current_rank: string | null }[]; kaartHref: (id: string) => string;
+}) {
   const g = GRENZEN;
   const perLid = new Map(leden.map((l) => [l.id, l]));
   const geordend = [...lijst].sort((a, b) => NIVEAUS.findIndex((n) => n.niveau === a.niveau) - NIVEAUS.findIndex((n) => n.niveau === b.niveau)
@@ -183,7 +187,7 @@ function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rs
           </li>
         </ul>
         <p className="mt-3 text-hulp text-tekst-3">
-          Weet je het beter? Klik op een naam en kies een eigen niveau; dat wint altijd. Binnen een niveau verdeelt de bingo
+          Weet je het beter? Klik op een naam en kies op de ledenkaart een eigen niveau; dat wint altijd. Binnen een niveau verdeelt de bingo
           op speelsterkte (combat, totaal level, EHP, EHB en de KC op de bosses van de kaart).
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -197,10 +201,9 @@ function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rs
           leegTekst="Nog geen stats. Na de eerste WOM-sync verschijnen de leden hier.">
           {geordend.map((k) => {
             const l = perLid.get(k.member_id);
-            const pl: PopupLid = { ...k, rsn: l?.rsn ?? k.naam, rank: l?.current_rank ?? null };
             return (
               <tr key={k.member_id}>
-                <td><LidPopup lid={pl}>{pl.rsn}</LidPopup></td>
+                <td><Link href={kaartHref(k.member_id)} scroll={false} className="font-medium text-goud-licht hover:underline">{l?.rsn ?? k.naam}</Link></td>
                 <td><NiveauBadge niveau={k.niveau} eigen={!!k.eigen} /></td>
                 <td className="max-w-xs text-hulp text-tekst-3">{k.eigen ? `eigen keuze (berekend: ${k.berekend})` : k.reden}</td>
                 <td className="tabular-nums">{k.combat}</td>
@@ -220,7 +223,9 @@ function Niveaus({ lijst, leden }: { lijst: Kandidaat[]; leden: { id: string; rs
 const NAAM_BRON: Record<string, string> = { sync: "gezien bij WOM-sync", wom: "Wise Old Man", staff: "staff" };
 
 /** Tabblad Naamwijzigingen: alle bekende RSN-wijzigingen, nieuwste eerst. */
-function Namen({ namen, leden }: { namen: data.Naamwijziging[]; leden: { id: string; rsn: string | null }[] }) {
+function Namen({ namen, leden, kaartHref }: {
+  namen: data.Naamwijziging[]; leden: { id: string; rsn: string | null }[]; kaartHref: (id: string) => string;
+}) {
   const huidig = new Map(leden.map((l) => [l.id, l.rsn]));
   return (
     <Kaart titel={`Naamwijzigingen (${namen.length})`}
@@ -232,7 +237,9 @@ function Namen({ namen, leden }: { namen: data.Naamwijziging[]; leden: { id: str
             <td className="whitespace-nowrap text-tekst-2">{toonTijd(n.gewijzigd_op, "kort")}</td>
             <td className="text-tekst-2">{n.oude_rsn}</td>
             <td className="font-medium text-white">{n.nieuwe_rsn}</td>
-            <td>{huidig.get(n.member_id) ?? "—"}</td>
+            <td>{huidig.get(n.member_id)
+              ? <Link href={kaartHref(n.member_id)} scroll={false} className="text-goud-licht hover:underline">{huidig.get(n.member_id)}</Link>
+              : "—"}</td>
             <td className="text-hulp text-tekst-3">{NAAM_BRON[n.bron] ?? n.bron}</td>
           </tr>
         ))}

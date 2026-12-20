@@ -5,14 +5,17 @@ import { useId, useState } from "react";
 import { datumTekst } from "@/lib/domein/tijd";
 
 /** Datum- en tijdveld met de gekozen tijd eronder in gewone woorden en 24-uursklok, zodat je niet hoeft te puzzelen met AM/PM. */
-export function DatumTijdVeld({ id, name, label, defaultValue, required, onChange }: {
+export function DatumTijdVeld({ id, name, label, defaultValue, value, required, onChange }: {
   id?: string; name: string; label: string; defaultValue?: string; required?: boolean;
+  /** Gestuurd vanuit de ouder (bv. einde dat met de start meeschuift). */
+  value?: string;
   /** Voor een voorvertoning die meeloopt. */
   onChange?: (waarde: string) => void;
 }) {
   const eigenId = useId();
   const veldId = id ?? eigenId;
-  const [waarde, setWaarde] = useState(defaultValue ?? "");
+  const [eigen, setWaarde] = useState(defaultValue ?? "");
+  const waarde = value ?? eigen;
   const tekst = datumTekst(waarde);
   return (
     <div>
