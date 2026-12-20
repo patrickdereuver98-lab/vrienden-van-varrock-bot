@@ -53,6 +53,13 @@ class DeelKnop(_AlleenAanroeper):
 
     @discord.ui.button(label="Delen in kanaal", emoji="📢", style=discord.ButtonStyle.secondary)
     async def delen(self, interaction: discord.Interaction, knop: discord.ui.Button) -> None:
+        rechten = interaction.permissions
+        in_draad = isinstance(interaction.channel, discord.Thread)
+        mag = rechten.send_messages_in_threads if in_draad else rechten.send_messages
+        if interaction.guild is not None and not mag:
+            await interaction.response.send_message(
+                "Je kunt in dit kanaal zelf niet schrijven, dus delen kan hier niet.", ephemeral=True)
+            return
         knop.disabled = True
         knop.label = "Gedeeld"
         await interaction.response.edit_message(view=self)
@@ -121,8 +128,12 @@ class KoppelFormulier(discord.ui.Modal, title="Koppel je RSN"):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        boodschap = await self.koppel(interaction.user, str(self.rsn.value))
-        await interaction.followup.send(boodschap, ephemeral=True)
+        try:
+            boodschap = await self.koppel(interaction.user, str(self.rsn.value).strip())
+        except Exception:  # noqa: BLE001 - het lid krijgt een nette melding, de fout gaat naar de log
+            log.exception("Koppelen via de knop mislukt")
+            boodschap = "Koppelen lukte even niet. Probeer het zo opnieuw, of gebruik `/koppel`."
+        await interaction.followup.send(boodschap, ephemeral=True, allowed_mentions=GEEN_MENTIONS)
 
 
 class KoppelKnop(discord.ui.View):

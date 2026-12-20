@@ -120,11 +120,16 @@ class Repository:
 
     async def rsn_kandidaten(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Alle RSN's met koppelstatus en de oude namen, voor het aanvullen in slash-commando's."""
-        accounts = await (self.db.table("member_accounts")
-                          .select("rsn,member_id,members(discord_id,status)").limit(2000).execute())
+        accounts: list[dict[str, Any]] = []
+        for start in range(0, 3000, 1000):  # Supabase geeft hooguit 1000 rijen per verzoek
+            res = await (self.db.table("member_accounts").select("rsn,member_id,members(discord_id,status)")
+                         .order("rsn").range(start, start + 999).execute())
+            accounts += res.data
+            if len(res.data) < 1000:
+                break
         historie = await (self.db.table("rsn_historie").select("member_id,oude_rsn")
-                          .order("gewijzigd_op", desc=True).limit(2000).execute())
-        return accounts.data, historie.data
+                          .order("gewijzigd_op", desc=True).limit(1000).execute())
+        return accounts, historie.data
 
     async def maak_lid(self, velden: dict[str, Any]) -> dict[str, Any]:
         res = await self.db.table("members").insert(velden).execute()
@@ -310,7 +315,7 @@ class Repository:
     async def alle_open_events(self) -> list[dict[str, Any]]:
         """Geplande en lopende events van elke soort (ook drop-events), voor lijsten in Discord."""
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
-                     .order("starts_at").execute())
+                     .order("starts_at").limit(50).execute())
         return res.data
 
     # ------------------------------------------------------------------ drop-events

@@ -16,7 +16,8 @@ type AccountRij = { rsn: string; member_id: string; members: { current_rank: str
 
 export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
   await vereisBeheerder();
-  const q = invoer.trim().slice(0, 50);
+  if (typeof invoer !== "string") return [];
+  const q = invoer.replace(/\*/g, " ").trim().slice(0, 50);
   if (q.length < 2) return [];
   const patroon = `%${escape(q)}%`;
   const [accounts, perDiscord, oud, events, bingos, templates] = await Promise.all([
@@ -27,6 +28,10 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
     db().from("bingos").select("id,titel,status").ilike("titel", patroon).order("created_at", { ascending: false }).limit(PER_SOORT),
     db().from("bericht_templates").select("id,naam,soort").ilike("naam", patroon).limit(PER_SOORT),
   ]);
+
+  for (const res of [accounts, perDiscord, oud, events, bingos, templates]) {
+    if (res.error) console.error("Zoeken mislukt:", res.error.message);
+  }
 
   const treffers: ZoekTreffer[] = [];
   const gezien = new Set<string>();

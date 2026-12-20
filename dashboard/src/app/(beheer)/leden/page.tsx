@@ -101,8 +101,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       <Tabbladen tabs={TABS} actief={tab} basis="/leden" label="Leden en niveaus" />
 
       {kaart && (
-        <ZijPaneel titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref} breed>
-          <LidKaart kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null} />
+        <ZijPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref} breed>
+          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null} />
         </ZijPaneel>
       )}
 

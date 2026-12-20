@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.bot.commando import staff
+from src.bot.commando import is_staff_lid, staff
 from src.bot.knoppen import KoppelKnop
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import koppel_service, sync_service
@@ -34,6 +34,13 @@ class Koppelen(commands.Cog):
                 return []
         return [app_commands.Choice(name=label, value=waarde) for label, waarde in
                 koppel_service.rsn_suggesties(self._kandidaten, huidig, alleen_vrij=alleen_vrij)]
+
+    async def _staff_rsn_keuzes(self, interaction: discord.Interaction, huidig: str, *,
+                                alleen_vrij: bool) -> list[app_commands.Choice[str]]:
+        """Staff-commando's staan voor iedereen in het menu; de ledenlijst krijgt alleen staff te zien."""
+        if not await is_staff_lid(self.bot, interaction.user):
+            return []
+        return await self._rsn_keuzes(huidig, alleen_vrij=alleen_vrij)
 
     def _vergeet_kandidaten(self) -> None:
         self._kandidaten_tijd = 0.0
@@ -75,6 +82,9 @@ class Koppelen(commands.Cog):
 
     @koppel.autocomplete("rsn")
     async def _koppel_rsn(self, interaction: discord.Interaction, huidig: str):
+        # Pas vanaf 3 tekens: zo is /koppel geen lijst om vrije namen uit te kiezen.
+        if len(huidig.strip()) < 3:
+            return []
         return await self._rsn_keuzes(huidig, alleen_vrij=True)
 
     @commands.hybrid_command(name="ontkoppel", description="Haal je RSN-koppeling weg")
@@ -120,7 +130,7 @@ class Koppelen(commands.Cog):
 
     @koppel_lid.autocomplete("rsn")
     async def _koppellid_rsn(self, interaction: discord.Interaction, huidig: str):
-        return await self._rsn_keuzes(huidig, alleen_vrij=True)
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=True)
 
     @commands.hybrid_command(name="joindatum", aliases=["zet_joindatum"], description="(Staff) Join-datum aanpassen")
     @app_commands.describe(datum="Bijvoorbeeld 2024-11-16")
@@ -134,7 +144,7 @@ class Koppelen(commands.Cog):
 
     @zet_joindatum.autocomplete("rsn")
     async def _joindatum_rsn(self, interaction: discord.Interaction, huidig: str):
-        return await self._rsn_keuzes(huidig, alleen_vrij=False)
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=False)
 
     @commands.hybrid_command(name="zetrank", aliases=["zet_rank"], description="(Staff) Rank handmatig zetten")
     @app_commands.describe(vastzetten="Ja = de bot past deze rank nooit meer automatisch aan")
@@ -149,7 +159,7 @@ class Koppelen(commands.Cog):
 
     @zet_rank.autocomplete("rsn")
     async def _zetrank_rsn(self, interaction: discord.Interaction, huidig: str):
-        return await self._rsn_keuzes(huidig, alleen_vrij=False)
+        return await self._staff_rsn_keuzes(interaction, huidig, alleen_vrij=False)
 
     @zet_rank.autocomplete("rank")
     async def _rank_autocomplete(self, interaction: discord.Interaction, huidig: str):

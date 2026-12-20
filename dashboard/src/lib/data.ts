@@ -379,8 +379,8 @@ export async function lopendeBingo(): Promise<BingoKort | null> {
   const [vakjes, teams, inzendingen] = await Promise.all([
     db().from("bingo_vakjes").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoVakje[]>(r)),
     db().from("bingo_teams").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoTeam[]>(r)),
-    db().from("bingo_inzendingen").select("*").eq("bingo_id", bingo.id).eq("status", "goedgekeurd").limit(5000)
-      .then((r) => check<Inzending[]>(r)),
+    db().from("bingo_inzendingen").select("id,team_id,vakje_id,status,item,aantal,naam,created_at").eq("bingo_id", bingo.id)
+      .eq("status", "goedgekeurd").limit(5000).then((r) => check<Inzending[]>(r)),
   ]);
   const [eerste] = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
   const voor = eerste && (eerste.voortgang.vakjes > 0 || eerste.voortgang.lijnen > 0) ? eerste : null;

@@ -55,8 +55,11 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (!e || e.type === "DROP") return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const titel = tekst(fd, "titel");
-    const start = e.status === "gepland" ? lokaalNaarUtc(tekst(fd, "start")) : new Date(e.starts_at);
-    const eind = lokaalNaarUtc(tekst(fd, "eind"));
+    // Het formulier werkt per minuut; een ongewijzigde tijd houdt zijn eigen waarde (ook seconden).
+    const perMinuut = (d: Date) => Math.floor(d.getTime() / 60_000);
+    const zelfde = (formulier: Date, oud: string) => (perMinuut(formulier) === perMinuut(new Date(oud)) ? new Date(oud) : formulier);
+    const start = e.status === "gepland" ? zelfde(lokaalNaarUtc(tekst(fd, "start")), e.starts_at) : new Date(e.starts_at);
+    const eind = zelfde(lokaalNaarUtc(tekst(fd, "eind")), e.ends_at);
     if (Number.isNaN(start.getTime())) return fout("Kies een starttijd.", "start");
     if (Number.isNaN(eind.getTime())) return fout("Kies een eindtijd.", "eind");
     const probleem = valideerEvent(e.type, titel, e.metric, start, eind);

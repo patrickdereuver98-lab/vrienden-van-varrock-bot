@@ -27,11 +27,16 @@ export function LidStats({ rsn, bekend }: { rsn: string; bekend: BekendeStats | 
   const [laden, start] = useTransition();
 
   useEffect(() => {
+    let actueel = true; // een traag antwoord voor een vorig lid mag dit lid niet overschrijven
     start(async () => {
+      setStats(null);
+      setFout(null);
       const res = await spelerStats(rsn);
+      if (!actueel) return;
       setStats(res.stats ?? null);
       setFout(res.fout ?? null);
     });
+    return () => { actueel = false; };
   }, [rsn]);
 
   const combat = stats?.combat ?? bekend?.combat ?? 0;

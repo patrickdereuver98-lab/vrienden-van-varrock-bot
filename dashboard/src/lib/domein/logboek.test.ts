@@ -61,5 +61,6 @@ describe("logboek: details en periode", () => {
     const nu = new Date("2026-12-20T12:00:00Z");
     expect(periodeSinds("week", nu)).toBe("2026-12-13T12:00:00.000Z");
     expect(periodeSinds("onzin", nu)).toBeNull();
+    expect(periodeSinds("constructor", nu)).toBeNull();
   });
 });

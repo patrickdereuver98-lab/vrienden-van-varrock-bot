@@ -33,7 +33,7 @@ export const LOG_PERIODES: Record<string, { label: string; dagen: number }> = {
   maand: { label: "Laatste 30 dagen", dagen: 30 }, kwartaal: { label: "Laatste 90 dagen", dagen: 90 },
 };
 export function periodeSinds(periode: string | undefined, nu: Date = new Date()): string | null {
-  const p = periode ? LOG_PERIODES[periode] : undefined;
+  const p = periode && Object.hasOwn(LOG_PERIODES, periode) ? LOG_PERIODES[periode] : undefined;
   return p ? new Date(nu.getTime() - p.dagen * 86_400_000).toISOString() : null;
 }
 

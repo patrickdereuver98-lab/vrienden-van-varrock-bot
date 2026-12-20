@@ -9,10 +9,12 @@ export type OpenPrijs = { sleutel: string; rsn: string; prijs: string; event: st
 
 /** Open prijzen; meerdere tegelijk afvinken als uitgekeerd. */
 export function PrijzenVinklijst({ prijzen }: { prijzen: OpenPrijs[] }) {
-  const [gekozen, setGekozen] = useState<Set<string>>(new Set());
+  const [keuze, setGekozen] = useState<Set<string>>(new Set());
+  // Na "uitgekeerd" verdwijnen prijzen uit de lijst; hun vinkjes tellen dan niet meer mee.
+  const gekozen = new Set(prijzen.map((p) => p.sleutel).filter((k) => keuze.has(k)));
   const alles = prijzen.length > 0 && gekozen.size === prijzen.length;
-  const wissel = (k: string) => setGekozen((oud) => {
-    const nieuw = new Set(oud);
+  const wissel = (k: string) => setGekozen(() => {
+    const nieuw = new Set(gekozen);
     if (nieuw.has(k)) nieuw.delete(k); else nieuw.add(k);
     return nieuw;
   });

@@ -39,7 +39,10 @@ def is_staff(lid: discord.Member, inst: Instellingen) -> bool:
     drempel = lid.guild.get_role(inst.event_staff_vanaf_rol) if inst.event_staff_vanaf_rol else None
     if drempel is None:
         drempel = discord.utils.find(lambda r: r.name.strip().lower() == "captain", lid.guild.roles)
-    return drempel is not None and lid.top_role.position >= drempel.position
+    if drempel is None or drempel.is_default():
+        return False  # @everyone als drempel zou iedereen staff maken
+    # Rollen van bots en Server Booster tellen niet mee, ook als ze hoger staan dan de drempel.
+    return any(not r.managed and not r.is_default() and r.position >= drempel.position for r in lid.roles)
 
 
 async def is_staff_lid(bot: Any, gebruiker: discord.abc.User | None) -> bool:

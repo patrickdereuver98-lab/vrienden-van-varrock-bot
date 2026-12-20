@@ -72,11 +72,16 @@ export function Zoekpalet() {
   useEffect(() => {
     const q = invoer.trim();
     if (q.length < 2) return;
+    let actueel = true; // een traag antwoord op een oudere zoekopdracht telt niet meer
     const t = setTimeout(() => start(async () => {
-      const treffers = await zoekOveral(q);
-      setServer({ voor: q, treffers });
+      try {
+        const treffers = await zoekOveral(q);
+        if (actueel) setServer({ voor: q, treffers });
+      } catch {
+        if (actueel) setServer({ voor: q, treffers: [] });
+      }
     }), 200);
-    return () => clearTimeout(t);
+    return () => { actueel = false; clearTimeout(t); };
   }, [invoer]);
 
   const q = invoer.trim();
