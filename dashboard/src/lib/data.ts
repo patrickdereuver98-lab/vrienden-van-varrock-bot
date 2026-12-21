@@ -267,6 +267,14 @@ export async function syncRuns(limiet = 10) {
     await db().from("sync_runs").select("*").order("started_at", { ascending: false }).limit(limiet));
 }
 
+/** Geslaagde WOM-syncs van de laatste `dagen` dagen, voor erbij/weg op het overzicht. */
+export async function ledenSyncs(dagen = 30) {
+  const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
+  return check<{ started_at: string; details: Record<string, unknown> | null }[]>(
+    await db().from("sync_runs").select("started_at,details").eq("kind", "wom_sync").eq("status", "ok")
+      .gte("started_at", sinds).order("started_at", { ascending: false }));
+}
+
 export async function botStatus(): Promise<BotStatus | null> {
   return check<BotStatus | null>(await db().from("bot_status").select("*").eq("id", 1).maybeSingle());
 }

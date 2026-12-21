@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { netteMax, perMaand, perRank, perWeek } from "./statistiek";
+import { netteMax, perMaand, perRank, perWeek, telMutaties } from "./statistiek";
 
 const tiers = [
   { name: "Bulwark", sort_order: 2, min_days: 30, is_auto: true, is_endpoint: false, discord_role_id: null },
@@ -32,6 +32,18 @@ describe("statistiek", () => {
     expect(netteMax(7)).toBe(10);
     expect(netteMax(23)).toBe(25);
     expect(netteMax(51)).toBe(100);
+  });
+
+  it("telt mutaties uit de syncs binnen de periode", () => {
+    const runs = [
+      { started_at: "2026-12-16T12:00:00Z", details: { nieuw: 1, teruggekeerd: 1, niet_meer_in_wom: 0 } },
+      { started_at: "2026-12-15T12:00:00Z", details: { nieuw: 0, niet_meer_in_wom: 3, vertrokken: 0 } }, // overgeslagen
+      { started_at: "2026-12-14T12:00:00Z", details: { niet_meer_in_wom: 2 } }, // oude run zonder `vertrokken`
+      { started_at: "2026-12-01T12:00:00Z", details: { nieuw: 5, niet_meer_in_wom: 5 } }, // buiten 7 dagen
+      { started_at: "2026-12-16T13:00:00Z", details: null },
+    ];
+    expect(telMutaties(runs, 7, nu)).toEqual({ erbij: 2, weg: 2 });
+    expect(telMutaties(runs, 30, nu)).toEqual({ erbij: 7, weg: 7 });
   });
 });
 

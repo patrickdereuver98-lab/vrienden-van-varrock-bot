@@ -115,7 +115,9 @@ class Progressie(commands.Cog):
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
             details = {
                 "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
-                "niet_meer_in_wom": len(leden.niet_meer_in_wom), "teruggekeerd": len(leden.teruggekeerd),
+                "niet_meer_in_wom": len(leden.niet_meer_in_wom),
+                "vertrokken": 0 if leden.vertrek_overgeslagen else len(leden.niet_meer_in_wom),
+                "teruggekeerd": len(leden.teruggekeerd),
                 "accounts": levels.accounts_bijgewerkt, "baseline": levels.baseline_vastgelegd,
                 "nieuwe_mijlpalen": len(levels.nieuwe_mijlpalen),
             }

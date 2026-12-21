@@ -4,15 +4,14 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { AandachtLijst } from "@/components/Aandacht";
-import { Balklijst } from "@/components/Grafiek";
 import { StatusVak, StatusVakLaden } from "@/components/StatusVak";
-import { Badge, Kaart, KaartLink, LegeStaat } from "@/components/ui";
+import { Badge, Kaart, KaartLink } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS, doelVan } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
-import { perRank } from "@/lib/domein/statistiek";
+import { telMutaties } from "@/lib/domein/statistiek";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Overzicht" };
@@ -56,9 +55,9 @@ export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, nieuweNamen, bingo] = await Promise.all([
+  const [{ punten, inst, leden, tiers, komendeEvents, teLaat, online, tellers }, rankups, syncs, bingo] = await Promise.all([
     laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
-    data.naamwijzigingen(14, 4).catch(() => []), // tabel bestaat pas na de migratie
+    data.ledenSyncs(30).catch(() => null),
     data.lopendeBingo().catch(() => null),
   ]);
 
@@ -70,7 +69,8 @@ export default async function OverzichtPagina() {
     return d && d > vandaag && d <= grens;
   }).length;
   const gekoppeld = inClan.filter((l) => l.discord_id).length;
-  const verdeling = perRank(inClan.map((l) => l.current_rank), tiers).filter((p) => p.waarde > 0);
+  const mutaties30 = syncs && telMutaties(syncs, 30);
+  const mutaties7 = syncs && telMutaties(syncs, 7);
   const laatsteSync = inst.last_wom_sync as string | null;
   const testmodus = inst.test_mode !== false;
   // De testmodus staat al als label in de kop; in de lijst zou hij dubbel staan.
@@ -116,18 +116,19 @@ export default async function OverzichtPagina() {
           </Suspense>
         </div>
 
-        {/* 3. Status: rank-ups, events en de clan. Drie gelijke kolommen, gelijke hoogte. */}
+        {/* 3. Status: rank-ups, events en de clan. Drie compacte kolommen, gelijke hoogte. */}
         <div className="order-3 grid gap-6 lg:grid-cols-3">
-          <Kaart titel="Rank-ups" className="flex flex-col" actie={<KaartLink href="/rankups">Alle rank-ups</KaartLink>}>
-            <div className="mb-4 grid grid-cols-3 gap-2">
+          <Kaart titel="Rank-ups" className="flex flex-col"
+            actie={<KaartLink href="/rankups">{rankups.open.length ? "Afvinken" : "Alle rank-ups"}</KaartLink>}>
+            <div className="mb-3 grid grid-cols-3 gap-2">
               <Cijfer waarde={tellers.afvinken} label="afvinken" nadruk={tellers.afvinken > 0} />
               <Cijfer waarde={teLaat.length} label="te laat" nadruk={teLaat.length > 0} />
               <Cijfer waarde={binnenkort} label="binnenkort" />
             </div>
             {rankups.open.length ? (
               <ul className="divide-y divide-paneel-rand/60 text-sm">
-                {rankups.open.slice(0, 4).map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
+                {rankups.open.slice(0, 3).map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-3 py-1.5">
                     <span className="min-w-0 truncate">
                       {m.member_id
                         ? <Link href={`/leden?lid=${m.member_id}`} className="font-medium text-white hover:text-goud-licht hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
@@ -139,88 +140,69 @@ export default async function OverzichtPagina() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-tekst-3">Niets af te vinken. Nieuwe rank-ups verschijnen hier vanzelf.</p>
-            )}
-            {rankups.open.length > 0 && (
-              <div className="mt-auto pt-4">
-                <Link href="/rankups" className="knop-primair w-full">Afvinken</Link>
-              </div>
+              <p className="text-sm text-tekst-3">Niets af te vinken.</p>
             )}
           </Kaart>
 
           <Kaart titel="Events" className="flex flex-col" actie={<KaartLink href="/events">Alle events</KaartLink>}>
-            {bingo && (
-              <Link href={`/bingo/${bingo.id}`}
-                className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-goud/30 bg-goud/[0.05] px-3 py-2.5 hover:border-goud/60">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Badge soort="goud">BINGO</Badge>
-                    <span className="truncate font-medium text-white">{bingo.titel}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-hulp text-tekst-3">
-                    {bingo.koploper
-                      ? `${bingo.koploper} staat voor · ${bingo.vakjes}/${bingo.totaal} vakjes${bingo.lijnen ? ` · ${bingo.lijnen} lijn${bingo.lijnen === 1 ? "" : "en"}` : ""}`
-                      : `${bingo.teams} team${bingo.teams === 1 ? "" : "s"} · nog geen vakjes af`}
-                  </div>
-                </div>
-                <Badge soort="goed">{STATUS_LABELS.actief}</Badge>
-              </Link>
-            )}
-            {komendeEvents.length ? (
-              <ul className="divide-y divide-paneel-rand/60">
-                {komendeEvents.slice(0, 4).map((e) => (
-                  <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+            <ul className="divide-y divide-paneel-rand/60">
+              {bingo && (
+                <li className="py-2 first:pt-0">
+                  <Link href={`/bingo/${bingo.id}`} className="group flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Badge soort="goud">BINGO</Badge>
+                        <span className="truncate font-medium text-white group-hover:text-goud-licht">{bingo.titel}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-hulp text-tekst-3">
+                        {bingo.koploper
+                          ? `${bingo.koploper} staat voor · ${bingo.vakjes}/${bingo.totaal} vakjes`
+                          : `${bingo.teams} team${bingo.teams === 1 ? "" : "s"} · nog geen vakjes af`}
+                      </div>
+                    </div>
+                    <Badge soort="goed">{STATUS_LABELS.actief}</Badge>
+                  </Link>
+                </li>
+              )}
+              {komendeEvents.slice(0, bingo ? 2 : 3).map((e) => (
+                <li key={e.id} className="py-2 first:pt-0">
+                  <Link href={`/events/${e.id}`} className="group flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <Badge soort="neutraal">{e.type}</Badge>
-                        <span className="truncate font-medium text-white">{e.title}</span>
+                        <span className="truncate font-medium text-white group-hover:text-goud-licht">{e.title}</span>
                       </div>
                       <div className="mt-0.5 truncate text-hulp text-tekst-3">
                         {doelVan(e)} · {e.loopt ? `eindigt ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`}
                       </div>
                     </div>
                     <Badge soort={e.loopt ? "goed" : "info"}>{e.loopt ? STATUS_LABELS.actief : STATUS_LABELS.gepland}</Badge>
-                  </li>
-                ))}
-              </ul>
-            ) : !bingo && (
-              <LegeStaat>Geen events gepland.</LegeStaat>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {!bingo && !komendeEvents.length && <p className="text-sm text-tekst-3">Geen events gepland.</p>}
+            {tellers.voorstellen > 0 && (
+              <Link href="/events?tab=voorstellen" className="mt-3 text-sm text-goud-licht hover:underline">
+                {tellers.voorstellen} {tellers.voorstellen === 1 ? "voorstel" : "voorstellen"} klaar om te bekijken
+              </Link>
             )}
-            <div className="mt-auto flex flex-wrap gap-2 pt-4">
-              {tellers.voorstellen > 0 && (
-                <Link href="/events?tab=voorstellen" className="knop-secundair flex-1">
-                  {tellers.voorstellen} {tellers.voorstellen === 1 ? "voorstel" : "voorstellen"} bekijken
-                </Link>
-              )}
-              <Link href="/events?nieuw=1" className="knop-secundair flex-1">Nieuw event</Link>
-            </div>
           </Kaart>
 
           <Kaart titel="Clan" className="flex flex-col" actie={<KaartLink href="/leden">Alle leden</KaartLink>}>
-            <div className="mb-4 grid grid-cols-2 gap-2">
-              <Cijfer waarde={inClan.length} label="leden in de clan" />
-              <Cijfer waarde={<>{gekoppeld}<span className="text-sm font-normal text-tekst-3"> / {inClan.length}</span></>} label="met Discord" />
+            <div className="grid grid-cols-3 gap-2">
+              <Cijfer waarde={inClan.length} label="leden" />
+              <Cijfer waarde={gekoppeld} label="op Discord" />
+              <Cijfer label="erbij / weg"
+                waarde={mutaties30
+                  ? <><span className="text-goed">+{mutaties30.erbij}</span><span className="text-tekst-3"> / </span><span className={mutaties30.weg ? "text-fout" : undefined}>−{mutaties30.weg}</span></>
+                  : "–"} />
             </div>
-            <h3 className="mb-2 text-hulp font-medium text-tekst-2">Leden per rank</h3>
-            {verdeling.length
-              ? <Balklijst punten={verdeling} eenheid={["lid", "leden"]} beschrijving="Aantal leden per rank, in volgorde van de rank-ladder." />
-              : <LegeStaat>Nog geen leden.</LegeStaat>}
-            {nieuweNamen.length > 0 && (
-              <>
-                <h3 className="mb-2 mt-5 text-hulp font-medium text-tekst-2">Nieuwe namen (14 dagen)</h3>
-                <ul className="divide-y divide-paneel-rand/60 text-sm">
-                  {nieuweNamen.map((n) => (
-                    <li key={n.id} className="flex items-center justify-between gap-3 py-1.5 first:pt-0">
-                      <span className="min-w-0 truncate">
-                        <span className="text-tekst-2">{n.oude_rsn}</span> → <span className="font-medium text-white">{n.nieuwe_rsn}</span>
-                      </span>
-                      <span className="shrink-0 text-hulp text-tekst-3">{geleden(n.gewijzigd_op)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-2"><KaartLink href="/leden?tab=namen">Alle naamwijzigingen</KaartLink></div>
-              </>
-            )}
+            <p className="mt-3 text-hulp text-tekst-3">
+              {mutaties30 && mutaties7
+                ? `Erbij / weg over 30 dagen. Deze week: +${mutaties7.erbij} / −${mutaties7.weg}.`
+                : "Erbij / weg is nu niet te laden."}
+            </p>
           </Kaart>
         </div>
       </div>
