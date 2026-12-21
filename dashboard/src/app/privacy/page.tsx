@@ -1,0 +1,151 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { Blok, Contact, JuridischKader } from "@/components/JuridischKader";
+
+export const metadata: Metadata = { title: "Privacybeleid" };
+
+const lijst = "list-disc space-y-1 pl-5 marker:text-goud";
+
+export default function PrivacyPagina() {
+  return (
+    <JuridischKader titel="Privacybeleid">
+      <p>
+        De VvV-bot is de Discord-bot van Vrienden van Varrock, een Old School RuneScape-clan. Hij regelt
+        ranks, felicitaties, events en bingo&apos;s in onze Discord-server. Hieronder lees je welke gegevens de
+        bot daarvoor bewaart, waar die staan en hoe je ze kunt laten aanpassen of verwijderen.
+      </p>
+
+      <Blok titel="Wie is verantwoordelijk">
+        <p>
+          De bot wordt beheerd door de staff van Vrienden van Varrock. Het is een hobbyproject van de clan, geen
+          bedrijf. We verkopen niets en we verkopen of verhuren je gegevens aan niemand.
+        </p>
+      </Blok>
+
+      <Blok titel="Welke gegevens de bot bewaart">
+        <ul className={lijst}>
+          <li>
+            <strong className="text-tekst">Discord:</strong> je Discord-ID, je gebruikers- of weergavenaam en je
+            rollen in de server. Die zijn nodig om je te herkennen, je te kunnen noemen en om te weten wie staff is.
+          </li>
+          <li>
+            <strong className="text-tekst">RuneScape:</strong> je RSN (en eventuele alts), eerdere RSN&apos;s, de
+            datum dat je bij de clan kwam, je rank en de geschiedenis daarvan, en wat staff over je account noteert
+            (zoals een eigen niveau of een notitie).
+          </li>
+          <li>
+            <strong className="text-tekst">Stats:</strong> levels, XP, boss-KC, EHB en EHP. Die haalt de bot op bij
+            Wise Old Man, dat ze weer uit de openbare OSRS-hiscores haalt.
+          </li>
+          <li>
+            <strong className="text-tekst">Events en bingo:</strong> je deelname, scores, teamindeling en gewonnen
+            prijzen, en de screenshots die je inlevert. Bij een screenshot bewaren we ook wat erop te lezen was
+            (RSN, tijd, items), een controlegetal om dubbele inzendingen te herkennen en het oordeel van staff.
+          </li>
+          <li>
+            <strong className="text-tekst">Logboek:</strong> wat de bot en staff hebben gedaan, bijvoorbeeld &quot;rank
+            aangepast door …&quot;. Daar kan je naam of RSN in staan.
+          </li>
+          <li>
+            <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, het
+            versleutelde wachtwoord of de Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
+            Mislukte inlogpogingen worden gelogd als de gebruikersnaam bestaat.
+          </li>
+        </ul>
+        <p>
+          De bot leest berichten in de server om commando&apos;s en ingeleverde screenshots te herkennen. Gewone
+          chatberichten slaat hij niet op. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
+        </p>
+      </Blok>
+
+      <Blok titel="Waarvoor we ze gebruiken">
+        <ul className={lijst}>
+          <li>Je Discord-account koppelen aan je RSN.</li>
+          <li>Rank-ups uitrekenen en aan staff doorgeven, en 99&apos;s en maxed accounts feliciteren.</li>
+          <li>Events, bingo&apos;s en drop-events draaien: standen bijhouden, screenshots controleren, winnaars bepalen.</li>
+          <li>Je welkom heten als je de server binnenkomt.</li>
+          <li>Staff laten zien wat er gebeurt en fouten opsporen.</li>
+        </ul>
+        <p>
+          We doen dit omdat het nodig is om de clan en zijn events te organiseren. Dat is ons gerechtvaardigd
+          belang, en je kiest er zelf voor om lid te zijn en mee te doen.
+        </p>
+      </Blok>
+
+      <Blok titel="Waar de gegevens staan en wie ze verwerkt">
+        <ul className={lijst}>
+          <li>
+            <strong className="text-tekst">Supabase</strong> (database en opslag van screenshots), in een
+            datacenter in Ierland. De screenshots staan in een afgeschermde opslag, niet openbaar.
+          </li>
+          <li><strong className="text-tekst">Railway</strong> draait de bot zelf.</li>
+          <li><strong className="text-tekst">Vercel</strong> draait het beheerdashboard voor staff.</li>
+          <li>
+            <strong className="text-tekst">Google Gemini</strong> leest ingeleverde screenshots (welk item, welke
+            RSN, welke tijd) en schrijft sommige berichtjes, zoals een felicitatie. Gemini krijgt daarvoor de
+            screenshot of de feiten die in het bericht komen, zoals je RSN en Discord-mention. Google verwerkt dat
+            volgens de voorwaarden van de Gemini API.
+          </li>
+          <li>
+            <strong className="text-tekst">Wise Old Man</strong>: de bot vraagt daar stats op met je RSN.
+          </li>
+          <li><strong className="text-tekst">Discord</strong>: alles wat de bot plaatst, staat ook bij Discord.</li>
+        </ul>
+        <p>
+          Sommige van deze diensten zitten buiten de EU of gebruiken onderaannemers daarbuiten. Ze werken met hun
+          eigen privacyvoorwaarden.
+        </p>
+      </Blok>
+
+      <Blok titel="Wie erbij kan">
+        <p>
+          Alleen staff met een goedgekeurd account kan in het dashboard bij de gegevens. Wat de bot in Discord
+          plaatst, zoals rank-ups, standen en uitslagen, is zichtbaar voor wie in dat kanaal kan kijken.
+        </p>
+      </Blok>
+
+      <Blok titel="Hoe lang we ze bewaren">
+        <p>
+          De bot verwijdert gegevens niet automatisch. Ze blijven staan zolang de clan ze nodig heeft voor ranks,
+          diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
+          &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
+          zodat je diensttijd klopt als je terugkomt. Wil je dat ze eerder weg zijn, vraag het ons.
+        </p>
+      </Blok>
+
+      <Blok titel="Jouw rechten">
+        <p>
+          Je mag vragen welke gegevens we van je hebben, ze laten verbeteren of laten verwijderen, en bezwaar maken
+          tegen het gebruik ervan. Je koppeling haal je zelf weg met <code className="text-tekst">/ontkoppel</code>.
+          Voor al het andere: neem contact op, dan regelen we het zo snel mogelijk en in elk geval binnen een maand.
+          Als we je gegevens verwijderen, kan de bot je daarna niet meer automatisch ranken of in events meetellen.
+        </p>
+        <p>
+          Kom je er met ons niet uit, dan kun je een klacht indienen bij de{" "}
+          <a href="https://autoriteitpersoonsgegevens.nl" className="text-goud-licht hover:underline">
+            Autoriteit Persoonsgegevens
+          </a>.
+        </p>
+      </Blok>
+
+      <Blok titel="Cookies">
+        <p>
+          Deze pagina en de voorwaarden zetten geen cookies. Het dashboard gebruikt alleen een inlogcookie voor
+          staff, geen cookies voor reclame of statistieken.
+        </p>
+      </Blok>
+
+      <Blok titel="Contact">
+        <Contact />
+      </Blok>
+
+      <Blok titel="Wijzigingen">
+        <p>
+          Gaat de bot andere gegevens gebruiken, dan passen we dit beleid aan en zetten we de datum bovenaan
+          bij. Lees ook de <Link href="/voorwaarden" className="text-goud-licht hover:underline">gebruiksvoorwaarden</Link>.
+        </p>
+      </Blok>
+    </JuridischKader>
+  );
+}
