@@ -35,6 +35,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
   ]);
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
+  const verborgen = typeof inst.server_kanalen_verborgen === "number" ? inst.server_kanalen_verborgen : 0;
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   const kanaalOpties: DiscordOptie[] = kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }));
   const vernieuwLijsten = (
@@ -114,6 +115,12 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             ? "Kies per onderdeel het kanaal waar de bot post."
             : "Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’."}>
           <div className="mb-5">{vernieuwLijsten}</div>
+          {verborgen > 0 && (
+            <p className="mb-5 text-sm text-let-op">
+              {verborgen} kanalen kan de bot niet zien, dus die staan niet in de lijst en daar kan hij ook niet posten.
+              Geef de rol van de bot in Discord het recht Kanalen bekijken op die kanalen (of hun categorie) en klik daarna op Lijst vernieuwen.
+            </p>
+          )}
           <ActieFormulier actie={slaKanalenOp} bewaak>
             <h3 className="mb-3 text-sm font-semibold text-white">Kanalen</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

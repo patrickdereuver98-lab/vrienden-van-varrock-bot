@@ -83,18 +83,27 @@ class Polls(commands.Cog):
         # Rollen hoogste eerst: het dashboard kiest daaruit "staff vanaf rol", rank- en teamrollen.
         rollen = [{"id": str(r.id), "naam": r.name, "positie": r.position}
                   for r in sorted(guild.roles, key=lambda r: -r.position) if not r.is_default() and not r.managed]
-        # Tekstkanalen in de volgorde van Discord, met hun categorie.
-        kanalen = [{"id": str(k.id), "naam": k.name, "categorie": k.category.name if k.category else "",
-                    "positie": i}
-                   for i, k in enumerate(sorted(guild.text_channels,
+        # Tekstkanalen in de volgorde van Discord, met hun categorie. Sinds 16-11-2026 geeft Discord
+        # kanalen zonder 'Kanalen bekijken' voor de bot als "___hidden___": die laten we weg en tellen we.
+        zichtbaar = [k for k in guild.text_channels if guild.me is None or k.permissions_for(guild.me).view_channel]
+        verborgen = len(guild.text_channels) - len(zichtbaar)
+
+        def categorie(k: discord.TextChannel) -> str:
+            c = k.category
+            return c.name if c and (guild.me is None or c.permissions_for(guild.me).view_channel) else ""
+
+        kanalen = [{"id": str(k.id), "naam": k.name, "categorie": categorie(k), "positie": i}
+                   for i, k in enumerate(sorted(zichtbaar,
                                                 key=lambda k: ((k.category.position if k.category else -1),
                                                                k.position)))]
-        for sleutel, waarde, limiet in (("server_rollen", rollen, 250), ("server_kanalen", kanalen, 500)):
+        for sleutel, waarde, limiet in (("server_rollen", rollen, 250), ("server_kanalen", kanalen, 500),
+                                        ("server_kanalen_verborgen", verborgen, None)):
             try:
-                await self.bot.repo.zet_instelling(sleutel, waarde[:limiet])
+                await self.bot.repo.zet_instelling(sleutel, waarde[:limiet] if limiet else waarde)
             except Exception:  # noqa: BLE001
                 log.warning("%s opslaan mislukt", sleutel, exc_info=True)
-        return f"{len(kanalen)} kanalen, {len(rollen)} rollen en {len(emojis)} emoji bijgewerkt."
+        extra = f" {verborgen} kanalen kan de bot niet zien (geef hem daar 'Kanalen bekijken')." if verborgen else ""
+        return f"{len(kanalen)} kanalen, {len(rollen)} rollen en {len(emojis)} emoji bijgewerkt.{extra}"
 
     @emoji_ronde.before_loop
     async def _wacht(self) -> None:
