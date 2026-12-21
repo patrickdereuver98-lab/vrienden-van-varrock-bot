@@ -35,3 +35,12 @@ export function uitnodigingsLink(applicationId: string | null | undefined, guild
   if (guildId && /^\d{17,20}$/.test(guildId)) params.set("guild_id", guildId);
   return `https://discord.com/oauth2/authorize?${params}`;
 }
+
+export type BotServer = { id: string; naam: string };
+
+/** De gekozen server moet er een zijn waar de bot in zit; anders een foutmelding. */
+export function controleerServer(keuze: string, servers: BotServer[]): BotServer {
+  const server = servers.find((s) => s.id === keuze);
+  if (!server) throw new Error("Kies een server uit de lijst. Staat hij er niet bij, voeg de bot dan eerst toe.");
+  return server;
+}
