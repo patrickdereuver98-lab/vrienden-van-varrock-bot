@@ -19,7 +19,7 @@ function Teller({ aantal, klein = false }: { aantal: number; klein?: boolean }) 
   if (!aantal) return null;
   return (
     <span className={`rounded-full bg-goud text-center font-semibold leading-4 text-black ${klein ? "min-w-4 px-1 text-[0.625rem]" : "px-1.5 text-xs"}`}>
-      {aantal}<span className="sr-only"> open</span>
+      {aantal > 99 ? "99+" : aantal}<span className="sr-only"> open</span>
     </span>
   );
 }
@@ -68,7 +68,7 @@ export function UitlogKnop() {
  * Navigatie bovenin, op elk scherm. Mobile first:
  * - telefoon: kopregel (logo, zoeken, nieuw, account), daaronder vijf onderdelen als vaste balk
  *   die blijft staan bij scrollen, en de tabbladen van het onderdeel (horizontaal te vegen);
- * - groter scherm: één balk met logo, onderdelen, zoeken, nieuw en account; de tabbladen eronder.
+ * - vanaf tabletbreedte: één balk met logo, onderdelen, zoeken, nieuw en account; de tabbladen eronder.
  */
 export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
   admin: boolean; eigenaar: boolean; tellers: Partial<Record<Teller, number>>;
@@ -92,9 +92,9 @@ export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
   }, [pad, tab]);
 
   const logo = (
-    <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Vrienden van Varrock, naar het overzicht">
+    <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg" aria-label="Vrienden van Varrock, naar het overzicht">
       <Image src="/logo.png" alt="" width={138} height={160} className="h-8 w-auto" priority />
-      <span className="leading-tight">
+      <span className="leading-tight md:hidden xl:block">
         <span className="block text-sm font-semibold text-white">Vrienden van Varrock</span>
         <span className="block text-xs text-goud-licht/80">Bot-beheer</span>
       </span>
@@ -105,33 +105,33 @@ export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
     <>
       <Zoekpalet eigenaar={eigenaar} />
 
-      {/* Kopregel; op een groot scherm ook de onderdelen, en dan blijft hij staan. */}
-      <header className="z-40 border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker lg:sticky lg:top-0">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-10">
+      {/* Kopregel. Vanaf tabletbreedte staan de onderdelen erin en blijft hij bovenin staan. */}
+      <header className="z-40 border-b border-goud/20 bg-gradient-to-b from-schild to-schild-donker md:sticky md:top-0">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-10">
           {logo}
-          <nav aria-label="Hoofdmenu" className="ml-6 hidden h-full lg:block">
-            <ul className="flex h-full items-stretch gap-1">
+          <nav aria-label="Hoofdmenu" className="ml-3 hidden md:block lg:ml-6">
+            <ul className="flex items-center gap-0.5">
               {secties.map((s) => {
                 const Icoon = ICOON[s.sleutel];
                 const actief = s === huidig;
                 const aantal = sectieTeller(s, tellers);
                 return (
-                  <li key={s.sleutel} className="flex">
+                  <li key={s.sleutel}>
                     <Link href={s.href} aria-current={actief ? "page" : undefined}
-                      className={`relative flex items-center gap-2 px-3 text-sm transition ${actief ? "font-medium text-white" : "text-tekst-2 hover:text-white"}`}>
-                      <Icoon aria-hidden className={`size-4 ${actief ? "text-goud" : ""}`} />
+                      className={`flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm transition lg:px-3 ${
+                        actief ? "bg-black/30 font-medium text-white ring-1 ring-inset ring-goud/30" : "text-tekst-2 hover:bg-black/20 hover:text-white"}`}>
+                      <Icoon aria-hidden className={`size-4 shrink-0 ${actief ? "text-goud" : ""}`} />
                       {s.label}
-                      <Teller aantal={aantal} />
-                      {actief && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-goud" />}
+                      <Teller aantal={aantal} klein />
                     </Link>
                   </li>
                 );
               })}
             </ul>
           </nav>
-          <div className="ml-auto flex items-center gap-1 lg:gap-2">
-            <div className="lg:hidden"><ZoekKnop compact /></div>
-            <div className="hidden lg:block"><ZoekKnop /></div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <div className="xl:hidden"><ZoekKnop compact /></div>
+            <div className="hidden xl:block"><ZoekKnop /></div>
             <div className="lg:hidden"><NieuwMenu compact /></div>
             <div className="hidden lg:block"><NieuwMenu /></div>
             <Account naam={naam} rol={rol} uitloggen={uitloggen} />
@@ -139,9 +139,9 @@ export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
         </div>
       </header>
 
-      {/* Telefoon: de vijf onderdelen als vaste balk bovenin. */}
-      <nav aria-label="Hoofdmenu" className="sticky top-0 z-30 border-b border-paneel-rand bg-paneel/95 backdrop-blur lg:hidden">
-        <ul className="grid grid-cols-5">
+      {/* Telefoon: de vijf onderdelen als vaste balk bovenin, als knoppen in één rij. */}
+      <nav aria-label="Hoofdmenu" className="sticky top-0 z-30 border-b border-paneel-rand bg-paneel/95 px-2 py-1.5 backdrop-blur md:hidden">
+        <ul className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {secties.map((s) => {
             const Icoon = ICOON[s.sleutel];
             const actief = s === huidig;
@@ -149,11 +149,17 @@ export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
             return (
               <li key={s.sleutel}>
                 <Link href={s.href} aria-current={actief ? "page" : undefined}
-                  className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] ${actief ? "font-medium text-goud-licht" : "text-tekst-2"}`}>
-                  <Icoon aria-hidden className="size-5" />
+                  className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] transition ${
+                    actief ? "bg-white/[0.06] font-medium text-white" : "text-tekst-2 hover:text-white"}`}>
+                  <span className="relative">
+                    <Icoon aria-hidden className={`size-5 ${actief ? "text-goud" : ""}`} />
+                    {aantal > 0 && (
+                      <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-goud px-1 text-center text-[0.625rem] font-semibold leading-4 text-black">
+                        {aantal > 99 ? "99+" : aantal}<span className="sr-only"> open</span>
+                      </span>
+                    )}
+                  </span>
                   {s.label}
-                  {aantal > 0 && <span className="absolute left-[calc(50%+0.4rem)] top-1.5"><Teller aantal={aantal} klein /></span>}
-                  {actief && <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-goud" />}
                 </Link>
               </li>
             );
@@ -164,7 +170,7 @@ export function Navigatie({ admin, eigenaar, tellers, naam, rol, uitloggen }: {
       {/* Tabbladen van het onderdeel. */}
       {huidig.items.length > 1 && (
         <nav aria-label={`Onderdelen van ${huidig.label}`}
-          className="z-30 border-b border-paneel-rand bg-paneel lg:sticky lg:top-16">
+          className="z-30 border-b border-paneel-rand bg-paneel md:sticky md:top-14">
           <ul ref={tabRij} className="relative mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 sm:px-4 lg:px-8 [scrollbar-width:none]">
             {huidig.items.map((i) => {
               const actief = i.actief(pad, tab);
