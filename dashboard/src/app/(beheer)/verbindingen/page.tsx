@@ -7,6 +7,7 @@ import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
+import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Status" };
@@ -52,6 +53,37 @@ function CheckRegel({ check }: { check: Check }) {
   );
 }
 
+/** Uitnodigingslink voor een (andere) Discord-server, plus in welke server(s) de bot nu zit. */
+function BotToevoegen({ status }: { status: data.BotStatus | null }) {
+  const link = uitnodigingsLink(status?.application_id);
+  const servers = status?.servers ?? [];
+  return (
+    <Kaart titel="Bot toevoegen aan een server" className="xl:col-span-2"
+      uitleg="Opent Discord: kies de server en klik op Autoriseren. Je hebt daar het recht Server beheren nodig. De bot krijgt alleen de rechten die hij gebruikt.">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="text-sm text-tekst-2">
+          {servers.length ? (
+            <>
+              <p>De bot zit nu in: {servers.map((s) => s.naam).join(", ")}.</p>
+              {status?.guild_naam && <p className="mt-1">Hij werkt in <span className="text-tekst">{status.guild_naam}</span>.</p>}
+              {servers.length > 1 && (
+                <p className="mt-1 text-let-op">Na het toevoegen werkt de bot pas in de nieuwe server als DISCORD_GUILD_ID in Railway naar die server wijst.</p>
+              )}
+            </>
+          ) : (
+            <p>{status?.guild_naam ? `De bot werkt nu in ${status.guild_naam}.` : "Nog niet bekend in welke server de bot zit."}</p>
+          )}
+        </div>
+        {link ? (
+          <a href={link} target="_blank" rel="noopener noreferrer" className="knop-primair shrink-0">Bot toevoegen</a>
+        ) : (
+          <p className="text-sm text-tekst-2 sm:max-w-xs">De knop verschijnt zodra de bijgewerkte bot draait; hij meldt dan zijn app-id.</p>
+        )}
+      </div>
+    </Kaart>
+  );
+}
+
 export default async function VerbindingenPagina() {
   await vereisBeheerder();
   const toegang = await huidigeToegang();
@@ -80,6 +112,8 @@ export default async function VerbindingenPagina() {
           </div>
           {!online && <p className="mt-3 text-sm text-let-op">De bot is offline; taken starten kan zodra hij weer draait.</p>}
         </Kaart>
+
+        <BotToevoegen status={status} />
 
         <Kaart titel="Recente taken" className="xl:col-span-2">
           <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}

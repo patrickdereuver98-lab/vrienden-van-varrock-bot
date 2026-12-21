@@ -321,6 +321,11 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;
 
+-- Welke Discord-app en server(s): voor de knop 'Bot toevoegen' in het dashboard.
+alter table public.bot_status add column if not exists application_id text;
+alter table public.bot_status add column if not exists guild_id       text;
+alter table public.bot_status add column if not exists servers        jsonb;
+
 -- ---------------------------------------------------------------------
 -- Dashboardaccounts met goedkeuring
 -- ---------------------------------------------------------------------

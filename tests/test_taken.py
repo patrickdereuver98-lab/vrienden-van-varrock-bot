@@ -71,7 +71,8 @@ def maak_taken(repo, progressie=None, stuur_resultaat=None):
         bewaar_ai_gebruik=bewaar_ai_gebruik,
         sync_commands=sync_commands, stuur=stuur,
         get_cog=lambda naam: progressie if naam == "Progressie" else None,
-        guild=lambda: SimpleNamespace(name="VvV"), latency=float("nan"),
+        guild=lambda: SimpleNamespace(name="VvV", id=111), latency=float("nan"),
+        application_id=222, guilds=[SimpleNamespace(name="VvV", id=111), SimpleNamespace(name="Test", id=333)],
         gestart_op=SimpleNamespace(isoformat=lambda: "2026-12-17T12:00:00+00:00"),
         gemini=SimpleNamespace(actief=False), config=SimpleNamespace(wom_api_key=None),
         tree=SimpleNamespace(get_commands=lambda: [1, 2, 3]),
@@ -91,6 +92,10 @@ async def test_ronde_herstelt_eenmalig_en_voert_opdracht_uit():
     assert toegepast  # prefix/bijnaam worden elke ronde doorgevoerd
     assert repo.hartslagen[0]["latency_ms"] is None  # NaN-latency wordt geen kapotte waarde
     assert repo.hartslagen[0]["aantal_commands"] == 3
+    # Voor de knop 'Bot toevoegen': app-id en servers als tekst (Discord-id's passen niet in JS-getallen).
+    assert repo.hartslagen[0]["application_id"] == "222"
+    assert repo.hartslagen[0]["guild_id"] == "111"
+    assert repo.hartslagen[0]["servers"] == [{"id": "111", "naam": "VvV"}, {"id": "333", "naam": "Test"}]
     assert repo.afgerond[0] == (1, True, "12 leden bijgewerkt.")
     assert repo.logs[0][1:] == ("info", "patrick", "taak.wom_sync")
 
