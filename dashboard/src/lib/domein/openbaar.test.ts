@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+
+import { isOpenbaar } from "./openbaar";
+
+describe("isOpenbaar", () => {
+  it("laat privacybeleid en voorwaarden zonder inlog door", () => {
+    expect(isOpenbaar("/privacy")).toBe(true);
+    expect(isOpenbaar("/voorwaarden")).toBe(true);
+  });
+
+  it("laat inloggen, aanmelden en de auth-callback door", () => {
+    expect(isOpenbaar("/login")).toBe(true);
+    expect(isOpenbaar("/aanmelden/ontvangen")).toBe(true);
+    expect(isOpenbaar("/auth/callback")).toBe(true);
+  });
+
+  it("houdt beheerpagina's achter de inlog", () => {
+    expect(isOpenbaar("/")).toBe(false);
+    expect(isOpenbaar("/leden")).toBe(false);
+    expect(isOpenbaar("/instellingen")).toBe(false);
+  });
+});

@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isOpenbaar } from "@/lib/domein/openbaar";
+
 // Ververst de Supabase-sessie en stuurt bezoekers zonder sessie naar /login.
 // Dit is een snelle eerste check; de echte autorisatie (toegangslijst) zit in
 // vereisBeheerder() op elke pagina en in elke server action.
@@ -22,8 +24,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
 
-  const openbaar = ["/login", "/aanmelden", "/auth/"].some((p) => request.nextUrl.pathname.startsWith(p));
-  if (!data?.claims && !openbaar) {
+  if (!data?.claims && !isOpenbaar(request.nextUrl.pathname)) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = "";
