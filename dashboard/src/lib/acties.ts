@@ -2,7 +2,7 @@
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
-import { rankTiers, serverRollen } from "@/lib/data";
+import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
@@ -12,6 +12,8 @@ import { metricLabel } from "@/lib/domein/osrs";
 import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { controleerServer } from "@/lib/domein/uitnodiging";
+import { vereisAdmin } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 // Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
@@ -136,6 +138,18 @@ export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promi
     await log(`Prefix '${prefix}' en bijnaam '${bijnaam || "—"}' opgeslagen`, door);
     return ok("Opgeslagen. De bot neemt het binnen een halve minuut over.");
   });
+}
+
+/** In welke Discord-server de bot werkt (alleen admins). De bot neemt het binnen een halve minuut over. */
+export async function slaServerOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/instellingen", async (door) => {
+    const servers = (await botStatus())?.servers ?? [];
+    const server = opVeld("actieve_server", () => controleerServer(tekst(fd, "actieve_server"), servers));
+    await zetInstellingen({ actieve_server: server.id });
+    await log(`Bot werkt voortaan in server ${server.naam}`, door, "info",
+      { actie: "instellingen.server", details: { actieve_server: { naar: server.id } } });
+    return ok(`Opgeslagen. De bot werkt binnen een halve minuut in ${server.naam}. Kies daarna de kanalen opnieuw.`);
+  }, async () => (await vereisAdmin()).naam);
 }
 
 /** Vanaf welke Discord-rol iemand staff is: staff-commando's in Discord en ✅/❌ onder drop-screenshots. */

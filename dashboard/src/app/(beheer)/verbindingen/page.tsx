@@ -67,7 +67,7 @@ function BotToevoegen({ status }: { status: data.BotStatus | null }) {
               <p>De bot zit nu in: {servers.map((s) => s.naam).join(", ")}.</p>
               {status?.guild_naam && <p className="mt-1">Hij werkt in <span className="text-tekst">{status.guild_naam}</span>.</p>}
               {servers.length > 1 && (
-                <p className="mt-1 text-let-op">Na het toevoegen werkt de bot pas in de nieuwe server als DISCORD_GUILD_ID in Railway naar die server wijst.</p>
+                <p className="mt-1 text-let-op">Kies onder Instellingen &gt; Algemeen in welke server de bot werkt.</p>
               )}
             </>
           ) : (

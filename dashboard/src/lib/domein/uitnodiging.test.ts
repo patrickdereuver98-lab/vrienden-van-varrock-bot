@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_RECHTEN, botRechten, uitnodigingsLink } from "./uitnodiging";
+import { BOT_RECHTEN, botRechten, controleerServer, uitnodigingsLink } from "./uitnodiging";
 
 describe("botRechten", () => {
   it("telt elk recht één keer mee", () => {
@@ -31,5 +31,16 @@ describe("uitnodigingsLink", () => {
   it("geeft niets zonder geldige id", () => {
     expect(uitnodigingsLink(null)).toBeNull();
     expect(uitnodigingsLink("abc")).toBeNull();
+  });
+});
+
+describe("controleerServer", () => {
+  const servers = [{ id: "1074589106308399184", naam: "VvV" }, { id: "1130921926882250812", naam: "Test" }];
+  it("geeft de gekozen server terug", () => {
+    expect(controleerServer("1074589106308399184", servers).naam).toBe("VvV");
+  });
+  it("weigert een server waar de bot niet in zit", () => {
+    expect(() => controleerServer("123", servers)).toThrow(/Kies een server/);
+    expect(() => controleerServer("", [])).toThrow();
   });
 });

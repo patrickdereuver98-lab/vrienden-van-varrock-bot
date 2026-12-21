@@ -45,6 +45,7 @@ class VvvBot(commands.Bot):
         self._ai_hersteld = False
         self.gestart_op = datetime.now(timezone.utc)
         self.vorige_hartslag: datetime | None = None  # voor de "was offline"-melding na een herstart
+        self.actieve_server: int | None = None  # uit het dashboard; zie guild_id()
 
     async def setup_hook(self) -> None:
         # Vóór de eerste nieuwe hartslag: hoe lang waren we weg?
@@ -52,14 +53,18 @@ class VvvBot(commands.Bot):
             self.vorige_hartslag = await self.repo.vorige_hartslag()
         except Exception as fout:
             log.warning("Vorige hartslag niet gelezen: %s", type(fout).__name__)
+        try:  # vóór de command-sync, zodat die meteen naar de gekozen server gaat
+            self.actieve_server = (await self.instellingen()).actieve_server
+        except Exception as fout:
+            log.warning("Actieve server niet gelezen: %s", type(fout).__name__)
         for cog in COGS:
             await self.load_extension(cog)
         await self.sync_commands()
 
     async def sync_commands(self) -> int:
-        """Registreer de slash-commands bij Discord (server-specifiek als DISCORD_GUILD_ID is gezet)."""
-        if self.config.discord_guild_id:
-            guild = discord.Object(id=self.config.discord_guild_id)
+        """Registreer de slash-commands bij Discord (server-specifiek als er een server gekozen is)."""
+        if gid := self.guild_id():
+            guild = discord.Object(id=gid)
             self.tree.copy_global_to(guild=guild)
             gesynct = await self.tree.sync(guild=guild)
         else:
@@ -82,8 +87,9 @@ class VvvBot(commands.Bot):
         return commands.when_mentioned_or(bot.prefix)(bot, bericht)
 
     async def pas_identiteit_toe(self, inst: Instellingen) -> None:
-        """Neem de prefix over en zet de bijnaam in de server als die afwijkt."""
+        """Neem prefix en actieve server over en zet de bijnaam in de server als die afwijkt."""
         self.prefix = inst.prefix
+        await self.wissel_server(inst.actieve_server)
         guild = self.guild()
         if guild is None or guild.me is None or guild.me.nick == inst.bijnaam:
             return
@@ -129,10 +135,34 @@ class VvvBot(commands.Bot):
             budget.gewijzigd = False
             await self.repo.zet_instelling("ai_gebruik", budget.stand())
 
+    def guild_id(self) -> int | None:
+        """De server waarin de bot werkt: de keuze uit het dashboard, anders DISCORD_GUILD_ID."""
+        return self.actieve_server or self.config.discord_guild_id
+
     def guild(self) -> discord.Guild | None:
-        if self.config.discord_guild_id:
-            return self.get_guild(self.config.discord_guild_id)
+        if gid := self.guild_id():
+            return self.get_guild(gid)
         return self.guilds[0] if self.guilds else None
+
+    async def wissel_server(self, nieuw: int | None) -> bool:
+        """Andere server gekozen in het dashboard: commands daarheen en de kanaallijst vernieuwen."""
+        if nieuw == self.actieve_server:
+            return False
+        oud = self.guild()
+        self.actieve_server = nieuw
+        guild = self.guild()
+        log.info("Actieve server gewijzigd naar %s", guild.name if guild else nieuw)
+        with contextlib.suppress(Exception):
+            await self.sync_commands()
+        polls = self.get_cog("Polls")
+        if polls is not None:
+            with contextlib.suppress(Exception):
+                await polls.ververs_serverlijsten()
+        with contextlib.suppress(Exception):
+            await self.repo.log(
+                f"🔀 Bot werkt nu in {guild.name if guild else 'een server waar hij (nog) niet in zit'}"
+                + (f" (was {oud.name})" if oud else ""), "info", door="dashboard", actie="bot.server")
+        return True
 
     async def _kanaal(self, kanaal_id: int | None) -> discord.abc.Messageable | None:
         if not kanaal_id:
