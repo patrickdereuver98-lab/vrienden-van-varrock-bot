@@ -174,7 +174,7 @@ export default async function EventDetail({ params, searchParams }: {
                 ))}
               </ol>
               {uitslag.hoofdprijs_uitleg && <p className="text-hulp text-tekst-3">Hoofdprijs: {uitslag.hoofdprijs_uitleg}.</p>}
-              <p className="text-hulp text-tekst-3">Over van de pot: {gpTekst(uitslag.rest_gp)}. Uitkeren afvinken bij <Link href="/winnaars" className="underline">Winnaars</Link>.</p>
+              <p className="text-hulp text-tekst-3">Over van de pot: {gpTekst(uitslag.rest_gp)}. Uitkeren afvinken bij <Link href="/winnaars?tab=prijzen" className="underline">Prijzen</Link>.</p>
             </div>
           ) : stand.length ? (
             <ol className="space-y-1 text-sm">

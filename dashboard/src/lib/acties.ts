@@ -1,10 +1,11 @@
 "use server";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { rankTiers, serverRollen } from "@/lib/data";
 import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
-  FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
+  AI_FEATURE, FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
 } from "@/lib/domein/instellingen";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
@@ -48,10 +49,12 @@ export async function annuleerEvent(_: ActieResultaat, fd: FormData): Promise<Ac
 
 // ------------------------------------------------------------------ teksten
 export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/teksten", async (door) => {
-    const key = tekst(fd, "key");
+  const key = tekst(fd, "key");
+  return beveiligd(definitie(key)?.groep === "ai" ? "/ai" : "/teksten", async (door) => {
     const d = definitie(key);
     if (!d) return fout("Onbekende tekst.");
+    // AI-opdrachten zijn AI-instellingen: alleen de eigenaar, ook als iemand het formulier zelf nabouwt.
+    if (d.groep === "ai" && !(await isEigenaar())) return fout("Alleen de eigenaar mag AI-opdrachten aanpassen.");
     if (fd.get("herstel")) {
       await schrijf(db().from("bot_texts").delete().eq("key", key));
       await log(`Tekst teruggezet naar standaard: ${d.titel}`, door);
@@ -71,13 +74,22 @@ async function zetInstellingen(waarden: Record<string, unknown>) {
   await schrijf(db().from("bot_settings").upsert(Object.entries(waarden).map(([key, value]) => ({ key, value }))));
 }
 
+/**
+ * Schakelaars staan verspreid over Instellingen en Events. Elk formulier noemt in `functie`
+ * welke schakelaars erin staan; alleen die worden opgeslagen (een uitgevinkt vakje stuurt niets mee).
+ * De AI-schakelaar hoort bij de AI-instellingen en gaat via slaAiLimietenOp.
+ */
 export async function slaFunctiesOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
-    const waarden: Record<string, boolean> = { test_mode: fd.get("test_mode") === "on" };
-    for (const k of Object.keys(FEATURES)) waarden[`feature_${k}`] = fd.get(`feature_${k}`) === "on";
+  const pad = tekst(fd, "pad") === "/events/instellingen" ? "/events/instellingen" : "/instellingen";
+  return beveiligd(pad, async (door) => {
+    const gekozen = fd.getAll("functie").map(String);
+    const geldig = gekozen.filter((k) => k === "test_mode" || (k in FEATURES && k !== AI_FEATURE));
+    if (!geldig.length || geldig.length !== gekozen.length) return fout("Onbekende functie.");
+    const waarden: Record<string, boolean> = {};
+    for (const k of geldig) waarden[k === "test_mode" ? k : `feature_${k}`] = fd.get(k === "test_mode" ? k : `feature_${k}`) === "on";
     await zetInstellingen(waarden);
-    const uit = Object.keys(FEATURES).filter((k) => !waarden[`feature_${k}`]);
-    await log(`Functies opgeslagen: testmodus ${waarden.test_mode ? "aan" : "uit"}${uit.length ? `, uit: ${uit.join(", ")}` : ", alles aan"}`, door);
+    const tekstje = Object.entries(waarden).map(([k, v]) => `${k.replace(/^feature_/, "")} ${v ? "aan" : "uit"}`).join(", ");
+    await log(`Functies opgeslagen: ${tekstje}`, door);
     return ok("Functies opgeslagen. De bot past ze direct toe.");
   });
 }
@@ -96,18 +108,20 @@ export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<Act
   });
 }
 
+/** Alleen de eigenaar (vereisEigenaar): AI aan/uit en de limieten voor Gemini. */
 export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
+  return beveiligd("/ai", async (door) => {
     const waarden = {
+      [`feature_${AI_FEATURE}`]: fd.get(`feature_${AI_FEATURE}`) === "on",
       ai_max_per_dag: opVeld("ai_max_per_dag", () => geheelGetal(fd.get("ai_max_per_dag"), 0, 100_000, "AI-aanroepen per dag")),
       ai_max_per_minuut: opVeld("ai_max_per_minuut", () => geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut")),
       bingo_max_per_dag: opVeld("bingo_max_per_dag", () => geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid")),
     };
     await zetInstellingen(waarden);
-    await log(`AI-limieten opgeslagen: ${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, `
-      + `bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
-    return ok("AI-limieten opgeslagen. De bot past ze direct toe.");
-  });
+    await log(`AI-instellingen opgeslagen: AI ${waarden[`feature_${AI_FEATURE}`] ? "aan" : "uit"}, `
+      + `${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
+    return ok("AI-instellingen opgeslagen. De bot past ze direct toe.");
+  }, vereisEigenaar);
 }
 
 export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {

@@ -19,7 +19,7 @@ const KOP: Record<ZoekSoort, string> = {
 
 const OPEN_EVENT = "vvv:zoeken";
 
-/** Knop die het zoekvenster opent (in de zijbalk en in de kopbalk op een telefoon). */
+/** Knop die het zoekvenster opent (in de bovenbalk; `compact` = alleen een vergrootglas). */
 export function ZoekKnop({ compact = false }: { compact?: boolean }) {
   const open = () => window.dispatchEvent(new Event(OPEN_EVENT));
   return compact ? (
@@ -29,7 +29,7 @@ export function ZoekKnop({ compact = false }: { compact?: boolean }) {
     </button>
   ) : (
     <button type="button" onClick={open}
-      className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-paneel-rand bg-achtergrond px-3 text-sm text-tekst-3 hover:border-tekst-3 hover:text-tekst">
+      className="flex min-h-10 w-full min-w-56 items-center gap-2 rounded-lg border border-paneel-rand bg-achtergrond px-3 text-sm text-tekst-3 hover:border-tekst-3 hover:text-tekst">
       <Search aria-hidden className="size-4" />
       <span className="flex-1 text-left">Zoeken…</span>
       <kbd className="rounded border border-paneel-rand px-1.5 font-sans text-[0.6875rem]">Ctrl K</kbd>
@@ -42,7 +42,7 @@ export function ZoekKnop({ compact = false }: { compact?: boolean }) {
  * leden (ook oude namen en Discord-naam), events, bingo's, templates en teksten via de server.
  * Staat één keer op de pagina.
  */
-export function Zoekpalet() {
+export function Zoekpalet({ eigenaar = false }: { eigenaar?: boolean }) {
   const router = useRouter();
   const dialoog = useRef<HTMLDialogElement>(null);
   const veld = useRef<HTMLInputElement>(null);
@@ -85,7 +85,7 @@ export function Zoekpalet() {
   }, [invoer]);
 
   const q = invoer.trim();
-  const vast = q ? vasteTreffers(q) : vasteTreffers("nieuw", 5);
+  const vast = q ? vasteTreffers(q, 6, eigenaar) : vasteTreffers("nieuw", 5, eigenaar);
   const treffers = [...vast, ...(q.length >= 2 && server.voor === q ? server.treffers : [])];
   const gekozen = Math.min(actief, Math.max(0, treffers.length - 1));
 

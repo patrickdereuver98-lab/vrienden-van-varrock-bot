@@ -5,6 +5,7 @@ import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
+import type { Teller } from "@/lib/domein/menu";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
@@ -287,7 +288,7 @@ export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
 
 export type DashboardGebruiker = {
   user_id: string; gebruikersnaam: string; status: "wachtend" | "goedgekeurd" | "geweigerd"; rol: "beheerder" | "admin";
-  methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
+  eigenaar?: boolean; methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
 };
 
 export async function dashboardGebruikers(): Promise<DashboardGebruiker[]> {
@@ -565,11 +566,11 @@ export function aantalPrijzenOpen(): Promise<number> {
 }
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
-export async function menuTellers(admin: boolean): Promise<Record<string, number>> {
+export async function menuTellers(admin: boolean): Promise<Record<Teller, number>> {
   const [gebruikers, bingo, rankups, voorstellen, prijzen, drops] = await Promise.all([
     admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
     aantalTeBeoordelen().catch(() => 0),
     aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
   ]);
-  return { "/gebruikers": gebruikers, "/bingo": bingo, "/rankups": rankups, "/events": voorstellen + drops, "/winnaars": prijzen };
+  return { gebruikers, bingo, rankups, voorstellen, drops, prijzen };
 }

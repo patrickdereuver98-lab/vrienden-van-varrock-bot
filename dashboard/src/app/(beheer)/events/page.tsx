@@ -1,13 +1,14 @@
 import { Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { ConceptKaart } from "@/components/ConceptKaart";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier } from "@/components/EventFormulier";
 import { LiveTop } from "@/components/LiveTop";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type BadgeSoort, type Tab } from "@/components/ui";
+import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { ZijPaneel } from "@/components/ZijPaneel";
 import { annuleerEvent } from "@/lib/acties";
 import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
@@ -49,15 +50,16 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
     && eenVan(zoek.filters.status, e.status, STATUS_ALIAS)
     && (!zoek.filters.doel || zoek.filters.doel.every((d) => bevatAlles([d], [e.metric, metricLabel(e.metric)]))));
 
-  // Standaard het tabblad waar nu iets te zien of te doen is.
-  const tabs: Tab[] = [
-    { sleutel: "lopend", label: "Lopend", teller: lopend.length },
-    { sleutel: "voorstellen", label: "Voorstellen", teller: concepten.length },
-    { sleutel: "planning", label: "Alle events" },
-  ];
-  const standaard = lopend.length ? "lopend" : concepten.length ? "voorstellen" : "planning";
-  const tab = tabs.some((t) => t.sleutel === p.tab) ? p.tab! : standaard;
-  const hier = tab === standaard ? "/events" : `/events?tab=${tab}`;
+  // De tabbladen staan in de navigatie bovenin. Zonder ?tab= open je Lopend; loopt er niets,
+  // dan door naar waar wel iets te doen is (de rest van de link, zoals ?nieuw=1, gaat mee).
+  const TABS = ["lopend", "voorstellen", "planning"];
+  if (!p.tab && !lopend.length) {
+    const verder = new URLSearchParams(Object.entries(p).filter(([, v]) => typeof v === "string") as [string, string][]);
+    verder.set("tab", concepten.length ? "voorstellen" : "planning");
+    redirect(`/events?${verder}`);
+  }
+  const tab = TABS.includes(p.tab ?? "") ? p.tab! : "lopend";
+  const hier = tab === "lopend" ? "/events" : `/events?tab=${tab}`;
   const nieuwHref = `${hier}${hier.includes("?") ? "&" : "?"}nieuw=1`;
   const dropHref = `${hier}${hier.includes("?") ? "&" : "?"}drop=1`;
   const gekozenTemplate = p.template === "leeg" ? null : templates.find((t) => t.id === p.template) ?? templates[0] ?? null;
@@ -70,10 +72,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
       </PaginaKop>
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">
-          BOTW/SOTW-meldingen staan uit bij <Link href="/instellingen" className="underline">Instellingen</Link>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
+          BOTW/SOTW-meldingen staan uit bij <Link href="/events/instellingen" className="underline">Eventinstellingen</Link>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </Melding>
       )}
-      <Tabbladen tabs={tabs} actief={tab} basis="/events" standaard={standaard} label="Onderdelen van events" />
 
       {tab === "lopend" && (lopend.length ? (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -151,7 +152,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
           ) : (
             <LegeStaat>
               {inst.feature_event_concepten === false
-                ? "Voorstellen staan uit bij Instellingen."
+                ? "Voorstellen staan uit bij Events > Instellingen."
                 : "Nu geen voorstellen: er staat al genoeg gepland, of de bot maakt binnen een uur een nieuw voorstel."}
             </LegeStaat>
           )}

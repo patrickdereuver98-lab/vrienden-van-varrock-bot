@@ -131,9 +131,10 @@ export async function beheerGebruiker(_: ActieResultaat, fd: FormData): Promise<
     if (!BEHEER_ACTIES.includes(actie)) return fout("Onbekende actie.");
     if (id === ikZelf) return fout("Je kunt je eigen account hier niet aanpassen.");
 
-    const rij = await schrijf<{ gebruikersnaam: string; status: string; rol: string } | null>(
-      db().from("dashboard_gebruikers").select("gebruikersnaam,status,rol").eq("user_id", id).maybeSingle());
+    const rij = await schrijf<{ gebruikersnaam: string; status: string; rol: string; eigenaar: boolean } | null>(
+      db().from("dashboard_gebruikers").select("gebruikersnaam,status,rol,eigenaar").eq("user_id", id).maybeSingle());
     if (!rij) return fout("Account niet gevonden.");
+    if (rij.eigenaar) return fout("Dit is het account van de eigenaar. Dat kun je hier niet aanpassen.");
     const beoordeeld = { beoordeeld_door: door, beoordeeld_op: new Date().toISOString() };
 
     if (actie === "verwijderen") {
