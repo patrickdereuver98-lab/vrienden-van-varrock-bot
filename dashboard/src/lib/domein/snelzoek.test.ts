@@ -9,6 +9,16 @@ describe("snel zoeken", () => {
     expect(vasteTreffers("")).toEqual([]);
   });
 
+  it("toont de AI-instellingen alleen aan de eigenaar", () => {
+    expect(vasteTreffers("gemini").map((t) => t.href)).not.toContain("/ai");
+    expect(vasteTreffers("gemini", 6, true).map((t) => t.href)).toContain("/ai");
+  });
+
+  it("vindt eventonderdelen onder Events", () => {
+    expect(vasteTreffers("leaderboard")[0].href).toBe("/winnaars?tab=leaderboard");
+    expect(vasteTreffers("standaardprijzen")[0].href).toBe("/events/instellingen");
+  });
+
   it("zet een titel die met de invoer begint bovenaan", () => {
     const [eerste] = vasteTreffers("lo");
     expect(eerste.titel).toBe("Logboek");

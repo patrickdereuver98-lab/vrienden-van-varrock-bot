@@ -345,6 +345,9 @@ alter table public.dashboard_gebruikers drop constraint if exists dashboard_gebr
 alter table public.dashboard_gebruikers add constraint dashboard_gebruikers_gebruikersnaam_check check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$');
 alter table public.dashboard_gebruikers add column if not exists methode text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord'));
 alter table public.dashboard_gebruikers add column if not exists discord_id text;
+-- Eigenaar: alleen die ziet en wijzigt de AI-instellingen. Zet je alleen hier in de database,
+-- nooit via het dashboard (admins kunnen een eigenaar ook niet aanpassen).
+alter table public.dashboard_gebruikers add column if not exists eigenaar boolean not null default false;
 
 -- ---------------------------------------------------------------------
 -- Berichttemplates en polls
