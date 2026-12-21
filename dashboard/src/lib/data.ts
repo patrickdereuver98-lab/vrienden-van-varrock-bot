@@ -6,6 +6,7 @@ import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
+import type { Teller } from "@/lib/domein/menu";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
@@ -54,6 +55,8 @@ export type Opdracht = {
 export type BotStatus = {
   laatst_gezien: string; gestart_op: string | null; latency_ms: number | null; guild_naam: string | null;
   gemini_actief: boolean | null; wom_api_key: boolean | null; aantal_commands: number | null;
+  /** Discord-id's als tekst; leeg tot de bot met deze versie draait. */
+  application_id?: string | null; guild_id?: string | null; servers?: { id: string; naam: string }[] | null;
 };
 
 /** Gooit bij een databasefout; anders de rijen, getypeerd door de aanroeper. */
@@ -284,6 +287,14 @@ export async function syncRuns(limiet = 10) {
     await db().from("sync_runs").select("*").order("started_at", { ascending: false }).limit(limiet));
 }
 
+/** Geslaagde WOM-syncs van de laatste `dagen` dagen, voor erbij/weg op het overzicht. */
+export async function ledenSyncs(dagen = 30) {
+  const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
+  return check<{ started_at: string; details: Record<string, unknown> | null }[]>(
+    await db().from("sync_runs").select("started_at,details").eq("kind", "wom_sync").eq("status", "ok")
+      .gte("started_at", sinds).order("started_at", { ascending: false }));
+}
+
 export async function botStatus(): Promise<BotStatus | null> {
   return check<BotStatus | null>(await db().from("bot_status").select("*").eq("id", 1).maybeSingle());
 }
@@ -294,7 +305,7 @@ export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
 
 export type DashboardGebruiker = {
   user_id: string; gebruikersnaam: string; status: "wachtend" | "goedgekeurd" | "geweigerd"; rol: "beheerder" | "admin";
-  methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
+  eigenaar?: boolean; methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
 };
 
 export async function dashboardGebruikers(): Promise<DashboardGebruiker[]> {
@@ -572,11 +583,11 @@ export function aantalPrijzenOpen(): Promise<number> {
 }
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
-export async function menuTellers(admin: boolean): Promise<Record<string, number>> {
+export async function menuTellers(admin: boolean): Promise<Record<Teller, number>> {
   const [gebruikers, bingo, rankups, voorstellen, prijzen, drops] = await Promise.all([
     admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
     aantalTeBeoordelen().catch(() => 0),
     aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
   ]);
-  return { "/gebruikers": gebruikers, "/bingo": bingo, "/rankups": rankups, "/events": voorstellen + drops, "/winnaars": prijzen };
+  return { gebruikers, bingo, rankups, voorstellen, drops, prijzen };
 }

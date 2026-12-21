@@ -41,7 +41,7 @@ class Welkom(commands.Cog):
     # ------------------------------------------------------------------ nieuw lid
     @commands.Cog.listener()
     async def on_member_join(self, lid: discord.Member) -> None:
-        if lid.bot or (self.bot.config.discord_guild_id and lid.guild.id != self.bot.config.discord_guild_id):
+        if lid.bot or (self.bot.guild_id() and lid.guild.id != self.bot.guild_id()):
             return
         try:
             inst = await self.bot.instellingen()

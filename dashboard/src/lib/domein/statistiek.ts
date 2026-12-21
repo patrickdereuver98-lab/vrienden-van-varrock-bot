@@ -69,3 +69,28 @@ export function netteMax(max: number, min = 4): number {
   const macht = 10 ** Math.floor(Math.log10(doel));
   return [1, 2, 2.5, 5, 10].map((f) => f * macht).find((w) => w >= doel)!;
 }
+
+export type Mutaties = { erbij: number; weg: number };
+export type SyncRun = { started_at: string; details: Record<string, unknown> | null };
+
+function getal(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/**
+ * Wie er bij kwam en wie wegging, opgeteld uit de geslaagde WOM-syncs van de laatste `dagen` dagen.
+ * Erbij = nieuw + teruggekeerd. Weg = `vertrokken` (echt als verlaten gemarkeerd); oudere runs hebben
+ * dat veld niet, daar telt `niet_meer_in_wom`.
+ */
+export function telMutaties(runs: SyncRun[], dagen: number, nu: Date = new Date()): Mutaties {
+  const grens = nu.getTime() - dagen * 86_400_000;
+  let erbij = 0;
+  let weg = 0;
+  for (const r of runs) {
+    if (new Date(r.started_at).getTime() < grens) continue;
+    const d = r.details ?? {};
+    erbij += getal(d.nieuw) + getal(d.teruggekeerd);
+    weg += getal("vertrokken" in d ? d.vertrokken : d.niet_meer_in_wom);
+  }
+  return { erbij, weg };
+}

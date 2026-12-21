@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { AiTrainen } from "@/components/AiTrainen";
 import { TekstEditor } from "@/components/TekstEditor";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { LegeStaat, PaginaKop, Tabbladen, kiesTab, type Tab } from "@/components/ui";
+import { LegeStaat, PaginaKop } from "@/components/ui";
 import type { OpgeslagenTekst } from "@/lib/data";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -15,13 +15,10 @@ export const metadata: Metadata = { title: "Teksten" };
 const GROEPEN = [
   {
     groep: "bericht", titel: "Vaste teksten",
-    uitleg: "Welkom, regels, felicitaties en rank-ups. Deze gaan altijd mee, of dienen als terugval als AI uit staat of niet reageert.",
-  },
-  {
-    groep: "ai", titel: "AI-opdrachten (Gemini)",
-    uitleg: "Wat de bot aan Gemini vraagt voor de leuke korte berichtjes. Staat 'AI-teksten' uit bij Instellingen, of lukt het niet, dan gebruikt de bot de vaste teksten. Placeholders zoals {wie} vult de bot zelf in.",
+    uitleg: "Welkom, regels, felicitaties en rank-ups. Deze gaan altijd mee, of dienen als terugval als de AI uit staat of niet reageert.",
   },
 ] as const;
+// De AI-opdrachten staan op /ai: alleen de eigenaar mag ze zien en wijzigen.
 
 function Editors({ lijst, opgeslagen, openAlles }: {
   lijst: TekstDefinitie[]; opgeslagen: Record<string, OpgeslagenTekst>; openAlles: boolean;
@@ -43,40 +40,23 @@ function Editors({ lijst, opgeslagen, openAlles }: {
 
 export default async function TekstenPagina({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; aangepast?: string }> }) {
   await vereisBeheerder();
-  const [p, opgeslagen, voorbeelden] = await Promise.all([searchParams, data.teksten(), data.aiVoorbeelden()]);
+  const ruw = await searchParams;
+  if (ruw.tab === "ai") redirect(`/ai?${new URLSearchParams({ tab: "opdrachten", ...(ruw.q ? { q: ruw.q } : {}) })}`);
+  const [p, opgeslagen] = [ruw, await data.teksten()];
   const zoek = (p.q ?? "").trim().toLowerCase();
   const alleenAangepast = p.aangepast === "1";
   const past = (d: TekstDefinitie) => (!alleenAangepast || !!opgeslagen[d.key])
     && (!zoek || [d.titel, d.uitleg, d.key, opgeslagen[d.key]?.inhoud ?? d.standaard].some((t) => t.toLowerCase().includes(zoek)));
-  const tabs: Tab[] = [...GROEPEN.map((g) => ({
-    sleutel: g.groep, label: g.titel,
-    teller: zoek || alleenAangepast ? DEFINITIES.filter((d) => d.groep === g.groep && past(d)).length : undefined,
-  })), { sleutel: "trainen", label: "AI trainen", teller: voorbeelden.filter((v) => v.actief).length }];
-  const tab = kiesTab(tabs, p.tab);
-  if (tab === "trainen") {
-    return (
-      <>
-        <PaginaKop titel="Teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
-        <Tabbladen tabs={tabs} actief={tab} basis="/teksten" label="Soort teksten" />
-        <p className="mb-4 max-w-3xl text-sm text-tekst-2">
-          Leer de AI hoe jullie het willen. Bij elke opdracht krijgt Gemini de nieuwste voorbeelden voor die soort mee
-          (eerst die van hetzelfde soort event), en bij screenshots de lessen van de staff. Het model zelf verandert niet:
-          zet je een voorbeeld uit, dan is het meteen weer weg. Aanpassingen op een AI-concept bij Events komen hier vanzelf bij.
-        </p>
-        <AiTrainen voorbeelden={voorbeelden} />
-      </>
-    );
-  }
+  const tab = GROEPEN[0].groep;
   const groep = GROEPEN.find((g) => g.groep === tab)!;
   const lijst = DEFINITIES.filter((d) => d.groep === tab && past(d));
   const extra = Object.fromEntries(Object.entries({ q: p.q, aangepast: p.aangepast }).filter(([, v]) => v)) as Record<string, string>;
   return (
     <>
       <PaginaKop titel="Teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
-      <Zoekbalk placeholder="Zoek op titel of tekst" waarden={{ ...extra, ...(tab !== GROEPEN[0].groep ? { tab } : {}) }}
+      <Zoekbalk placeholder="Zoek op titel of tekst" waarden={extra}
         aantal={lijst.length} totaal={DEFINITIES.filter((d) => d.groep === tab).length} eenheid="teksten"
         filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />
-      <Tabbladen tabs={tabs} actief={tab} basis="/teksten" extra={extra} label="Soort teksten" />
       <p className="mb-4 max-w-3xl text-sm text-tekst-2">{groep.uitleg}</p>
       {lijst.length
         ? <Editors lijst={lijst} opgeslagen={opgeslagen} openAlles={lijst.length === 1} />

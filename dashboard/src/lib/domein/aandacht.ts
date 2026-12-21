@@ -105,7 +105,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
     taak({
       id: "prijzen", ernst: "info",
       titel: `${i.prijzenOpen} ${i.prijzenOpen === 1 ? "prijs moet" : "prijzen moeten"} nog uitgekeerd worden`,
-      actie: { soort: "link", href: "/winnaars", label: "Uitkeren" },
+      actie: { soort: "link", href: "/winnaars?tab=prijzen", label: "Uitkeren" },
     });
   }
   if (i.laatsteSyncMislukt) {

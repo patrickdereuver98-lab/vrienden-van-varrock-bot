@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PrijzenVinklijst } from "@/components/PrijzenVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { Kaart, LegeStaat, PaginaKop, Plek, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
 import { zetPrijsUitgekeerd } from "@/lib/acties-events";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
 import { formatteerGetal, metricLabel, normaliseerRsn } from "@/lib/domein/osrs";
 import { doelVan, eenheid } from "@/lib/domein/events";
+import { LEADERBOARD_TABS } from "@/lib/domein/menu";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, eenVan, getalPast, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
-export const metadata: Metadata = { title: "Winnaars" };
+export const metadata: Metadata = { title: "Prijzen en leaderboard" };
 
 export default async function WinnaarsPagina({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; plek?: string; soort?: string; tab?: string }> }) {
   await vereisBeheerder();
@@ -42,18 +44,18 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   }));
   const uitgekeerd = prijzen.filter((w) => w.prijs_uitgekeerd);
   const podium = winnaars.filter((w) => w.positie <= 3);
-  const tabs: Tab[] = [
-    { sleutel: "prijzen", label: "Uit te keren", teller: openPrijzen },
-    { sleutel: "geschiedenis", label: "Geschiedenis" },
-    { sleutel: "hall", label: "Hall of fame" },
-  ];
-  const standaard = openPrijzen ? "prijzen" : "geschiedenis";
-  const tab = tabs.some((t) => t.sleutel === p.tab) ? p.tab! : standaard;
+  // Twee tabbladen (in de navigatie onder Events): Prijzen en Leaderboard.
+  // Zonder ?tab= naar Prijzen als er iets uit te keren valt, anders naar het leaderboard.
+  if (!p.tab && !openPrijzen) {
+    redirect(`/winnaars?${new URLSearchParams({ ...waarden, tab: "leaderboard" })}`);
+  }
+  const tab = p.tab && LEADERBOARD_TABS.includes(p.tab) ? "leaderboard" : "prijzen";
 
   return (
     <>
-      <PaginaKop titel="Winnaars" uitleg="Prijzen uitkeren, de hall of fame en de geschiedenis van BOTW, SOTW en drop-events (top 3 per event). In Discord: /top." />
-      <Tabbladen tabs={tabs} actief={tab} basis="/winnaars" standaard={standaard} extra={waarden} label="Onderdelen van winnaars" />
+      {tab === "prijzen"
+        ? <PaginaKop titel="Prijzen" uitleg="Wat je nog moet uitkeren aan de winnaars van BOTW, SOTW en drop-events. Vink af wat je hebt gegeven." />
+        : <PaginaKop titel="Leaderboard" uitleg="Wie het vaakst wint, en de top 3 van elk afgelopen event. In Discord: /top." />}
       {tab === "prijzen" && (prijzen.length ? (
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"
@@ -84,15 +86,28 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
           )}
         </div>
       ) : <LegeStaat>Nog geen prijzen. Zet prijzen per plek bij een event; na afloop komen de winnaars hier te staan.</LegeStaat>)}
-      {tab !== "prijzen" && (
-      <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={waarden} aantal={podium.length}
+      {tab === "leaderboard" && (
+      <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={{ ...waarden, tab: "leaderboard" }} aantal={podium.length}
         totaal={alle.filter((w) => w.positie <= 3).length} eenheid="podiumplekken" filters={[
           { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }, { waarde: "DROP", label: "Drop-event" }] },
           { naam: "plek", label: "Plek", opties: [{ waarde: "1", label: "Alleen winnaars" }, { waarde: "<=3", label: "Top 3" }] },
         ]} />
       )}
-      {tab === "geschiedenis" && (
-        <Kaart titel="Geschiedenis">
+      {tab === "leaderboard" && (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
+        <Kaart titel="Hall of fame">
+          <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
+            leegTekst="Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier.">
+            {hallOfFame(winnaars).map((r) => (
+              <tr key={r.rsn}>
+                <td><Plek positie={r.positie} /></td>
+                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-goud-licht hover:underline">{r.rsn}</Link></td>
+                <td>{r.winsten}</td><td>{r.podiums}</td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kaart>
+        <Kaart titel="Top 3 per event">
           <Tabel koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!podium.length}
             leegTekst="Geen winnaars gevonden. Na het eerste afgelopen event staat de top 3 hier.">
             {podium.map((w, i) => (
@@ -106,20 +121,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             ))}
           </Tabel>
         </Kaart>
-      )}
-      {tab === "hall" && (
-        <Kaart titel="Hall of fame">
-          <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
-            leegTekst="Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier.">
-            {hallOfFame(winnaars).map((r) => (
-              <tr key={r.rsn}>
-                <td><Plek positie={r.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-goud-licht hover:underline">{r.rsn}</Link></td>
-                <td>{r.winsten}</td><td>{r.podiums}</td>
-              </tr>
-            ))}
-          </Tabel>
-        </Kaart>
+        </div>
       )}
     </>
   );

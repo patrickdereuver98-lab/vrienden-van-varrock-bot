@@ -33,7 +33,7 @@ export default async function GebruikersPagina() {
     <>
       <PaginaKop
         titel="Gebruikers"
-        uitleg="Wie in het dashboard mag. Nieuwe mensen loggen in met Discord of maken een account aan; jij keurt ze hier goed. Beheerders kunnen alles behalve accounts beheren; admins kunnen ook dat."
+        uitleg="Wie in het dashboard mag. Nieuwe mensen loggen in met Discord of maken een account aan; jij keurt ze hier goed. Beheerders kunnen alles behalve accounts beheren; admins kunnen ook dat. De AI-instellingen zijn alleen voor de eigenaar."
       />
       <div className="grid gap-6">
         <Kaart titel={`Aanvragen (${wachtend.length})`}>
@@ -59,9 +59,9 @@ export default async function GebruikersPagina() {
             {actief.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-white">{g.gebruikersnaam}</td>
-                <td><Badge soort={g.rol === "admin" ? "goud" : "neutraal"}>{g.rol}</Badge></td>
+                <td><Badge soort={g.rol === "admin" ? "goud" : "neutraal"}>{g.eigenaar ? "eigenaar" : g.rol}</Badge></td>
                 <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
-                <td>{g.user_id === ik.userId ? <span className="text-hulp text-tekst-3">dit ben jij</span> : (
+                <td>{g.user_id === ik.userId || g.eigenaar ? <span className="text-hulp text-tekst-3">{g.user_id === ik.userId ? "dit ben jij" : "eigenaar"}</span> : (
                   <Acties id={g.user_id} knoppen={[
                     g.rol === "admin"
                       ? { actie: "beheerder", label: "Maak beheerder" }

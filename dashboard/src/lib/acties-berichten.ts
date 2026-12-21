@@ -9,6 +9,8 @@ import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 const PAD = "/berichten";
+/** Stemevents staan onder Events, hun berichten ook onder Berichten > Geplaatst: beide verversen. */
+const STEM_PAD = "*";
 
 async function haalTemplate(id: string): Promise<Template | null> {
   const { data } = await db().from("bericht_templates").select("*").eq("id", id).maybeSingle();
@@ -74,7 +76,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
 }
 
 export async function telStemmen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
+  return beveiligd(STEM_PAD, async (door) => {
     const id = tekst(fd, "id");
     const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
       .eq("soort", "stemmen_tellen").in("status", ["wachtend", "bezig"]).contains("payload", { bericht_id: id });
@@ -126,7 +128,7 @@ async function bewaarOpties(opties: StemOptie[]) {
 }
 
 export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
+  return beveiligd(STEM_PAD, async (door) => {
     const emojis = await serverEmojis();
     const opties = leesOpties(fd, emojis);
     const probleem = controleerOpties(opties);
@@ -157,7 +159,7 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
 }
 
 export async function zetUitslag(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
+  return beveiligd(STEM_PAD, async (door) => {
     const id = tekst(fd, "id");
     const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
       .in("soort", ["stem_uitslag", "stemmen_tellen"]).in("status", ["wachtend", "bezig"]).contains("payload", { bericht_id: id });
@@ -169,7 +171,7 @@ export async function zetUitslag(_: ActieResultaat, fd: FormData): Promise<Actie
 }
 
 export async function verwijderStemOptie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
+  return beveiligd(STEM_PAD, async (door) => {
     const rijen = await schrijf<{ naam: string }[]>(db().from("stem_opties").delete().eq("id", tekst(fd, "id")).select("naam"));
     if (!rijen?.length) return fout("Deze optie bestaat al niet meer.");
     await log(`Stemoptie verwijderd: ${rijen[0].naam}`, door);

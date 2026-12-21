@@ -260,7 +260,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
           </section>
         </div>
 
-        <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start">
+        <aside className="min-w-0 xl:sticky xl:top-32 xl:self-start">
           <div className="label">Voorbeeld</div>
           <DiscordTekst tekst={tekst} reacties={definitief.filter((o) => isEmoji(o.emoji)).map((o) => o.emoji)} />
           <p className={`mt-1 text-right text-hulp ${tekst.length > MAX_STEMBERICHT ? "text-fout" : "text-tekst-3"}`}>{tekst.length} / {MAX_STEMBERICHT}</p>

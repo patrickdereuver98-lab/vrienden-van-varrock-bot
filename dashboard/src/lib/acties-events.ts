@@ -131,7 +131,7 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
 }
 
 export async function slaEventInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
+  return beveiligd("/events/instellingen", async (door) => {
     const waarden = {
       stand_interval_minuten: geheelGetal(fd.get("stand_interval_minuten"), 15, 1440, "Live stand"),
       event_prijzen: parsePrijzen(tekst(fd, "event_prijzen")),

@@ -1,6 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { vereisEigenaar } from "@/lib/auth";
 import { controleerVoorbeeld, isCorrectie } from "@/lib/domein/ai";
 import { db } from "@/lib/supabase/admin";
 
@@ -93,9 +94,9 @@ export async function gooiConceptWeg(_: ActieResultaat, fd: FormData): Promise<A
 
 // ------------------------------------------------------------------ voorbeelden en lessen
 
-/** Voorbeeld of les toevoegen (tabblad AI trainen, of vanuit het nakijken van een screenshot). */
+/** Voorbeeld of les toevoegen (Bot > AI > AI trainen). Alleen de eigenaar, net als de rest van de AI-pagina. */
 export async function voegVoorbeeldToe(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/teksten", async (door) => {
+  return beveiligd("/ai", async (door) => {
     const v = { soort: tekst(fd, "soort"), event_type: tekst(fd, "event_type"), tekst: String(fd.get("tekst") ?? "").trim(),
       oordeel: tekst(fd, "oordeel"), situatie: tekst(fd, "situatie").slice(0, 500) };
     const probleem = controleerVoorbeeld(v);
@@ -106,11 +107,11 @@ export async function voegVoorbeeldToe(_: ActieResultaat, fd: FormData): Promise
     }));
     await log(`AI-voorbeeld toegevoegd (${v.soort})`, door, "info", { actie: "ai.voorbeeld" });
     return ok("Toegevoegd. De bot gebruikt het binnen 2 minuten.");
-  });
+  }, vereisEigenaar);
 }
 
 export async function wijzigVoorbeeld(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/teksten", async (door) => {
+  return beveiligd("/ai", async (door) => {
     const id = tekst(fd, "id");
     const actie = tekst(fd, "actie");
     if (!id || !["aan", "uit", "verwijder"].includes(actie)) return fout("Onbekende actie.");
@@ -121,5 +122,5 @@ export async function wijzigVoorbeeld(_: ActieResultaat, fd: FormData): Promise<
     }
     await schrijf(db().from("ai_voorbeelden").update({ actief: actie === "aan" }).eq("id", id));
     return ok(actie === "aan" ? "Staat weer aan." : "Staat uit; de AI gebruikt het niet meer.");
-  });
+  }, vereisEigenaar);
 }

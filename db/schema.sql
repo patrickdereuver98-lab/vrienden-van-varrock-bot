@@ -321,6 +321,11 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;
 
+-- Welke Discord-app en server(s): voor de knop 'Bot toevoegen' in het dashboard.
+alter table public.bot_status add column if not exists application_id text;
+alter table public.bot_status add column if not exists guild_id       text;
+alter table public.bot_status add column if not exists servers        jsonb;
+
 -- ---------------------------------------------------------------------
 -- Dashboardaccounts met goedkeuring
 -- ---------------------------------------------------------------------
@@ -345,6 +350,9 @@ alter table public.dashboard_gebruikers drop constraint if exists dashboard_gebr
 alter table public.dashboard_gebruikers add constraint dashboard_gebruikers_gebruikersnaam_check check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$');
 alter table public.dashboard_gebruikers add column if not exists methode text not null default 'wachtwoord' check (methode in ('wachtwoord', 'discord'));
 alter table public.dashboard_gebruikers add column if not exists discord_id text;
+-- Eigenaar: alleen die ziet en wijzigt de AI-instellingen. Zet je alleen hier in de database,
+-- nooit via het dashboard (admins kunnen een eigenaar ook niet aanpassen).
+alter table public.dashboard_gebruikers add column if not exists eigenaar boolean not null default false;
 
 -- ---------------------------------------------------------------------
 -- Berichttemplates en polls

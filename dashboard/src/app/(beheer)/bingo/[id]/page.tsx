@@ -216,7 +216,7 @@ export default async function BingoDetail({ params, searchParams }: {
         <Melding soort="info">Nog te doen voor de start: {problemen.join(" ")}</Melding>
       )}
       {bingo.status === "actief" && inst.feature_bingo === false && (
-        <Melding soort="waarschuwing">PvM-bingo staat uit bij Instellingen; de bot verwerkt nu geen screenshots.</Melding>
+        <Melding soort="waarschuwing">PvM-bingo staat uit bij Events &gt; Instellingen; de bot verwerkt nu geen screenshots.</Melding>
       )}
       {bingo.status !== "afgelopen" && !inst.channel_bingo && (
         <Melding soort="waarschuwing">

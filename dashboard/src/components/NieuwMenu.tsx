@@ -12,7 +12,7 @@ export const NIEUW: Keuze[] = [
   { href: "/events?drop=1", label: "Drop-event", uitleg: "Screenshots inleveren, zoals Barrows", icoon: Gem },
   { href: "/bingo#nieuwe-bingo", label: "PvM-bingo", uitleg: "Kaart en teams opzetten", icoon: Grid3x3 },
   { href: "/berichten?tab=templates", label: "Bericht", uitleg: "Uit een template plaatsen", icoon: Megaphone },
-  { href: "/berichten?tab=stemevent", label: "Stemevent", uitleg: "Leden laten kiezen", icoon: Vote },
+  { href: "/events/stemmen", label: "Stemevent", uitleg: "Leden laten kiezen", icoon: Vote },
 ];
 
 /** Knop "Nieuw" met een keuzelijst. `compact` = alleen een plusje (kopbalk op een telefoon). */
@@ -37,7 +37,7 @@ export function NieuwMenu({ compact = false }: { compact?: boolean }) {
     <div ref={kader} className="relative">
       <button ref={knop} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id}
         aria-label={compact ? "Nieuw aanmaken" : undefined}
-        className={compact ? "grid size-10 place-items-center rounded-lg bg-goud text-black" : "knop-primair w-full justify-between"}>
+        className={compact ? "grid size-10 place-items-center rounded-lg bg-goud text-black" : "knop-primair gap-3"}>
         {compact ? <Plus aria-hidden className="size-5" /> : (
           <>
             <span className="flex items-center gap-2"><Plus aria-hidden className="size-4" /> Nieuw</span>
@@ -46,7 +46,7 @@ export function NieuwMenu({ compact = false }: { compact?: boolean }) {
         )}
       </button>
       {open && (
-        <ul id={id} className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-xl border border-paneel-rand bg-paneel-hoog p-1 shadow-xl ${compact ? "right-0" : "left-0"}`}>
+        <ul id={id} className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-xl border border-paneel-rand bg-paneel-hoog p-1 shadow-xl right-0`}>
           {NIEUW.map(({ href, label, uitleg, icoon: Icoon }) => (
             <li key={href}>
               <Link href={href} onClick={() => setOpen(false)}

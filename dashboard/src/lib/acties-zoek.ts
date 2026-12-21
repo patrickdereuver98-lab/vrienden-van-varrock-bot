@@ -1,6 +1,6 @@
 "use server";
 
-import { vereisBeheerder } from "@/lib/auth";
+import { isEigenaar, vereisBeheerder } from "@/lib/auth";
 import { rangschik, type ZoekTreffer } from "@/lib/domein/snelzoek";
 import { DEFINITIES } from "@/lib/domein/teksten";
 import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
@@ -62,9 +62,10 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
     treffers.push({ soort: "template", titel: t.naam, uitleg: `Template · ${t.soort}`, href: `/berichten?tab=templates&template=${t.id}` });
   }
   const woorden = normaliseer(q).split(" ");
-  for (const d of DEFINITIES.filter((d) => bevatAlles(woorden, [d.titel, d.key])).slice(0, PER_SOORT)) {
+  const eigenaar = await isEigenaar(); // AI-opdrachten alleen voor de eigenaar
+  for (const d of DEFINITIES.filter((d) => (eigenaar || d.groep !== "ai") && bevatAlles(woorden, [d.titel, d.key])).slice(0, PER_SOORT)) {
     treffers.push({ soort: "tekst", titel: d.titel, uitleg: d.groep === "ai" ? "AI-opdracht" : "Vaste tekst",
-      href: `/teksten?${new URLSearchParams({ ...(d.groep === "ai" ? { tab: "ai" } : {}), q: d.titel })}` });
+      href: d.groep === "ai" ? `/ai?${new URLSearchParams({ tab: "opdrachten", q: d.titel })}` : `/teksten?${new URLSearchParams({ q: d.titel })}` });
   }
   return rangschik(treffers, q);
 }

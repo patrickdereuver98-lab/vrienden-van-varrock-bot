@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
+import { GetalVeld } from "@/components/GetalVeld";
 import { Kaart, kiesTab, PaginaKop, Schakelaar, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import {
-  slaAiLimietenOp, slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaLadderOp, slaStaffRolOp, startOpdracht,
+  slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaLadderOp, slaServerOp, slaStaffRolOp, startOpdracht,
 } from "@/lib/acties";
-import { vereisBeheerder } from "@/lib/auth";
+import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { slaEventInstellingenOp } from "@/lib/acties-events";
-import { DAGEN, prijzenUit } from "@/lib/domein/events";
 import { ladderVeld } from "@/lib/domein/ranks";
-import { BOT, FEATURES, KANALEN } from "@/lib/domein/instellingen";
+import { BOT, FEATURES, FEATURES_ALGEMEEN, KANALEN } from "@/lib/domein/instellingen";
+import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
 export const metadata: Metadata = { title: "Instellingen" };
 
@@ -19,39 +20,22 @@ const TABS: Tab[] = [
   { sleutel: "algemeen", label: "Algemeen" },
   { sleutel: "kanalen", label: "Kanalen en tijden" },
   { sleutel: "ranks", label: "Rank-ladder" },
-  { sleutel: "events", label: "Events" },
-  { sleutel: "ai", label: "AI" },
 ];
 
-function Getal({ naam, label, waarde, min, max, standaard, uitleg }: {
-  naam: string; label: string; waarde: unknown; min: number; max: number; standaard?: number; uitleg?: string;
-}) {
-  const getal = typeof waarde === "number" ? waarde : Number(waarde ?? standaard ?? min) || (standaard ?? min);
-  return (
-    <div>
-      <label className="label" htmlFor={naam}>{label}</label>
-      <input id={naam} name={naam} type="number" min={min} max={max} required
-        defaultValue={Math.min(max, Math.max(min, getal))} className="veld" />
-      {uitleg && <p className="mt-1 text-hulp text-tekst-3">{uitleg}</p>}
-    </div>
-  );
-}
-
-/** "Vandaag 7 van 18" uit de teller die de bot in `ai_gebruik` bijhoudt. */
-function aiGebruikTekst(gebruik: unknown): string {
-  if (!gebruik || typeof gebruik !== "object") return "Nog geen AI-aanroepen geteld.";
-  const g = gebruik as { dag?: string; aantal?: number; max?: number };
-  const max = g.max ? ` van ${g.max}` : "";
-  return `Gebruikt op ${g.dag ?? "?"} (Amerikaanse dag, zoals Google telt): ${g.aantal ?? 0}${max}.`;
-}
+/** Oude links naar tabbladen die verhuisd zijn. */
+const VERHUISD: Record<string, string> = { events: "/events/instellingen", ai: "/ai" };
 
 export default async function InstellingenPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await vereisBeheerder();
-  const tab = kiesTab(TABS, (await searchParams).tab);
-  const [inst, tiers, rollen, kanalen] = await Promise.all([
-    data.instellingen(), data.rankTiers(), data.serverRollen(), data.serverKanalen(),
+  const gevraagd = (await searchParams).tab;
+  if (gevraagd && VERHUISD[gevraagd]) redirect(VERHUISD[gevraagd]);
+  const tab = kiesTab(TABS, gevraagd);
+  const [inst, tiers, rollen, kanalen, status, toegang] = await Promise.all([
+    data.instellingen(), data.rankTiers(), data.serverRollen(), data.serverKanalen(), data.botStatus(), huidigeToegang(),
   ]);
+  const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
+  const verborgen = typeof inst.server_kanalen_verborgen === "number" ? inst.server_kanalen_verborgen : 0;
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   const kanaalOpties: DiscordOptie[] = kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }));
   const vernieuwLijsten = (
@@ -68,23 +52,27 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
 
   return (
     <>
-      <PaginaKop titel="Instellingen" uitleg="Wijzigingen gelden direct: de bot leest de instellingen bij elke actie opnieuw." />
+      <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server. Eventinstellingen staan bij Events. Wijzigingen gelden direct." />
       <Tabbladen tabs={TABS} actief={tab} basis="/instellingen" label="Onderdelen van de instellingen" />
 
       {tab === "algemeen" && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Kaart titel="Functies" uitleg="Zet onderdelen van de bot aan of uit.">
+          <Kaart titel="Functies" uitleg="Zet onderdelen van de bot aan of uit. Events en bingo zet je aan of uit bij Events > Instellingen.">
             <ActieFormulier actie={slaFunctiesOp} bewaak>
+              <input type="hidden" name="functie" value="test_mode" />
+              {FEATURES_ALGEMEEN.map((k) => <input key={k} type="hidden" name="functie" value={k} />)}
               <div className="divide-y divide-paneel-rand/60">
                 <Schakelaar naam="test_mode" label="Testmodus" aan={inst.test_mode !== false}
                   uitleg="Alles naar het testkanaal, geen DM's aan nieuwe leden, geen rolwijzigingen." />
-                {Object.entries(FEATURES).map(([k, label]) => (
-                  <Schakelaar key={k} naam={`feature_${k}`} label={label} aan={inst[`feature_${k}`] !== false} />
+                {FEATURES_ALGEMEEN.map((k) => (
+                  <Schakelaar key={k} naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} />
                 ))}
               </div>
               <div className="mt-4"><Knop>Functies opslaan</Knop></div>
             </ActieFormulier>
           </Kaart>
+
+          <ServerKaart status={status} admin={admin} />
 
           <Kaart titel="Naam en prefix" uitleg="Hoe de bot heet in de server en waar commando's mee beginnen.">
             <ActieFormulier actie={slaBotIdentiteitOp} className="space-y-4" bewaak>
@@ -127,6 +115,12 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             ? "Kies per onderdeel het kanaal waar de bot post."
             : "Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’."}>
           <div className="mb-5">{vernieuwLijsten}</div>
+          {verborgen > 0 && (
+            <p className="mb-5 text-sm text-let-op">
+              {verborgen} kanalen kan de bot niet zien, dus die staan niet in de lijst en daar kan hij ook niet posten.
+              Geef de rol van de bot in Discord het recht Kanalen bekijken op die kanalen (of hun categorie) en klik daarna op Lijst vernieuwen.
+            </p>
+          )}
           <ActieFormulier actie={slaKanalenOp} bewaak>
             <h3 className="mb-3 text-sm font-semibold text-white">Kanalen</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -140,10 +134,10 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             </div>
             <h3 className="mb-3 mt-8 text-sm font-semibold text-white">Tijden en ritme</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              <Getal naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
-              <Getal naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
-              <Getal naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />
-              <Getal naam="wom_group_id" label="Wise Old Man groep-ID" waarde={inst.wom_group_id} min={1} max={10_000_000} />
+              <GetalVeld naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
+              <GetalVeld naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
+              <GetalVeld naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />
+              <GetalVeld naam="wom_group_id" label="Wise Old Man groep-ID" waarde={inst.wom_group_id} min={1} max={10_000_000} />
             </div>
             <div className="mt-6"><Knop>Kanalen en tijden opslaan</Knop></div>
           </ActieFormulier>
@@ -178,55 +172,44 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
         </Kaart>
       )}
 
-      {tab === "events" && (
-        <Kaart titel="BOTW en SOTW" className="max-w-2xl"
-          uitleg="Live top 10: de bot vraagt per lopend event alleen de gains van die ene skill of boss op bij Wise Old Man (één verzoek). Voorstellen kosten geen WOM-verzoeken.">
-          <ActieFormulier actie={slaEventInstellingenOp} className="space-y-4" bewaak>
-            <Getal naam="stand_interval_minuten" label="Live top 10 bijwerken elke … minuten" waarde={inst.stand_interval_minuten}
-              standaard={60} min={15} max={1440} />
-            <div>
-              <label className="label" htmlFor="event_prijzen">Standaardprijzen voor voorstellen</label>
-              <input id="event_prijzen" name="event_prijzen" maxLength={600} className="veld" aria-describedby="prijzen-uitleg"
-                defaultValue={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"]).join(", ")}
-                placeholder="bv. 10M gp, 5M gp, 2M gp" />
-              <p id="prijzen-uitleg" className="mt-1 text-hulp text-tekst-3">Per plek, gescheiden door komma&apos;s. Leeg = geen prijzen.</p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label" htmlFor="concept_startdag">Startdag van een voorstel</label>
-                <select id="concept_startdag" name="concept_startdag" className="veld"
-                  defaultValue={String(inst.concept_startdag ?? 6)}>
-                  {DAGEN.map((d, i) => <option key={d} value={i}>{d}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="concept_starttijd">Starttijd (UU:MM)</label>
-                <input id="concept_starttijd" name="concept_starttijd" defaultValue={s("concept_starttijd") || "20:00"} className="veld" />
-              </div>
-            </div>
-            <Getal naam="concept_duur_dagen" label="Duur van een voorstel (dagen)" waarde={inst.concept_duur_dagen}
-              standaard={7} min={1} max={31} uitleg="Loopt er al een event van dezelfde soort, dan sluit het voorstel daar direct op aan." />
-            <Knop>Event-instellingen opslaan</Knop>
-          </ActieFormulier>
-        </Kaart>
-      )}
-
-      {tab === "ai" && (
-        <Kaart titel="AI-limieten (Gemini)" className="max-w-2xl"
-          uitleg="Geldt voor alle AI samen: felicitaties, eventberichten, welkom én bingo-screenshots. Is het op, dan gebruikt de bot de vaste teksten en beoordeelt de staff de bingo-screenshots.">
-          <p className="mb-5 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">{aiGebruikTekst(inst.ai_gebruik)}</p>
-          <ActieFormulier actie={slaAiLimietenOp} className="space-y-4" bewaak>
-            <Getal naam="ai_max_per_dag" label="AI-aanroepen per dag (totaal)" waarde={inst.ai_max_per_dag}
-              standaard={18} min={0} max={100_000} uitleg="Gratis laag van gemini-2.5-flash: 20 per dag. 0 = geen grens." />
-            <Getal naam="ai_max_per_minuut" label="AI-aanroepen per minuut" waarde={inst.ai_max_per_minuut}
-              standaard={4} min={0} max={1000} uitleg="Gratis laag: 5 per minuut. 0 = geen grens." />
-            <Getal naam="bingo_max_per_dag" label="Bingo-screenshots per lid per dag" waarde={inst.bingo_max_per_dag}
-              standaard={30} min={0} max={1000} />
-            <Knop>AI-limieten opslaan</Knop>
-          </ActieFormulier>
-          <p className="mt-5 text-hulp text-tekst-3">Je echte quotum zie je in Google AI Studio.</p>
-        </Kaart>
-      )}
     </>
+  );
+}
+
+/** Kies in welke Discord-server de bot werkt. Alleen admins kunnen wisselen. */
+function ServerKaart({ status, admin }: { status: data.BotStatus | null; admin: boolean }) {
+  const servers = status?.servers ?? [];
+  const link = uitnodigingsLink(status?.application_id);
+  const toevoegen = link && (
+    <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm text-goud-licht underline-offset-2 hover:underline">
+      Bot aan een andere server toevoegen
+    </a>
+  );
+  return (
+    <Kaart titel="Discord-server"
+      uitleg="In welke server de bot werkt: daar post hij, en daar komen de kanalen en rollen in de lijsten vandaan. Na een wissel kies je de kanalen opnieuw.">
+      {servers.length && admin ? (
+        <ActieFormulier actie={slaServerOp} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-60 flex-1">
+            <label className="label" htmlFor="actieve_server">Server</label>
+            <select id="actieve_server" name="actieve_server" defaultValue={status?.guild_id ?? ""} className="veld">
+              {!status?.guild_id && <option value="">Kies een server</option>}
+              {servers.map((s) => <option key={s.id} value={s.id}>{s.naam}</option>)}
+            </select>
+          </div>
+          <Knop bevestig={{
+            vraag: "Bot naar deze server verplaatsen?",
+            uitleg: "De bot werkt dan alleen nog in de gekozen server. Controleer daarna onder Kanalen en tijden of elk kanaal goed staat.",
+            ja: "Server wisselen",
+          }}>Opslaan</Knop>
+        </ActieFormulier>
+      ) : (
+        <p className="text-sm text-tekst-2">
+          {status?.guild_naam ? <>De bot werkt in <span className="text-tekst">{status.guild_naam}</span>.</> : "Nog niet bekend in welke server de bot werkt."}
+          {servers.length > 0 && !admin && " Alleen een admin kan dit wijzigen."}
+        </p>
+      )}
+      {admin && toevoegen && <div className="mt-4">{toevoegen}</div>}
+    </Kaart>
   );
 }
