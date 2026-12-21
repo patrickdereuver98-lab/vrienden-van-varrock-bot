@@ -53,6 +53,8 @@ export type Opdracht = {
 export type BotStatus = {
   laatst_gezien: string; gestart_op: string | null; latency_ms: number | null; guild_naam: string | null;
   gemini_actief: boolean | null; wom_api_key: boolean | null; aantal_commands: number | null;
+  /** Discord-id's als tekst; leeg tot de bot met deze versie draait. */
+  application_id?: string | null; guild_id?: string | null; servers?: { id: string; naam: string }[] | null;
 };
 
 /** Gooit bij een databasefout; anders de rijen, getypeerd door de aanroeper. */
