@@ -13,16 +13,11 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { conceptHangt } from "@/lib/domein/ai";
 import { invoerVanEvent, LEGE_INVOER, onderwerpen } from "@/lib/domein/bericht";
-import type { VerzondenBericht } from "@/lib/domein/templates";
+import { opnieuwKan } from "@/lib/domein/opnieuw";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Berichten & polls" };
-
-/** Na 2 minuten nog niet geplaatst: dan ging er waarschijnlijk iets mis (de actie kijkt of het nog in de wachtrij staat). */
-function opnieuwKan(b: VerzondenBericht, nu = Date.now()): boolean {
-  return !b.message_id && b.kanaal !== "discord" && nu - Date.parse(b.created_at) > 2 * 60_000;
-}
 
 type Params = { titel?: string; event?: string; stemmen?: string; tab?: string; q?: string; soort?: string; status?: string };
 
@@ -31,19 +26,23 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const p = await searchParams;
   const { tab: tabParam } = p;
   if (tabParam === "stemevent") redirect("/events/stemmen"); // verhuisd naar Events
+  // Stemmingen maak je op één plek; oude links met ?stemmen=ja gaan daarheen.
+  if (p.stemmen === "ja") redirect("/events/nieuw?soort=STEM");
   const geplaatstTab = tabParam === "geplaatst";
   const [verzonden, serverEmojis, concepten, stemOpties, events] = await Promise.all([
     data.verzondenBerichten(200), data.serverEmojis(), data.berichtConcepten(),
     !geplaatstTab ? data.stemOpties() : [], !geplaatstTab && p.event ? data.events(100) : [],
   ]);
-  const wachtend = verzonden.filter((b) => !b.message_id).length;
+  // Stemberichten (met gekozen opties) staan in hun eigen lijst bij Events > Stemmen.
+  const berichten = verzonden.filter((b) => !b.opties?.length);
+  const wachtend = berichten.filter((b) => !b.message_id).length;
   const keuzes = onderwerpen(stemOpties);
   const event = events.find((e) => e.id === p.event);
-  const begin = { ...(event ? invoerVanEvent(event, keuzes) : LEGE_INVOER), stemmen: p.stemmen === "ja", ...(p.titel && !event ? { titel: p.titel.slice(0, 90) } : {}) };
+  const begin = { ...(event ? invoerVanEvent(event, keuzes) : LEGE_INVOER), stemmen: false, ...(p.titel && !event ? { titel: p.titel.slice(0, 90) } : {}) };
   const openConcepten = concepten.filter((c) => c.status !== "geplaatst" && c.invoer);
   const netVerstuurd = concepten.filter((c) => c.status === "geplaatst").length;
   const zoekGeplaatst = parseZoek(p.q, []);
-  const geplaatst = verzonden.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
+  const geplaatst = berichten.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
     && (!p.soort || b.soort === p.soort)
     && (!p.status || (p.status === "wacht" ? !b.message_id : !!b.message_id)));
   const geplaatstWaarden = Object.fromEntries(Object.entries({ tab: "geplaatst", q: p.q, soort: p.soort, status: p.status })
@@ -52,7 +51,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   return (
     <>
       <PaginaKop titel="Berichten & polls"
-        uitleg="Vul in wat je wilt. Gemini schrijft het in jullie stijl, jij past het aan en verstuurt het. Een stemevent voor het volgende event maak je bij Events > Stemmen.">
+        uitleg="Vul in wat je wilt. Gemini schrijft het in jullie stijl, jij past het aan en verstuurt het.">
         {geplaatstTab && openConcepten.length > 0 && (
           <Link href="/berichten" className="rounded-full">
             <Badge soort="info">{openConcepten.length} {openConcepten.length === 1 ? "concept" : "concepten"}</Badge>
@@ -72,7 +71,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
                   <Melding soort="info">Ingevuld vanuit {event.title}. De bot kondigt een BOTW of SOTW zelf al aan; dit wordt een extra bericht.</Melding>
                 )}
                 <div className={event ? "mt-4" : undefined}>
-                  <BerichtMaker key={`${p.event ?? ""}-${p.stemmen ?? ""}`} begin={begin} catalogus={keuzes} serverEmojis={serverEmojis} />
+                  <BerichtMaker key={p.event ?? ""} begin={begin} catalogus={keuzes} serverEmojis={serverEmojis} />
                 </div>
               </Kaart>
               <section aria-label="Concepten" className={`flex min-w-0 flex-col gap-4 ${openConcepten.length ? "max-xl:order-first" : ""}`}>
@@ -93,13 +92,14 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
 
       {geplaatstTab && (
       <Kaart titel="Geplaatste berichten">
+        <p className="mb-3 text-sm text-tekst-2">Stemmingen staan bij <Link href="/events/stemmen" className="font-semibold text-merk underline">Events &gt; Stemmen</Link>.</p>
         <Zoekbalk placeholder="Zoek op titel, tekst of wie" waarden={geplaatstWaarden} aantal={geplaatst.length}
-          totaal={verzonden.length} eenheid="berichten" filters={[
-            { naam: "soort", label: "Soort", opties: [{ waarde: "poll", label: "Poll of stemevent" }, { waarde: "bericht", label: "Bericht" }] },
+          totaal={berichten.length} eenheid="berichten" filters={[
+            { naam: "soort", label: "Soort", opties: [{ waarde: "poll", label: "Poll" }, { waarde: "bericht", label: "Bericht" }] },
             { naam: "status", label: "Status", opties: [{ waarde: "geplaatst", label: "Geplaatst" }, { waarde: "wacht", label: "Wacht op bot" }] },
           ]} />
         <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!geplaatst.length}
-          leegTekst={verzonden.length ? "Geen berichten gevonden. Pas je zoekopdracht aan." : "Nog niets geplaatst. Laat Gemini bij Plaatsen iets schrijven."}>
+          leegTekst={berichten.length ? "Geen berichten gevonden. Pas je zoekopdracht aan." : "Nog niets geplaatst. Laat Gemini bij Plaatsen iets schrijven."}>
           {geplaatst.map((b) => (
             <tr key={b.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>

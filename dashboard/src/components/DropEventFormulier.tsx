@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { DROP_STARTTEKST } from "@/lib/domein/veldtekst";
+import { X } from "lucide-react";
 import { useState } from "react";
+
+import { DiscordTekst } from "@/components/DiscordTekst";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { WikiZoeker } from "@/components/WikiZoeker";
@@ -13,7 +16,7 @@ import { Schakelaar } from "@/components/ui";
 import { bewerkDrop, maakDropEvent } from "@/lib/acties-drop";
 import type { EventTemplate } from "@/lib/data";
 import { PLACEHOLDERS, gpTekst, regelsUit } from "@/lib/domein/drop";
-import { plusDagen, utcNaarLokaalVeld, vandaagLokaal } from "@/lib/domein/tijd";
+import { datumTekst, plusDagen, utcNaarLokaalVeld, vandaagLokaal } from "@/lib/domein/tijd";
 
 /** Eerstvolgende moment met deze klok-tijd (vandaag, of morgen als het al geweest is). */
 function eerstvolgende(uurMinuut: string | null, standaard: string): string {
@@ -31,6 +34,13 @@ export function templatePeriode(t: EventTemplate | null): Periode {
   const start = eerstvolgende(t?.start_tijd ?? null, "20:30");
   const eindTijd = /^\d{2}:\d{2}$/.test(t?.eind_tijd ?? "") ? t!.eind_tijd! : "21:30";
   return { start, eind: `${eindTijd > start.slice(11) ? start.slice(0, 10) : plusDagen(start.slice(0, 10), 1)}T${eindTijd}` };
+}
+
+/** Het startbericht met voorbeeldwaarden op de plek van de invulwoorden. */
+function voorbeeld(tekst: string, periode: Periode, titel: string): string {
+  const moment = (lokaal: string) => (datumTekst(lokaal) ?? "…");
+  const waarden: Record<string, string> = { titel: titel || "Titel van je event", start: moment(periode.start), einde: moment(periode.eind), kanaal: "#inleveren", wachtwoord: "jouw-wachtwoord" };
+  return tekst.replace(/\{(\w+)\}/g, (heel, woord) => waarden[woord] ?? heel);
 }
 
 /**
@@ -53,11 +63,17 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
   const t = gekozen;
   const regels = regelsUit(t?.regels);
   const tijden = periode ?? templatePeriode(t);
+  // Alleen voor het voorbeeld: de titel die nu in het veld staat.
+  const [eigenTitel, setEigenTitel] = useState<string | null>(null);
+  const titelNu = (onTitel ? titel : eigenTitel) ?? t?.titel ?? "";
   const sleutel = t?.id ?? "leeg";
   // De itemlijst hoort bij de gekozen template: een andere template begint weer met zijn eigen items.
   const [getypt, setGetypt] = useState<{ sleutel: string; tekst: string } | null>(null);
   const lijst = getypt?.sleutel === sleutel ? getypt.tekst : (items ?? regels.items).join("\n");
   const zetLijst = (tekst: string) => setGetypt({ sleutel, tekst });
+  const gekozenItems = lijst.split("\n").map((x) => x.trim()).filter(Boolean);
+  const [start, setStart] = useState<{ sleutel: string; tekst: string } | null>(null);
+  const startTekst = start?.sleutel === sleutel ? start.tekst : t?.teksten?.start || DROP_STARTTEKST;
   return (
     <div className="space-y-4">
       {templates.length > 0 && (
@@ -80,7 +96,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         <div>
           <label className="label" htmlFor="drop-titel">Titel</label>
           <input id="drop-titel" name="titel" required maxLength={90} placeholder="bv. Barrows-event" className="veld"
-            {...(onTitel ? { value: titel ?? t?.titel ?? "", onChange: (e) => onTitel(e.target.value) } : { defaultValue: t?.titel ?? "" })} />
+            {...(onTitel ? { value: titel ?? t?.titel ?? "", onChange: (e) => onTitel(e.target.value) } : { defaultValue: t?.titel ?? "", onChange: (e) => setEigenTitel(e.target.value) })} />
         </div>
         {bewerk?.actief ? (
           <div>
@@ -93,15 +109,30 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
             onWissel={onPeriode && ((start, eind) => onPeriode({ start, eind }))} />
         )}
         <div>
-          <label className="label" htmlFor="items">Items die meetellen (één per regel)</label>
-          <textarea id="items" name="items" required rows={6} value={lijst} onChange={(e) => zetLijst(e.target.value)} className="veld font-mono text-sm" />
-          <div className="mt-2">
-            <WikiZoeker label="Item zoeken" plaatshouder="Zoek een item om toe te voegen" alleenItems
-              onKies={(o) => { if (!lijst.split("\n").includes(o.naam)) zetLijst([lijst.trim(), o.naam].filter(Boolean).join("\n")); }} />
-          </div>
+          <p className="label">Items die meetellen</p>
+          <input type="hidden" name="items" value={lijst} />
+          <WikiZoeker label="Item zoeken" plaatshouder="Zoek een item om toe te voegen" alleenItems
+            onKies={(o) => { if (!gekozenItems.includes(o.naam)) zetLijst([...gekozenItems, o.naam].join("\n")); }} />
+          {gekozenItems.length ? (
+            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Gekozen items">
+              {gekozenItems.map((naam, i) => (
+                <li key={`${naam}-${i}`} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-merk bg-goud-zacht pl-3 pr-1 text-sm text-merk">
+                  {naam}
+                  <button type="button" aria-label={`${naam} weghalen`} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5"
+                    onClick={() => zetLijst(gekozenItems.filter((_, j) => j !== i).join("\n"))}>
+                    <X aria-hidden className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-hulp text-tekst-3">Nog geen items. Zoek hierboven, of plak een lijst.</p>}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Lijst plakken of als tekst aanpassen (één item per regel)</summary>
+            <textarea aria-label="Items als tekst, één per regel" rows={6} value={lijst} onChange={(e) => zetLijst(e.target.value)} className="veld mt-2 font-mono text-sm" />
+          </details>
         </div>
         <Schrijfveld id="tekst_start" name="tekst_start" label="Startbericht" required rows={7} serverEmojis={serverEmojis}
-          begin={t?.teksten?.start || DROP_STARTTEKST}
+          waarde={startTekst} onWaarde={(tekst) => setStart({ sleutel, tekst })}
           hulp="Precies deze tekst komt op de starttijd in Discord. {wachtwoord}, {kanaal}, {start} en {einde} vult de bot in."
           stijl="Neem woorden tussen accolades, zoals {wachtwoord} en {kanaal}, letterlijk over en verzin er geen nieuwe bij."
           vraag={() => ({
@@ -113,6 +144,11 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
               "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
             behoud: ["{wachtwoord}", "{kanaal}"],
           })} />
+        <div>
+          <p className="label">Zo ziet het startbericht eruit</p>
+          <DiscordTekst tekst={voorbeeld(startTekst, tijden, titelNu)} />
+          <p className="mt-1 text-hulp text-tekst-3">Wachtwoord en kanaal staan hier als voorbeeld; de bot vult de echte in.</p>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>

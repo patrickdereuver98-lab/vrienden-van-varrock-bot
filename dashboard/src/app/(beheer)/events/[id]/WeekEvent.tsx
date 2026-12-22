@@ -132,7 +132,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
         <Kaart titel="Extra bericht" uitleg="De bot kondigt het event zelf aan. Hier laat je er een extra bericht bij schrijven." className="max-w-3xl">
           <AiBericht open serverEmojis={serverEmojis} eventId={e.id} concept={concept} hangt={conceptHangt(concept)} />
           <p className="mt-4 text-sm">
-            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht of poll over dit event maken</Link>
+            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht over dit event maken</Link>
           </p>
         </Kaart>
       )}

@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 
 import Link from "next/link";
 
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { RegelActie } from "@/components/RegelActie";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
+import { verstuurOpnieuw } from "@/lib/acties-concept";
 import * as data from "@/lib/data";
+import { opnieuwKan } from "@/lib/domein/opnieuw";
 import { toonTijd } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Stemmen" };
@@ -15,7 +18,7 @@ export const metadata: Metadata = { title: "Stemmen" };
 export default async function StemmenPagina() {
   await vereisBeheerder();
   const verzonden = await data.verzondenBerichten(200);
-  const stemevents = verzonden.filter((b) => b.opties?.length).slice(0, 10);
+  const stemevents = verzonden.filter((b) => b.opties?.length).slice(0, 50);
 
   return (
     <>
@@ -29,7 +32,18 @@ export default async function StemmenPagina() {
               <tr key={b.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>
                 <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>
-                <td>{b.afgesloten_op ? <Badge>afgesloten</Badge> : b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}</td>
+                <td>{b.afgesloten_op ? <Badge>afgesloten</Badge> : b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}
+                  {opnieuwKan(b) && (
+                    <ActieFormulier actie={verstuurOpnieuw} className="mt-2">
+                      <input type="hidden" name="id" value={b.id} />
+                      <Knop variant="secundair" klein bevestig={{
+                        vraag: `${b.titel} opnieuw versturen?`,
+                        uitleg: "Kijk eerst in Discord of het bericht er niet al staat. Anders staat het er straks dubbel.",
+                        ja: "Opnieuw versturen", nee: "Annuleren",
+                      }}>Opnieuw versturen</Knop>
+                    </ActieFormulier>
+                  )}
+                </td>
                 <td><Stemmen bericht={b} /><Winnaar bericht={b} /></td>
                 <td className="text-right">
                   <div className="flex flex-wrap items-start justify-end gap-2">

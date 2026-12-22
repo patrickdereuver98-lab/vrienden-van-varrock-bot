@@ -3,7 +3,6 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { } from "react";
 
 import { tabTeller } from "@/lib/domein/menu";
 import { useMenu } from "@/components/MenuContext";
@@ -39,13 +38,13 @@ export function KopTitel({ titel, terug, feiten, soort }: {
         {huidig.label}{titel && titel !== huidig.label && <span className="sr-only">: {titel}</span>}
       </h1>
       <nav aria-label={`Onderdelen van ${huidig.label}`} className="min-w-0 max-w-full">
-        <ul className="relative flex flex-wrap gap-1 rounded-xl bg-black/20 p-1">
+        <ul className="relative flex flex-wrap gap-0.5 rounded-xl bg-black/20 p-1 sm:gap-1">
           {huidig.items.map((i) => {
             const actief = i.actief(pad, tab);
             return (
               <li key={i.href} className="shrink-0">
                 <Link href={i.href} aria-current={actief ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[0.5625rem] px-2.5 text-sm font-medium transition sm:px-3 sm:text-[0.9375rem] md:min-h-9 md:px-3.5 ${
+                  className={`flex min-h-10 items-center gap-1 whitespace-nowrap rounded-[0.5625rem] px-2 text-sm font-medium transition sm:gap-2 sm:px-3 sm:text-[0.9375rem] md:min-h-9 md:px-3.5 ${
                     actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
                   {i.label}
                   <Teller aantal={tabTeller(i, tellers)} />

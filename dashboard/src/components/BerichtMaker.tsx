@@ -1,15 +1,14 @@
 "use client";
 
 import { Sparkles, X } from "lucide-react";
+import Link from "next/link";
 import { useId, useState, type KeyboardEvent } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
-import { Emoji } from "@/components/DiscordTekst";
-import { EmojiKiezer } from "@/components/EmojiKiezer";
 import { WikiZoeker } from "@/components/WikiZoeker";
 import { maakBericht } from "@/lib/acties-concept";
-import { EVENT_SOORTEN, metEigenEmoji, type BerichtInvoer } from "@/lib/domein/bericht";
+import { EVENT_SOORTEN, type BerichtInvoer } from "@/lib/domein/bericht";
 import { GROEP, kiesEmoji, type Onderwerp } from "@/lib/domein/onderwerp";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import { MAX_REACTIES } from "@/lib/domein/templates";
@@ -19,23 +18,21 @@ const geenEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter
 const PIL = "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition";
 const kleur = (aan: boolean) => (aan ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:border-merk/40 hover:text-tekst");
 
-/** Vul in wat je wilt; Gemini schrijft er een bericht of poll van. Er gaat nog niets naar Discord. */
+/** Vul in wat je wilt; Gemini schrijft er een bericht van. Er gaat nog niets naar Discord. */
 export function BerichtMaker({ begin, catalogus, serverEmojis }: {
   begin: BerichtInvoer; catalogus: StemOptie[]; serverEmojis: string[];
 }) {
   const id = useId();
   const [soort, setSoort] = useState(begin.soort_event);
   const [gekozen, setGekozen] = useState<StemOptie[]>(begin.opties);
-  const [stemmen, setStemmen] = useState(begin.stemmen);
-  
   const wissel = (naam: string) => setGekozen((g) => g.filter((x) => x.naam !== naam));
   const voegToe = (o: Onderwerp) => setGekozen((g) => (g.length >= MAX_REACTIES || g.some((x) => normaliseer(x.naam) === normaliseer(o.naam)) ? g
     : [...g, { groep: GROEP[o.soort], naam: o.naam, emoji: kiesEmoji(o.naam, catalogus, serverEmojis, g.map((x) => x.emoji)), metric: o.metric }]));
-  const metEmoji = metEigenEmoji(gekozen, serverEmojis);
 
   return (
     <ActieFormulier actie={maakBericht} className="flex flex-col gap-5">
-      <input type="hidden" name="opties" value={JSON.stringify(stemmen ? metEmoji : gekozen)} />
+      <input type="hidden" name="opties" value={JSON.stringify(gekozen)} />
+      <input type="hidden" name="stemmen" value="nee" />
       <div>
         <label className="label" htmlFor={`${id}-soort`}>Wat voor event of bericht?</label>
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -56,14 +53,8 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         <p className="label">Welke bosses, skills of activiteiten?</p>
         {gekozen.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Gekozen">
-            {metEmoji.map((o, i) => (
-              <li key={o.naam} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-merk bg-goud-zacht pl-2 pr-1 text-sm text-merk">
-                {stemmen && (
-                  <EmojiKiezer serverEmojis={serverEmojis} label={`Emoji voor ${o.naam} kiezen`} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5"
-                    onKies={(e) => setGekozen((g) => g.map((x, j) => (j === i ? { ...x, emoji: e } : x)))}>
-                    <Emoji tekst={o.emoji} />
-                  </EmojiKiezer>
-                )}
+            {gekozen.map((o) => (
+              <li key={o.naam} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-merk bg-goud-zacht pl-3 pr-1 text-sm text-merk">
                 {o.naam}
                 <button type="button" aria-label={`${o.naam} weghalen`} onClick={() => wissel(o.naam)} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5">
                   <X aria-hidden className="size-4" />
@@ -75,18 +66,9 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         <WikiZoeker label="Welke bosses, skills of activiteiten?" onKies={voegToe} />
       </div>
 
-      <fieldset>
-        <legend className="label">Moeten leden kunnen stemmen?</legend>
-        <div className="flex gap-2">
-          {[["ja", "Ja, maak een poll"], ["nee", "Nee, gewoon een bericht"]].map(([w, label]) => (
-            <label key={w} className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-3 text-center text-sm focus-within:ring-2 focus-within:ring-merk ${kleur(stemmen === (w === "ja"))}`}>
-              <input type="radio" name="stemmen" value={w} checked={stemmen === (w === "ja")} onChange={() => setStemmen(w === "ja")} className="sr-only" />
-              {label}
-            </label>
-          ))}
-        </div>
-        {stemmen && <p className="mt-1 text-hulp text-tekst-3">De bot zet per keuze een reactie onder het bericht. Klik op een emoji hierboven om een andere te kiezen.</p>}
-      </fieldset>
+      <p className="text-sm text-tekst-2">
+        Moeten leden kunnen stemmen? <Link href="/events/nieuw?soort=STEM" className="font-semibold text-merk underline">Maak een stemming</Link>.
+      </p>
 
       {/* Ingeklapt: meestal zijn soort en onderwerp genoeg. Open als er al iets is ingevuld. */}
       <details open={[begin.wanneer, begin.einde, begin.world, begin.locatie, begin.prijzen, begin.wens].some(Boolean) || undefined}
