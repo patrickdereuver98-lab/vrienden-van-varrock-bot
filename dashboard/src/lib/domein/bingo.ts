@@ -314,7 +314,7 @@ export function bingoWinnaars(bingo: Pick<Bingo, "id" | "titel" | "uitslag" | "p
   return (bingo.uitslag ?? []).filter((r) => r.plek <= Math.max(3, bingo.prijzen?.length ?? 0) && r.vakjes > 0).map((r) => ({
     event_type: "BINGO", event_titel: bingo.titel, metric: "", geeindigd_op: bingo.geeindigd_op ?? bingo.created_at,
     positie: r.plek, rsn: r.team, gained: r.vakjes, event_id: `bingo:${bingo.id}`,
-    prijs: bingo.prijzen?.[r.plek - 1] ?? null,
+    prijs: bingo.prijzen?.[r.plek - 1] || null,
     prijs_uitgekeerd: (bingo.prijzen_uitgekeerd ?? []).includes(normaliseerRsn(r.team)),
   }));
 }

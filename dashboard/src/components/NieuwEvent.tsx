@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
-import { DropEventFormulier } from "@/components/DropEventFormulier";
+import { DropEventFormulier, templatePeriode } from "@/components/DropEventFormulier";
 import { EventFormulier, plusZevenDagen, standaardTijd, type AnderEvent, type EventVoorstel, type Periode } from "@/components/EventFormulier";
 import { SoortKeuze, Stap, isSoort, type Soort } from "@/components/SoortKeuze";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
@@ -40,12 +40,22 @@ export function NieuwEvent({ voorstel, standaardPrijzen, anderen, templates, tem
   // Een onleesbare ?start= uit een link telt niet.
   const [periode, setPeriode] = useState<Periode | null>(() => (voorstel.start && datumTekst(voorstel.start)
     ? { start: voorstel.start, eind: plusZevenDagen(voorstel.start) } : null));
+  // Een aangeklikte drop-template vult zijn eigen naam en tijden in, ook als je al iets had staan.
+  const [vorigeTemplate, setVorigeTemplate] = useState(template?.id);
+  if (vorigeTemplate !== template?.id) {
+    setVorigeTemplate(template?.id);
+    if (template) {
+      setTitel(template.titel || titel);
+      setPeriode(templatePeriode(template));
+    }
+  }
   const [standaard] = useState<Periode>(() => ({ start: standaardTijd(1), eind: standaardTijd(8) }));
   const event = soort === "LOS" || soort === "BOTW" || soort === "SOTW" ? soort : null;
   const [eventSoort, setEventSoort] = useState<"LOS" | "BOTW" | "SOTW">(event ?? "LOS");
   if (event && event !== eventSoort) setEventSoort(event);
   const heeftEvent = bezocht.some((s) => s === "LOS" || s === "BOTW" || s === "SOTW");
-  const later = periode && datumTekst(periode.start) && lokaalNaarUtc(periode.start) > new Date() ? periode : null;
+  // Een half leeggemaakt datumveld telt niet.
+  const later = periode && datumTekst(periode.start) && datumTekst(periode.eind) && lokaalNaarUtc(periode.start) > new Date() ? periode : null;
   const gemini = `/berichten?${new URLSearchParams({ stemmen: "ja", ...(titel ? { titel } : {}) })}`;
 
   return (

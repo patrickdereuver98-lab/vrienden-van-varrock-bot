@@ -34,8 +34,12 @@ async function kanalenOpdracht(door: string, bingoId: string, actie: "maak" | "b
   if (!count) await schrijf(db().from("bot_opdrachten").insert({ soort: "bingo_kanalen", aangevraagd_door: door, payload }));
 }
 
-const leesPrijzen = (fd: FormData) =>
-  fd.getAll("prijs").map((p) => String(p).trim().slice(0, 60)).filter(Boolean).slice(0, MAX_PRIJZEN);
+/** Prijs per plek; een lege plek ertussen blijft staan, anders schuiven de prijzen op. */
+function leesPrijzen(fd: FormData) {
+  const lijst = fd.getAll("prijs").map((p) => String(p).trim().slice(0, 60)).slice(0, MAX_PRIJZEN);
+  while (lijst.length && !lijst[lijst.length - 1]) lijst.pop();
+  return lijst;
+}
 
 /** "Opslaan en verder": na een gelukte actie door naar de volgende stap. Buiten `beveiligd`: redirect gooit bewust. */
 function verder(fd: FormData, id: string, resultaat: ActieResultaat): ActieResultaat {
@@ -114,17 +118,12 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
     if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
     const { vakjes, fout: melding } = parseVakjes(String(fd.get("vakjes") ?? ""), bingo.grootte);
     if (melding) return fout(melding);
-    // Upsert op positie: bestaande vakjes houden hun id, dus afgevinkte vakjes blijven afgevinkt.
     // Vraagt een tegel nu andere items, dan vervallen de vinkjes zonder item (die maakten de hele tegel af).
+    // Eerst losmaken: mislukt het opslaan daarna, dan blijft er geen verkeerd vinkje achter.
     const oud = bingo.status === "actief"
       ? await schrijf<BingoVakje[]>(db().from("bingo_vakjes").select("*").eq("bingo_id", id)) : [];
     const anders = new Set(gewijzigdeTegels(oud ?? [], vakjes));
     const geraakt = (oud ?? []).filter((v) => anders.has(v.positie)).map((v) => v.id);
-    await schrijf(db().from("bingo_vakjes").upsert(
-      vakjes.map((v, positie) => ({ bingo_id: id, positie, naam: v.naam, aliassen: v.aliassen, eis: v.eis })),
-      { onConflict: "bingo_id,positie" },
-    ));
-    if (fd.get("voorstel_wissen") === "ja") await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
     let vervallen = 0;
     if (geraakt.length) {
       const rijen = await schrijf<unknown[]>(db().from("bingo_inzendingen")
@@ -132,6 +131,12 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
         .eq("bingo_id", id).eq("status", "goedgekeurd").is("item", null).in("vakje_id", geraakt).select("id"));
       vervallen = rijen?.length ?? 0;
     }
+    // Upsert op positie: bestaande vakjes houden hun id, dus afgevinkte vakjes blijven afgevinkt.
+    await schrijf(db().from("bingo_vakjes").upsert(
+      vakjes.map((v, positie) => ({ bingo_id: id, positie, naam: v.naam, aliassen: v.aliassen, eis: v.eis })),
+      { onConflict: "bingo_id,positie" },
+    ));
+    if (fd.get("voorstel_wissen") === "ja") await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
     const erbij = vervallen ? ` ${vervallen} ${vervallen === 1 ? "vinkje" : "vinkjes"} op gewijzigde tegels ${vervallen === 1 ? "is" : "zijn"} vervallen.` : "";
     await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} tegels).${erbij}`, door);
     return ok(`${vakjes.length} tegels opgeslagen.${erbij}`);

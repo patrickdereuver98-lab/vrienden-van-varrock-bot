@@ -514,7 +514,8 @@ class Repository:
         """Zet een lopende bingo op afgelopen; de scorebordronde legt daarna de eindstand vast."""
         res = await (self.db.table("bingos")
                      .update({"status": "afgelopen", "geeindigd_op": nu_iso, "uitslag": None, "updated_at": nu_iso})
-                     .eq("id", bingo_id).eq("status", "actief").execute())
+                     # Alleen als het einde nog steeds voorbij is: staff kan net verlengd hebben.
+                     .eq("id", bingo_id).eq("status", "actief").lte("eind_op", nu_iso).execute())
         return bool(res.data)
 
     async def bingos_zonder_uitslag(self) -> list[dict[str, Any]]:

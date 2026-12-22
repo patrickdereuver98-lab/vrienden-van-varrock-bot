@@ -24,9 +24,13 @@ function veldTijd(fd: FormData, naam: string): Date {
 }
 
 /** De velden van het drop-formulier, gecontroleerd. */
-async function leesDrop(fd: FormData, start: Date) {
+async function leesDrop(fd: FormData, start: Date, oudEind?: string) {
   const titel = tekst(fd, "titel");
-  const eind = veldTijd(fd, "eind");
+  let eind = veldTijd(fd, "eind");
+  // Een ongewijzigd einde (het veld werkt per minuut) houdt zijn waarde en mag al voorbij zijn:
+  // tijdens het inleveren en nakijken moet je de pot nog kunnen verbeteren.
+  const zelfde = !!oudEind && Math.floor(eind.getTime() / 60_000) === Math.floor(Date.parse(oudEind) / 60_000);
+  if (zelfde) eind = new Date(oudEind!);
   if (Number.isNaN(start.getTime())) return { probleem: fout("Kies een starttijd.", "start") };
   if (Number.isNaN(eind.getTime())) return { probleem: fout("Kies een eindtijd.", "eind") };
   const items = parseItems(tekst(fd, "items"));
@@ -35,7 +39,8 @@ async function leesDrop(fd: FormData, start: Date) {
   const wachtwoord = tekst(fd, "wachtwoord");
   const kanaal = tekst(fd, "kanaal");
   const marge = Number(tekst(fd, "marge") || "15");
-  const probleem = valideerDropEvent({ titel, start, eind, items, pot, hoofdprijs, wachtwoord, kanaal, marge });
+  const probleem = valideerDropEvent({ titel, start, eind, items, pot, hoofdprijs, wachtwoord, kanaal, marge },
+    zelfde ? new Date(0) : new Date());
   if (probleem) return { probleem: fout(probleem[1], probleem[0]) };
   const regels = {
     items, pot_gp: pot!, hoofdprijs_gp: hoofdprijs!, marge_minuten: marge,
@@ -55,15 +60,15 @@ export async function bewerkDrop(_: ActieResultaat, fd: FormData): Promise<Actie
   const id = tekst(fd, "id");
   return beveiligd(`/events/${id}`, async (door) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
-    type Rij = { title: string; status: string; starts_at: string; inlever_kanaal_id: string | null; regels: Record<string, unknown> | null };
+    type Rij = { title: string; status: string; starts_at: string; ends_at: string; inlever_kanaal_id: string | null; regels: Record<string, unknown> | null };
     const e = await schrijf<Rij | null>(db().from("events")
-      .select("title,status,starts_at,inlever_kanaal_id,regels").eq("id", id).eq("type", "DROP").maybeSingle());
+      .select("title,status,starts_at,ends_at,inlever_kanaal_id,regels").eq("id", id).eq("type", "DROP").maybeSingle());
     if (!e) return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const begonnen = e.status === "actief" || Date.parse(e.starts_at) <= Date.now();
     const start = begonnen ? new Date(e.starts_at) : veldTijd(fd, "start");
     if (!begonnen && start <= new Date()) return fout("Kies een starttijd in de toekomst.", "start");
-    const d = await leesDrop(fd, start);
+    const d = await leesDrop(fd, start, e.ends_at);
     if ("probleem" in d) return d.probleem!;
     const rijen = await schrijf<unknown[]>(db().from("events").update({
       title: d.titel, starts_at: start.toISOString(), ends_at: d.eind.toISOString(), wachtwoord: d.wachtwoord,

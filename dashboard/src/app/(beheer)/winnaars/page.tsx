@@ -115,7 +115,8 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
                 <td>{metSoort(w.event_type, w.event_titel)}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
+                <td className="font-medium">{w.event_type === "BINGO" ? w.rsn /* teamnaam */
+                  : <Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link>}</td>
                 <td>{formatteerGetal(w.gained)} {eenheid(w.event_type, w.metric)}</td>
               </tr>
             ))}

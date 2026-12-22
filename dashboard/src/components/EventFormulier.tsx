@@ -90,7 +90,7 @@ export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voors
             </div>
             <div>
               <label className="label" htmlFor="metric">{los ? "Boss of skill (optioneel)" : type === "BOTW" ? "Boss" : "Skill"}</label>
-              <input type="search" value={zoek} onChange={(e) => setZoek(e.target.value)} className="veld mb-2"
+              <input type="search" value={zoek} onChange={(e) => { setZoek(e.target.value); setMetric(kies(type, e.target.value, metric)); }} className="veld mb-2"
                 placeholder={type === "SOTW" ? "Zoek een skill" : `Zoek een ${wat}, bv. jad of nex`}
                 aria-label={`Zoek een ${wat}`} autoComplete="off" />
               <select id="metric" name="metric" value={metric} onChange={(e) => setMetric(e.target.value)} required={!los || !!zoek.trim()} className="veld"

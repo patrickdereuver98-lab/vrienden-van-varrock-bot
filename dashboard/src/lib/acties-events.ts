@@ -77,14 +77,20 @@ export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promi
 
 /** Bingo-prijzen staan per team op de bingo zelf (`prijzen_uitgekeerd`), niet in event_winners. */
 async function zetBingoPrijs(bingoId: string, team: string, uitgekeerd: boolean): Promise<{ rsn: string; prijs: string } | null> {
-  const { data } = await db().from("bingos").select("*").eq("id", bingoId).maybeSingle();
-  if (!data) return null;
-  const bingo = data as Bingo;
-  const rij = bingoWinnaars(bingo).find((w) => normaliseerRsn(w.rsn) === team);
-  if (!rij?.prijs || rij.prijs_uitgekeerd === uitgekeerd) return null;
-  const rest = (bingo.prijzen_uitgekeerd ?? []).filter((t) => t !== team);
-  await schrijf(db().from("bingos").update({ prijzen_uitgekeerd: uitgekeerd ? [...rest, team] : rest }).eq("id", bingoId));
-  return { rsn: rij.rsn, prijs: rij.prijs };
+  // Alleen schrijven als niemand de bingo intussen aanpaste, anders verdwijnt het vinkje van een collega.
+  for (let poging = 0; poging < 4; poging++) {
+    const { data } = await db().from("bingos").select("*").eq("id", bingoId).maybeSingle();
+    if (!data) return null;
+    const bingo = data as Bingo & { updated_at: string };
+    const rij = bingoWinnaars(bingo).find((w) => normaliseerRsn(w.rsn) === team);
+    if (!rij?.prijs || rij.prijs_uitgekeerd === uitgekeerd) return null;
+    const rest = (bingo.prijzen_uitgekeerd ?? []).filter((t) => t !== team);
+    const rijen = await schrijf<unknown[]>(db().from("bingos")
+      .update({ prijzen_uitgekeerd: uitgekeerd ? [...rest, team] : rest, updated_at: new Date().toISOString() })
+      .eq("id", bingoId).eq("updated_at", bingo.updated_at).select("id"));
+    if (rijen?.length) return { rsn: rij.rsn, prijs: rij.prijs };
+  }
+  throw new Error("De bingo werd tegelijk aangepast. Probeer het opnieuw.");
 }
 
 /** Meerdere prijzen tegelijk als uitgekeerd markeren. Elke keuze is "event_id|rsn_normalized". */

@@ -66,6 +66,12 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
   const [gekozen, setGekozen] = useState<Keuze[]>([]);
   const [zoek, setZoek] = useState("");
   const [velden, setVelden] = useState({ wanneer: beginWanneer, world: "", locatie: "", ...STANDAARD_TEKST });
+  // Verzet je de tijd bij een andere soort, dan loopt "wanneer" mee.
+  const [vorigeWanneer, setVorigeWanneer] = useState(beginWanneer);
+  if (vorigeWanneer !== beginWanneer) {
+    setVorigeWanneer(beginWanneer);
+    setVelden((v) => ({ ...v, wanneer: beginWanneer }));
+  }
   const [eigen, setEigen] = useState({ naam: "", emoji: "", groep: "" });
   const [eigenFout, setEigenFout] = useState<string | null>(null);
 

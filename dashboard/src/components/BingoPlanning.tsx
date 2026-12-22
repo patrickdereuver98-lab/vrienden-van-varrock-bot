@@ -8,8 +8,8 @@ export function BingoPlanning({ start, eind, prijzen = [] }: { start?: string | 
     <>
       <div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <DatumTijdVeld name="start_op" label="Geplande start (optioneel)" defaultValue={start ? utcNaarLokaalVeld(start) : ""} />
-          <DatumTijdVeld name="eind_op" label="Einde (optioneel)" defaultValue={eind ? utcNaarLokaalVeld(eind) : ""} />
+          <DatumTijdVeld key={`start-${start ?? ""}`} name="start_op" label="Geplande start (optioneel)" defaultValue={start ? utcNaarLokaalVeld(start) : ""} />
+          <DatumTijdVeld key={`eind-${eind ?? ""}`} name="eind_op" label="Einde (optioneel)" defaultValue={eind ? utcNaarLokaalVeld(eind) : ""} />
         </div>
         <p className="mt-1 text-hulp text-tekst-3">
           Op het einde stopt de bot de bingo vanzelf. Starten doe je zelf met de knop. Leeg einde = hij loopt tot je op Stoppen klikt.
