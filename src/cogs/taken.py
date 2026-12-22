@@ -15,7 +15,7 @@ from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
 from src.db.repository import event_uit_rij
-from src.services.ai_voorbeelden import voorbeeld_uit_rij
+from src.services.ai_voorbeelden import Voorbeeld, voorbeeld_uit_rij
 
 log = logging.getLogger(__name__)
 
@@ -157,6 +157,9 @@ class Taken(commands.Cog):
 
     async def _schrijf_concept(self, concept_id: str, inst) -> str:
         """Gemini schrijft het bericht; het komt als concept in het dashboard, nog niet in Discord."""
+        los = await self.bot.repo.ai_concept(concept_id) if concept_id else None
+        if los is not None and los.get("soort") == "bericht":
+            return await self._schrijf_bericht(los)
         concept, rij = await self._concept_en_event(concept_id)
         if concept.get("status") != "schrijven":
             return "Concept was al geschreven of weggegooid."
@@ -174,6 +177,41 @@ class Taken(commands.Cog):
             "fout": None if ai else "Gemini gaf geen tekst (geen key, budget op of fout): dit is de vaste tekst.",
         }, alleen_als="schrijven")
         return "Concept klaar; staat in het dashboard om na te kijken."
+
+    async def _schrijf_bericht(self, concept: dict) -> str:
+        """Los bericht of poll (Berichten > Bericht maken). Versturen gaat daarna als gewoon `bericht_sturen`."""
+        concept_id = concept["id"]
+        if concept.get("status") != "schrijven":
+            return "Concept was al geschreven of weggegooid."
+        invoer = concept.get("invoer") or {}
+        await self._ververs_voorbeelden(nu=True)
+        try:
+            soort = "poll" if invoer.get("stemmen") else "bericht"
+            try:
+                rijen = await self.bot.repo.bericht_templates()
+            except Exception as fout:  # zonder templates kan Gemini ook schrijven
+                log.warning("Templates ophalen mislukt: %s", type(fout).__name__)
+                rijen = []
+            uitleg = "vast template: [woorden] tussen blokhaken zijn invulplekken, neem die nooit over"
+            templates = [Voorbeeld(soort="bericht", tekst=str(r["inhoud"]), situatie=uitleg)
+                         for r in rijen if r.get("soort") == soort and r.get("inhoud")]
+            tekst, ai = await self.bot.gemini.schrijf_bericht(
+                invoer, await self.bot.teksten(), templates=templates, vorige=concept.get("tekst") or None)
+        except Exception:
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {
+                "status": "klaar", "fout": "Schrijven mislukte. Schrijf de tekst zelf of probeer opnieuw."},
+                alleen_als="schrijven")
+            raise
+        velden = {"status": "klaar", "fout": None}
+        if ai:
+            velden |= {"ai_tekst": tekst, "tekst": tekst}
+        elif concept.get("tekst"):  # herschrijven mislukt: de vorige versie blijft staan
+            velden["fout"] = "Gemini gaf geen tekst (geen key, budget op of fout). Je vorige versie staat er nog."
+        else:
+            velden |= {"tekst": tekst,
+                       "fout": "Gemini gaf geen tekst (geen key, budget op of fout): dit is de vaste tekst."}
+        await self.bot.repo.werk_ai_concept_bij(concept_id, velden, alleen_als="schrijven")
+        return "Concept klaar; staat bij Berichten om na te kijken."
 
     async def _plaats_concept(self, concept_id: str, inst) -> str:
         """Plaats de tekst die staff heeft nagekeken, precies zoals hij is."""

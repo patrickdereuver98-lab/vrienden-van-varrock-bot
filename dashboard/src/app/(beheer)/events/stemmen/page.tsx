@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import Link from "next/link";
+
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Emoji } from "@/components/DiscordTekst";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
@@ -40,9 +42,12 @@ export default async function StemmenPagina() {
         </Kaart>
       )}
 
-      <Kaart titel="Stemevent samenstellen"
-        uitleg="Kies wat er op de stemlijst komt. Het bericht wordt opgebouwd uit precies die opties, per groep.">
-        <StemEventOpsteller catalogus={opties} serverEmojis={emojis} />
+      <Kaart titel="Nieuwe poll" uitleg="Kies de opties, Gemini schrijft het bericht en jij past het aan voordat het verstuurd wordt.">
+        <Link href="/berichten?stemmen=ja" className="knop-primair">Poll laten schrijven</Link>
+        <details className="mt-5 border-t border-paneel-rand pt-4">
+          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Zelf samenstellen, zonder Gemini</summary>
+          <div className="mt-4"><StemEventOpsteller catalogus={opties} serverEmojis={emojis} /></div>
+        </details>
       </Kaart>
 
       <Kaart titel="Optielijst beheren" className="mt-6">

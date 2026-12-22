@@ -165,6 +165,16 @@
       "groep": "ai"
     },
     {
+      "key": "ai_bericht",
+      "titel": "AI: bericht of poll (Berichten)",
+      "uitleg": "Opdracht voor een los bericht of stembericht uit het dashboard. De stemopties en reacties zet de bot er zelf in, op de plek van [[OPTIES]].",
+      "placeholders": [
+        "feiten"
+      ],
+      "standaard": "Schrijf een compleet Discord-bericht voor de clan op basis van deze gegevens:\n{feiten}\n\nVerwerk alles wat hierboven staat en verzin niets erbij: geen datums, prijzen, regels of namen die er niet staan. Schrijf tijden en prijzen precies over.\nVoor dit bericht mag je kopjes in **vet**, opsommingen en meer emoji's gebruiken. Begin met een aanhef, zet witregels tussen de onderdelen en sluit gezellig af.",
+      "groep": "ai"
+    },
+    {
       "key": "ai_herinnering_start",
       "titel": "AI: herinnering vóór de start",
       "uitleg": "Bericht vlak voordat een event begint.",

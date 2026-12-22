@@ -21,6 +21,7 @@ MAX_TEKENS_TEKST = 1900    # per voorbeeldbericht (= de grens in de database)
 MAX_TEKENS_TOTAAL = 50_000  # alle voorbeelden samen, ruim 12.000 tokens
 MAX_HERKENNING = 8   # lessen per screenshot
 MAX_TEKENS_PER = 900  # situatie en lessen
+LOS_BERICHT = ("poll: ", "los bericht: ")  # begin van `situatie`, gezet door dashboard/src/lib/acties-concept.ts
 HERKENNING = frozenset({"bingo", "drop_event"})
 
 
@@ -45,14 +46,20 @@ def voorbeeld_uit_rij(rij: Mapping[str, Any]) -> Voorbeeld | None:
 
 
 def kies(voorbeelden: Iterable[Voorbeeld], soort: str, event_type: str | None = None,
-         maximum: int = MAX_TEKST) -> list[Voorbeeld]:
+         maximum: int = MAX_TEKST, alle_types: bool = False) -> list[Voorbeeld]:
     """De passendste voorbeelden: eerst dit event-type, dan algemene (leeg type); nieuwste eerst.
 
-    Voorbeelden voor een ánder event-type vallen af. Zonder event_type tellen alleen algemene.
+    Voorbeelden voor een ánder event-type vallen af, tenzij `alle_types`: dan komen ze achteraan
+    (losse berichten: de schrijfstijl is hetzelfde, ook als het event een andere soort is). Correcties op
+    losse berichten en polls gelden ook alleen daar: een poll is geen voorbeeld voor een BOTW-aankondiging.
     """
-    passend = [v for v in voorbeelden if v.soort == soort and (v.event_type is None or v.event_type == event_type)]
+    passend = [v for v in voorbeelden
+               if v.soort == soort and (alle_types or (
+                   (v.event_type is None or v.event_type == event_type)
+                   and not (v.situatie or "").startswith(LOS_BERICHT)))]
     passend.sort(key=lambda v: v.created_at, reverse=True)
-    passend.sort(key=lambda v: v.event_type is None)  # stabiel: eigen type vóór algemeen
+    # Stabiel: eigen type, dan algemeen, dan de rest.
+    passend.sort(key=lambda v: 1 if v.event_type is None else 0 if v.event_type == event_type else 2)
     return passend[:maximum]
 
 

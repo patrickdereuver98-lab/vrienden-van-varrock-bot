@@ -96,6 +96,9 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
               </div>
               <Knop>Opslaan</Knop>
             </ActieFormulier>
+            <p className="mt-5 text-sm text-tekst-2">
+              <Link href={`/berichten?event=${e.id}`} className="text-goud-licht underline">Extra bericht of poll over dit event schrijven</Link>
+            </p>
             <div className="mt-5 border-t border-paneel-rand pt-4">
               <ActieFormulier actie={annuleerEvent}>
                 <input type="hidden" name="id" value={e.id} />

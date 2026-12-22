@@ -248,3 +248,68 @@ async def test_voorbeelden_ophalen_mag_de_ronde_niet_breken():
     taken.bot.gemini.voorbeelden = ["oud"]
     await Taken.ronde.coro(taken)
     assert taken.bot.gemini.voorbeelden == ["oud"] and repo.afgerond[0][1] is True
+
+
+# ---------------------------------------------------------------- losse berichten en polls met Gemini
+
+class NepSchrijver:
+    def __init__(self, tekst="Hoi Vrienden!", ai=True):
+        self.uitkomst = (tekst, ai)
+        self.vraag: dict = {}
+
+    async def schrijf_bericht(self, invoer, prompts, **extra):
+        self.vraag = {"invoer": invoer, **extra}
+        return self.uitkomst
+
+
+def bericht_taken(concept, schrijver):
+    taken, repo, _ = concept_taken({"id": "c1", "soort": "bericht", "event_id": None, "status": "schrijven", **concept})
+
+    async def bericht_templates():
+        return [{"naam": "p", "soort": "poll", "inhoud": "Stem [Dag]"},
+                {"naam": "b", "soort": "bericht", "inhoud": "Hoi"}]
+
+    async def teksten():
+        return {}
+
+    repo.bericht_templates = bericht_templates
+    taken.bot.teksten = teksten
+    taken.bot.gemini = schrijver
+    return taken, repo
+
+
+async def test_los_bericht_wordt_concept_en_krijgt_templates_van_dezelfde_soort():
+    schrijver = NepSchrijver()
+    taken, repo = bericht_taken({"invoer": {"stemmen": True, "feiten": "x"}}, schrijver)
+    await taken._voer_uit({"id": 20, "soort": "ai_concept", "payload": {"concept_id": "c1"}})
+    c = repo.concepten["c1"]
+    assert (c["status"], c["tekst"], c["ai_tekst"], c["fout"]) == ("klaar", "Hoi Vrienden!", "Hoi Vrienden!", None)
+    assert [t.tekst for t in schrijver.vraag["templates"]] == ["Stem [Dag]"]
+
+
+async def test_mislukt_herschrijven_laat_de_vorige_versie_staan():
+    taken, repo = bericht_taken({"invoer": {}, "tekst": "Mijn versie"}, NepSchrijver("Vaste tekst", ai=False))
+    await taken._voer_uit({"id": 21, "soort": "ai_concept", "payload": {"concept_id": "c1"}})
+    assert repo.concepten["c1"]["tekst"] == "Mijn versie" and "vorige versie" in repo.concepten["c1"]["fout"]
+
+
+async def test_herstel_laat_concepten_in_de_wachtrij_met_rust():
+    """Vroeg staff iets terwijl de bot uit stond, dan moet Gemini dat na de start gewoon schrijven."""
+    from src.db.repository import Repository
+
+    stappen = []
+
+    class Vraag:
+        def __init__(self, tabel):
+            self.tabel, self.not_ = tabel, self
+
+        def __getattr__(self, naam):
+            return lambda *a, **k: stappen.append((self.tabel, naam, a)) or self
+
+        async def execute(self):
+            return SimpleNamespace(data=[{"payload": {"concept_id": "c1"}}, {"payload": None}])
+
+    repo = Repository.__new__(Repository)
+    repo.db = SimpleNamespace(table=Vraag)
+    await repo.herstel_hangende_concepten()
+    assert ("ai_concepten", "in_", ("id", ["c1"])) in stappen
