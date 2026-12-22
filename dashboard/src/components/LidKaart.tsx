@@ -17,7 +17,7 @@ const STATUS: Record<string, { label: string; soort: "goed" | "neutraal" }> = {
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-const BRON: Record<string, string> = { auto: "automatisch", import: "import" };
+const BRON: Record<string, string> = { auto: "automatisch", wom: "in-game (WOM)", import: "import" };
 function bronTekst(bron: string): string {
   if (bron.startsWith("staff:dashboard:")) return `dashboard (${bron.slice(16)})`;
   if (bron.startsWith("staff:")) return "staff in Discord";

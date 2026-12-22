@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { netteMax, perMaand, perRank, perWeek, telMutaties } from "./statistiek";
+import { mutatieLijst, netteMax, perMaand, perRank, perWeek, telMutaties } from "./statistiek";
 
 const tiers = [
   { name: "Bulwark", sort_order: 2, min_days: 30, is_auto: true, is_endpoint: false, discord_role_id: null },
@@ -44,6 +44,18 @@ describe("statistiek", () => {
     ];
     expect(telMutaties(runs, 7, nu)).toEqual({ erbij: 2, weg: 2 });
     expect(telMutaties(runs, 30, nu)).toEqual({ erbij: 7, weg: 7 });
+  });
+
+  it("geeft de namen achter erbij en weg, nieuwste eerst", () => {
+    const runs = [
+      { started_at: "2026-12-14T12:00:00Z", details: { nieuw: 1, erbij: [{ id: "m1", rsn: "Jan" }], weg: [] } },
+      { started_at: "2026-12-16T12:00:00Z", details: { erbij: [{ id: "m2", rsn: "Piet", terug: true }], weg: [{ id: "m3", rsn: "Kees" }, { id: "m4" }] } },
+      { started_at: "2026-12-15T12:00:00Z", details: { nieuw: 1 } }, // oude run zonder namen
+      { started_at: "2026-12-15T13:00:00Z", details: null },
+    ];
+    expect(mutatieLijst(runs).map((m) => [m.soort, m.rsn, m.terug])).toEqual([
+      ["erbij", "Piet", true], ["weg", "Kees", false], ["erbij", "Jan", false],
+    ]);
   });
 });
 
