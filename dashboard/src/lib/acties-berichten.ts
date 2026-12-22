@@ -125,3 +125,14 @@ export async function zetStemAfgesloten(_: ActieResultaat, fd: FormData): Promis
     return ok(dicht ? "Afgesloten. Hij staat nu bij Afgelopen." : "Heropend.");
   });
 }
+
+/** Een stemming uit het dashboard halen. Het bericht in Discord blijft staan. */
+export async function verwijderStem(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(STEM_PAD, async (door) => {
+    const rijen = await schrijf<{ titel: string }[]>(db().from("verzonden_berichten")
+      .delete().eq("id", tekst(fd, "id")).not("opties", "is", null).select("titel"));
+    if (!rijen?.length) return fout("Stemming niet gevonden.");
+    await log(`Stemming verwijderd: ${rijen[0].titel}`, door, "waarschuwing");
+    return ok("Verwijderd.");
+  });
+}

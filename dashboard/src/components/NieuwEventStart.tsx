@@ -1,24 +1,18 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { SoortIcoon } from "@/components/SoortIcoon";
-import { WikiZoeker } from "@/components/WikiZoeker";
 import { Kaart } from "@/components/ui";
-import { nieuwEventHref } from "@/lib/domein/onderwerp";
+import { EVENT_KEUZES } from "@/lib/domein/eventkeuzes";
 
-const KNOPPEN = [["BINGO", "Bingo"], ["STEM", "Stemming"], ["DROP", "Drop-event"], ["LOS", "Eigen event"]] as const;
-
-/** Bovenaan Events: typ wat je gaat doen of kies een soort. */
+/** Bovenaan Events: kies wat voor event je maakt. */
 export function NieuwEventStart() {
-  const router = useRouter();
   return (
     <Kaart titel="Nieuw event">
-      <WikiZoeker label="Wat gaan we doen?" onKies={(o) => router.push(nieuwEventHref(o))} />
-      <div className="mt-4 flex flex-wrap gap-2">
-        {KNOPPEN.map(([soort, naam]) => (
-          <Link key={soort} href={`/events/nieuw?soort=${soort}`} className="knop-secundair"><SoortIcoon soort={soort} />{naam}</Link>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {EVENT_KEUZES.map((k) => (
+          <Link key={k.soort} href={`/events/nieuw?soort=${k.soort}`} className="knop-secundair !justify-start !py-3">
+            <SoortIcoon soort={k.soort} />{k.naam}
+          </Link>
         ))}
       </div>
     </Kaart>
