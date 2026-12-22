@@ -560,8 +560,8 @@ export async function dropEventDetail(id: string): Promise<DropEventDetail | nul
 }
 
 /** Screenshots van drop-events waar staff naar moet kijken. */
-export function aantalDropTeBeoordelen(): Promise<number> {
-  return tel(db().from("event_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel"));
+export async function aantalDropTeBeoordelen(): Promise<number> {
+  return (await dropTwijfelPerEvent()).reduce((som, d) => som + d.aantal, 0);
 }
 
 export async function aantalTeBeoordelen(): Promise<number> {
@@ -571,10 +571,12 @@ export async function aantalTeBeoordelen(): Promise<number> {
 
 /** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
 export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
-  const { data, error } = await db().from("event_inzendingen").select("event_id,events(title)").eq("status", "twijfel").limit(1000);
+  const { data, error } = await db().from("event_inzendingen").select("event_id,events(title,status)").eq("status", "twijfel").limit(1000);
   if (error || !data) return [];
   const per = new Map<string, { id: string; titel: string; aantal: number }>();
-  for (const r of data as unknown as { event_id: string; events: { title: string } | null }[]) {
+  for (const r of data as unknown as { event_id: string; events: { title: string; status: string } | null }[]) {
+    // Na de uitslag valt er niets meer te beslissen.
+    if (r.events?.status === "afgelopen") continue;
     const huidig = per.get(r.event_id) ?? { id: r.event_id, titel: r.events?.title ?? "Drop-event", aantal: 0 };
     huidig.aantal += 1;
     per.set(r.event_id, huidig);
@@ -589,6 +591,59 @@ export async function bingoTwijfelPerBingo(): Promise<Map<string, number>> {
   if (error || !data) return per;
   for (const r of data as { bingo_id: string }[]) per.set(r.bingo_id, (per.get(r.bingo_id) ?? 0) + 1);
   return per;
+}
+
+/** Eén screenshot waar staff naar moet kijken, uit een bingo of een drop-event. */
+export type NakijkItem = {
+  id: string; vanId: string; vanTitel: string; naam: string; kort: string; waar: string; twijfel: string | null;
+  bestand: string | null; created_at: string;
+} & ({ soort: "BINGO"; bingo: Inzending; vakjes: BingoVakje[]; teams: BingoTeam[] } | { soort: "DROP"; drop: DropInzending });
+
+export async function nakijkRij(): Promise<NakijkItem[]> {
+  const [bingo, drop] = await Promise.all([
+    db().from("bingo_inzendingen").select("*,bingos(titel)").eq("status", "twijfel").order("created_at").limit(200),
+    db().from("event_inzendingen").select("*,events(title,status)").eq("status", "twijfel").order("created_at").limit(200),
+  ]);
+  const bingoRijen = check(bingo) as unknown as (Inzending & { bingos: { titel: string } | null })[];
+  const dropRijen = (check(drop) as unknown as (DropInzending & { events: { title: string; status: string } | null })[])
+    // Na de uitslag telt een besluit niet meer (zie beoordeelDrop).
+    .filter((i) => i.events?.status !== "afgelopen");
+  const ids = [...new Set(bingoRijen.map((i) => i.bingo_id))];
+  const [vakjes, teams] = ids.length ? await Promise.all([
+    db().from("bingo_vakjes").select("*").in("bingo_id", ids).order("positie").then((r) => check<BingoVakje[]>(r)),
+    db().from("bingo_teams").select("*").in("bingo_id", ids).order("naam").then((r) => check<BingoTeam[]>(r)),
+  ]) : [[], []];
+  return [
+    ...bingoRijen.map((i): NakijkItem => {
+      const eigenTeams = teams.filter((t) => t.bingo_id === i.bingo_id);
+      const eigenVakjes = vakjes.filter((v) => v.bingo_id === i.bingo_id);
+      const titel = i.bingos?.titel ?? "Bingo";
+      return {
+        soort: "BINGO", id: i.id, vanId: i.bingo_id, vanTitel: titel, naam: i.naam ?? "Onbekend",
+        kort: i.item ? `${i.item}?` : eigenVakjes.find((v) => v.id === i.vakje_id)?.naam ?? titel,
+        waar: [titel, eigenTeams.find((t) => t.id === i.team_id)?.naam].filter(Boolean).join(", "),
+        twijfel: [i.reden, i.ai?.uitleg && `AI: “${i.ai.uitleg}” (${Math.round(i.ai.zekerheid * 100)}% zeker)`].filter(Boolean).join(" ") || null,
+        bestand: i.bestand, created_at: i.created_at, bingo: i, vakjes: eigenVakjes, teams: eigenTeams,
+      };
+    }),
+    ...dropRijen.map((i): NakijkItem => {
+      const items = i.items?.length ? i.items : i.ai?.items ?? [];
+      const titel = i.events?.title ?? "Drop-event";
+      return {
+        soort: "DROP", id: i.id, vanId: i.event_id, vanTitel: titel, naam: i.rsn ?? i.naam ?? "Onbekend",
+        kort: items.length === 1 ? items[0].naam : items.length ? `${items.length} items` : titel,
+        waar: titel,
+        twijfel: [i.reden, i.ai?.uitleg && `AI: “${i.ai.uitleg}” (${Math.round((i.ai.zekerheid ?? 0) * 100)}% zeker)`].filter(Boolean).join(" ") || null,
+        bestand: i.bestand, created_at: i.created_at, drop: i,
+      };
+    }),
+  ];
+}
+
+/** Tijdelijke link (1 uur) naar een screenshot. */
+export async function screenshotLink(pad: string): Promise<string | null> {
+  const { data } = await db().storage.from("bingo").createSignedUrl(pad, 3600);
+  return data?.signedUrl ?? null;
 }
 
 /** De bingo met twijfel-screenshots, als het er precies één is (meestal de lopende). */

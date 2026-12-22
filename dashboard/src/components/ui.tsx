@@ -18,20 +18,22 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
   /** Eventsoort: icoon voor de titel. */
   soort?: string;
   /** Weergaven van één ding (event of bingo), als links naast de titel. */
-  tabs?: { href: string; label: string; actief: boolean }[];
+  tabs?: { href: string; label: string; actief: boolean; teller?: number }[];
 }) {
   return (
     <header className="kopband op-kop mb-7 border-t border-white/10 bg-schild-donker text-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-7 gap-y-3 px-4 py-3 sm:px-6 md:min-h-20 md:py-4 lg:px-10">
         <KopTitel titel={titel} terug={terug} feiten={terug ? uitleg : undefined} soort={soort} />
         {tabs && (
-          <nav aria-label={`Onderdelen van ${titel}`} className="max-w-full self-end md:pb-0.5">
-            <ul className="flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
+          <nav aria-label={`Onderdelen van ${titel}`} className="min-w-0 max-w-full md:self-end md:pb-0.5">
+            <ul className="relative flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
               {tabs.map((t) => (
                 <li key={t.href} className="shrink-0">
                   <Link href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}
                     className={`flex min-h-10 items-center rounded-[0.5625rem] px-3.5 text-[0.9375rem] font-medium transition md:min-h-9 ${
-                      t.actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>{t.label}</Link>
+                      t.actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
+                    {t.label}{!!t.teller && <span className="ml-2 rounded-full bg-goud px-1.5 text-xs font-bold leading-[1.125rem] text-tekst">{t.teller}<span className="sr-only"> open</span></span>}
+                  </Link>
                 </li>
               ))}
             </ul>

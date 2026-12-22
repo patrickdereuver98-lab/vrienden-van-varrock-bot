@@ -1,9 +1,10 @@
-import { CircleAlert, CircleCheck, CircleX, ExternalLink, ImageOff, Sparkles } from "lucide-react";
+import { ExternalLink, ImageOff } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DropVelden } from "@/components/nakijken/DropVelden";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { ZijPaneel } from "@/components/ZijPaneel";
@@ -13,7 +14,7 @@ import * as data from "@/lib/data";
 import { annuleerEvent } from "@/lib/acties";
 import { openConcept } from "@/lib/domein/ai";
 import {
-  dropStandUit, dropUitslagUit, gpTekst, itemsTekst, regelsUit, type Controle, type DropInzending,
+  dropStandUit, dropUitslagUit, gpTekst, itemsTekst, regelsUit, type DropInzending,
 } from "@/lib/domein/drop";
 import { STATUS_LABELS } from "@/lib/domein/events";
 import { toonTijd } from "@/lib/domein/tijd";
@@ -28,12 +29,6 @@ const STATUS: Record<string, { soort: BadgeSoort; label: string }> = {
   goedgekeurd: { soort: "goed", label: "telt" },
   twijfel: { soort: "waarschuwing", label: "nakijken" },
   afgekeurd: { soort: "fout", label: "telt niet" },
-};
-
-const CONTROLE_ICOON = {
-  goed: <CircleCheck aria-label="klopt" className="size-4 shrink-0 text-goed" />,
-  twijfel: <CircleAlert aria-label="twijfel" className="size-4 shrink-0 text-let-op" />,
-  fout: <CircleX aria-label="klopt niet" className="size-4 shrink-0 text-fout" />,
 };
 
 function Screenshot({ url }: { url?: string }) {
@@ -52,59 +47,19 @@ function Screenshot({ url }: { url?: string }) {
   );
 }
 
-function Controles({ controles }: { controles: Controle[] | null }) {
-  if (!controles?.length) return null;
+/** Een eerder besluit herzien; nieuwe twijfelgevallen kijk je na op /nakijken. */
+function Herzien({ inz, url }: { inz: DropInzending; url?: string }) {
   return (
-    <ul className="space-y-1 text-sm">
-      {controles.map((c, i) => (
-        <li key={i} className="flex gap-2 text-tekst-2">{CONTROLE_ICOON[c.uitkomst] ?? null}<span>{c.tekst}</span></li>
-      ))}
-    </ul>
-  );
-}
-
-function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; url?: string }) {
-  const ai = inz.ai;
-  const items = inz.items?.length ? inz.items : ai?.items ?? [];
-  return (
-    <li className="grid gap-4 rounded-xl border border-paneel-rand bg-paneel-hoog p-4 md:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="space-y-3">
-        <Screenshot url={url} />
-        <Controles controles={inz.controles} />
-      </div>
-      <ActieFormulier actie={beoordeelDrop} className="flex flex-col gap-3">
-        <input type="hidden" name="id" value={inz.id} />
-        <input type="hidden" name="event_id" value={eventId} />
-        <div className="text-sm">
-          <div className="font-medium text-tekst">{inz.naam ?? "Onbekend"}</div>
-          <div className="text-hulp text-tekst-3">gepost {toonTijd(inz.created_at, "kort")}</div>
-        </div>
-        {ai && (
-          <p className="flex gap-2 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">
-            <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud-diep" />
-            <span>
-              RSN {ai.rsn || "?"} · {ai.datum || "geen datum"} {ai.tijd || ""} · wachtwoord “{ai.wachtwoord || "?"}”
-              {ai.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round((ai.zekerheid ?? 0) * 100)}% zeker)</span>}
-            </span>
-          </p>
-        )}
-        <div>
-          <label className="label" htmlFor={`rsn-${inz.id}`}>RSN</label>
-          <input id={`rsn-${inz.id}`} name="rsn" maxLength={40} defaultValue={inz.rsn ?? ai?.rsn ?? ""} className="veld" />
-        </div>
-        <div>
-          <label className="label" htmlFor={`items-${inz.id}`}>Items (één per regel, bv. 2x Dharok&apos;s helm)</label>
-          <textarea id={`items-${inz.id}`} name="items" rows={3} defaultValue={itemsTekst(items)} className="veld text-sm" />
-        </div>
-        <input name="reden" maxLength={200} placeholder="Reden bij afkeuren (komt onder de screenshot)" aria-label="Reden bij afkeuren" className="veld" />
-        <input name="les" maxLength={500} placeholder="Les voor de AI (optioneel), bv. kleine wapen-iconen in de kist tellen ook"
-          aria-label="Les voor de AI (optioneel)" className="veld" />
+    <div className="space-y-4">
+      <Screenshot url={url} />
+      <ActieFormulier actie={beoordeelDrop} className="space-y-3">
+        <DropVelden inz={inz} />
         <div className="flex flex-wrap gap-2">
           <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
           <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>
         </div>
       </ActieFormulier>
-    </li>
+    </div>
   );
 }
 
@@ -165,20 +120,15 @@ export default async function EventDetail({ params, searchParams }: {
         {!regels.automatisch && <Badge soort="waarschuwing">staff keurt alles goed</Badge>}
         {!regels.tijd_controleren && <Badge soort="waarschuwing">tijd wordt niet gecontroleerd (test)</Badge>}
       </div>
-      {event.status === "afgelopen" ? null : nakijken.length > 0 && new Date() >= inleverenTot && (
-        <Melding soort="waarschuwing">De uitslag wacht op het nakijken van {nakijken.length} screenshot(s).</Melding>
+      {event.status !== "afgelopen" && nakijken.length > 0 && (
+        <Melding soort="waarschuwing">
+          {nakijken.length === 1 ? "1 screenshot wacht" : `${nakijken.length} screenshots wachten`} op nakijken
+          {new Date() >= inleverenTot ? "; de uitslag wacht daarop" : ""}.{" "}
+          <Link href={`/nakijken?van=${event.id}`} className="font-semibold underline">Nakijken</Link>
+        </Melding>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Kaart titel={`Nakijken (${nakijken.length})`}
-          uitleg="De AI twijfelde of iets klopte niet helemaal. Pas zo nodig RSN en items aan en keur goed, of keur af met een reden.">
-          {nakijken.length ? (
-            <ul className="space-y-4">
-              {nakijken.map((i) => <Nakijken key={i.id} inz={i} eventId={event.id} url={screenshots[i.id]} />)}
-            </ul>
-          ) : <LegeStaat>Niets na te kijken.</LegeStaat>}
-        </Kaart>
-
+      <div>
         <Kaart titel={uitslag ? "Uitslag" : "Live stand"} uitleg="Naam, aantal items en waarde (GE-prijs bij de start).">
           {uitslag ? (
             <div className="space-y-3 text-sm">
@@ -242,7 +192,7 @@ export default async function EventDetail({ params, searchParams }: {
             Nu: <Badge soort={STATUS[herzien.status]?.soort}>{STATUS[herzien.status]?.label ?? herzien.status}</Badge>
             {herzien.reden && <> · {herzien.reden}</>}
           </p>
-          <ul><Nakijken inz={herzien} eventId={event.id} url={screenshots[herzien.id]} /></ul>
+          <Herzien key={herzien.id} inz={herzien} url={screenshots[herzien.id]} />
         </ZijPaneel>
       )}
     </>

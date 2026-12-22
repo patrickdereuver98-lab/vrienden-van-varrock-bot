@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
@@ -326,6 +327,7 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     const id = tekst(fd, "id");
     const { data: inz } = await db().from("bingo_inzendingen").select("*").eq("id", id).eq("bingo_id", bingoId).maybeSingle();
     if (!inz) return fout("Inzending niet gevonden.");
+    if (fd.get("alleen_open") && inz.status !== "twijfel") return fout("Deze is al beoordeeld, bv. door iemand anders.");
     const goed = tekst(fd, "besluit") === "goed";
     // Keuze "vakje::item"; zonder item telt de inzending voor de hele tegel.
     const [vakjeId = "", item = ""] = tekst(fd, "keuze").split("::");
@@ -349,6 +351,7 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
       beoordeeld_door: door, beoordeeld_op: new Date().toISOString(),
     }).eq("id", id));
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });
+    revalidatePath("/nakijken");
     await log(`Bingo-inzending ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.naam ?? "onbekend"})`, door);
     const les = await bewaarLes("bingo", tekst(fd, "les"), goed, door);
     return ok((goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.")

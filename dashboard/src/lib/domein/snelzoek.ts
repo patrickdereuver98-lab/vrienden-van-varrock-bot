@@ -32,6 +32,7 @@ export const VASTE_TREFFERS: ZoekTreffer[] = [
   { soort: "pagina", titel: "Vaste teksten", uitleg: "Berichten", href: "/teksten", extra: ["welkom", "regels", "felicitatie"] },
   { soort: "pagina", titel: "Status", href: "/verbindingen", extra: ["verbindingen", "wom", "sync", "bot"] },
   { soort: "pagina", titel: "Logboek", href: "/logboek", extra: ["log", "wie deed wat"] },
+  { soort: "pagina", titel: "Nakijken", uitleg: "Screenshots van bingo en drops", href: "/nakijken", extra: ["beoordelen", "screenshot"] },
   { soort: "actie", titel: "Nieuw event", href: "/events/nieuw", extra: ["los event", "botw", "sotw", "event plannen", "boss", "skill"] },
   { soort: "actie", titel: "Nieuw drop-event", href: "/events/nieuw?soort=DROP", extra: ["barrows"] },
   { soort: "actie", titel: "Nieuwe bingo", href: "/bingo#nieuwe-bingo" },

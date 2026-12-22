@@ -1,9 +1,8 @@
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { Beoordelen } from "./Beoordelen";
 import { Opzet } from "./Opzet";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
@@ -42,14 +41,15 @@ export default async function BingoDetail({ params, searchParams }: {
   const vakjeNaam = new Map(vakjes.map((v) => [v.id, `${v.positie + 1}. ${v.naam}`]));
   const teamNaam = new Map(teams.map((t) => [t.id, t.naam]));
   const concept = bingo.status === "concept";
-  // Voor de start is er alleen de opzet, in stappen. Daarna staat voorop wat je dagelijks nodig hebt.
+  // Oude links naar het tabblad Beoordelen.
+  if (tabParam === "beoordelen") redirect(`/nakijken?van=${bingo.id}`);
+  // Voor de start is er alleen de opzet, in stappen.
   const tabs: Tab[] = concept ? [{ sleutel: "opzet", label: "Opzet" }] : [
-    ...(bingo.status === "actief" || teBeoordelen.length ? [{ sleutel: "beoordelen", label: "Beoordelen", teller: teBeoordelen.length }] : []),
     { sleutel: "kaart", label: "Kaart en stand" },
     { sleutel: "inzendingen", label: "Inzendingen" },
     { sleutel: "opzet", label: "Opzet" },
   ];
-  const standaard = concept ? "opzet" : teBeoordelen.length ? "beoordelen" : "kaart";
+  const standaard = concept ? "opzet" : "kaart";
   const tab = tabs.some((t) => t.sleutel === tabParam) ? tabParam! : standaard;
   const metKanalen = teams.some(heeftKanalen);
 
@@ -84,12 +84,15 @@ export default async function BingoDetail({ params, searchParams }: {
         </Melding>
       )}
 
+      {!!teBeoordelen.length && (
+        <Melding soort="waarschuwing">
+          {teBeoordelen.length === 1 ? "1 screenshot wacht" : `${teBeoordelen.length} screenshots wachten`} op nakijken.{" "}
+          <Link href={`/nakijken?van=${bingo.id}`} className="font-semibold underline">Nakijken</Link>
+        </Melding>
+      )}
+
       {!concept && <Tabbladen tabs={tabs} actief={tab} basis={`/bingo/${bingo.id}`} standaard={standaard}
         extra={teamParam && tab === "kaart" ? { team: teamParam } : {}} label="Onderdelen van de bingo" />}
-
-      {tab === "beoordelen" && (
-        <Beoordelen inzendingen={teBeoordelen} bingoId={bingo.id} vakjes={vakjes} teams={teams} screenshots={screenshots} />
-      )}
 
       {tab === "kaart" && (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
