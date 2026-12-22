@@ -414,3 +414,9 @@ def test_schaduwmodus_verandert_niets():
     assert proef and proef[0].uitkomst == GOED and "Karil's crossbow (99%)" in proef[0].tekst
     uit = replace(REGELS, icoon_modus="uit")
     assert not [c for c in beslis(geen, uit, ctx(), kist(("Karil's crossbow", 0.99))).controles if c.naam == "iconen"]
+
+
+def test_icoon_mist_een_van_twee_items_is_geen_tegenspraak():
+    twee = lezing(items=(("Dharok's helm", 1), ("Ahrim's staff", 1)))
+    b = beslis(twee, AAN, ctx(), kist(("Dharok's helm", 0.99)))
+    assert b.status == GOEDGEKEURD and dict(b.items) == {"Dharok's helm": 1, "Ahrim's staff": 1}

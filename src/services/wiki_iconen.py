@@ -40,6 +40,8 @@ class WikiIconen:
                 res = await client.get(BASIS + quote(bestand))
                 if res.status_code == 200 and res.headers.get("content-type", "").startswith("image/"):
                     data = res.content[:500_000]
+                elif res.status_code != 404:
+                    return None  # 429/5xx: niet cachen, later opnieuw proberen
             except httpx.HTTPError as fout:
                 log.info("Wiki-icoon %s niet opgehaald (%s)", bestand, type(fout).__name__)
                 return None  # niet cachen: volgende keer opnieuw proberen

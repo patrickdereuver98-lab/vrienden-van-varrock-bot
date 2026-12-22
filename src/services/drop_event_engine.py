@@ -453,10 +453,11 @@ def icoon_controle(items: tuple[tuple[str, int], ...], iconen: IcoonLezing
         if hints:
             return items, Controle("items", TWIJFEL, f"In de kist lijkt {lijst(hints)} te liggen; staff kijkt."), True
         return items, Controle("iconen", GOED, "Ook aan de iconen geen item uit de lijst herkend."), False
-    if not gezien <= bekend:
-        if zeker:
-            ai = ", ".join(n for n, _ in items)
-            return items, Controle("iconen", TWIJFEL, f"De AI zag {ai}, maar in de kist ligt {lijst(zeker)}."), False
+    anders = [n for n in zeker if n.lower() not in gezien]
+    if not gezien <= bekend and anders:
+        ai = ", ".join(n for n, _ in items if n.lower() not in bekend)
+        return items, Controle("iconen", TWIJFEL, f"De AI zag {ai}, maar in de kist ligt {lijst(anders)}."), False
+    if not gezien & bekend:
         return items, Controle("iconen", GOED, "Item niet aan zijn icoon herkend in de kist; de AI telt."), False
     extra = {n: a for n, a in zeker.items() if n.lower() not in gezien}
     if extra:

@@ -104,19 +104,20 @@ class DropEventService:
         self.repo = repo
         self.gemini = gemini
         self.iconen = iconen    # WikiIconen; None = geen icoon-check
-        self._icoon_cache: dict[str, dict[str, bytes]] = {}  # event-ID → itemnaam → png
+        self._icoon_cache: dict[tuple[str, tuple[str, ...]], dict[str, bytes]] = {}  # (event, items) → naam → png
 
     async def _wiki_iconen(self, event_id: str, items: tuple[str, ...]) -> dict[str, bytes]:
         """Iconen van de items van een event, één keer per event opgehaald (wiki, via de itemcache)."""
-        if event_id in self._icoon_cache:
-            return self._icoon_cache[event_id]
+        sleutel = (event_id, items)
+        if sleutel in self._icoon_cache:
+            return self._icoon_cache[sleutel]
         bestanden = await self.repo.item_iconen(list(items)) if hasattr(self.repo, "item_iconen") else {}
         per_plek = await self.iconen.iconen(dict(enumerate(items)), bestanden)
         gevonden = {items[i]: data for i, data in per_plek.items()}
         if len(gevonden) < len(items):
             log.info("Icoon-check: %d van %d iconen gevonden", len(gevonden), len(items))
-        if gevonden:  # niets gevonden (wiki onbereikbaar) = volgende keer opnieuw proberen
-            self._icoon_cache[event_id] = gevonden
+        if len(gevonden) == len(items):  # onvolledig (wiki hapert) = volgende keer opnieuw proberen
+            self._icoon_cache[sleutel] = gevonden
         return gevonden
 
     async def _icoon_lezing(self, event_id: str, regels: DropRegels, data: bytes) -> IcoonLezing | None:

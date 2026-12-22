@@ -190,13 +190,15 @@ def lees_iconen(screenshot: bytes, iconen: Mapping[str, bytes]) -> IcoonLezing:
     # De schaal van de kist is maar ongeveer, dus een paar schalen eromheen.
     # Per icoon de beste score op elke plek. `_Kaart` onthoudt hoe het stuk screenshot naar 1x is gebracht.
     kaarten: dict[str, _Kaart] = {}
+    alle: dict[str, list[_Kaart]] = {}   # voor de voorsprong: de concurrent op élke schaal
     for stap, dx, dy, sm in _op_1x(gebied, schaal):
         for ic in sjablonen:
             for beeld in _varianten(ic, stap):
-                r = _match(sm, beeld, ic.masker)
+                k = _Kaart(_match(sm, beeld, ic.masker), stap, dx, dy)
+                alle.setdefault(ic.naam, []).append(k)
                 oud = kaarten.get(ic.naam)
-                if oud is None or r.max() > oud.r.max():
-                    kaarten[ic.naam] = _Kaart(r, stap, dx, dy)
+                if oud is None or k.r.max() > oud.r.max():
+                    kaarten[ic.naam] = k
 
     kandidaten: list[tuple[float, str, int, int]] = []
     for naam, k in kaarten.items():
@@ -213,7 +215,7 @@ def lees_iconen(screenshot: bytes, iconen: Mapping[str, bytes]) -> IcoonLezing:
     for mx, naam, px, py in sorted(kandidaten, reverse=True):
         if any(abs(px - bx) < 18 * schaal and abs(py - by) < 18 * schaal for bx, by in bezet):
             continue
-        ander = max((k.rond(px, py, x0, y0) for n, k in kaarten.items() if n != naam), default=-1.0)
+        ander = max((k.rond(px, py, x0, y0) for n, ks in alle.items() if n != naam for k in ks), default=-1.0)
         vondsten.append(IcoonVondst(naam, mx, mx - max(ander, 0.0), px, py))
         bezet.append((px, py))
     return IcoonLezing(True, score, schaal, tuple(vondsten))
