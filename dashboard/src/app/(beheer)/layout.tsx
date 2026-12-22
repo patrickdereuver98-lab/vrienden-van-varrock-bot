@@ -14,7 +14,7 @@ export default async function BeheerLayout({ children }: { children: React.React
 
   return (
     <MenuProvider admin={admin} eigenaar={eigenaar} tellers={tellers}>
-    <div className="min-h-screen">
+    <div className="kader min-h-screen">
       <a href="#inhoud" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-goud focus:px-3 focus:py-2 focus:text-tekst">
         Naar de inhoud
       </a>

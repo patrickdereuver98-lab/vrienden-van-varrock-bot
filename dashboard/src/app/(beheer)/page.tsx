@@ -24,9 +24,8 @@ export const metadata: Metadata = { title: "Overzicht" };
 // moeten nog en wat loopt er nu? Aanmaken en zoeken doe je in de balk; de rest staat op de eigen pagina's.
 
 const MAX_RANKUPS = 5;
-const RIJ = "flex items-center gap-4 px-5 py-3.5 sm:px-6";
-/** Lijst die het hele vlak van een Kaart vult. */
-const LIJST = "-m-5 divide-y divide-paneel-rand sm:-m-6";
+const RIJ = "compact flex min-h-11 items-center gap-3 px-5 py-1";
+const LIJST = "divide-y divide-paneel-rand";
 
 function begroeting(nu = new Date()): string {
   const uur = Number(new Intl.DateTimeFormat("nl-NL", { hour: "numeric", timeZone: "Europe/Amsterdam" }).format(nu));
@@ -75,7 +74,7 @@ function lopendeZaken(
 function MutatieRegel({ m }: { m: Mutatie }) {
   const erbij = m.soort === "erbij";
   return (
-    <li className="flex items-center justify-between gap-3 py-1.5">
+    <li className="flex min-h-8 items-center justify-between gap-3 px-5 text-sm">
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className={`w-3 shrink-0 text-center font-semibold ${erbij ? "text-goed" : "text-fout"}`}>{erbij ? "+" : "−"}</span>
         {m.id
@@ -88,8 +87,7 @@ function MutatieRegel({ m }: { m: Mutatie }) {
   );
 }
 
-const MUTATIES_ZICHTBAAR = 6;
-const MUTATIE_LIJST = "grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3";
+const MUTATIES_ZICHTBAAR = 5;
 
 export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
@@ -124,44 +122,44 @@ export default async function OverzichtPagina() {
         <Suspense fallback={<Badge>Status laden…</Badge>}><StatusLabel /></Suspense>
         {inst.test_mode !== false && <Link href="/instellingen" className="rounded-full"><Badge soort="waarschuwing">Testmodus</Badge></Link>}
         <Link href="/leden" className="text-sm text-kop-tekst hover:text-white">
-          {inClan.length} leden
+          {inClan.length} leden, {gekoppeld} op Discord
         </Link>
       </PaginaKop>
 
-      <div className="grid gap-x-8 gap-y-9 lg:grid-cols-6">
-        <Kaart titel={nodig.length ? `Te doen (${nodig.length})` : "Te doen"} className="lg:col-span-4">
+      <div className="eenscherm grid gap-x-6 gap-y-8 lg:grid-cols-3 lg:gap-y-4">
+        <Kaart lijst titel={nodig.length ? `Te doen (${nodig.length})` : "Te doen"} className="lg:col-span-2">
           <AandachtLijst punten={nodig} botOnline={online} />
         </Kaart>
 
-        <Kaart titel="Laatst gewijzigd" className="lg:col-span-2" actie={<KaartLink href="/logboek">Logboek</KaartLink>}>
+        <Kaart lijst titel="Laatst gewijzigd" actie={<KaartLink href="/logboek">Logboek</KaartLink>}>
           {wijzigingen?.length ? (
-            <ul className="space-y-4">
+            <ul className={LIJST}>
               {wijzigingen.map((w) => (
                 <li key={w.id}>
-                  <Link href={`/logboek?${new URLSearchParams({ wie: w.door ?? "", regel: String(w.id) })}#regel-${w.id}`} className="group block">
-                    <span className="line-clamp-2 break-words text-sm font-semibold group-hover:text-merk group-hover:underline">{w.bericht}</span>
+                  <Link href={`/logboek?${new URLSearchParams({ wie: w.door ?? "", regel: String(w.id) })}#regel-${w.id}`} title={w.bericht} className="group block px-5 py-1">
+                    <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{w.bericht}</span>
                     <span className="block text-hulp text-tekst-3">{w.door}, {geleden(w.created_at)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-tekst-3">{wijzigingen ? "Nog niets gewijzigd." : "Wijzigingen zijn nu niet te laden."}</p>
+            <p className="px-5 py-4 text-sm text-tekst-3">{wijzigingen ? "Nog niets gewijzigd." : "Wijzigingen zijn nu niet te laden."}</p>
           )}
         </Kaart>
 
-        <Kaart titel={rankups.open.length ? `Rank-ups (${rankups.open.length})` : "Rank-ups"} className="lg:col-span-3"
-          actie={<KaartLink href="/rankups">Alle rank-ups</KaartLink>}>
+        <Kaart lijst titel={rankups.open.length ? `Rank-ups (${rankups.open.length})` : "Rank-ups"}
+          actie={<KaartLink href="/rankups">{binnenkort} binnenkort, alles</KaartLink>}>
           <ul className={LIJST}>
             {rankups.open.slice(0, MAX_RANKUPS).map((m) => (
               <li key={m.id} className={RIJ}>
-                <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-center sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   {m.member_id
-                    ? <Link href={`/leden?lid=${m.member_id}`} className="block truncate font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
-                    : <span className="block truncate font-semibold">{m.rsn ?? "Onbekend lid"}</span>}
-                  <span className="flex min-w-0 items-center gap-1.5 text-sm">
-                    <span className="truncate text-tekst-3">{m.van ?? "?"}</span>
-                    <ArrowUp aria-hidden className="size-4 shrink-0" /><span className="sr-only">wordt</span>
+                    ? <Link href={`/leden?lid=${m.member_id}`} className="min-w-0 truncate text-sm font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
+                    : <span className="min-w-0 truncate text-sm font-semibold">{m.rsn ?? "Onbekend lid"}</span>}
+                  <span className="flex shrink-0 items-center gap-1 text-hulp">
+                    <span className="sr-only">van {m.van ?? "?"} naar</span>
+                    <ArrowUp aria-hidden className="size-3.5 shrink-0" />
                     <span className="truncate font-semibold">{m.naar ?? "?"}</span>
                   </span>
                 </div>
@@ -172,22 +170,21 @@ export default async function OverzichtPagina() {
               </li>
             ))}
             {!rankups.open.length && <li className={`${RIJ} text-sm text-tekst-3`}>Niets af te vinken.</li>}
-            <li className={`${RIJ} text-sm text-tekst-3`}>
-              {rankups.open.length > MAX_RANKUPS && `En nog ${rankups.open.length - MAX_RANKUPS} af te vinken. `}
-              Binnenkort: {binnenkort} {binnenkort === 1 ? "lid" : "leden"} in de komende 14 dagen.
-            </li>
+            {rankups.open.length > MAX_RANKUPS && (
+              <li className={`${RIJ} text-sm text-tekst-3`}>En nog {rankups.open.length - MAX_RANKUPS} af te vinken.</li>
+            )}
           </ul>
         </Kaart>
 
-        <Kaart titel="Nu bezig" className="lg:col-span-3" actie={<KaartLink href="/events">Alle events</KaartLink>}>
+        <Kaart lijst titel="Nu bezig" actie={<KaartLink href="/events">Alle events</KaartLink>}>
           <ul className={LIJST}>
-            {lopend.slice(0, 6).map((l) => (
+            {lopend.slice(0, 5).map((l) => (
               <li key={l.sleutel}>
                 <Link href={l.href} className={`${RIJ} group`}>
-                  <SoortIcoon soort={l.soort} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold group-hover:text-merk group-hover:underline">{l.titel}</span>
-                    <span className="block truncate text-hulp text-tekst-3">{l.stand}</span>
+                  <SoortIcoon soort={l.soort} klein />
+                  <span className="min-w-0 flex-1" title={l.stand}>
+                    <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{l.titel}</span>
+                    <span className="sr-only">{soortNaam(l.soort)}. {l.stand}</span>
                   </span>
                   <span className="shrink-0 text-hulp text-tekst-3">{l.tijd}</span>
                 </Link>
@@ -197,21 +194,23 @@ export default async function OverzichtPagina() {
           </ul>
         </Kaart>
 
-        <Kaart titel="Erbij en weg" className="lg:col-span-6" actie={<KaartLink href="/leden">Alle leden</KaartLink>}
-          uitleg={`${inClan.length} leden, ${gekoppeld} op Discord. ${mutaties30 && mutaties7
-            ? `In 30 dagen +${mutaties30.erbij} en −${mutaties30.weg}, deze week +${mutaties7.erbij} en −${mutaties7.weg}.`
-            : "Erbij en weg is nu niet te laden."}`}>
+        <Kaart lijst titel="Erbij en weg" actie={<KaartLink href="/leden">Alle leden</KaartLink>}>
+          <p className="border-b border-paneel-rand bg-paneel-hoog px-5 py-1.5 text-hulp text-tekst-2">
+            {mutaties30 && mutaties7
+              ? <>30 dagen <b>+{mutaties30.erbij}</b> en <b>−{mutaties30.weg}</b>, deze week <b>+{mutaties7.erbij}</b> en <b>−{mutaties7.weg}</b></>
+              : "Erbij en weg is nu niet te laden."}
+          </p>
           {mutaties.length > 0 ? (
-            <ul aria-label="Wie erbij en wie weg" className={MUTATIE_LIJST}>
+            <ul aria-label="Wie erbij en wie weg" className={LIJST}>
               {mutaties.slice(0, MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
             </ul>
           ) : (
-            <p className="text-sm text-tekst-3">Nog geen namen bekend. Wie erbij komt of weggaat, verschijnt hier na de volgende sync.</p>
+            <p className="px-5 py-3 text-sm text-tekst-3">Nog geen namen bekend. Ze verschijnen hier na de volgende sync.</p>
           )}
           {mutaties.length > MUTATIES_ZICHTBAAR && (
-            <details className="mt-1 text-sm">
-              <summary className="cursor-pointer py-1.5 text-merk hover:underline">Nog {mutaties.length - MUTATIES_ZICHTBAAR} tonen</summary>
-              <ul className={MUTATIE_LIJST}>
+            <details className="border-t border-paneel-rand text-sm">
+              <summary className="cursor-pointer px-5 py-2 text-merk hover:underline">Nog {mutaties.length - MUTATIES_ZICHTBAAR} tonen</summary>
+              <ul className={LIJST}>
                 {mutaties.slice(MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
               </ul>
             </details>

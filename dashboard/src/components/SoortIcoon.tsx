@@ -13,11 +13,11 @@ const SOORT: Record<string, { icoon: LucideIcon; vlak: string; naam: string }> =
 const soortVan = (soort: string) => SOORT[soort] ?? SOORT.LOS;
 export const soortNaam = (soort: string) => soortVan(soort).naam;
 
-export function SoortIcoon({ soort }: { soort: string }) {
+export function SoortIcoon({ soort, klein = false }: { soort: string; klein?: boolean }) {
   const { icoon: Icoon, vlak } = soortVan(soort);
   return (
-    <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-xl text-white ${vlak}`}>
-      <Icoon className="size-5" />
+    <span aria-hidden className={`grid shrink-0 place-items-center text-white ${klein ? "size-7 rounded-lg" : "size-10 rounded-xl"} ${vlak}`}>
+      <Icoon className={klein ? "size-4" : "size-5"} />
     </span>
   );
 }

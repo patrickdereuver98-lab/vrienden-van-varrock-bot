@@ -19,22 +19,20 @@ export function TaakKnop({ taak, label, variant = "secundair", uit }: {
   );
 }
 
-const GROEP_TITEL: Record<AandachtGroep, string> = { taak: "Te doen", bot: "Bot en instellingen" };
-
 function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
   return (
-    <ul className="divide-y divide-paneel-rand/60">
+    <ul className="divide-y divide-paneel-rand">
       {punten.map((p) => (
-        <li key={p.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 flex-1 gap-3">
-            <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${STIP[p.ernst]}`} />
+        <li key={p.id} className="flex flex-col gap-2 px-5 py-2 sm:flex-row sm:items-center sm:py-1">
+          <div className="flex min-w-0 flex-1 gap-3 sm:items-center" title={p.uitleg}>
+            <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full sm:mt-0 ${STIP[p.ernst]}`} />
             <div className="min-w-0">
-              <div className="font-medium text-tekst">{p.titel}</div>
-              {p.uitleg && <div className="mt-0.5 text-sm text-tekst-2">{p.uitleg}</div>}
+              <div className="text-sm font-semibold text-tekst sm:truncate">{p.titel}</div>
+              {p.uitleg && <div className="text-hulp text-tekst-2 sm:sr-only">{p.uitleg}</div>}
             </div>
           </div>
           {p.actie && (
-            <div className="shrink-0 pl-5 sm:pl-0">
+            <div className="compact shrink-0 pl-5 sm:pl-0">
               {p.actie.soort === "link" ? (
                 <Link href={p.actie.href} className="knop-secundair">
                   {p.actie.label}
@@ -50,30 +48,16 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
   );
 }
 
-/** Twee blokken: wat staff moet doen, en wat de bot of een instelling nodig heeft. Een storing gaat voor. */
+/** Eén lijst: wat staff moet doen eerst, maar een storing van de bot gaat voor. */
 export function AandachtLijst({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boolean }) {
   if (!punten.length) {
     return (
-      <p className="flex items-center gap-2 text-sm text-goed">
+      <p className="flex items-center gap-2 px-5 py-4 text-sm text-goed">
         <CheckCircle2 aria-hidden className="size-4" /> Alles loopt. Er is nu niets dat je aandacht nodig heeft.
       </p>
     );
   }
-  const taken = punten.filter((p) => p.groep === "taak");
-  const bot = punten.filter((p) => p.groep === "bot");
-  if (!taken.length || !bot.length) return <Punten punten={punten} botOnline={botOnline} />;
-  const storing = bot.some((p) => p.ernst === "fout");
-  const blokken: [AandachtGroep, Aandachtspunt[]][] = storing ? [["bot", bot], ["taak", taken]] : [["taak", taken], ["bot", bot]];
-  return (
-    <div className="space-y-5">
-      {blokken.map(([groep, lijst]) => (
-        <section key={groep} aria-label={GROEP_TITEL[groep]}>
-          <h3 className="mb-2 text-hulp font-medium uppercase tracking-wide text-tekst-3">
-            {GROEP_TITEL[groep]} ({lijst.length})
-          </h3>
-          <Punten punten={lijst} botOnline={botOnline} />
-        </section>
-      ))}
-    </div>
-  );
+  const storing = punten.some((p) => p.groep === "bot" && p.ernst === "fout");
+  const eerst: AandachtGroep = storing ? "bot" : "taak";
+  return <Punten punten={[...punten].sort((a, b) => Number(b.groep === eerst) - Number(a.groep === eerst))} botOnline={botOnline} />;
 }

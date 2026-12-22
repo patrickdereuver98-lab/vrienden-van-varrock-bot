@@ -88,6 +88,22 @@ body {
 @media (min-width: 640px) { .pagina { --marge: 1.5rem; } }
 @media (min-width: 1024px) { .pagina { --marge: 2.5rem; } }
 
+/* Overzicht: op een laptop past alles op één scherm. Wat niet past, scrolt binnen zijn eigen blok. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .kader:has(.eenscherm) { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+  .kader > main:has(.eenscherm) {
+    flex: 1; min-height: 0; padding-bottom: 1.25rem;
+    grid-template-rows: auto minmax(0, 1fr); align-content: stretch;
+  }
+  .kader:has(.eenscherm) .kopband { margin-bottom: 1.25rem; }
+  .eenscherm { min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Kleinere knoppen in de rijen van het Overzicht; op een telefoon blijven ze 44 px. */
+@media (min-width: 640px) {
+  .compact :is(.knop-primair, .knop-secundair) { min-height: 2rem; padding-block: 0.25rem; }
+}
+
 /* Zichtbare focus voor toetsenbordgebruikers, overal gelijk. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-merk);
