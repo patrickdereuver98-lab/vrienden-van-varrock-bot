@@ -53,7 +53,7 @@ export const SECTIES: Sectie[] = [
     sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups", "/rank-ladder"],
     items: [
       { href: "/leden", label: "Leden", actief: precies("/leden") },
-      { href: "/rankups", label: "Rank-ups", teller: "rankups", actief: precies("/rankups") },
+      { href: "/rankups", label: "Ranks", teller: "rankups", actief: precies("/rankups") },
       { href: "/rank-ladder", label: "Rank-ladder", actief: precies("/rank-ladder") },
     ],
   },

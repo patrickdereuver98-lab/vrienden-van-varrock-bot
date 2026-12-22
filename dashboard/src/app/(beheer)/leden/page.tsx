@@ -5,9 +5,9 @@ import Link from "next/link";
 import { LidKaart } from "@/components/LidKaart";
 import { NiveauBadge } from "@/components/Niveau";
 import { KoppelNurse, MainsLijst, OntkoppelNurse } from "@/components/NurseKoppeling";
-import { Badge, Kaart, PaginaKop, Tabbladen, Tabel, kiesTab, type Tab } from "@/components/ui";
+import { Badge, Kaart, PaginaKop, Tabel, kiesTab, type Tab } from "@/components/ui";
 import { WomVernieuwKnop } from "@/components/WomVernieuwKnop";
-import { ZijPaneel } from "@/components/ZijPaneel";
+import { LidPaneel } from "@/components/LidPaneel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
@@ -61,7 +61,6 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   ]);
   const koppelingen = mains ?? new Map<string, string>();
   const nurses = nurseRijen(leden, koppelingen);
-  const tabs = TABS.map((t) => (t.sleutel === "nurses" && mains ? { ...t, teller: nurses.filter((r) => !r.main).length } : t));
   const niveaus = new Map(kandidaten(stats, wom.waarden, [], true).map((k) => [k.member_id, k]));
   // Eerdere namen per lid (nieuwste eerst), voor de popup en om op een oude naam te kunnen zoeken.
   const oudeNamen = new Map<string, data.Naamwijziging[]>();
@@ -106,21 +105,36 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     actief: sortering.sleutel === k.sleutel ? (sortering.aflopend ? "aflopend" : "oplopend") : null,
   } as const]));
 
+  // De snelkeuzes boven de lijst: een filter op de lijst, of een ander overzicht van dezelfde leden.
+  const status = tab === "leden" ? p.status : null;
+  const zonderMain = mains ? nurses.filter((r) => !r.main).length : 0;
+  const chips = [
+    { label: `Iedereen ${leden.length}`, href: "/leden", actief: tab === "leden" && !status },
+    { label: "Zonder Discord", href: "/leden?status=koppeling_nodig", actief: status === "koppeling_nodig" },
+    { label: zonderMain ? `Nurses (${zonderMain} zonder main)` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
+    { label: "Niveaus", href: "/leden?tab=niveaus", actief: tab === "niveaus" },
+    { label: "Oude namen", href: "/leden?tab=namen", actief: tab === "namen" },
+    { label: "Vertrokken", href: "/leden?status=verlaten", actief: status === "verlaten" },
+  ];
+  // Met een open kaart is er minder ruimte: dan alleen de kolommen om iemand te herkennen.
+  const smal = !!kaart;
+
   return (
     <>
       <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de ledenkaart." />
 
-      <Tabbladen tabs={tabs} actief={tab} basis="/leden" label="Leden en niveaus" />
+      <nav aria-label="Welke leden" className="mb-6 flex flex-wrap gap-2">
+        {chips.map((c) => (
+          <Link key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
+            className={`flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-vlak ${
+              c.actief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{c.label}</Link>
+        ))}
+      </nav>
 
       {(tab === "nurses" || kaart) && <MainsLijst namen={mogelijkeMains(leden, koppelingen).map((l) => l.rsn!)} />}
 
-      {kaart && (
-        <ZijPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref} breed>
-          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null}
-            leden={leden} koppelingen={mains} kaartHref={kaartHref} />
-        </ZijPaneel>
-      )}
-
+      <div className={kaart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]" : undefined}>
+      <div className="min-w-0">
       {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref} />}
       {tab === "nurses" && <Nurses rijen={nurses} klaar={!!mains} kaartHref={kaartHref} />}
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
@@ -145,7 +159,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             Je ziet de eerste {MAX_RIJEN} van {gesorteerd.length} leden. Zoek of filter om de rest te vinden.
           </p>
         )}
-        <Tabel koppen={["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
+        <Tabel koppen={smal ? ["RSN", "Niveau", "Rank", "Dagen"] : ["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
           leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
           {gesorteerd.slice(0, MAX_RIJEN).map((l) => {
             const volgende = volgendeRankup(l, tiers);
@@ -160,19 +174,29 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                 <td>{niveaus.get(l.id) ? <NiveauBadge niveau={niveaus.get(l.id)!.niveau} eigen={!!niveaus.get(l.id)!.eigen} /> : "—"}</td>
                 <td>{l.current_rank ?? "—"}{l.manual_override && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}
                   {teHoog.has(l.id) && <span className="ml-2"><Badge soort="waarschuwing">te hoog</Badge></span>}</td>
-                <td className="whitespace-nowrap">{l.joined_clan_at ? toonTijd(`${l.joined_clan_at}T12:00:00Z`, "datum") : "onbekend"}</td>
+                {!smal && <td className="whitespace-nowrap">{l.joined_clan_at ? toonTijd(`${l.joined_clan_at}T12:00:00Z`, "datum") : "onbekend"}</td>}
                 <td>{l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : "—"}</td>
+                {!smal && (<>
                 <td className="whitespace-nowrap text-tekst-2">
                   {volgende ? `${volgende.rank} op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}` : "—"}
                 </td>
                 <td className="text-tekst-2">{l.discord_name ?? (l.discord_id ? "gekoppeld" : "—")}</td>
                 <td><Badge soort={STATUS[l.status]?.soort}>{STATUS[l.status]?.label ?? l.status}</Badge></td>
+                </>)}
               </tr>
             );
           })}
         </Tabel>
       </Kaart>
       </>)}
+      </div>
+      {kaart && (
+        <LidPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref}>
+          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null}
+            leden={leden} koppelingen={mains} kaartHref={kaartHref} />
+        </LidPaneel>
+      )}
+      </div>
     </>
   );
 }
