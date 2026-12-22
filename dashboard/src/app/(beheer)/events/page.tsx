@@ -1,4 +1,3 @@
-import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -66,38 +65,41 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
     const concept = openConcept(concepten, e.id)?.status === "klaar";
     regels.push({
       sleutel: e.id, soort: e.type, titel: e.title, href: concept ? `/events/${e.id}?tab=berichten` : `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
-      groep: open || concept ? "wacht" : klaar ? "klaar" : "loopt",
+      groep: open || concept || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
       wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}`
         : klaar ? `${toonTijd(e.starts_at, "datum")} t/m ${toonTijd(e.ends_at, "datum")}` : `tot ${toonTijd(e.ends_at, "kort")}`,
       stand: open ? nakijkTekst(open)
         : weg ? "geannuleerd"
           : status === "annuleren" ? "wordt geannuleerd"
             : concept ? "AI-bericht wacht op je"
-        : klaar ? prijzenOpen ? `${prijzenOpen} prijs${prijzenOpen === 1 ? "" : "en"} nog uitkeren`
+        : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren`
           : winnaar ? `${winnaar.rsn} won` : undefined
           : status === "uitslag" ? "wacht op de uitslag"
             : status === "gepland" ? (e.announce_message_id ? "aangekondigd" : "nog niet aangekondigd")
               : eerste && e.type !== "DROP" ? `${eerste.rsn} eerste met ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type, e.metric)}` : "loopt",
-      knop: open ? "Nakijken" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
+      knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
       volgorde: Date.parse(klaar ? e.ends_at : status === "gepland" ? e.starts_at : e.ends_at),
     });
   }
   for (const b of bingos) {
     const open = bingoTwijfel.get(b.id) ?? 0;
     const klaar = b.status === "afgelopen";
-    const begin = b.gestart_op ?? b.created_at;
+    const begin = b.gestart_op ?? b.start_op ?? b.created_at;
+    const prijzenOpen = winnaars.filter((w) => w.event_id === `bingo:${b.id}` && w.prijs && !w.prijs_uitgekeerd).length;
     regels.push({
       sleutel: b.id, soort: "BINGO", titel: b.titel, href: `/bingo/${b.id}`, zoek: b.titel,
-      groep: open ? "wacht" : klaar ? "klaar" : "loopt",
-      wanneer: b.status === "concept" ? "nog niet gestart"
-        : klaar ? `${toonTijd(begin, "datum")} t/m ${toonTijd(b.geeindigd_op ?? b.created_at, "datum")}` : `sinds ${toonTijd(begin, "kort")}`,
+      groep: open || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
+      wanneer: b.status === "concept" ? (b.start_op ? `start gepland ${toonTijd(b.start_op, "kort")}` : "nog niet gestart")
+        : klaar ? `${toonTijd(begin, "datum")} t/m ${toonTijd(b.geeindigd_op ?? b.created_at, "datum")}`
+          : b.eind_op ? `tot ${toonTijd(b.eind_op, "kort")}` : `sinds ${toonTijd(begin, "kort")}`,
       stand: open ? nakijkTekst(open)
-        : klaar ? winnaarTekst(b.uitslag)
+        : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren` : winnaarTekst(b.uitslag)
           : b.status === "concept" ? "in de opzet"
             : lopend?.id === b.id && lopend.koploper ? `${lopend.koploper} staat voor, ${lopend.vakjes} van ${lopend.totaal} vakjes` : "loopt",
-      knop: open ? "Nakijken" : b.status === "concept" ? "Verder opzetten" : "Openen",
-      // Een bingo heeft geen einddatum: hij loopt door tot iemand hem stopt.
-      van: dag(begin), tot: klaar ? dag(b.geeindigd_op ?? b.created_at) : vandaag, inAgenda: b.status !== "concept",
+      knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : b.status === "concept" ? "Verder opzetten" : "Openen",
+      // Zonder einddatum loopt een bingo door tot iemand hem stopt.
+      van: dag(begin), tot: klaar ? dag(b.geeindigd_op ?? b.created_at) : b.eind_op ? dag(b.eind_op) : b.status === "concept" ? dag(begin) : vandaag,
+      inAgenda: b.status !== "concept" || !!b.start_op,
       volgorde: Date.parse(klaar ? b.geeindigd_op ?? b.created_at : begin),
     });
   }
@@ -140,9 +142,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd.">
-        <Link href="/events/nieuw" className="knop-primair"><Plus aria-hidden className="size-4" /> Nieuw event</Link>
-      </PaginaKop>
+      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd." />
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">
           Eventmeldingen staan uit bij <Link href="/events/instellingen" className="underline">Eventinstellingen</Link>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
@@ -173,14 +173,14 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             : undefined}>
           <ul className="divide-y divide-paneel-rand">
             {g.lijst.map((r, i) => (
-              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.href} wanneer={r.wanneer} stand={r.stand}
+              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.knop === "Uitkeren" ? "/winnaars?tab=prijzen" : r.href} wanneer={r.wanneer} stand={r.stand}
                 knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0} />
             ))}
           </ul>
         </Kaart>
       )) : (
         <div className="mt-6">
-          <LegeStaat>{p.q || soort ? "Geen events gevonden. Pas je zoekopdracht aan." : <>Er zijn nog geen events. Maak er een met <strong className="text-tekst">Nieuw event</strong>.</>}</LegeStaat>
+          <LegeStaat>{p.q || soort ? "Geen events gevonden. Pas je zoekopdracht aan." : <>Er zijn nog geen events. Maak er een met <Link href="/events/nieuw" className="font-semibold underline">Nieuw event</Link>.</>}</LegeStaat>
         </div>
       )}
 

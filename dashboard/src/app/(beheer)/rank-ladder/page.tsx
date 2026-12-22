@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
 import { Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { VernieuwLijsten } from "@/components/VernieuwLijsten";
@@ -21,7 +21,7 @@ export default async function RankLadderPagina() {
       <Kaart
         titel="Wie krijgt welke rank?"
         uitleg="Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt een lid bij een automatische rank-up.">
-        <ActieFormulier actie={slaLadderOp} bewaak>
+        <ActieFormulier actie={slaLadderOp} balk>
           <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol"]}>
             {tiers.map((t) => (
               <tr key={t.name}>
@@ -40,7 +40,6 @@ export default async function RankLadderPagina() {
               </tr>
             ))}
           </Tabel>
-          <div className="mt-5"><Knop>Ladder opslaan</Knop></div>
         </ActieFormulier>
         <div className="mt-5 border-t border-paneel-rand pt-4"><VernieuwLijsten gevuld={rollen.length > 0} /></div>
       </Kaart>

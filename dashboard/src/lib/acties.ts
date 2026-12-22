@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
@@ -11,8 +13,9 @@ import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
 import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
-import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { dagenTussen, lokaalNaarUtc, vandaagLokaal } from "@/lib/domein/tijd";
 import { controleerServer } from "@/lib/domein/uitnodiging";
+import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { vereisAdmin } from "@/lib/auth";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
@@ -22,7 +25,8 @@ import { db } from "@/lib/supabase/admin";
 
 // ------------------------------------------------------------------ events
 export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events", async (door) => {
+  let nieuwId = "";
+  const resultaat = await beveiligd("/events", async (door) => {
     const type = tekst(fd, "type");
     const titel = tekst(fd, "titel");
     const metric = tekst(fd, "metric");
@@ -30,14 +34,21 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const eind = lokaalNaarUtc(tekst(fd, "eind"));
     const probleem = valideerEvent(type, titel, metric, start, eind);
     if (probleem) return fout(probleem);
-    await schrijf(db().from("events").insert({
+    const { count } = await db().from("events").select("id", { count: "exact", head: true })
+      .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
+    if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
+    const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
       prijzen: parsePrijzen(tekst(fd, "prijzen")),
-    }));
+    }).select("id").single());
+    nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
     return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);
   });
+  // Door naar de eventpagina: het formulier blijft niet staan voor een tweede klik. Buiten `beveiligd`: redirect gooit bewust.
+  if (resultaat?.ok && nieuwId) redirect(`/events/${nieuwId}?nieuw=1`);
+  return resultaat;
 }
 
 export async function annuleerEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
@@ -195,6 +206,7 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     const vastzetten = fd.get("manual_override") === "on";
     const niveau = tekst(fd, "niveau_override");
     if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
+    let blijftLager = false;
     await schrijf(db().from("members").update({
       joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
       ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
@@ -211,6 +223,13 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
           kind: "dm", dedupe_key: `dm:stil:${historie.id}`, member_id: id, posted: false,
         }));
       }
+      const tiers = await rankTiers();
+      const volgorde = (naam: string | null) => tiers.find((t) => t.name === naam)?.sort_order;
+      const [oud, nieuw] = [volgorde(huidig.current_rank), volgorde(rank)];
+      if (oud !== undefined && nieuw !== undefined && nieuw < oud) {
+        const dagen = joined ? dagenTussen(joined, vandaagLokaal()) : null;
+        blijftLager = await ruimNaVerlaging(id, tiers, rank, dagen) && !vastzetten;
+      }
       // De bot zet binnen een minuut ook de Discord-rol om.
       await schrijf(db().from("bot_opdrachten").insert({
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
@@ -223,7 +242,9 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     await log(`Lid ${tekst(fd, "rsn") || id} bijgewerkt: ${wijzigingTekst(veranderd, LID_VELDEN) || "niets veranderd"}`, door, "info",
       { actie: "lid.bijwerken", details: { member_id: id, ...veranderd } });
     return ok(rank !== huidig.current_rank
-      ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
+      ? `Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ${blijftLager
+        ? "pas de rank ook in-game aan. De dagen zijn genoeg voor een hogere rank, maar de bot zet die niet vanzelf terug."
+        : "ken de rank ook in-game toe."}`
       : "Lid opgeslagen.");
   });
 }

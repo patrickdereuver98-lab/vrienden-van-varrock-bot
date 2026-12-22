@@ -4,19 +4,19 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
-import { SoortKeuze, Stap } from "@/components/SoortKeuze";
+import { Stap } from "@/components/SoortKeuze";
 import { maakEvent } from "@/lib/acties";
 import { metSoort, parsePrijzen, type EventType } from "@/lib/domein/events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 
-function standaardTijd(dagenVooruit: number): string {
+export function standaardTijd(dagenVooruit: number): string {
   const d = new Date(Date.now() + dagenVooruit * 86_400_000);
   return `${d.toISOString().slice(0, 10)}T20:00`;
 }
 
-function plusZevenDagen(lokaal: string): string {
+export function plusZevenDagen(lokaal: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(lokaal);
   if (!m) return standaardTijd(8);
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 7));
@@ -25,8 +25,6 @@ function plusZevenDagen(lokaal: string): string {
 
 /** Waarden om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
 export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string };
-
-const SOORTEN = ["LOS", "BOTW", "SOTW"] as const;
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
 export type AnderEvent = { titel: string; metric: string; start: string; eind: string };
@@ -48,25 +46,25 @@ function kies(type: EventType, zoek: string, huidig: string): string {
   return opties.includes(huidig) ? huidig : type === "LOS" && !zoek.trim() ? "" : opties[0] ?? "";
 }
 
-export function EventFormulier({ voorstel = {}, standaardPrijzen = [], anderen = [] }: {
+export type Periode = { start: string; eind: string };
+
+/** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
+export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voorstel = {}, standaardPrijzen = [], anderen = [] }: {
+  type: "LOS" | "BOTW" | "SOTW";
+  titel: string; onTitel: (titel: string) => void;
+  periode: Periode; onPeriode: (periode: Periode) => void;
   voorstel?: EventVoorstel;
   /** Uit Instellingen > Events; vooraf ingevuld, leeg te maken. */
   standaardPrijzen?: string[];
   anderen?: AnderEvent[];
 }) {
-  const [type, setType] = useState<(typeof SOORTEN)[number]>(SOORTEN.find((s) => s === voorstel.type) ?? "LOS");
   const [zoek, setZoek] = useState("");
   const los = type === "LOS";
   const groepen = keuzesVoor(type, zoek);
   const opties = groepen.flatMap((g) => g.opties);
-  const [metric, setMetric] = useState(() => kies(type, "", voorstel.metric ?? ""));
-  const [titel, setTitel] = useState(voorstel.titel ?? "");
-  // Een onleesbare ?start= uit een link telt niet.
-  const begin = voorstel.start && datumTekst(voorstel.start) ? voorstel.start : undefined;
-  const [periode, setPeriode] = useState(() => ({
-    start: begin ?? standaardTijd(1),
-    eind: begin ? plusZevenDagen(begin) : standaardTijd(8),
-  }));
+  const [voorkeur, setMetric] = useState(voorstel.metric ?? "");
+  // Wat er echt gekozen is, hangt af van de soort en de zoekterm.
+  const metric = kies(type, zoek, voorkeur);
   const [prijzen, setPrijzen] = useState(() => Array.from({ length: Math.max(3, standaardPrijzen.length) }, (_, i) => standaardPrijzen[i] ?? ""));
   const wat = los ? "boss of skill" : type === "BOTW" ? "boss" : "skill";
 
@@ -82,15 +80,13 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], anderen =
   return (
     <ActieFormulier actie={maakEvent} className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div>
-        <Stap nummer={1} titel="Wat voor event?">
-          <SoortKeuze gekozen={type} onKies={(t) => { setType(t); setZoek(""); setMetric(kies(t, "", metric)); }} />
-        </Stap>
+        <input type="hidden" name="type" value={type} />
         <Stap nummer={2} titel={los ? "Hoe heet het?" : `Hoe heet het, en welke ${wat}?`}>
           <div className="grid items-start gap-3 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="titel">Titel</label>
               <input id="titel" name="titel" required maxLength={90} placeholder={los ? "Verzin zelf een naam" : "bv. Zulrah-week"}
-                className="veld" value={titel} onChange={(e) => setTitel(e.target.value)} />
+                className="veld" value={titel} onChange={(e) => onTitel(e.target.value)} />
             </div>
             <div>
               <label className="label" htmlFor="metric">{los ? "Boss of skill (optioneel)" : type === "BOTW" ? "Boss" : "Skill"}</label>
@@ -118,7 +114,7 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], anderen =
           </div>
         </Stap>
         <Stap nummer={3} titel="Wanneer?">
-          <PeriodeVelden start={periode.start} eind={periode.eind} onWissel={(start, eind) => setPeriode({ start, eind })} />
+          <PeriodeVelden gestuurd start={periode.start} eind={periode.eind} onWissel={(start, eind) => onPeriode({ start, eind })} />
           {tegelijk.length > 0 && (
             <p className="mt-2 text-hulp text-let-op">Loopt dan ook: {tegelijk.slice(0, 3).map((a) => a.titel).join(", ")}.</p>
           )}
@@ -158,7 +154,11 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], anderen =
         </div>
         <div className="mt-4 rounded-2xl bg-paneel p-5 shadow-vlak">
           <p className="mb-3 text-sm text-tekst-2">De bot plaatst dit binnen een minuut en zet het in de Discord-agenda.</p>
-          <Knop>Event aanmaken</Knop>
+          <Knop bevestig={{
+            vraag: `${titel.trim() || "Dit event"} aanmaken?`,
+            uitleg: `Start ${datumTekst(periode.start) ?? "?"}, einde ${datumTekst(periode.eind) ?? "?"}. De bot kondigt het binnen een minuut aan in Discord.`,
+            ja: "Aanmaken", nee: "Nog niet",
+          }}>Event aanmaken</Knop>
         </div>
       </div>
     </ActieFormulier>

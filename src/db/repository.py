@@ -510,6 +510,14 @@ class Repository:
     async def werk_bingo_bij(self, bingo_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("bingos").update(velden).eq("id", bingo_id).execute()
 
+    async def stop_bingo(self, bingo_id: str, nu_iso: str) -> bool:
+        """Zet een lopende bingo op afgelopen; de scorebordronde legt daarna de eindstand vast."""
+        res = await (self.db.table("bingos")
+                     .update({"status": "afgelopen", "geeindigd_op": nu_iso, "uitslag": None, "updated_at": nu_iso})
+                     # Alleen als het einde nog steeds voorbij is: staff kan net verlengd hebben.
+                     .eq("id", bingo_id).eq("status", "actief").lte("eind_op", nu_iso).execute())
+        return bool(res.data)
+
     async def bingos_zonder_uitslag(self) -> list[dict[str, Any]]:
         """Afgelopen bingo's waarvan de bot de eindstand nog moet vastleggen en het scorebord afsluiten.
 

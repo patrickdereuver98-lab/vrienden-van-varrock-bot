@@ -59,7 +59,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       {tab === "prijzen" && (prijzen.length ? (
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"
-            uitleg={openPrijzen ? `${openPrijzen} prijs${openPrijzen === 1 ? "" : "zen"} nog uit te keren. Vink aan wat je hebt gegeven.` : "Alle prijzen zijn uitgekeerd."}>
+            uitleg={openPrijzen ? `${openPrijzen} ${openPrijzen === 1 ? "prijs" : "prijzen"} nog uit te keren. Vink aan wat je hebt gegeven.` : "Alle prijzen zijn uitgekeerd."}>
             {open.length ? <PrijzenVinklijst prijzen={open} /> : <LegeStaat>Niets meer uit te keren.</LegeStaat>}
           </Kaart>
           {uitgekeerd.length > 0 && (
@@ -115,7 +115,8 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
                 <td>{metSoort(w.event_type, w.event_titel)}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
+                <td className="font-medium">{w.event_type === "BINGO" ? w.rsn /* teamnaam */
+                  : <Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link>}</td>
                 <td>{formatteerGetal(w.gained)} {eenheid(w.event_type, w.metric)}</td>
               </tr>
             ))}

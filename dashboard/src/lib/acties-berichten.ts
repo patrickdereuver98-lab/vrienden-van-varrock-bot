@@ -19,6 +19,14 @@ async function haalTemplate(id: string): Promise<Template | null> {
   return (data as Template | null) ?? null;
 }
 
+/** Precies dit bericht net al klaargezet? Dan was het een tweede klik, geen tweede bericht. */
+async function netGeplaatst(kanaal: string, inhoud: string): Promise<boolean> {
+  const { count } = await db().from("verzonden_berichten").select("id", { count: "exact", head: true })
+    .eq("kanaal", kanaal).eq("inhoud", inhoud).gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString());
+  return !!count;
+}
+const AL_GEPLAATST = "Precies dit bericht is net al geplaatst. Kijk bij Berichten > Geplaatst.";
+
 async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen" | "stem_uitslag", berichtId: string, door: string) {
   await schrijf(db().from("bot_opdrachten").insert({ soort, aangevraagd_door: door, payload: { bericht_id: berichtId } }));
 }
@@ -69,6 +77,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
     if (leeg.length) return fout(`Vul nog in: ${leeg.join(", ")}.`);
     const inhoud = await metEmoji(vulIn(t.inhoud, waarden));
     if (inhoud.length > 2000) return fout(`Het bericht wordt ${inhoud.length} tekens; Discord staat er 2000 toe.`);
+    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
     const { data, error } = await db().from("verzonden_berichten").insert({
       template_id: t.id, titel: t.naam, soort: t.soort, kanaal, inhoud, reacties: t.reacties, door,
     }).select("id").single();
@@ -142,6 +151,7 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     if (inhoud.length > MAX_STEMBERICHT) {
       return fout(`Het bericht wordt ${inhoud.length} tekens. Houd het onder ${MAX_STEMBERICHT}, dan past de uitslag er later nog onder.`);
     }
+    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
     if (fd.get("bewaren")) await bewaarOpties(opties);
     const { data, error } = await db().from("verzonden_berichten").insert({
       titel: `Stemevent: ${opties.map((o) => o.naam).join(", ")}`.slice(0, 120), soort: "poll", kanaal, inhoud,

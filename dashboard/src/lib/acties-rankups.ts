@@ -3,7 +3,8 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import * as data from "@/lib/data";
 import { teHogeRank } from "@/lib/domein/ranks";
-import { vandaagLokaal } from "@/lib/domein/tijd";
+import { ruimNaVerlaging } from "@/lib/rank-verlagen";
+import { dagenTussen, vandaagLokaal } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 /** Vinkt een of meer rank-ups af (in-game gegeven). De bot zet ✅ onder een dagbericht in Discord
@@ -54,16 +55,7 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
       .update({ current_rank: teHoog.hoort, skip_auto_rank_until_eligible: false })
       .eq("id", id).eq("current_rank", lid.current_rank!).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
-    // De bot meldt elke rank-up maar één keer. Haal de meldingen boven de nieuwe rank weg, anders krijgt
-    // dit lid die ranks later nooit meer (en blijft een open rank-up in de lijst staan).
-    const nieuw = tiers.find((t) => t.name === teHoog.hoort)!;
-    const hoger = tiers.filter((t) => t.sort_order > nieuw.sort_order).map((t) => `rank_up:${id}:${t.name}`);
-    if (hoger.length) await schrijf(db().from("announcements_log").delete().in("dedupe_key", hoger));
-    // Nooit een felicitatie-DM om een verlaging, ook niet via een eerder afgevinkte rank-up naar deze rank.
-    await schrijf(db().from("announcements_log").upsert(
-      { kind: "dm", dedupe_key: `dm:rank:${id}:${teHoog.hoort}`, member_id: id, posted: false },
-      { onConflict: "dedupe_key", ignoreDuplicates: true },
-    ));
+    await ruimNaVerlaging(id, tiers, teHoog.hoort, dagenTussen(lid.joined_clan_at!.slice(0, 10), vandaagLokaal()));
     await schrijf(db().from("rank_history").insert({
       member_id: id, from_rank: lid.current_rank, to_rank: teHoog.hoort, source: `staff:dashboard:${door}`,
     }));
@@ -74,4 +66,24 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
       { actie: "lid.bijwerken", details: { member_id: id, current_rank: { van: lid.current_rank, naar: teHoog.hoort } } });
     return ok("Verlaagd. De bot zet de Discord-rol binnen een minuut om.");
   });
+}
+
+/** Meerdere te hoge ranks tegelijk: vastzetten of als verlaagd vastleggen. Elke keuze is "lid_id|rank". */
+export async function teHogeRanks(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const vast = tekst(fd, "besluit") === "vast";
+  const keuzes = [...new Set(fd.getAll("lid").map(String))].map((k) => k.split("|")).filter((d) => d.length === 2).slice(0, 100);
+  if (!keuzes.length) return fout("Vink eerst minstens één lid aan.");
+  let gelukt = 0;
+  const mislukt: string[] = [];
+  for (const [id, rank] of keuzes) {
+    const een = new FormData();
+    een.set("id", id);
+    een.set("rank", rank);
+    // Dezelfde controles en hetzelfde logboek als per lid.
+    const res = await (vast ? rankKloptZo : rankVerlaagd)(null, een);
+    if (res?.ok) gelukt++;
+    else if (res) mislukt.push(res.bericht);
+  }
+  const klaar = `${gelukt} ${gelukt === 1 ? "lid" : "leden"} ${vast ? "vastgezet" : "verlaagd"}.`;
+  return mislukt.length ? fout(`${klaar} ${mislukt.length} niet gelukt: ${mislukt[0]}`) : ok(klaar);
 }

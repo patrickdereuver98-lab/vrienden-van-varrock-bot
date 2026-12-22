@@ -79,7 +79,7 @@ describe("ranks", () => {
   ];
   const lid = { status: "actief", current_rank: "Protector", joined_clan_at: "2026-12-01", manual_override: false };
   it("bepaalt de volgende rank-up", () => {
-    expect(volgendeRankup(lid, tiers)).toEqual({ rank: "Bulwark", datum: "2026-12-31" });
+    expect(volgendeRankup(lid, tiers, "2026-12-05")).toEqual({ rank: "Bulwark", datum: "2026-12-31" });
     expect(volgendeRankup({ ...lid, manual_override: true }, tiers)).toBeNull();
     expect(volgendeRankup({ ...lid, current_rank: "Templar" }, tiers)).toBeNull();
     expect(volgendeRankup({ ...lid, joined_clan_at: null }, tiers)).toBeNull();

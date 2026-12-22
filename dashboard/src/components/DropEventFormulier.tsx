@@ -4,7 +4,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schakelaar } from "@/components/ui";
-import { maakDropEvent } from "@/lib/acties-drop";
+import { bewerkDrop, maakDropEvent } from "@/lib/acties-drop";
 import type { EventTemplate } from "@/lib/data";
 import { PLACEHOLDERS, gpTekst, regelsUit } from "@/lib/domein/drop";
 import { plusDagen, utcNaarLokaalVeld, vandaagLokaal } from "@/lib/domein/tijd";
@@ -18,20 +18,31 @@ function eerstvolgende(uurMinuut: string | null, standaard: string): string {
   return kandidaat > nu ? kandidaat : `${plusDagen(vandaag, 1)}T${tijd}`;
 }
 
+type Periode = { start: string; eind: string };
+
+/** Start en einde uit de template: eerstvolgende starttijd, einde dezelfde dag of de dag erna. */
+export function templatePeriode(t: EventTemplate | null): Periode {
+  const start = eerstvolgende(t?.start_tijd ?? null, "20:30");
+  const eindTijd = /^\d{2}:\d{2}$/.test(t?.eind_tijd ?? "") ? t!.eind_tijd! : "21:30";
+  return { start, eind: `${eindTijd > start.slice(11) ? start.slice(0, 10) : plusDagen(start.slice(0, 10), 1)}T${eindTijd}` };
+}
+
 /**
  * Drop-event plannen (bv. Barrows). Kies bovenin een template; alle velden blijven aan te passen.
  * De bot plaatst op de starttijd het startbericht en het eisenbericht met de live stand.
  */
-export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis }: {
+export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis, titel, onTitel, periode, onPeriode, bewerk }: {
   serverEmojis: string[];
   templates: EventTemplate[]; gekozen: EventTemplate | null; basisHref: string;
+  /** Bij nieuw: wat al op de pagina is ingevuld; null = neem de template. */
+  titel?: string | null; onTitel?: (titel: string) => void;
+  periode?: Periode | null; onPeriode?: (periode: Periode) => void;
+  /** Bestaand drop-event aanpassen; `gekozen` bevat dan de huidige waarden. */
+  bewerk?: { id: string; actief: boolean };
 }) {
   const t = gekozen;
   const regels = regelsUit(t?.regels);
-  const start = eerstvolgende(t?.start_tijd ?? null, "20:30");
-  const eindTijd = /^\d{2}:\d{2}$/.test(t?.eind_tijd ?? "") ? t!.eind_tijd! : "21:30";
-  // Eind op dezelfde dag als de start, of de dag erna als de eindtijd "vóór" de starttijd ligt.
-  const eind = `${eindTijd > start.slice(11) ? start.slice(0, 10) : plusDagen(start.slice(0, 10), 1)}T${eindTijd}`;
+  const tijden = periode ?? templatePeriode(t);
   const sleutel = t?.id ?? "leeg";
   return (
     <div className="space-y-4">
@@ -50,12 +61,23 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           </Link>
         </nav>
       )}
-      <ActieFormulier key={sleutel} actie={maakDropEvent} className="space-y-4">
+      <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent} className="space-y-4" bewaak={!!bewerk}>
+        {bewerk && <input type="hidden" name="id" value={bewerk.id} />}
         <div>
-          <label className="label" htmlFor="titel">Titel</label>
-          <input id="titel" name="titel" required maxLength={90} defaultValue={t?.titel ?? ""} placeholder="bv. Barrows-event" className="veld" />
+          <label className="label" htmlFor="drop-titel">Titel</label>
+          <input id="drop-titel" name="titel" required maxLength={90} placeholder="bv. Barrows-event" className="veld"
+            {...(onTitel ? { value: titel ?? t?.titel ?? "", onChange: (e) => onTitel(e.target.value) } : { defaultValue: t?.titel ?? "" })} />
         </div>
-        <PeriodeVelden start={start} eind={eind} duren={DUUR_DROP} />
+        {bewerk?.actief ? (
+          <div>
+            <input type="hidden" name="start" value={tijden.start} />
+            <label className="label" htmlFor="drop-eind">Einde (NL-tijd)</label>
+            <input id="drop-eind" name="eind" type="datetime-local" required defaultValue={tijden.eind} className="veld" />
+          </div>
+        ) : (
+          <PeriodeVelden gestuurd={!!onPeriode} start={tijden.start} eind={tijden.eind} duren={DUUR_DROP} idVoorvoegsel="drop-"
+            onWissel={onPeriode && ((start, eind) => onPeriode({ start, eind }))} />
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="pot">Prijzenpot</label>
@@ -82,7 +104,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         </div>
         <div>
           <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
-          <input id="kanaal" name="kanaal" required inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? ""} className="veld" />
+          <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? ""} className="veld" />
           <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
         </div>
         <div>
@@ -105,14 +127,22 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
             uitleg="Klopt alles op de screenshot, dan telt hij meteen. Uit = staff keurt alles zelf goed." />
           <Schakelaar naam="tijd_controleren" label="Datum en tijd controleren" aan={regels.tijd_controleren}
             uitleg="Alleen uitzetten voor een test met oude screenshots." />
-          <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
-            uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />
+          {!bewerk && (
+            <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
+              uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />
+          )}
         </div>
-        <div>
+        {!bewerk && <div>
           <label className="label" htmlFor="template_naam">Naam van de template</label>
           <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
-        </div>
-        <Knop>Drop-event plannen</Knop>
+        </div>}
+        {bewerk ? <Knop>Opslaan</Knop> : (
+          <Knop bevestig={{
+            vraag: "Drop-event plannen?",
+            uitleg: "Op de starttijd plaatst de bot het startbericht met het wachtwoord en het eisenbericht.",
+            ja: "Plannen", nee: "Nog niet",
+          }}>Drop-event plannen</Knop>
+        )}
       </ActieFormulier>
     </div>
   );

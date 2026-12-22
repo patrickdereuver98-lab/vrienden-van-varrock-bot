@@ -15,7 +15,7 @@ export function TemplateEditor({ template, serverEmojis }: { template?: Template
   const vars = variabelen(inhoud);
 
   return (
-    <ActieFormulier actie={slaTemplateOp} className="flex flex-col gap-4">
+    <ActieFormulier actie={slaTemplateOp} className="flex flex-col gap-4" bewaak>
       {template && <input type="hidden" name="id" value={template.id} />}
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <div>

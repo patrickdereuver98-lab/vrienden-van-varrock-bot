@@ -105,6 +105,11 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         {stemmen && <p className="mt-1 text-hulp text-tekst-3">De bot zet per keuze een reactie onder het bericht. Klik op een emoji hierboven om een andere te kiezen.</p>}
       </fieldset>
 
+      {/* Ingeklapt: meestal zijn soort en onderwerp genoeg. Open als er al iets is ingevuld. */}
+      <details open={[begin.wanneer, begin.einde, begin.world, begin.locatie, begin.prijzen, begin.wens].some(Boolean) || undefined}
+        className="rounded-lg border border-paneel-rand px-3 py-1">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer details: datum, world, plek, prijzen en wensen</summary>
+        <div className="flex flex-col gap-5 pb-3 pt-2">
       <div className="grid gap-3 sm:grid-cols-2">
         <DatumTijdVeld id={`${id}-wanneer`} name="wanneer" label="Start (optioneel)" defaultValue={begin.wanneer} />
         <DatumTijdVeld id={`${id}-einde`} name="einde" label="Einde (optioneel)" defaultValue={begin.einde} />
@@ -126,6 +131,8 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         <textarea id={`${id}-wens`} name="wens" rows={3} maxLength={600} className="veld" defaultValue={begin.wens}
           placeholder="bv. grappig van toon, neem een stamina potion mee, beginners zijn welkom" />
       </div>
+        </div>
+      </details>
       <div>
         <Knop><Sparkles aria-hidden className="size-4" /> Laat Gemini schrijven</Knop>
         <p className="mt-2 text-hulp text-tekst-3">Er gaat nog niets naar Discord. Je krijgt eerst een concept dat je kunt aanpassen.</p>

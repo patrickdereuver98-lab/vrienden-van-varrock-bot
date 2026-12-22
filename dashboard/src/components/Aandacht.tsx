@@ -28,7 +28,7 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
             <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full sm:mt-0 ${STIP[p.ernst]}`} />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-tekst sm:truncate">{p.titel}</div>
-              {p.uitleg && <div className="text-hulp text-tekst-2 sm:sr-only">{p.uitleg}</div>}
+              {p.uitleg && <div className="text-hulp text-tekst-2 sm:truncate">{p.uitleg}</div>}
             </div>
           </div>
           {p.actie && (

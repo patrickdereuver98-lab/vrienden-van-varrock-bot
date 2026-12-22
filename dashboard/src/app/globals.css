@@ -194,4 +194,10 @@ body {
   .tabel-stapel td[data-label=""]::before { content: none; }
   .tabel-stapel td[data-label=""] { justify-content: flex-end; }
   .tabel-stapel td:first-child { font-size: 0.95rem; }
+  .tabel-compact tr { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+  .tabel-compact td { display: none; }
+  .tabel-compact td:first-child { display: block; flex: 1; min-width: 0; text-align: left; }
+  .tabel-compact td[data-label="Rank"], .tabel-compact td[data-label="Dagen"] { display: block; flex-shrink: 0; }
+  .tabel-compact td::before { content: none; }
+  .tabel-compact td[data-label="Dagen"]::after { content: " d"; }
 }

@@ -60,6 +60,7 @@ export function looptEnKomt<E extends EventTijden>(events: E[], nu: Date = new D
 
 /** Waar een event om draait: de boss of skill, of de soort als er geen metric is. */
 export function doelVan(e: { type: string; metric: string }): string {
+  if (e.type === "BINGO") return "Bingo";
   return e.type === "DROP" || !e.metric ? SOORT_LABELS[e.type] ?? e.type : metricLabel(e.metric);
 }
 
@@ -78,7 +79,7 @@ export function prijzenUit(waarde: unknown): string[] {
 
 /** SOTW telt XP, BOTW telt kc, een drop-event telt items; bij een los event bepaalt de metric het. */
 export function eenheid(type: string, metric = ""): string {
-  return type === "BOTW" || (type === "LOS" && BOSSES.includes(metric)) ? "kc" : type === "DROP" ? "items" : "XP";
+  return type === "BINGO" ? "vakjes" : type === "BOTW" || (type === "LOS" && BOSSES.includes(metric)) ? "kc" : type === "DROP" ? "items" : "XP";
 }
 
 export type LiveRegel = { positie: number; rsn: string; gained: number };

@@ -153,9 +153,12 @@ def rank_up_dedupe_sleutel(member_id: str, naar_rank: str) -> str:
     return f"rank_up:{member_id}:{naar_rank}"
 
 
-def volgende_rankup(lid: LidRankInvoer, tiers: list[RankTier]) -> tuple[RankTier, date] | None:
+def volgende_rankup(lid: LidRankInvoer, tiers: list[RankTier],
+                    vandaag: date | None = None) -> tuple[RankTier, date] | None:
     """Volgende automatische rank van een lid en de datum waarop die verdiend is.
 
+    Met `vandaag`: heeft iemand al genoeg dagen voor een nog hogere rank, dan die (de bot geeft
+    meteen de hoogste verdiende rank, zie `beoordeel_lid`).
     Geeft None voor leden die de bot niet automatisch promoveert (vertrokken,
     handmatig vastgezet, onbekende join-datum, eind- of speciale rank, top van de ladder).
     """
@@ -164,6 +167,10 @@ def volgende_rankup(lid: LidRankInvoer, tiers: list[RankTier]) -> tuple[RankTier
     volgende, dagen = volgende_rank(lid.current_rank, tiers)
     if volgende is None or dagen is None:
         return None
+    if vandaag is not None:
+        verdiend = verdiende_rank(dagen_in_clan(lid.joined_clan_at, vandaag) or 0, tiers)
+        if verdiend is not None and verdiend.sort_order > volgende.sort_order and verdiend.min_days is not None:
+            volgende, dagen = verdiend, verdiend.min_days
     return volgende, lid.joined_clan_at + timedelta(days=dagen)
 
 
@@ -190,7 +197,7 @@ def komende_rankups(leden: list[tuple[str, LidRankInvoer]], tiers: list[RankTier
             continue
         if rank and not (lid.current_rank or "").lower().startswith(rank.lower()):
             continue
-        res = volgende_rankup(lid, tiers)
+        res = volgende_rankup(lid, tiers, vandaag)
         if res is None or lid.joined_clan_at is None:
             continue
         volgende, datum = res

@@ -10,7 +10,7 @@ type Keuze = { href: string; label: string; uitleg: string; icoon: LucideIcon };
 export const NIEUW: Keuze[] = [
   { href: "/events/nieuw", label: "Event", uitleg: "Los, BOTW, SOTW, drops of bingo", icoon: CalendarPlus },
   { href: "/berichten", label: "Bericht", uitleg: "Gemini schrijft, jij past aan", icoon: Megaphone },
-  { href: "/berichten?stemmen=ja", label: "Poll", uitleg: "Leden laten kiezen", icoon: Vote },
+  { href: "/events/nieuw?soort=STEM", label: "Stemming", uitleg: "Leden laten kiezen", icoon: Vote },
 ];
 
 /** Knop "Nieuw" met een keuzelijst. `compact` = alleen een plusje (kopbalk op een telefoon). */

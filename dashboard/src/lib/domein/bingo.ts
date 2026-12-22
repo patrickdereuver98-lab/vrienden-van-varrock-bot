@@ -1,5 +1,8 @@
 // PvM-bingo (gelijk aan src/services/bingo_engine.py in de bot): puur rekenwerk, getest.
 
+import { normaliseerRsn } from "./osrs";
+import { lokaalNaarUtc } from "./tijd";
+
 export const MIN_GROOTTE = 3;
 export const MAX_GROOTTE = 7;
 
@@ -12,6 +15,10 @@ export type Bingo = {
   voorstel: string | null;
   /** Maakt de bot bij de start eigen Discord-kanalen per team? */
   team_kanalen: boolean;
+  /** Geplande start (alleen informatie) en einde (de bot stopt de bingo dan zelf). */
+  start_op?: string | null; eind_op?: string | null;
+  /** Prijs per plek (1e, 2e, …) en de teams die hun prijs al kregen. */
+  prijzen?: string[] | null; prijzen_uitgekeerd?: string[] | null;
   gestart_op?: string | null; geeindigd_op?: string | null; uitslag?: UitslagRij[] | null;
 };
 /** Bevroren eindstand die de bot vastlegt als een bingo afloopt (`bingos.uitslag`). */
@@ -212,11 +219,16 @@ export function ranglijst(grootte: number, teams: BingoTeam[], vakjes: BingoVakj
 }
 
 /** Wat kan er nog mis voordat de bingo start? Lege lijst = klaar. */
-export function startProblemen(bingo: Pick<Bingo, "grootte">, vakjes: unknown[], teams: unknown[]): string[] {
+export function startProblemen(bingo: Pick<Bingo, "grootte" | "eind_op">, vakjes: unknown[],
+  teams: Pick<BingoTeam, "naam" | "leden" | "rol_id">[], nu: Date = new Date()): string[] {
   const p: string[] = [];
   const nodig = bingo.grootte * bingo.grootte;
   if (vakjes.length !== nodig) p.push(`De kaart heeft ${vakjes.length} van de ${nodig} tegels.`);
   if (!teams.length) p.push("Er is nog geen team.");
+  else if (!heleClan(teams)) {
+    for (const t of teams) if (!t.leden.length && !t.rol_id) p.push(`${t.naam} heeft nog geen leden.`);
+  }
+  if (bingo.eind_op && new Date(bingo.eind_op) <= nu) p.push("De einddatum is al voorbij.");
   return p;
 }
 
@@ -256,7 +268,7 @@ export function opzetStappen(bingo: Pick<Bingo, "grootte" | "status" | "team_kan
   const leden = teams.reduce((s, t) => s + t.leden.length, 0);
   const kanalen = samen ? "Niet nodig" : teams.length && teams.every(kanalenCompleet) ? "Staan klaar"
     : !bingo.team_kanalen ? "Uit" : bingo.status === "concept" ? "Komen bij de start" : "Nog niet gemaakt";
-  return [
+  const stappen: Stap[] = [
     { sleutel: "kaart", label: "Kaart", klaar: true, uitleg: `${bingo.grootte} × ${bingo.grootte}` },
     { sleutel: "items", label: "Items", klaar: vakjes.length === nodig, uitleg: `${vakjes.length} van ${nodig} tegels` },
     { sleutel: "teams", label: "Teams", klaar: samen || (teams.length > 0 && !leeg),
@@ -266,9 +278,43 @@ export function opzetStappen(bingo: Pick<Bingo, "grootte" | "status" | "team_kan
     { sleutel: "starten", label: bingo.status === "concept" ? "Starten" : "Regels", klaar: bingo.status !== "concept",
       uitleg: bingo.status === "concept" ? "Controleren en starten" : "Herkenning" },
   ];
+  // Tijdens de opzet krijgt een stap pas een vinkje als alles ervóór ook klaar is.
+  if (bingo.status !== "concept") return stappen;
+  return stappen.map((s, i) => ({ ...s, klaar: stappen.slice(0, i + 1).every((x) => x.klaar) }));
+}
+
+/** Plekken van tegels waarvan de gevraagde items veranderen (titel of volgorde telt niet). */
+export function gewijzigdeTegels(oud: Pick<BingoVakje, "positie" | "naam" | "aliassen" | "eis">[], nieuw: VakjeInvoer[]): number[] {
+  const sleutel = (v: Pick<BingoVakje, "naam" | "aliassen" | "eis">) =>
+    vereist(v).sets.map((s) => s.map((o) => o.map((i) => normaliseer(i.naam)).sort().join("/")).sort().join("+")).sort().join(";");
+  return oud.filter((v) => nieuw[v.positie] && sleutel(v) !== sleutel(nieuw[v.positie])).map((v) => v.positie);
 }
 
 /** Waar je verdergaat: de eerste stap die nog niet klaar is. */
 export function volgendeStap(stappen: Stap[]): StapSleutel {
   return stappen.find((s) => !s.klaar)?.sleutel ?? "starten";
+}
+
+export type Planning = { start_op: string | null; eind_op: string | null };
+
+/** Optionele start en einde uit twee datumvelden (Nederlandse tijd). Geeft de melding als het niet klopt. */
+export function leesPlanning(start: string, eind: string, { moetToekomst }: { moetToekomst: boolean },
+  nu: Date = new Date()): { planning: Planning } | { veld: "start_op" | "eind_op"; fout: string } {
+  const lees = (w: string) => (w.trim() ? lokaalNaarUtc(w) : null);
+  let van: Date | null, tot: Date | null;
+  try { van = lees(start); } catch { return { veld: "start_op", fout: "Die startdatum klopt niet." }; }
+  try { tot = lees(eind); } catch { return { veld: "eind_op", fout: "Die einddatum klopt niet." }; }
+  if (van && tot && tot <= van) return { veld: "eind_op", fout: "Het einde moet na de start liggen." };
+  if (tot && moetToekomst && tot <= nu) return { veld: "eind_op", fout: "Dat einde is al voorbij. Kies een later moment." };
+  return { planning: { start_op: van?.toISOString() ?? null, eind_op: tot?.toISOString() ?? null } };
+}
+
+/** Prijsregels per plek voor een afgelopen bingo, in de vorm van event_winners. */
+export function bingoWinnaars(bingo: Pick<Bingo, "id" | "titel" | "uitslag" | "prijzen" | "prijzen_uitgekeerd" | "geeindigd_op" | "created_at">) {
+  return (bingo.uitslag ?? []).filter((r) => r.plek <= Math.max(3, bingo.prijzen?.length ?? 0) && r.vakjes > 0).map((r) => ({
+    event_type: "BINGO", event_titel: bingo.titel, metric: "", geeindigd_op: bingo.geeindigd_op ?? bingo.created_at,
+    positie: r.plek, rsn: r.team, gained: r.vakjes, event_id: `bingo:${bingo.id}`,
+    prijs: bingo.prijzen?.[r.plek - 1] || null,
+    prijs_uitgekeerd: (bingo.prijzen_uitgekeerd ?? []).includes(normaliseerRsn(r.team)),
+  }));
 }
