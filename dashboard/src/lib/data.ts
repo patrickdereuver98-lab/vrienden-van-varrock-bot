@@ -687,9 +687,11 @@ export async function menuTellers(admin: boolean): Promise<Record<Teller, number
 export async function laatsteBesluit(door: string): Promise<{ naam: string; goed: boolean; href: string } | null> {
   const sinds = new Date(Date.now() - 10 * 60_000).toISOString();
   const [bingo, drop] = await Promise.all([
-    db().from("bingo_inzendingen").select("id,bingo_id,naam,status,beoordeeld_op").eq("beoordeeld_door", door)
+    db().from("bingo_inzendingen").select("id,bingo_id,naam,status,beoordeeld_op,bingos!inner(status)").eq("beoordeeld_door", door)
+      .eq("bingos.status", "actief")
       .eq("bron", "discord").gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
-    db().from("event_inzendingen").select("id,event_id,rsn,naam,status,beoordeeld_op").eq("beoordeeld_door", door)
+    db().from("event_inzendingen").select("id,event_id,rsn,naam,status,beoordeeld_op,events!inner(status)").eq("beoordeeld_door", door)
+      .neq("events.status", "afgelopen")
       .gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
   ]);
   type Rij = { id: string; bingo_id?: string; event_id?: string; naam?: string | null; rsn?: string | null; status: string; beoordeeld_op: string };

@@ -4,7 +4,7 @@ import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@
 import * as data from "@/lib/data";
 import { teHogeRank } from "@/lib/domein/ranks";
 import { ruimNaVerlaging } from "@/lib/rank-verlagen";
-import { vandaagLokaal } from "@/lib/domein/tijd";
+import { dagenTussen, vandaagLokaal } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 /** Vinkt een of meer rank-ups af (in-game gegeven). De bot zet ✅ onder een dagbericht in Discord
@@ -55,7 +55,7 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
       .update({ current_rank: teHoog.hoort, skip_auto_rank_until_eligible: false })
       .eq("id", id).eq("current_rank", lid.current_rank!).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
-    await ruimNaVerlaging(id, tiers, teHoog.hoort);
+    await ruimNaVerlaging(id, tiers, teHoog.hoort, dagenTussen(lid.joined_clan_at!.slice(0, 10), vandaagLokaal()));
     await schrijf(db().from("rank_history").insert({
       member_id: id, from_rank: lid.current_rank, to_rank: teHoog.hoort, source: `staff:dashboard:${door}`,
     }));

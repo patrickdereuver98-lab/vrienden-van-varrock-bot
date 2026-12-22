@@ -35,13 +35,16 @@ export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[], vandaag: str
 }
 
 /**
- * De "al gemeld"-sleutels van alle ranks boven `nieuw`. De bot meldt elke rank-up maar één keer; na een
- * verlaging moeten die weg, anders krijgt het lid die ranks nooit meer.
+ * Wat er na een verlaging met de "al gemeld"-regels boven de nieuwe rank moet. De bot meldt elke rank-up
+ * maar één keer. Ranks waar het lid de dagen nog niet voor heeft: wissen, anders krijgt het die nooit meer.
+ * Ranks waar de dagen al wel genoeg voor zijn: bezet houden, anders zet de bot de verlaging meteen terug.
  */
-export function hogereMeldingSleutels(lidId: string, tiers: RankTier[], nieuw: string): string[] {
+export function naVerlaging(lidId: string, tiers: RankTier[], nieuw: string, dagen: number | null) {
   const doel = tiers.find((t) => t.name === nieuw);
-  if (!doel) return [];
-  return tiers.filter((t) => t.sort_order > doel.sort_order).map((t) => `rank_up:${lidId}:${t.name}`);
+  const hoger = doel ? tiers.filter((t) => t.sort_order > doel.sort_order) : [];
+  const verdiend = (t: RankTier) => t.is_auto && t.min_days !== null && dagen !== null && t.min_days <= dagen;
+  const sleutel = (t: RankTier) => `rank_up:${lidId}:${t.name}`;
+  return { wissen: hoger.filter((t) => !verdiend(t)).map(sleutel), bezet: hoger.filter(verdiend).map(sleutel) };
 }
 
 export type TeHogeRank = {

@@ -13,7 +13,7 @@ import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
 import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
-import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { dagenTussen, lokaalNaarUtc, vandaagLokaal } from "@/lib/domein/tijd";
 import { controleerServer } from "@/lib/domein/uitnodiging";
 import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { vereisAdmin } from "@/lib/auth";
@@ -206,6 +206,7 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     const vastzetten = fd.get("manual_override") === "on";
     const niveau = tekst(fd, "niveau_override");
     if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
+    let blijftLager = false;
     await schrijf(db().from("members").update({
       joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
       ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
@@ -225,7 +226,10 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       const tiers = await rankTiers();
       const volgorde = (naam: string | null) => tiers.find((t) => t.name === naam)?.sort_order;
       const [oud, nieuw] = [volgorde(huidig.current_rank), volgorde(rank)];
-      if (oud !== undefined && nieuw !== undefined && nieuw < oud) await ruimNaVerlaging(id, tiers, rank);
+      if (oud !== undefined && nieuw !== undefined && nieuw < oud) {
+        const dagen = joined ? dagenTussen(joined, vandaagLokaal()) : null;
+        blijftLager = await ruimNaVerlaging(id, tiers, rank, dagen) && !vastzetten;
+      }
       // De bot zet binnen een minuut ook de Discord-rol om.
       await schrijf(db().from("bot_opdrachten").insert({
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
@@ -238,7 +242,9 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     await log(`Lid ${tekst(fd, "rsn") || id} bijgewerkt: ${wijzigingTekst(veranderd, LID_VELDEN) || "niets veranderd"}`, door, "info",
       { actie: "lid.bijwerken", details: { member_id: id, ...veranderd } });
     return ok(rank !== huidig.current_rank
-      ? "Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ken de rank ook in-game toe."
+      ? `Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ${blijftLager
+        ? "pas de rank ook in-game aan. De dagen zijn genoeg voor een hogere rank, maar de bot zet die niet vanzelf terug."
+        : "ken de rank ook in-game toe."}`
       : "Lid opgeslagen.");
   });
 }

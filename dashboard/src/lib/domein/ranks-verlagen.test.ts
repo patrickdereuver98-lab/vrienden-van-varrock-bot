@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hogereMeldingSleutels, volgendeRankup, type RankTier } from "./ranks";
+import { naVerlaging, volgendeRankup, type RankTier } from "./ranks";
 
 const tier = (name: string, sort_order: number, min_days: number | null): RankTier =>
   ({ name, sort_order, min_days, is_auto: min_days !== null, is_endpoint: min_days === null, discord_role_id: null });
@@ -13,9 +13,11 @@ describe("rank-up na een achterstand", () => {
   });
 });
 
-describe("meldingen wissen na een verlaging", () => {
-  it("neemt alleen de ranks boven de nieuwe", () => {
-    expect(hogereMeldingSleutels("x", tiers, "Bulwark")).toEqual(["rank_up:x:Justiciar", "rank_up:x:Captain"]);
-    expect(hogereMeldingSleutels("x", tiers, "onbekend")).toEqual([]);
+describe("meldingen na een verlaging", () => {
+  it("wist wat nog niet verdiend is en houdt verdiende ranks bezet", () => {
+    expect(naVerlaging("x", tiers, "Protector", 40)).toEqual({
+      wissen: ["rank_up:x:Justiciar", "rank_up:x:Captain"], bezet: ["rank_up:x:Bulwark"],
+    });
+    expect(naVerlaging("x", tiers, "onbekend", 40)).toEqual({ wissen: [], bezet: [] });
   });
 });

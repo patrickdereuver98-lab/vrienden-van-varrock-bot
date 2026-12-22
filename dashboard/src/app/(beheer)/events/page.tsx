@@ -72,7 +72,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         : weg ? "geannuleerd"
           : status === "annuleren" ? "wordt geannuleerd"
             : concept ? "AI-bericht wacht op je"
-        : klaar ? prijzenOpen ? `${prijzenOpen} prijs${prijzenOpen === 1 ? "" : "en"} nog uitkeren`
+        : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren`
           : winnaar ? `${winnaar.rsn} won` : undefined
           : status === "uitslag" ? "wacht op de uitslag"
             : status === "gepland" ? (e.announce_message_id ? "aangekondigd" : "nog niet aangekondigd")

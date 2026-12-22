@@ -61,7 +61,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
           <button type="button" autoFocus className="knop-secundair" onClick={() => dialoog.current?.close()}>
             {bevestig.nee ?? "Niet doen"}
           </button>
-          <button type="submit" name={naam} value={waarde} className={variant === "primair" ? "knop-primair" : "knop-gevaar-vol"}>
+          <button type="submit" name={naam} value={waarde} disabled={pending || uit} className={variant === "primair" ? "knop-primair" : "knop-gevaar-vol"}>
             {bevestig.ja}
           </button>
         </div>

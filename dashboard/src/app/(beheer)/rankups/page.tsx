@@ -91,8 +91,9 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
       {weergave === "te-hoog" && (
           <Kaart titel={`Rank te hoog (${teHoog.length})`} lijst
             uitleg="Te weinig dagen voor de rank. De bot verlaagt nooit zelf: verlaag in-game en klik Verlaagd, of zet de rank vast als het bewust zo is.">
-            {teHoog.length > 1 && (
-              <ActieFormulier id="te-hoog-bulk" actie={teHogeRanks} className="flex flex-wrap items-center gap-2 border-b border-paneel-rand px-5 py-3">
+            {/* Het formulier blijft staan, anders verdwijnt de uitkomst zodra er één regel overblijft. */}
+            <ActieFormulier id="te-hoog-bulk" actie={teHogeRanks} className="px-5 [&>p]:pb-3">
+              <div className={teHoog.length > 1 ? "-mx-5 flex flex-wrap items-center gap-2 border-b border-paneel-rand px-5 py-3" : "hidden"}>
                 <SelecteerAlles naam="lid" />
                 <span className="ml-auto flex flex-wrap gap-2">
                   <Knop klein naam="besluit" waarde="vast" variant="ghost" bevestig={{
@@ -104,8 +105,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                     ja: "Verlaagd", nee: "Niet doen",
                   }}>Verlaagd</Knop>
                 </span>
-              </ActieFormulier>
-            )}
+              </div>
+            </ActieFormulier>
             {teHoog.length ? (
               <ul className="divide-y divide-paneel-rand">
                 {teHoog.map((r) => {

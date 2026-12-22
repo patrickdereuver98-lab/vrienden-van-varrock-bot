@@ -98,12 +98,14 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   };
   const toon = Math.min(MAX_RIJEN, Math.max(PER_KEER, Math.trunc(Number(p.aantal) || PER_KEER)));
   const gesorteerd = sorteerOp(gefilterd, sorteerWaarde[sortering.sleutel], sortering.aflopend);
-  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "lid" && k !== "tab" && k !== "aantal" && v)) as Record<string, string>;
+  const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "lid" && k !== "tab" && v)) as Record<string, string>;
+  // Filteren of sorteren begint weer bovenaan; een ledenkaart openen houdt de lengte van de lijst.
+  const zonderAantal = Object.fromEntries(Object.entries(filterParams).filter(([k]) => k !== "aantal"));
   const tabParams: Record<string, string> = tab === "leden" ? {} : { tab };
   const kaartHref = (id: string) => `/leden?${new URLSearchParams({ ...tabParams, ...filterParams, lid: id })}`;
   const sluitHref = `/leden${Object.keys({ ...tabParams, ...filterParams }).length ? `?${new URLSearchParams({ ...tabParams, ...filterParams })}` : ""}`;
   const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => [kop, {
-    href: `/leden?${new URLSearchParams({ ...filterParams, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
+    href: `/leden?${new URLSearchParams({ ...zonderAantal, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
     actief: sortering.sleutel === k.sleutel ? (sortering.aflopend ? "aflopend" : "oplopend") : null,
   } as const]));
 
@@ -142,7 +144,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (<>
 
-      <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
+      <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={zonderAantal} aantal={gefilterd.length}
         totaal={leden.length} eenheid="leden" filters={[
           { naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) },
           { naam: "rank", label: "Rank", opties: tiers.map((t) => ({ waarde: t.name, label: t.name })) },
