@@ -51,6 +51,7 @@ from src.services.ge_prijzen import haal_waarden
 from src.services.instellingen import Instellingen
 from src.services.osrs import normaliseer_rsn
 from src.services.teksten import vul_in
+from src.services.wiki_iconen import WikiIconen
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
 class DropEvents(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
-        self.service = DropEventService(bot.repo, bot.gemini)
+        self.service = DropEventService(bot.repo, bot.gemini, WikiIconen(bot.config.wom_user_agent))
         self._slot = asyncio.Lock()
         self._stand_slot = asyncio.Lock()  # ronde en screenshot niet tegelijk een standbericht laten plaatsen
         self._sleutels: dict[str, str] = {}  # event-ID → laatst getoonde stand (alleen bewerken bij verandering)

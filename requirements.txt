@@ -7,3 +7,5 @@ python-dotenv>=1.0
 openpyxl>=3.1
 tzdata>=2024.1
 Pillow>=10.1
+numpy>=1.26
+opencv-python-headless>=5.1,<5.2  # drempels in icoon_herkenning zijn hierop gemeten

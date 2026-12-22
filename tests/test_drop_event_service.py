@@ -126,3 +126,51 @@ def test_fout_tijdens_verwerken_laat_niets_op_nieuw_staan():
     with contextlib.suppress(RuntimeError):
         verwerk(DropEventService(repo, KapotteGemini()))
     assert repo.rijen[0]["status"] == "twijfel"
+
+
+class NepIconen:
+    def __init__(self, kapot=False):
+        self.kapot, self.keer = kapot, 0
+
+    async def iconen(self, items, bestanden=None):
+        self.keer += 1
+        if self.kapot:
+            raise RuntimeError("wiki weg")
+        return {pos: b"png" for pos in items}
+
+
+GEEN_ITEM = json.dumps({**json.loads(GOED), "items": [], "geen_drop": True})
+
+
+def test_icoon_check_in_schaduwmodus(monkeypatch):
+    from src.services import drop_event_service as mod
+    from src.services.icoon_herkenning import IcoonLezing, IcoonVondst
+
+    gezien = []
+
+    def nep_lees(data, iconen):
+        gezien.append(sorted(iconen))
+        return IcoonLezing(True, 0.99, 1.0, (IcoonVondst("Ahrim's staff", 0.99, 0.6, 500, 273),))
+
+    monkeypatch.setattr(mod, "lees_iconen", nep_lees)
+    repo, iconen = NepRepo(), NepIconen()
+    service = DropEventService(repo, NepGemini(GEEN_ITEM), iconen)
+    u = verwerk(service)
+    verwerk(service, data=b"y")
+    assert u.soort == "twijfel"   # schaduw: telt nog niet mee
+    assert gezien[0] == ["Ahrim's staff", "Dharok's helm"] and iconen.keer == 1   # iconen één keer per event
+    rij = repo.rijen[0]
+    assert rij["ai"]["iconen"]["vondsten"][0]["naam"] == "Ahrim's staff"
+    assert any(c["naam"] == "iconen" and "Ahrim's staff (99%)" in c["tekst"] for c in rij["controles"])
+
+    # aan: nu telt het icoon
+    event = {**EVENT, "id": "e2", "regels": {**EVENT["regels"], "icoon_modus": "aan"}}
+    u = asyncio.run(service.verwerk(event, data=b"z", mime="image/png", discord_id="1", naam="Pietje", channel_id="c",
+                                    message_id="m", geplaatst_op=datetime(2026, 12, 20, 19, 50, tzinfo=UTC)))
+    assert u.soort == "goedgekeurd" and u.besluit.items == (("Ahrim's staff", 1),)
+
+
+def test_icoon_check_kapot_breekt_niets():
+    repo = NepRepo()
+    u = verwerk(DropEventService(repo, NepGemini(GOED), NepIconen(kapot=True)))
+    assert u.soort == "goedgekeurd" and "iconen" not in repo.rijen[0]["ai"]

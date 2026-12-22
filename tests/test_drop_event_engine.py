@@ -1,5 +1,6 @@
 """Drop-events (Barrows): controles, telling, potverdeling en hoofdprijs."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from src.services.drop_event_engine import (
@@ -32,6 +33,7 @@ from src.services.drop_event_engine import (
     uitslag_json,
     verdeel_pot,
 )
+from src.services.icoon_herkenning import IcoonLezing, IcoonVondst
 
 UTC = timezone.utc
 # 20:30-21:30 Nederlandse tijd (winter, UTC+1) = 19:30-20:30 UTC
@@ -355,3 +357,66 @@ def test_kist_zonder_herkend_item_gaat_naar_staff():
     assert beslis(DropLezing(**{**basis, "bron": "anders"}), r, ctx).status == AFGEKEURD
     # kist dicht, maar de chatregel zegt 348k (PvM Woozy, 19-12)
     assert beslis(DropLezing(**{**basis, "bron": "anders"}, kist_waarde=348_662), r, ctx).status == TWIJFEL
+
+
+# ------------------------------------------------------------------ icoon-check
+
+def kist(*vondsten: tuple[str, float], gevonden: bool = True) -> IcoonLezing:
+    return IcoonLezing(gevonden, 1.0 if gevonden else 0.3, 1.0,
+                       tuple(IcoonVondst(n, s, 0.5, 400 + 40 * i, 270) for i, (n, s) in enumerate(vondsten)))
+
+
+AAN = replace(REGELS, icoon_modus="aan")
+
+
+def test_icoon_modus_uit_json():
+    assert regels_uit_json({}).icoon_modus == "schaduw"
+    assert regels_uit_json({"icoon_modus": "aan"}).icoon_modus == "aan"
+    assert regels_uit_json({"icoon_modus": "raar"}).icoon_modus == "schaduw"
+
+
+def test_icoon_vindt_wat_de_ai_miste():
+    """Verac's flail (19-12): Gemini zag niets, het icoon wel."""
+    geen = lezing(items=(), geen_drop=True)
+    b = beslis(geen, AAN, ctx(), kist(("Karil's crossbow", 0.99)))
+    assert b.status == GOEDGEKEURD and b.items == (("Karil's crossbow", 1),)
+    assert "icoon" in b.reden
+    # alleen een hint (rare schaal): staff kijkt, niet afkeuren
+    b = beslis(geen, AAN, ctx(), kist(("Karil's crossbow", 0.75)))
+    assert b.status == TWIJFEL and b.items == () and "lijkt Karil's crossbow" in b.reden
+
+
+def test_icoon_spreekt_ai_tegen_is_twijfel():
+    """Gemini zag Ahrim's staff, in de kist lag Dharok's helm (Woozy, 19-12)."""
+    b = beslis(lezing(items=(("Ahrim's staff", 1),)), AAN, ctx(), kist(("Dharok's helm", 0.997)))
+    assert b.status == TWIJFEL and "maar in de kist ligt Dharok's helm" in b.reden
+
+
+def test_icoon_bevestigt_of_vult_aan():
+    b = beslis(lezing(), AAN, ctx(), kist(("Dharok's helm", 0.99)))
+    assert b.status == GOEDGEKEURD and any(c.tekst.startswith("Iconen bevestigen") for c in b.controles)
+    b = beslis(lezing(), AAN, ctx(), kist(("Dharok's helm", 0.99), ("Ahrim's staff", 0.95)))
+    assert b.status == GOEDGEKEURD and dict(b.items) == {"Dharok's helm": 1, "Ahrim's staff": 1}
+
+
+def test_geen_kist_of_niets_herkend_laat_de_ai_beslissen():
+    assert beslis(lezing(), AAN, ctx(), kist(gevonden=False)).status == GOEDGEKEURD
+    assert beslis(lezing(), AAN, ctx(), kist()).status == GOEDGEKEURD   # bv. drop uit de clanchat
+    assert beslis(lezing(items=(), geen_drop=True, bron="anders"), AAN, ctx(), kist()).status == AFGEKEURD
+
+
+def test_schaduwmodus_verandert_niets():
+    geen = lezing(items=(), geen_drop=True)
+    zonder = beslis(geen, REGELS, ctx())
+    met = beslis(geen, REGELS, ctx(), kist(("Karil's crossbow", 0.99)))
+    assert (met.status, met.items, met.reden) == (zonder.status, zonder.items, zonder.reden)
+    proef = [c for c in met.controles if c.naam == "iconen"]
+    assert proef and proef[0].uitkomst == GOED and "Karil's crossbow (99%)" in proef[0].tekst
+    uit = replace(REGELS, icoon_modus="uit")
+    assert not [c for c in beslis(geen, uit, ctx(), kist(("Karil's crossbow", 0.99))).controles if c.naam == "iconen"]
+
+
+def test_icoon_mist_een_van_twee_items_is_geen_tegenspraak():
+    twee = lezing(items=(("Dharok's helm", 1), ("Ahrim's staff", 1)))
+    b = beslis(twee, AAN, ctx(), kist(("Dharok's helm", 0.99)))
+    assert b.status == GOEDGEKEURD and dict(b.items) == {"Dharok's helm": 1, "Ahrim's staff": 1}

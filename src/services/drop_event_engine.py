@@ -17,6 +17,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from src.services.bingo_engine import Item, zoek_item
+from src.services.icoon_herkenning import IcoonLezing
 from src.services.osrs import normaliseer_rsn
 
 GOEDGEKEURD = "goedgekeurd"
@@ -28,6 +29,9 @@ FOUT = "fout"
 
 MAX_ITEMS = 100
 STANDAARD_DREMPEL = 0.8
+
+# Icoon-check (aanvulling op Gemini): uit, schaduw (alleen laten zien wat hij vindt) of aan (telt mee).
+ICOON_MODI = ("uit", "schaduw", "aan")
 
 
 # ---------------------------------------------------------------------------
@@ -47,6 +51,7 @@ class DropRegels:
     screenshot_tijdzone: str = "UTC"    # de Clan Events-plugin toont UTC
     marge_minuten: int = 15             # zo lang na het einde mag je nog inleveren
     dubbel_minuten: int = 2             # zelfde speler + item binnen zoveel minuten = waarschijnlijk dezelfde drop
+    icoon_modus: str = "schaduw"        # zie ICOON_MODI
 
 
 def _getal(waarde: object, standaard: int, minimum: int = 0, maximum: int = 10**12) -> int:
@@ -88,6 +93,7 @@ def regels_uit_json(data: object) -> DropRegels:
         screenshot_tijdzone=tz,
         marge_minuten=_getal(data.get("marge_minuten"), 15, 0, 24 * 60),
         dubbel_minuten=_getal(data.get("dubbel_minuten"), 2, 0, 60),
+        icoon_modus=modus if (modus := str(data.get("icoon_modus") or "schaduw")) in ICOON_MODI else "schaduw",
     )
 
 
@@ -415,12 +421,63 @@ def herken_items(lezing: DropLezing, toegestaan: Sequence[str]) -> tuple[tuple[t
     return tuple(gevonden.items()), onbekend
 
 
+def _pct(score: float) -> str:
+    return f"{round(score * 100)}%"
+
+
+def icoon_controle(items: tuple[tuple[str, int], ...], iconen: IcoonLezing
+                   ) -> tuple[tuple[tuple[str, int], ...], Controle, bool]:
+    """Wat de icoon-check zegt naast Gemini: (items, controle, vervangt die de items-controle).
+
+    Een zeker icoon telt als bewijs; een hint (rare schaal, telefoon) laat staff alleen kijken.
+    Spreken AI en icoon elkaar tegen, dan kijkt staff."""
+    if not iconen.kist_gevonden:
+        return items, Controle("iconen", GOED, "Geen kistvenster gevonden; alleen de AI telt."), False
+    zeker: dict[str, int] = {}
+    for v in iconen.zeker():
+        zeker[v.naam] = zeker.get(v.naam, 0) + 1
+    beste: dict[str, float] = {}
+    for v in iconen.vondsten:
+        beste[v.naam] = max(beste.get(v.naam, 0.0), v.score)
+    hints = [n for n in beste if n not in zeker]
+
+    def lijst(namen: Iterable[str]) -> str:
+        return ", ".join(f"{n} ({_pct(beste[n])})" for n in namen)
+
+    gezien = {n.lower() for n, _ in items}
+    bekend = {n.lower() for n in beste}
+    if not items:
+        if zeker:
+            return (tuple(zeker.items()),
+                    Controle("items", GOED, f"Aan het icoon herkend in de kist: {lijst(zeker)}."), True)
+        if hints:
+            return items, Controle("items", TWIJFEL, f"In de kist lijkt {lijst(hints)} te liggen; staff kijkt."), True
+        return items, Controle("iconen", GOED, "Ook aan de iconen geen item uit de lijst herkend."), False
+    anders = [n for n in zeker if n.lower() not in gezien]
+    if not gezien <= bekend and anders:
+        ai = ", ".join(n for n, _ in items if n.lower() not in bekend)
+        return items, Controle("iconen", TWIJFEL, f"De AI zag {ai}, maar in de kist ligt {lijst(anders)}."), False
+    if not gezien & bekend:
+        return items, Controle("iconen", GOED, "Item niet aan zijn icoon herkend in de kist; de AI telt."), False
+    extra = {n: a for n, a in zeker.items() if n.lower() not in gezien}
+    if extra:
+        alle = (*items, *extra.items())
+        namen = ", ".join(n for n, _ in items)
+        return alle, Controle("items", GOED, f"Gezien: {namen}; aan het icoon ook {lijst(extra)}."), True
+    bevestigd = lijst(n for n in beste if n.lower() in gezien)
+    return items, Controle("iconen", GOED, f"Iconen bevestigen: {bevestigd}."), False
+
+
 # ---------------------------------------------------------------------------
 # Beslissen
 # ---------------------------------------------------------------------------
 
-def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context) -> DropBesluit:
+def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context,
+           iconen: IcoonLezing | None = None) -> DropBesluit:
     """Alle controles; alleen als álles goed is, keurt de bot automatisch goed.
+
+    `iconen` is wat de icoon-check in de kist zag (`icoon_herkenning`); hoe zwaar dat telt,
+    hangt af van `regels.icoon_modus`.
 
     Eén 'fout' (verkeerd wachtwoord, buiten de tijd, geen item) = afgekeurd. Anders maakt één
     twijfelpunt de hele inzending 'twijfel', met alle redenen erbij voor staff."""
@@ -443,6 +500,17 @@ def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context) -> DropB
     else:
         wat = f"'{', '.join(onbekend)}'" if onbekend else "geen item"
         controles.append(Controle("items", TWIJFEL, f"De AI zag {wat}, niet (zeker) een item van de lijst."))
+
+    if iconen is not None and regels.icoon_modus != "uit":
+        nieuw_items, icoon, vervangt = icoon_controle(items, iconen)
+        if regels.icoon_modus == "aan":
+            items = nieuw_items
+            if vervangt:
+                controles[0] = icoon
+            else:
+                controles.append(icoon)
+        else:  # schaduw: alleen laten zien wat de icoon-check zou doen
+            controles.append(Controle("iconen", GOED, f"Icoon-check (proef, telt nog niet mee): {icoon.tekst}"))
 
     overlay = lezing.plugin_zichtbaar or lezing.tijd_bron == "ingame_chat"
     controles.append(controleer_wachtwoord(lezing.wachtwoord, ctx.wachtwoord, lezing.zekerheid, regels.drempel,
