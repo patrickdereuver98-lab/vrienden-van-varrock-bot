@@ -436,6 +436,20 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
 }
 
+/** Laatste keer dat de bot voor deze bingo teamkanalen maakte, bijwerkte of verwijderde (ook bij de start). */
+export async function laatsteKanalenTaak(bingoId: string): Promise<Pick<Opdracht, "status" | "resultaat" | "created_at"> | null> {
+  const { data } = await db().from("bot_opdrachten").select("status,resultaat,created_at")
+    .or(`and(soort.eq.bingo_kanalen,payload->>bingo_id.eq.${bingoId}),and(soort.eq.bingo_kaart,payload->>bingo_id.eq.${bingoId},payload->>start.eq.true)`)
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return data as Pick<Opdracht, "status" | "resultaat" | "created_at"> | null;
+}
+
+/** Vanaf welke rol staff meekijkt in de teamkanalen van de bingo; null = de rol General. */
+export async function bingoStaffRol(): Promise<string | null> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "bingo_staff_vanaf_rol").maybeSingle();
+  return data?.value ? String(data.value) : null;
+}
+
 /** Actieve leden met hun stats, voor de teamindeling van de bingo. Leeg als de view nog ontbreekt. */
 export async function lidStats(): Promise<LidStats[]> {
   const { data, error } = await db().from("lid_stats").select("*").range(0, 1999);

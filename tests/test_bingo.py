@@ -22,6 +22,7 @@ from src.services.bingo_engine import (
     bingo_prompt,
     eis_uit_json,
     kaart_lees_prompt,
+    kan_op_kaart_staan,
     kies_team,
     lees_ai_antwoord,
     lees_kaart_antwoord,
@@ -110,9 +111,30 @@ def test_beslis_tegenstrijdig_is_twijfel():
     assert b.status == TWIJFEL and "Dragon warhammer" in b.reden
 
 
-def test_beslis_item_niet_te_controleren_is_twijfel():
-    assert beslis(lezing(item="Iets anders"), VAKJES, {}).status == TWIJFEL
+def test_beslis_item_zonder_gekozen_tegel_is_twijfel():
     assert beslis(lezing(vakje=None, item="tbow"), VAKJES, {}).status == TWIJFEL
+    assert beslis(lezing(item=""), VAKJES, {}).status == TWIJFEL  # tegel gekozen, maar geen item genoemd
+
+
+def test_beslis_item_niet_op_de_kaart_is_gewoon_afgekeurd():
+    for lees in (lezing(vakje=None, item="Abyssal whip"), lezing(vakje=99, item="Abyssal whip"),
+                 lezing(vakje=None, item="Abyssal whip", zekerheid=0.6)):
+        b = beslis(lees, VAKJES, {"a": [Bijdrage(None)]})
+        assert (b.status, b.vakje_id, b.reden) == (AFGEKEURD, None, "Abyssal whip staat niet op de bingokaart.")
+
+
+def test_beslis_onleesbaar_of_tegenstrijdig_blijft_twijfel():
+    # Amper te lezen, of de AI noemt een tegel van de kaart met een ander item: dan kijkt staff.
+    assert beslis(lezing(vakje=None, item="Abyssal whip", zekerheid=0.3), VAKJES, {}).status == TWIJFEL
+    assert beslis(lezing(item="Abyssal whip"), VAKJES, {}).status == TWIJFEL
+
+
+def test_beslis_bijna_goede_naam_wordt_niet_automatisch_afgekeurd():
+    b = beslis(lezing(vakje=3, item="Dragon warhamer"), VAKJES, {})
+    assert b.status == TWIJFEL
+    dubbel = [Vakje("x", 0, "Twisted bow"), Vakje("y", 1, "Bows", eis=_eis([["Twisted bow", "Dark bow"]]))]
+    assert beslis(lezing(vakje=None, item="Twisted bow"), dubbel, {}).status == TWIJFEL  # staat op twee tegels
+    assert not kan_op_kaart_staan("Dragon pickaxe", [Vakje("z", 0, "Dragon axe")])
 
 
 def test_beslis_al_af_is_afgekeurd():
@@ -123,7 +145,6 @@ def test_beslis_al_af_is_afgekeurd():
 def test_beslis_geen_drop():
     assert beslis(lezing(vakje=None, item="", geen_drop=True), VAKJES, {}).status == AFGEKEURD
     assert beslis(lezing(vakje=None, item="", geen_drop=True, zekerheid=0.4), VAKJES, {}).status == TWIJFEL
-    assert beslis(lezing(vakje=99, item="Abyssal whip"), VAKJES, {}).status == TWIJFEL
 
 
 def test_beslis_handmatige_modus():
@@ -414,3 +435,17 @@ def test_team_suggesties_begin_eerst():
     namen = ["Team Blauw", "Rood", "Team Rood", "Groen"]
     assert team_suggesties(namen, "ro") == ["Rood", "Team Rood", "Groen"]
     assert team_suggesties(namen, "") == namen
+
+
+async def test_inleverkanaal_bepaalt_het_team():
+    antwoord = json.dumps({"vakje": 1, "item": "Twisted bow", "zekerheid": 0.95})
+    staat = BingoStaat({"id": "b1", "grootte": 2}, VAKJES, TEAMS)
+    u = await BingoService(NepRepo(), NepGemini(antwoord)).verwerk(
+        staat, data=b"x", mime="image/png", discord_id="1", naam="Staff", rol_ids=[], channel_id="10",
+        message_id="20", team=TEAMS[1])
+    assert u.soort == GOEDGEKEURD and u.team.id == "t2"  # lid 1 zit in Rood, het kanaal is van Blauw
+
+
+def test_lees_ai_antwoord_geen_item_is_leeg():
+    assert lees_ai_antwoord('{"vakje": null, "item": "Onbekend"}').item == ""
+    assert lees_ai_antwoord('{"vakje": null, "item": null}').item == ""

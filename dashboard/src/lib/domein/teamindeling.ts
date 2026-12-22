@@ -213,3 +213,71 @@ export function bossesOpKaart(tegelItems: string[], droptabellen: Record<string,
   }
   return [...uit];
 }
+
+// ------------------------------------------------------------------ teams samenstellen
+export const MIN_TEAMS = 1;
+export const MAX_TEAMS = 10;
+export const TEAMNAAM_MAX = 40;
+/** Namen die een nieuw team vanzelf krijgt; staff kan ze aanpassen. */
+const TEAMNAMEN = ["Saradomin", "Zamorak", "Guthix", "Armadyl", "Bandos", "Zaros", "Seren", "Xeric", "Ranul", "Ralos"];
+/** Zo heet het team dat een nieuwe bingo vanzelf krijgt; bij meer teams krijgt het een echte naam. */
+export const STANDAARDTEAM = "Clan";
+
+/** `aantal` teamnamen die nog niet in `bezet` zitten. */
+export function teamNamen(aantal: number, bezet: string[] = []): string[] {
+  const weg = new Set(bezet.map(normaliseer));
+  const vrij = TEAMNAMEN.filter((n) => !weg.has(normaliseer(n)));
+  for (let nr = 1; vrij.length < aantal; nr++) if (!weg.has(`team ${nr}`)) vrij.push(`Team ${nr}`);
+  return vrij.slice(0, aantal);
+}
+
+export type TeamConcept = { sleutel: string; id: string | null; naam: string; rol_id: string | null; vast: boolean };
+
+/**
+ * Breng de lijst op `aantal` teams. Bestaande teams houden hun id en naam; er vallen alleen teams af die niet
+ * `vast` zijn (geen kanalen en geen afgevinkte vakjes). Er kunnen dus meer teams overblijven dan gevraagd.
+ */
+export function zetAantalTeams(teams: TeamConcept[], aantal: number, nieuweSleutel: () => string): TeamConcept[] {
+  let over = Math.max(0, teams.length - aantal);
+  const blijft = [...teams].reverse().filter((t) => t.vast || over-- <= 0).reverse();
+  const hernoem = (t: TeamConcept) => aantal > 1 && !t.vast && t.naam === STANDAARDTEAM;
+  const namen = teamNamen(aantal, blijft.filter((t) => !hernoem(t)).map((t) => t.naam));
+  const uit = blijft.map((t) => (hernoem(t) ? { ...t, naam: namen.shift()! } : t));
+  while (uit.length < aantal) uit.push({ sleutel: nieuweSleutel(), id: null, naam: namen.shift()!, rol_id: null, vast: false });
+  return uit;
+}
+
+export type TeamInvoer = { id: string | null; naam: string; rol_id: string | null; leden: string[] };
+
+/** Controleert wat het formulier stuurt: namen, dubbele leden en teams die niet (meer) bestaan. */
+export function leesTeams(json: string, bestaand: string[]): { teams: TeamInvoer[] } | { fout: string } {
+  let ruw: unknown;
+  try { ruw = JSON.parse(json); } catch { ruw = null; }
+  if (!Array.isArray(ruw)) return { fout: "De indeling is niet goed doorgekomen. Probeer het opnieuw." };
+  if (ruw.length < MIN_TEAMS || ruw.length > MAX_TEAMS) return { fout: `Kies ${MIN_TEAMS} tot ${MAX_TEAMS} teams.` };
+  const namen = new Set<string>(); const ids = new Set<string>(); const leden = new Set<string>();
+  const rollen = new Set<string>();
+  const teams: TeamInvoer[] = [];
+  for (const t of ruw as Partial<TeamInvoer>[]) {
+    const naam = typeof t?.naam === "string" ? t.naam.trim() : "";
+    if (!naam) return { fout: "Geef elk team een naam." };
+    if (naam.length > TEAMNAAM_MAX) return { fout: `Een teamnaam mag maximaal ${TEAMNAAM_MAX} tekens zijn.` };
+    if (namen.has(naam.toLowerCase())) return { fout: `Er zijn twee teams met de naam ${naam}.` };
+    namen.add(naam.toLowerCase());
+    const id = t.id ?? null;
+    if (id !== null && (!bestaand.includes(id) || ids.has(id))) return { fout: "Een van de teams bestaat niet meer. Ververs de pagina." };
+    if (id) ids.add(id);
+    const rol = t.rol_id || null;
+    if (rol && !/^\d{17,20}$/.test(rol)) return { fout: `De Discord-rol van ${naam} klopt niet (17 tot 20 cijfers).` };
+    if (rol && rollen.has(rol)) return { fout: `Team ${naam} heeft dezelfde Discord-rol als een ander team. Kies per team een eigen rol.` };
+    if (rol) rollen.add(rol);
+    if (!Array.isArray(t.leden)) return { fout: "De indeling is niet goed doorgekomen. Probeer het opnieuw." };
+    for (const lid of t.leden) {
+      if (typeof lid !== "string" || !/^\d{17,20}$/.test(lid)) return { fout: "Ongeldig Discord-ID in de indeling." };
+      if (leden.has(lid)) return { fout: "Iemand staat in twee teams." };
+      leden.add(lid);
+    }
+    teams.push({ id, naam, rol_id: rol, leden: t.leden });
+  }
+  return { teams };
+}

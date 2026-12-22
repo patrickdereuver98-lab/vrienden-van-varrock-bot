@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  eisOmschrijving, lijnen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
-  vakjesAlsTekst, voortgang, voortgangTekst, winnaarTekst,
+  eisOmschrijving, lijnen, opzetStappen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
+  vakjesAlsTekst, volgendeStap, voortgang, voortgangTekst, winnaarTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "./bingo";
 
@@ -80,7 +80,7 @@ describe("voortgang", () => {
 });
 
 const vakje = (id: string, positie: number): BingoVakje => ({ id, bingo_id: "b", positie, naam: id, aliassen: [], eis: null });
-const team = (id: string, naam: string): BingoTeam => ({ id, bingo_id: "b", naam, rol_id: null, leden: [] });
+const team = (id: string, naam: string): BingoTeam => ({ id, bingo_id: "b", naam, rol_id: null, leden: [], kanalen: {} });
 const inz = (team_id: string, vakje_id: string, status: Inzending["status"], created_at: string, naam = "x"): Inzending => ({
   id: `${team_id}${vakje_id}${created_at}`, bingo_id: "b", team_id, vakje_id, status, bron: "discord", naam,
   bestand: null, channel_id: null, message_id: null, ai: null, reden: null, beoordeeld_door: null, item: null, aantal: 1,
@@ -118,5 +118,30 @@ describe("winnaarTekst", () => {
   it("zonder uitslag of zonder vakjes", () => {
     expect(winnaarTekst(null)).toBe("nog geen uitslag");
     expect(winnaarTekst([rij(1, "Rood", 0, 0)])).toBe("geen winnaar");
+  });
+});
+
+describe("opzetten in stappen", () => {
+  const b = { grootte: 3, status: "concept" as const, team_kanalen: true };
+  const clan = team("t1", "Clan");
+  const met = (id: string, leden: string[], kanalen = {}): BingoTeam => ({ ...team(id, id), leden, kanalen });
+  const negen = Array(9).fill(0);
+  it("staat in de volgorde kaart, items, teams, kanalen, starten", () => {
+    expect(opzetStappen(b, [], [clan]).map((s) => s.sleutel)).toEqual(["kaart", "items", "teams", "kanalen", "starten"]);
+  });
+  it("gaat verder bij de eerste stap die nog niet klaar is", () => {
+    expect(volgendeStap(opzetStappen(b, [], [clan]))).toBe("items");
+    expect(volgendeStap(opzetStappen(b, negen, [met("a", ["1"]), met("b", [])]))).toBe("teams");
+    expect(volgendeStap(opzetStappen(b, negen, [met("a", ["1"]), met("b", ["2"])]))).toBe("starten");
+  });
+  it("vertelt hoe het met de kanalen staat", () => {
+    const uitleg = (bingo: Parameters<typeof opzetStappen>[0], teams: BingoTeam[]) => opzetStappen(bingo, negen, teams)[3].uitleg;
+    const twee = [met("a", ["1"]), met("b", ["2"])];
+    expect(uitleg(b, [clan])).toBe("Niet nodig");
+    expect(uitleg(b, twee)).toBe("Komen bij de start");
+    expect(uitleg({ ...b, status: "actief" }, twee)).toBe("Nog niet gemaakt");
+    expect(uitleg({ ...b, team_kanalen: false }, twee)).toBe("Uit");
+    expect(uitleg(b, twee.map((t) => ({ ...t, kanalen: { info: "1", inleveren: "2", chat: "3", spraak: "4" } })))).toBe("Staan klaar");
+    expect(uitleg(b, twee.map((t) => ({ ...t, kanalen: { info: "1" } })))).toBe("Komen bij de start");
   });
 });

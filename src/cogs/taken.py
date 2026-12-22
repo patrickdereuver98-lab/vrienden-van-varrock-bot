@@ -30,6 +30,7 @@ OPDRACHT_LABELS = {
     "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
     "bingo_lezen": "bingokaart laten lezen",
+    "bingo_kanalen": "teamkanalen van de bingo",
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
 }
@@ -161,6 +162,11 @@ class Taken(commands.Cog):
             if bingo is None:
                 raise RuntimeError("de bingo-module is niet geladen")
             return await bingo.plaats_kaart(payload, inst)
+        if soort == "bingo_kanalen":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.teamkanalen(payload, inst)
         if soort == "bingo_lezen":
             bingo = self.bot.get_cog("Bingo")
             if bingo is None:
