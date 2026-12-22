@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { DropVelden } from "@/components/nakijken/DropVelden";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
@@ -17,7 +18,7 @@ import {
   dropStandUit, dropUitslagUit, gpTekst, itemsTekst, regelsUit, type DropInzending,
 } from "@/lib/domein/drop";
 import { STATUS_LABELS } from "@/lib/domein/events";
-import { toonTijd } from "@/lib/domein/tijd";
+import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { bevatAlles, eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 import { WeekEvent } from "./WeekEvent";
@@ -81,7 +82,7 @@ export default async function EventDetail({ params, searchParams }: {
       tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
       concept={openConcept(concepten, id)} serverEmojis={serverEmojis} />;
   }
-  const detail = await data.dropEventDetail(id);
+  const [detail, serverEmojis] = await Promise.all([data.dropEventDetail(id), data.serverEmojis()]);
   if (!detail) notFound();
   const { event, inzendingen, screenshots } = detail;
   const regels = regelsUit(event.regels);
@@ -95,23 +96,19 @@ export default async function EventDetail({ params, searchParams }: {
   const waarden = Object.fromEntries(Object.entries({ q: p.q, status: p.status }).filter(([, v]) => v)) as Record<string, string>;
   const hier = `/events/${event.id}${Object.keys(waarden).length ? `?${new URLSearchParams(waarden)}` : ""}`;
   const herzien = event.status !== "afgelopen" ? inzendingen.find((i) => i.id === p.herzie && i.status !== "nieuw") : undefined;
+  const open = event.status === "gepland" || event.status === "actief";
+  const aanpassen = open && p.tab === "aanpassen";
+  const teksten = (event.teksten ?? {}) as { start?: string; eisen?: string };
   const herzieHref = (inzId: string) => `/events/${event.id}?${new URLSearchParams({ ...waarden, herzie: inzId })}`;
 
   return (
     <>
       <PaginaKop titel={event.title} soort="DROP" terug={{ href: "/events", label: "Alle events" }}
-        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`}>
-        {(event.status === "gepland" || event.status === "actief") && (
-          <ActieFormulier actie={annuleerEvent}>
-            <input type="hidden" name="id" value={event.id} />
-            <Knop variant="gevaar" bevestig={{
-              vraag: `${event.title} annuleren?`,
-              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
-              ja: "Event annuleren", nee: "Laten staan",
-            }}>Event annuleren</Knop>
-          </ActieFormulier>
-        )}
-      </PaginaKop>
+        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`}
+        tabs={open ? [
+          { href: `/events/${event.id}`, label: "Stand", actief: !aanpassen },
+          { href: `/events/${event.id}?tab=aanpassen`, label: "Aanpassen", actief: aanpassen },
+        ] : undefined} />
       {p.nieuw === "1" && (
         <Melding soort="info">Gepland. Op de starttijd plaatst de bot het startbericht en het eisenbericht.</Melding>
       )}
@@ -123,7 +120,7 @@ export default async function EventDetail({ params, searchParams }: {
         {!regels.automatisch && <Badge soort="waarschuwing">staff keurt alles goed</Badge>}
         {!regels.tijd_controleren && <Badge soort="waarschuwing">tijd wordt niet gecontroleerd (test)</Badge>}
       </div>
-      {event.status !== "afgelopen" && nakijken.length > 0 && (
+      {!aanpassen && event.status !== "afgelopen" && nakijken.length > 0 && (
         <Melding soort="waarschuwing">
           {nakijken.length === 1 ? "1 screenshot wacht" : `${nakijken.length} screenshots wachten`} op nakijken
           {new Date() >= inleverenTot ? "; de uitslag wacht daarop" : ""}.{" "}
@@ -131,6 +128,32 @@ export default async function EventDetail({ params, searchParams }: {
         </Melding>
       )}
 
+      {aanpassen && (
+        <div className="max-w-3xl">
+          <Kaart titel="Aanpassen" uitleg={event.status === "actief"
+            ? "Het event loopt: de start en het inleverkanaal staan vast. Gewijzigde items gelden voor screenshots vanaf nu."
+            : "De bot neemt je wijzigingen over in de Discord-agenda en in de berichten."}>
+            <DropEventFormulier key={event.id} serverEmojis={serverEmojis} templates={[]} basisHref=""
+              bewerk={{ id: event.id, actief: event.status === "actief" }}
+              periode={{ start: utcNaarLokaalVeld(event.starts_at), eind: utcNaarLokaalVeld(event.ends_at) }}
+              gekozen={{ id: event.id, naam: "", titel: event.title, teksten: { start: teksten.start ?? "", eisen: teksten.eisen ?? "" },
+                regels: event.regels, inlever_kanaal_id: event.inlever_kanaal_id ?? null, wachtwoord: event.wachtwoord ?? null,
+                start_tijd: null, eind_tijd: null }} />
+            <div className="mt-5 border-t border-paneel-rand pt-4">
+              <ActieFormulier actie={annuleerEvent}>
+                <input type="hidden" name="id" value={event.id} />
+                <Knop variant="gevaar" klein bevestig={{
+                  vraag: `${event.title} annuleren?`,
+                  uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+                  ja: "Event annuleren", nee: "Laten staan",
+                }}>Event annuleren</Knop>
+              </ActieFormulier>
+            </div>
+          </Kaart>
+        </div>
+      )}
+
+      {!aanpassen && <>
       <div>
         <Kaart titel={uitslag ? "Uitslag" : "Live stand"} uitleg="Naam, aantal items en waarde (GE-prijs bij de start).">
           {uitslag ? (
@@ -188,6 +211,7 @@ export default async function EventDetail({ params, searchParams }: {
           ))}
         </Tabel>
       </Kaart>
+      </>}
 
       {herzien && (
         <ZijPaneel titel={`Opnieuw beoordelen: ${herzien.rsn ?? herzien.naam ?? "inzending"}`} sluitHref={hier}>

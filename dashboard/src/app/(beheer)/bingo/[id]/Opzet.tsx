@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
+import { BingoPlanning } from "@/components/BingoPlanning";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { ItemZoeker } from "@/components/ItemZoeker";
 import { TeamIndeler } from "@/components/TeamIndeler";
@@ -62,7 +63,7 @@ function Opslaan({ verder, concept }: { verder: StapSleutel; concept: boolean })
 function StapKaart({ detail: { bingo, vakjes } }: { detail: Detail }) {
   const concept = bingo.status === "concept";
   return (
-    <Kaart titel="Naam en grid" className="max-w-2xl"
+    <Kaart titel="Naam, grid, tijd en prijzen" className="max-w-2xl"
       uitleg={concept ? "Hoe heet de bingo en hoe groot wordt de kaart?" : "De grootte staat vast zodra de bingo is gestart."}>
       <ActieFormulier actie={slaBingoOp} className="space-y-5" bewaak>
         <input type="hidden" name="id" value={bingo.id} />
@@ -72,6 +73,7 @@ function StapKaart({ detail: { bingo, vakjes } }: { detail: Detail }) {
         {concept && vakjes.length > 0 && (
           <p className="text-hulp text-tekst-3">Maak je de kaart kleiner, dan vervallen de laatste tegels.</p>
         )}
+        <BingoPlanning start={bingo.start_op} eind={bingo.eind_op} prijzen={bingo.prijzen} />
         <Opslaan verder="items" concept={concept} />
       </ActieFormulier>
     </Kaart>
@@ -108,6 +110,11 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
           {bingo.status !== "afgelopen" && (
             <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
               bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
+          )}
+          {bingo.status === "actief" && (
+            <p className="mb-3 text-hulp text-let-op">
+              De bingo loopt. Geef je een tegel andere items, dan vervallen de vinkjes die zonder item op die tegel zijn gezet.
+            </p>
           )}
           <ActieFormulier actie={slaVakjesOp} className="space-y-3" bewaak>
             <input type="hidden" name="id" value={bingo.id} />

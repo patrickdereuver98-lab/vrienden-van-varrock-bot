@@ -86,7 +86,8 @@ class DropEvents(commands.Cog):
         self._sleutels: dict[str, str] = {}  # event-ID → laatst getoonde stand (alleen bewerken bij verandering)
         self._prijzen_geprobeerd: dict[str, datetime] = {}
         self._agenda_mislukt: set[str] = set()
-        self._start_gecontroleerd: dict[str, str] = {}  # event-ID → wachtwoord waarmee het startbericht klopt
+        self._start_gecontroleerd: dict[str, str] = {}  # event-ID → tekst die nu in het startbericht staat
+        self._agenda_gezien: dict[str, str] = {}  # event-ID → wat er nu in de Discord-agenda staat
         self._behandeld: set[int] = set()  # Discord-bericht-ID's die deze sessie al zijn opgepakt
         self._ingehaald: set[str] = set()  # events waarvoor de kanaalgeschiedenis al is nagelopen (na herstart)
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
@@ -334,7 +335,9 @@ class DropEvents(commands.Cog):
         nu = datetime.now(timezone.utc)
         open_ = sum(1 for r in rijen if r.get("status") in OPEN)
         dicht = nu >= inlever_einde(_tijd(rij["ends_at"]), regels)
-        sleutel = f"{stand_sleutel(inl)}#{open_ if dicht else ''}#{dicht}#{eind}"
+        # Ook na een aanpassing in het dashboard (items, pot, tekst, tijden) moet het bericht opnieuw.
+        aangepast = hash(tuple(str(rij.get(k)) for k in ("teksten", "regels", "title", "ends_at", "wachtwoord")))
+        sleutel = f"{stand_sleutel(inl)}#{open_ if dicht else ''}#{dicht}#{eind}#{aangepast}"
         if not eind and self._sleutels.get(str(rij["id"])) == sleutel:
             return
         e = self._stand_embed(rij, regels, spelers, inst, nu, open_, eind)
@@ -365,8 +368,8 @@ class DropEvents(commands.Cog):
         return tekst
 
     async def _start_bijwerken(self, event: dict, regels: DropRegels, inst: Instellingen) -> None:
-        """Wachtwoord of tekst tijdens het event aangepast in het dashboard: startbericht meebewerken."""
-        sleutel = str(event.get("wachtwoord") or "") + "|" + str((event.get("teksten") or {}).get("start") or "")
+        """Wachtwoord, tijd of tekst tijdens het event aangepast in het dashboard: startbericht meebewerken."""
+        sleutel = self._start_tekst(event, regels, inst)
         if self._start_gecontroleerd.get(str(event["id"])) == sleutel:
             return
         kanaal = await self.bot._kanaal(inst.kanaal_voor("events"))
@@ -374,9 +377,8 @@ class DropEvents(commands.Cog):
             return
         try:
             bericht = await kanaal.fetch_message(int(event["announce_message_id"]))
-            tekst = self._start_tekst(event, regels, inst)
-            if bericht.content != tekst:
-                await bericht.edit(content=tekst)
+            if bericht.content != sleutel:
+                await bericht.edit(content=sleutel)
         except discord.NotFound:
             pass
         except discord.HTTPException as fout:
@@ -403,8 +405,10 @@ class DropEvents(commands.Cog):
         """Discord-agenda-item, één keer, meteen bij het plannen (annuleren ruimt het op via de events-cog)."""
         guild = self.bot.guild()
         start, eind = _tijd(event["starts_at"]), _tijd(event["ends_at"])
-        if (guild is None or event.get("discord_event_id") or str(event["id"]) in self._agenda_mislukt
-                or nu >= start - timedelta(minutes=2)):
+        if guild is not None and event.get("discord_event_id"):
+            await self._agenda_bijwerken(guild, event, regels, inst)
+            return
+        if guild is None or str(event["id"]) in self._agenda_mislukt or nu >= start - timedelta(minutes=2):
             return
         try:
             se = await guild.create_scheduled_event(
@@ -421,6 +425,36 @@ class DropEvents(commands.Cog):
         event["discord_event_id"] = str(se.id)
         await self.bot.repo.werk_event_bij(str(event["id"]), {"discord_event_id": str(se.id)})
         await self.bot.repo.log(f"📅 Drop-event in de Discord-agenda: {event['title']}")
+
+    async def _agenda_bijwerken(self, guild: discord.Guild, event: dict, regels: DropRegels,
+                                inst: Instellingen) -> None:
+        """Titel, tijden of tekst aangepast in het dashboard: het agenda-item meebewerken."""
+        start, eind = _tijd(event["starts_at"]), _tijd(event["ends_at"])
+        naam = str(event["title"])[:100]
+        omschrijving = agenda_omschrijving(self._waarden(event, regels, inst), regels)
+        sleutel = f"{naam}|{start.isoformat()}|{eind.isoformat()}|{omschrijving}"
+        if self._agenda_gezien.get(str(event["id"])) == sleutel:
+            return
+        try:
+            se = await guild.fetch_scheduled_event(int(event["discord_event_id"]))
+            velden: dict = {}
+            if se.name != naam:
+                velden["name"] = naam
+            if (se.description or "") != omschrijving:
+                velden["description"] = omschrijving
+            if se.end_time != eind:
+                velden["end_time"] = eind
+            # Een begonnen agenda-item laat Discord niet meer verzetten.
+            gepland = se.status == discord.EventStatus.scheduled
+            if gepland and se.start_time != start and start > datetime.now(timezone.utc):
+                velden["start_time"] = start
+            if velden:
+                await se.edit(**velden)
+        except discord.NotFound:
+            pass
+        except (discord.HTTPException, ValueError) as fout:
+            log.warning("Agenda-item van %s bijwerken mislukt: %s", event.get("title"), fout)
+        self._agenda_gezien[str(event["id"])] = sleutel  # ook na een fout: niet elke minuut opnieuw
 
     async def _haal_in(self, event: dict, inst: Instellingen) -> None:
         """Na een herstart (of een reset door staff): screenshots in het kanaal die nog niet in de database

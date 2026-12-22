@@ -1,39 +1,23 @@
-import Link from "next/link";
-
 import { SoortIcoon } from "@/components/SoortIcoon";
 
 const TEGELS = [
   ["LOS", "Los event"], ["BOTW", "BOTW"], ["SOTW", "SOTW"], ["DROP", "Drops"], ["BINGO", "Bingo"], ["STEM", "Stemming"],
 ] as const;
-const ELDERS: Record<string, string> = {
-  DROP: "/events/nieuw?soort=DROP", BINGO: "/bingo#nieuwe-bingo", STEM: "/events/stemmen",
-};
+export type Soort = (typeof TEGELS)[number][0];
+export const isSoort = (waarde: string | undefined): waarde is Soort => TEGELS.some(([s]) => s === waarde);
 const TEGEL = "flex h-full cursor-pointer flex-col items-start gap-3 rounded-2xl bg-paneel p-3 text-sm font-semibold shadow-vlak ring-2 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-merk";
 
-/**
- * De zes soorten event als tegels. Met `onKies` zijn Los, BOTW en SOTW keuzerondjes in het formulier;
- * de andere drie hebben een eigen scherm en zijn links.
- */
-export function SoortKeuze({ gekozen, onKies }: { gekozen: string; onKies?: (soort: "LOS" | "BOTW" | "SOTW") => void }) {
+/** De zes soorten event als tegels; elke keuze opent zijn stappen op dezelfde pagina. */
+export function SoortKeuze({ gekozen, onKies }: { gekozen: Soort; onKies: (soort: Soort) => void }) {
   return (
     <fieldset className="grid grid-cols-3 gap-3 sm:grid-cols-6">
       <legend className="sr-only">Soort event</legend>
-      {TEGELS.map(([soort, label]) => {
-        const klas = `${TEGEL} ${gekozen === soort ? "ring-merk" : "ring-transparent hover:ring-paneel-rand"}`;
-        const binnen = <><SoortIcoon soort={soort} />{label}</>;
-        if (onKies && (soort === "LOS" || soort === "BOTW" || soort === "SOTW")) {
-          return (
-            <label key={soort} className={klas}>
-              <input type="radio" name="type" value={soort} checked={gekozen === soort} onChange={() => onKies(soort)} className="sr-only" />
-              {binnen}
-            </label>
-          );
-        }
-        return (
-          <Link key={soort} href={ELDERS[soort] ?? `/events/nieuw?soort=${soort}`} scroll={false}
-            aria-current={gekozen === soort ? "true" : undefined} className={klas}>{binnen}</Link>
-        );
-      })}
+      {TEGELS.map(([soort, label]) => (
+        <label key={soort} className={`${TEGEL} ${gekozen === soort ? "ring-merk" : "ring-transparent hover:ring-paneel-rand"}`}>
+          <input type="radio" name="soort-event" value={soort} checked={gekozen === soort} onChange={() => onKies(soort)} className="sr-only" />
+          <SoortIcoon soort={soort} />{label}
+        </label>
+      ))}
     </fieldset>
   );
 }

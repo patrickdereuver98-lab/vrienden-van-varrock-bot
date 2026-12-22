@@ -34,6 +34,8 @@ from src.services.bingo_kaart import MiniKaart, teken_overzicht
 from src.services.bingo_kanalen import info_tekst, wil_teamkanalen
 from src.services.bingo_scorebord import (
     eindstand,
+    eindtijd,
+    is_verlopen,
     plek_regel,
     recente_afvinkingen,
     scorebord_tekst,
@@ -196,8 +198,10 @@ class Bingo(commands.Cog):
         e = embed(f"{'🏁 Eindstand' if eind else '🎯 Live stand'}: {titel}", scorebord_tekst(plekken, recent, eind))
         tijd = datetime.now(timezone.utc).astimezone(ZoneInfo(inst.timezone))
         waar = "in het inleverkanaal van je team" if any(t.kanalen.get("inleveren") for t in staat.teams) else "hier"
+        einde = None if eind else eindtijd(staat.bingo)
+        tot = f"Tot {einde.astimezone(ZoneInfo(inst.timezone)):%d-%m %H:%M} · " if einde else ""
         e.set_footer(text="Afgelopen" if eind else
-                     f"Bijgewerkt {tijd:%H:%M} · post je drop-screenshot {waar}, de bot vinkt het vakje af")
+                     f"{tot}Bijgewerkt {tijd:%H:%M} · post je drop-screenshot {waar}, de bot vinkt het vakje af")
         e.set_image(url="attachment://bingostand.png")
         png = teken_overzicht(titel, staat.grootte,
                               [MiniKaart(p.team, p.plek, p.af, p.tekst()) for p in plekken],
@@ -251,6 +255,7 @@ class Bingo(commands.Cog):
     async def ververs(self) -> None:
         """Vangt alles op wat niet via een screenshot gaat: staff vinkt af of uit, keurt goed, stopt de bingo."""
         try:
+            await self._stop_verlopen()
             inst = await self.bot.instellingen()
             if not inst.aan("bingo"):
                 return
@@ -269,6 +274,13 @@ class Bingo(commands.Cog):
                     log.exception("Eindstand van bingo %s vastleggen mislukt", rij.get("id"))
         except Exception:
             log.exception("Bingo-scorebord bijwerken mislukt")
+
+    async def _stop_verlopen(self) -> None:
+        """Is de einddatum uit het dashboard voorbij, dan stopt de bingo vanzelf."""
+        bingo = await self.bot.repo.actieve_bingo()
+        nu = datetime.now(timezone.utc)
+        if bingo and is_verlopen(bingo, nu) and await self.bot.repo.stop_bingo(str(bingo["id"]), nu.isoformat()):
+            await self.bot.repo.log(f"⏱️ Bingo gestopt op de einddatum: {bingo.get('titel')}")
 
     @ververs.before_loop
     async def _wacht(self) -> None:

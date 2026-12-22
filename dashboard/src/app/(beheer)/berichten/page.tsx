@@ -27,7 +27,7 @@ function opnieuwKan(b: VerzondenBericht, nu = Date.now()): boolean {
   return !b.message_id && b.kanaal !== "discord" && nu - Date.parse(b.created_at) > 2 * 60_000;
 }
 
-type Params = { event?: string; stemmen?: string; template?: string; nieuw?: string; tab?: string; q?: string; soort?: string; status?: string };
+type Params = { titel?: string; event?: string; stemmen?: string; template?: string; nieuw?: string; tab?: string; q?: string; soort?: string; status?: string };
 
 export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<Params> }) {
   await vereisBeheerder();
@@ -45,7 +45,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const wachtend = verzonden.filter((b) => !b.message_id).length;
   const keuzes = onderwerpen(stemOpties);
   const event = events.find((e) => e.id === p.event);
-  const begin = { ...(event ? invoerVanEvent(event, keuzes) : LEGE_INVOER), stemmen: p.stemmen === "ja" };
+  const begin = { ...(event ? invoerVanEvent(event, keuzes) : LEGE_INVOER), stemmen: p.stemmen === "ja", ...(p.titel && !event ? { titel: p.titel.slice(0, 90) } : {}) };
   const openConcepten = concepten.filter((c) => c.status !== "geplaatst" && c.invoer);
   const netVerstuurd = concepten.filter((c) => c.status === "geplaatst").length;
   const zoekGeplaatst = parseZoek(p.q, []);

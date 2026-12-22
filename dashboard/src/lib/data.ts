@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AiConcept, AiVoorbeeld } from "@/lib/domein/ai";
-import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
+import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
@@ -205,12 +205,19 @@ export async function winnaars(): Promise<Winnaar[]> {
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
   const rijen = check<Rij[]>(await db().from("event_winners")
     .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)"));
+  const bingo = await afgelopenBingos();
   return rijen.flatMap((r) =>
     r.events ? [{
       event_type: r.events.type, event_titel: r.events.title, metric: r.events.metric,
       geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
       event_id: r.event_id, prijs: r.prijs, prijs_uitgekeerd: r.prijs_uitgekeerd,
-    }] : []);
+    }] : []).concat(bingo.flatMap(bingoWinnaars));
+}
+
+/** Bingo's met een vastgelegde eindstand; hun teams tellen mee bij Prijzen. */
+async function afgelopenBingos(): Promise<Bingo[]> {
+  return check<Bingo[]>(await db().from("bingos").select("*").eq("status", "afgelopen").not("uitslag", "is", null)
+    .order("created_at", { ascending: false }).limit(50));
 }
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
@@ -668,9 +675,13 @@ export function aantalRankupsAfTeVinken(): Promise<number> {
 }
 
 /** Prijzen die zijn toegekend maar nog niet uitgekeerd. */
-export function aantalPrijzenOpen(): Promise<number> {
-  return tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
-    .not("prijs", "is", null).eq("prijs_uitgekeerd", false));
+export async function aantalPrijzenOpen(): Promise<number> {
+  const [events, bingo] = await Promise.all([
+    tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
+      .not("prijs", "is", null).eq("prijs_uitgekeerd", false)),
+    afgelopenBingos().catch(() => []),
+  ]);
+  return events + bingo.flatMap(bingoWinnaars).filter((w) => w.prijs && !w.prijs_uitgekeerd).length;
 }
 
 /** Alles wat in het menu een teller krijgt, per pagina. */

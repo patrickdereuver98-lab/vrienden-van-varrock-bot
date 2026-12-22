@@ -59,11 +59,13 @@ function EmojiVeld({ waarde, onChange, serverEmojis, label, id }: {
   );
 }
 
-export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: StemOptie[]; serverEmojis: string[] }) {
+export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" }: {
+  catalogus: StemOptie[]; serverEmojis: string[]; beginWanneer?: string;
+}) {
   const lijstId = useId();
   const [gekozen, setGekozen] = useState<Keuze[]>([]);
   const [zoek, setZoek] = useState("");
-  const [velden, setVelden] = useState({ wanneer: "", world: "", locatie: "", ...STANDAARD_TEKST });
+  const [velden, setVelden] = useState({ wanneer: beginWanneer, world: "", locatie: "", ...STANDAARD_TEKST });
   const [eigen, setEigen] = useState({ naam: "", emoji: "", groep: "" });
   const [eigenFout, setEigenFout] = useState<string | null>(null);
 

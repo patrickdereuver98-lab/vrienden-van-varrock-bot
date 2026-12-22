@@ -7,8 +7,9 @@ import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@
 import { vereisBeheerder } from "@/lib/auth";
 import { bingoStaffRol, laatsteKanalenTaak, serverRollen } from "@/lib/data";
 import {
-  MAX_GROOTTE, MIN_GROOTTE, heeftKanalen, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoTeam, type BingoVakje,
+  MAX_GROOTTE, MIN_GROOTTE, gewijzigdeTegels, heeftKanalen, leesPlanning, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoTeam, type BingoVakje,
 } from "@/lib/domein/bingo";
+import { MAX_PRIJZEN } from "@/lib/domein/events";
 import { bewaarLes, lesMelding } from "@/lib/ai-les";
 import { STANDAARDTEAM, leesTeams } from "@/lib/domein/teamindeling";
 import { db } from "@/lib/supabase/admin";
@@ -33,6 +34,9 @@ async function kanalenOpdracht(door: string, bingoId: string, actie: "maak" | "b
   if (!count) await schrijf(db().from("bot_opdrachten").insert({ soort: "bingo_kanalen", aangevraagd_door: door, payload }));
 }
 
+const leesPrijzen = (fd: FormData) =>
+  fd.getAll("prijs").map((p) => String(p).trim().slice(0, 60)).filter(Boolean).slice(0, MAX_PRIJZEN);
+
 /** "Opslaan en verder": na een gelukte actie door naar de volgende stap. Buiten `beveiligd`: redirect gooit bewust. */
 function verder(fd: FormData, id: string, resultaat: ActieResultaat): ActieResultaat {
   const stap = tekst(fd, "verder");
@@ -47,14 +51,17 @@ export async function maakBingo(_: ActieResultaat, fd: FormData): Promise<ActieR
   const grootte = Number(tekst(fd, "grootte"));
   if (!titel) return fout("Geef de bingo een titel.");
   if (!Number.isInteger(grootte) || grootte < MIN_GROOTTE || grootte > MAX_GROOTTE) return fout("Kies een kaartgrootte.");
-  const { data, error } = await db().from("bingos").insert({ titel, grootte, door }).select("id").single();
+  const gelezen = leesPlanning(tekst(fd, "start_op"), tekst(fd, "eind_op"), { moetToekomst: true });
+  if ("fout" in gelezen) return fout(gelezen.fout, gelezen.veld);
+  const { data, error } = await db().from("bingos")
+    .insert({ titel, grootte, door, ...gelezen.planning, prijzen: leesPrijzen(fd) }).select("id").single();
   if (error || !data) return fout("Opslaan mislukt. Probeer het opnieuw.");
   await db().from("bingo_teams").insert({ bingo_id: data.id, naam: STANDAARDTEAM });
   await log(`Bingo aangemaakt: ${titel}`, door);
   redirect(`${pad(data.id)}?tab=opzet&stap=items`); // buiten try/catch: redirect gooit bewust
 }
 
-/** Stap Kaart: titel en grootte. */
+/** Stap Kaart: titel, grootte, start en einde, prijzen. */
 export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const id = tekst(fd, "id");
   return verder(fd, id, await beveiligd(pad(id), async (door) => {
@@ -63,6 +70,12 @@ export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<Actie
     const titel = tekst(fd, "titel").slice(0, 80);
     if (!titel) return fout("Geef de bingo een titel.", "titel");
     const velden: Record<string, unknown> = { titel, updated_at: new Date().toISOString() };
+    if (fd.has("prijs")) velden.prijzen = leesPrijzen(fd);
+    if (fd.has("eind_op")) {
+      const gelezen = leesPlanning(tekst(fd, "start_op"), tekst(fd, "eind_op"), { moetToekomst: bingo.status !== "afgelopen" });
+      if ("fout" in gelezen) return fout(gelezen.fout, gelezen.veld);
+      Object.assign(velden, gelezen.planning);
+    }
     const grootte = Number(tekst(fd, "grootte") || bingo.grootte);
     if (grootte !== bingo.grootte) {
       if (bingo.status !== "concept") return fout("De kaartgrootte kan alleen voor de start veranderen.");
@@ -102,13 +115,26 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
     const { vakjes, fout: melding } = parseVakjes(String(fd.get("vakjes") ?? ""), bingo.grootte);
     if (melding) return fout(melding);
     // Upsert op positie: bestaande vakjes houden hun id, dus afgevinkte vakjes blijven afgevinkt.
+    // Vraagt een tegel nu andere items, dan vervallen de vinkjes zonder item (die maakten de hele tegel af).
+    const oud = bingo.status === "actief"
+      ? await schrijf<BingoVakje[]>(db().from("bingo_vakjes").select("*").eq("bingo_id", id)) : [];
+    const anders = new Set(gewijzigdeTegels(oud ?? [], vakjes));
+    const geraakt = (oud ?? []).filter((v) => anders.has(v.positie)).map((v) => v.id);
     await schrijf(db().from("bingo_vakjes").upsert(
       vakjes.map((v, positie) => ({ bingo_id: id, positie, naam: v.naam, aliassen: v.aliassen, eis: v.eis })),
       { onConflict: "bingo_id,positie" },
     ));
     if (fd.get("voorstel_wissen") === "ja") await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
-    await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} tegels)`, door);
-    return ok(`${vakjes.length} tegels opgeslagen.`);
+    let vervallen = 0;
+    if (geraakt.length) {
+      const rijen = await schrijf<unknown[]>(db().from("bingo_inzendingen")
+        .update({ vakje_id: null, status: "afgekeurd", reden: "Tegel gewijzigd" })
+        .eq("bingo_id", id).eq("status", "goedgekeurd").is("item", null).in("vakje_id", geraakt).select("id"));
+      vervallen = rijen?.length ?? 0;
+    }
+    const erbij = vervallen ? ` ${vervallen} ${vervallen === 1 ? "vinkje" : "vinkjes"} op gewijzigde tegels ${vervallen === 1 ? "is" : "zijn"} vervallen.` : "";
+    await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} tegels).${erbij}`, door);
+    return ok(`${vakjes.length} tegels opgeslagen.${erbij}`);
   }));
 }
 
@@ -274,9 +300,9 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
       if (bingo.status !== "concept") return fout("Deze bingo is al gestart.");
       const [{ data: vakjes }, { data: teams }] = await Promise.all([
         db().from("bingo_vakjes").select("id").eq("bingo_id", id),
-        db().from("bingo_teams").select("id").eq("bingo_id", id),
+        db().from("bingo_teams").select("naam,leden,rol_id").eq("bingo_id", id),
       ]);
-      const problemen = startProblemen(bingo, vakjes ?? [], teams ?? []);
+      const problemen = startProblemen(bingo, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
       if (problemen.length) return fout(problemen.join(" "));
       const nu = new Date().toISOString();
       const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu }).eq("id", id);
@@ -317,7 +343,7 @@ export async function verwijderBingo(_: ActieResultaat, fd: FormData): Promise<A
   const { error } = await db().from("bingos").delete().eq("id", bingo.id);
   if (error) return fout(`Verwijderen mislukt: ${error.message}`);
   await log(`Bingo verwijderd: ${bingo.titel}`, door);
-  redirect("/bingo");
+  redirect("/events?soort=BINGO");
 }
 
 /** Inzending goedkeuren (eventueel met ander vakje/team) of afkeuren; de bot antwoordt in Discord. */

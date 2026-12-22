@@ -1,8 +1,10 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { bingoWinnaars, type Bingo } from "@/lib/domein/bingo";
 import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
+import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
@@ -56,13 +58,33 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
 export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/winnaars", async (door) => {
     const uitgekeerd = tekst(fd, "uitgekeerd") === "ja";
-    const rijen = await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
-      .update({ prijs_uitgekeerd: uitgekeerd }).eq("event_id", tekst(fd, "event_id"))
-      .eq("rsn_normalized", tekst(fd, "rsn_normalized")).select("rsn,prijs"));
+    const eventId = tekst(fd, "event_id");
+    const bingoId = /^bingo:([0-9a-f-]{36})$/i.exec(eventId)?.[1];
+    let rijen: { rsn: string; prijs: string | null }[] | null;
+    if (bingoId) {
+      const rij = await zetBingoPrijs(bingoId, tekst(fd, "rsn_normalized"), uitgekeerd);
+      rijen = rij ? [rij] : [];
+    } else {
+      rijen = await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
+        .update({ prijs_uitgekeerd: uitgekeerd }).eq("event_id", eventId)
+        .eq("rsn_normalized", tekst(fd, "rsn_normalized")).select("rsn,prijs"));
+    }
     if (!rijen?.length) return fout("Winnaar niet gevonden.");
     await log(`Prijs ${uitgekeerd ? "uitgekeerd" : "teruggezet"}: ${rijen[0].prijs ?? "?"} aan ${rijen[0].rsn}`, door);
     return ok(uitgekeerd ? "Gemarkeerd als uitgekeerd." : "Teruggezet naar nog uit te keren.");
   });
+}
+
+/** Bingo-prijzen staan per team op de bingo zelf (`prijzen_uitgekeerd`), niet in event_winners. */
+async function zetBingoPrijs(bingoId: string, team: string, uitgekeerd: boolean): Promise<{ rsn: string; prijs: string } | null> {
+  const { data } = await db().from("bingos").select("*").eq("id", bingoId).maybeSingle();
+  if (!data) return null;
+  const bingo = data as Bingo;
+  const rij = bingoWinnaars(bingo).find((w) => normaliseerRsn(w.rsn) === team);
+  if (!rij?.prijs || rij.prijs_uitgekeerd === uitgekeerd) return null;
+  const rest = (bingo.prijzen_uitgekeerd ?? []).filter((t) => t !== team);
+  await schrijf(db().from("bingos").update({ prijzen_uitgekeerd: uitgekeerd ? [...rest, team] : rest }).eq("id", bingoId));
+  return { rsn: rij.rsn, prijs: rij.prijs };
 }
 
 /** Meerdere prijzen tegelijk als uitgekeerd markeren. Elke keuze is "event_id|rsn_normalized". */
@@ -70,14 +92,16 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
   return beveiligd("/winnaars", async (door) => {
     const keuzes = [...new Set(fd.getAll("prijs").map(String))]
       .map((k) => k.split("|"))
-      .filter((d): d is [string, string] => d.length === 2 && /^[0-9a-f-]{36}$/i.test(d[0]) && !!d[1] && d[1].length <= 40)
+      .filter((d): d is [string, string] => d.length === 2 && /^(bingo:)?[0-9a-f-]{36}$/i.test(d[0]) && !!d[1] && d[1].length <= 80)
       .slice(0, 200);
     if (!keuzes.length) return fout("Vink eerst minstens één prijs aan.");
     const namen: string[] = [];
     for (const [eventId, rsn] of keuzes) {
-      const rijen = await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
-        .update({ prijs_uitgekeerd: true }).eq("event_id", eventId).eq("rsn_normalized", rsn)
-        .eq("prijs_uitgekeerd", false).select("rsn,prijs"));
+      const bingoId = eventId.startsWith("bingo:") ? eventId.slice(6) : null;
+      const rijen = bingoId ? await zetBingoPrijs(bingoId, rsn, true).then((r) => (r ? [r] : []))
+        : await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
+          .update({ prijs_uitgekeerd: true }).eq("event_id", eventId).eq("rsn_normalized", rsn)
+          .eq("prijs_uitgekeerd", false).select("rsn,prijs"));
       for (const r of rijen ?? []) namen.push(`${r.prijs ?? "?"} aan ${r.rsn}`);
     }
     if (!namen.length) return fout("Deze prijzen waren al uitgekeerd.");

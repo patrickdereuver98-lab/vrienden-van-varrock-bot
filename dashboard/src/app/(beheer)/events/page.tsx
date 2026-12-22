@@ -84,19 +84,22 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   for (const b of bingos) {
     const open = bingoTwijfel.get(b.id) ?? 0;
     const klaar = b.status === "afgelopen";
-    const begin = b.gestart_op ?? b.created_at;
+    const begin = b.gestart_op ?? b.start_op ?? b.created_at;
+    const prijzenOpen = winnaars.filter((w) => w.event_id === `bingo:${b.id}` && w.prijs && !w.prijs_uitgekeerd).length;
     regels.push({
       sleutel: b.id, soort: "BINGO", titel: b.titel, href: `/bingo/${b.id}`, zoek: b.titel,
-      groep: open ? "wacht" : klaar ? "klaar" : "loopt",
-      wanneer: b.status === "concept" ? "nog niet gestart"
-        : klaar ? `${toonTijd(begin, "datum")} t/m ${toonTijd(b.geeindigd_op ?? b.created_at, "datum")}` : `sinds ${toonTijd(begin, "kort")}`,
+      groep: open || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
+      wanneer: b.status === "concept" ? (b.start_op ? `start gepland ${toonTijd(b.start_op, "kort")}` : "nog niet gestart")
+        : klaar ? `${toonTijd(begin, "datum")} t/m ${toonTijd(b.geeindigd_op ?? b.created_at, "datum")}`
+          : b.eind_op ? `tot ${toonTijd(b.eind_op, "kort")}` : `sinds ${toonTijd(begin, "kort")}`,
       stand: open ? nakijkTekst(open)
-        : klaar ? winnaarTekst(b.uitslag)
+        : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren` : winnaarTekst(b.uitslag)
           : b.status === "concept" ? "in de opzet"
             : lopend?.id === b.id && lopend.koploper ? `${lopend.koploper} staat voor, ${lopend.vakjes} van ${lopend.totaal} vakjes` : "loopt",
-      knop: open ? "Nakijken" : b.status === "concept" ? "Verder opzetten" : "Openen",
-      // Een bingo heeft geen einddatum: hij loopt door tot iemand hem stopt.
-      van: dag(begin), tot: klaar ? dag(b.geeindigd_op ?? b.created_at) : vandaag, inAgenda: b.status !== "concept",
+      knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : b.status === "concept" ? "Verder opzetten" : "Openen",
+      // Zonder einddatum loopt een bingo door tot iemand hem stopt.
+      van: dag(begin), tot: klaar ? dag(b.geeindigd_op ?? b.created_at) : b.eind_op ? dag(b.eind_op) : b.status === "concept" ? dag(begin) : vandaag,
+      inAgenda: b.status !== "concept" || !!b.start_op,
       volgorde: Date.parse(klaar ? b.geeindigd_op ?? b.created_at : begin),
     });
   }

@@ -4,7 +4,6 @@ import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Emoji } from "@/components/DiscordTekst";
-import { StemEventOpsteller } from "@/components/StemEventOpsteller";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { verwijderStemOptie } from "@/lib/acties-berichten";
@@ -18,12 +17,12 @@ export const metadata: Metadata = { title: "Stemmen" };
 /** Leden laten kiezen wat het volgende event wordt: stembericht samenstellen, stemmen tellen, winnaar plannen. */
 export default async function StemmenPagina() {
   await vereisBeheerder();
-  const [verzonden, opties, emojis] = await Promise.all([data.verzondenBerichten(200), data.stemOpties(), data.serverEmojis()]);
+  const [verzonden, opties] = await Promise.all([data.verzondenBerichten(200), data.stemOpties()]);
   const stemevents = verzonden.filter((b) => b.opties?.length).slice(0, 10);
 
   return (
     <>
-      <PaginaKop titel="Stemmen"
+      <PaginaKop titel="Stemmen" terug={{ href: "/events", label: "Alle events" }}
         uitleg="Laat leden kiezen wat het volgende event wordt. De bot zet zelf één reactie per optie onder het stembericht; leden hoeven alleen te klikken. Wint een boss of skill, dan plan je hem met één klik." />
 
       {stemevents.length > 0 && (
@@ -42,13 +41,7 @@ export default async function StemmenPagina() {
         </Kaart>
       )}
 
-      <Kaart titel="Nieuwe poll" uitleg="Kies de opties, Gemini schrijft het bericht en jij past het aan voordat het verstuurd wordt.">
-        <Link href="/berichten?stemmen=ja" className="knop-primair">Poll laten schrijven</Link>
-        <details className="mt-5 border-t border-paneel-rand pt-4">
-          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Zelf samenstellen, zonder Gemini</summary>
-          <div className="mt-4"><StemEventOpsteller catalogus={opties} serverEmojis={emojis} /></div>
-        </details>
-      </Kaart>
+      <Link href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</Link>
 
       <Kaart titel="Optielijst beheren" className="mt-6">
         <details>
