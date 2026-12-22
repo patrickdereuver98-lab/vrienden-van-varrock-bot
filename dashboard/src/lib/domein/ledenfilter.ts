@@ -6,7 +6,9 @@ export type LidRij = {
   id: string; rsn: string | null; oudeNamen: string[]; discord: string | null; gekoppeld: boolean; status: string;
   rank: string | null; rankVolgorde: number | null; vast: boolean; teHoog: boolean;
   niveau: "beginner" | "midgame" | "endgame" | null; niveauEigen: boolean; niveauVolgorde: number | null;
-  join: string | null; dagen: number | null; volgendeRank: string | null; volgendeDatum: string | null;
+  join: string | null; dagen: number | null;
+  /** XP in de laatste 30 dagen volgens WOM; null = onbekend of nog niet opgehaald. */
+  xp30: number | null; volgendeRank: string | null; volgendeDatum: string | null;
 };
 
 /** `status` leeg = in de clan. */
@@ -17,7 +19,8 @@ export const FILTER_KEUZES: { naam: Exclude<keyof LedenFilter, "q">; label: stri
   { naam: "rank", label: "Rank", leeg: "Alle ranks", opties: [] },
   { naam: "discord", label: "Discord", leeg: "Discord: alle", opties: [{ waarde: "ja", label: "Met Discord" }, { waarde: "nee", label: "Zonder Discord" }] },
   { naam: "aandacht", label: "Aandacht", leeg: "Aandacht: alles", opties: [
-    { waarde: "tehoog", label: "Rank te hoog" }, { waarde: "binnenkort", label: "Rank-up binnen 14 dagen" }, { waarde: "geenjoin", label: "Geen join-datum" }] },
+    { waarde: "tehoog", label: "Rank te hoog" }, { waarde: "binnenkort", label: "Rank-up binnen 14 dagen" }, { waarde: "geenjoin", label: "Geen join-datum" },
+    { waarde: "stil", label: "Geen XP in 30 dagen" }] },
 ];
 
 /** Oude links (?status=koppeling_nodig, ?status=verlaten, ?tehoog=ja) blijven werken. */
@@ -43,5 +46,6 @@ export function filterLeden(rijen: LidRij[], f: LedenFilter, vandaag: string): L
     && (!zoek.filters.discord || r.gekoppeld === jaNee(zoek.filters.discord[0]))
     && (f.aandacht !== "tehoog" || r.teHoog)
     && (f.aandacht !== "geenjoin" || !r.join)
+    && (f.aandacht !== "stil" || r.xp30 === 0)
     && (f.aandacht !== "binnenkort" || (!r.vast && !!r.volgendeDatum && r.volgendeDatum <= grens)));
 }

@@ -2,12 +2,14 @@
 
 import { Lock, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useTransition } from "react";
 
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
+import { haalActiviteit } from "@/lib/acties-wom";
+import { maakCsv } from "@/lib/domein/csv";
 import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
@@ -26,10 +28,12 @@ const SORTEER_KOLOM: Record<string, { sleutel: keyof LidRij; eerstAflopend?: boo
 const PER_KEER = 100;
 
 /** De ledenlijst filtert in de browser: elke toetsaanslag werkt meteen op de tabel. De URL loopt mee, zodat je kunt delen. */
-export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag }: {
+export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag, xpBekend, xpVers }: {
   rijen: LidRij[]; ranks: string[]; begin: LedenFilter; sortBegin?: string;
   /** Lid met een open ledenkaart. */
   gekozenId?: string; vandaag: string;
+  /** Is de XP van de laatste 30 dagen al eens opgehaald? */
+  xpBekend: boolean; xpVers: boolean;
 }) {
   const [filter, setFilter] = useState(begin);
   const [sort, setSort] = useState(sortBegin);
@@ -89,6 +93,23 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
     }];
   }));
 
+  const router = useRouter();
+  const [haalt, startHalen] = useTransition();
+  const [xpFout, setXpFout] = useState<string>();
+  const haalOp = () => startHalen(async () => {
+    setXpFout((await haalActiviteit()).fout);
+    router.refresh();
+  });
+  const download = () => {
+    const csv = maakCsv(["RSN", "Rank", "Niveau", "Join-datum", "Dagen", "Volgende rank", "Op", "Discord"],
+      gesorteerd.map((r) => [r.rsn, r.rank, r.niveau, r.join, r.dagen, r.volgendeRank, r.volgendeDatum, r.discord]));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `leden-${vandaag}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   return (
     <>
       <div className="mb-4 space-y-3">
@@ -113,6 +134,14 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
         <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
           <span><span className="font-medium text-tekst">{gefilterd.length}</span> {gefilterd.length === 1 ? "lid" : "leden"}</span>
           {ietsActief && <button type="button" onClick={() => zet({ q: "", status: "", rank: "", discord: "", aandacht: "" })} className="text-merk hover:underline">Filters wissen</button>}
+          {gefilterd.length > 0 && <button type="button" onClick={download} className="ml-auto text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
+          {filter.aandacht === "stil" && (
+            <span className="flex w-full flex-wrap items-center gap-3 text-hulp text-tekst-3">
+              {xpBekend ? `Volgens Wise Old Man${xpVers ? "" : ", cijfers van meer dan 6 uur oud"}. Wie daar niet is bijgewerkt, kan hier ten onrechte staan.` : "Haal eerst de XP van de laatste 30 dagen op bij Wise Old Man."}
+              <button type="button" onClick={haalOp} disabled={haalt} className="knop-secundair">{haalt ? "Bezig…" : xpBekend ? "Opnieuw ophalen" : "Activiteit ophalen"}</button>
+              {xpFout && <span role="alert" className="text-let-op">{xpFout}</span>}
+            </span>
+          )}
           {vertrokkenOok > 0 && (
             <button type="button" onClick={() => zet({ status: "vertrokken" })} className="text-merk hover:underline">
               {vertrokkenOok} vertrokken {vertrokkenOok === 1 ? "lid past" : "leden passen"} ook

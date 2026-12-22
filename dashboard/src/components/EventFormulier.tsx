@@ -25,7 +25,11 @@ export function plusZevenDagen(lokaal: string): string {
 }
 
 /** Waarden om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
-export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string; item?: string };
+export type EventVoorstel = {
+  type?: string; metric?: string; titel?: string; start?: string; item?: string;
+  /** Van een eerder event ("Nog een keer"). */
+  doel?: string; winnaars?: string; prijzen?: string[];
+};
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
 export type AnderEvent = { titel: string; metric: string; start: string; eind: string };
@@ -33,7 +37,8 @@ export type AnderEvent = { titel: string; metric: string; start: string; eind: s
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis }: {
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis, begin }: {
+  begin?: EventVoorstel;
   serverEmojis: string[];
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
@@ -41,9 +46,12 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
-  const [prijzen, setPrijzen] = useState(["", "", ""]);
-  const [doel, setDoel] = useState("");
-  const [winnaars, setWinnaars] = useState("");
+  const [prijzen, setPrijzen] = useState(() => {
+    const oud = begin?.prijzen ?? [];
+    return Array.from({ length: Math.max(3, oud.length) }, (_, i) => oud[i] ?? "");
+  });
+  const [doel, setDoel] = useState(begin?.doel ?? "");
+  const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   const [aankondiging, setAankondiging] = useState("");
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 

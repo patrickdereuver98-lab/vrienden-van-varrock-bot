@@ -291,6 +291,12 @@ class Repository:
                      .order("created_at").limit(1000).execute())
         return res.data
 
+    async def winsten_van(self, rsns: list[str]) -> list[dict[str, Any]]:
+        """Podiumplekken en prijzen van deze accounts, van afgelopen events."""
+        res = await (self.db.table("event_winners").select("positie,events!inner(type,status)")
+                     .in_("rsn_normalized", rsns).eq("events.status", "afgelopen").limit(1000).execute())
+        return res.data
+
     async def leden_op_rsns(self, rsns: list[str]) -> dict[str, dict[str, Any]]:
         """rsn_normalized → lid (met accounts)."""
         uit: dict[str, dict[str, Any]] = {}
@@ -307,7 +313,8 @@ class Repository:
 
     async def bewaar_aankondiging(self, event_id: str, tekst: str) -> None:
         """Alleen invullen als staff er intussen niet zelf een tekst heeft neergezet."""
-        await self.db.table("events").update({"aankondiging": tekst}).eq("id", event_id).is_("aankondiging", "null").execute()
+        await (self.db.table("events").update({"aankondiging": tekst})
+               .eq("id", event_id).is_("aankondiging", "null").execute())
 
     async def werk_event_bij(self, event_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("events").update(velden).eq("id", event_id).execute()

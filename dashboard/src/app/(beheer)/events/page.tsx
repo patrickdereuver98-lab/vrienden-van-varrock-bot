@@ -73,7 +73,10 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             {g.lijst.map((r, i) => (
               <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.knop === "Uitkeren" ? "/winnaars?tab=prijzen" : r.href} wanneer={r.wanneer} stand={r.stand}
                 knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0}
-                actie={g.titel === "Loopt en gepland" && r.weg ? <RegelActie soort={r.weg} id={r.sleutel} titel={r.titel} /> : undefined} />
+                actie={g.titel === "Loopt en gepland" && r.weg ? <RegelActie soort={r.weg} id={r.sleutel} titel={r.titel} />
+                  : g.titel === "Historie" && r.opnieuw ? (
+                    <Link href={r.opnieuw} className="knop-secundair whitespace-nowrap">Nog een keer<span className="sr-only">: {r.titel}</span></Link>
+                  ) : undefined} />
             ))}
           </ul>
         </Kaart>

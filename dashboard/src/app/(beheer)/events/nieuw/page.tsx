@@ -4,10 +4,11 @@ import { NieuwEvent } from "@/components/NieuwEvent";
 import { Melding, PaginaKop } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { prijzenUit } from "@/lib/domein/events";
 
 export const metadata: Metadata = { title: "Nieuw event" };
 
-type Zoek = { soort?: string; metric?: string; titel?: string; start?: string; template?: string; item?: string };
+type Zoek = { soort?: string; metric?: string; titel?: string; start?: string; template?: string; item?: string; van?: string };
 
 export default async function NieuwEventPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
@@ -15,6 +16,12 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
   const [events, inst, templates, serverEmojis, stemOpties] = await Promise.all([
     data.events(100), data.instellingen(), data.eventTemplates().catch(() => []), data.serverEmojis(), data.stemOpties().catch(() => []),
   ]);
+  // "Nog een keer": alles van het oude event, behalve de datum en de tekst (die schrijf je opnieuw).
+  const oud = p.van ? events.find((e) => e.id === p.van) : undefined;
+  const voorstel = oud ? {
+    type: oud.type, metric: oud.metric, titel: oud.title, doel: oud.doel ? String(oud.doel) : "",
+    winnaars: oud.doel_winnaars ? String(oud.doel_winnaars) : "", prijzen: prijzenUit(oud.prijzen),
+  } : { type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) };
   const gekozen = p.template === "leeg" ? null : templates.find((t) => t.id === p.template) ?? templates[0] ?? null;
 
   return (
@@ -23,7 +30,7 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">Eventmeldingen staan uit. Een nieuw event wordt pas aangekondigd als je ze weer aanzet.</Melding>
       )}
-      <NieuwEvent voorstel={{ type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) }}
+      <NieuwEvent key={p.van ?? ""} voorstel={voorstel}
         anderen={events.filter((e) => e.status !== "geannuleerd" && e.status !== "annuleren")
           .map((e) => ({ titel: e.title, metric: e.metric, start: e.starts_at, eind: e.ends_at }))}
         templates={templates} template={gekozen} stemOpties={stemOpties} serverEmojis={serverEmojis} bingoKanaal={!!inst.channel_bingo}

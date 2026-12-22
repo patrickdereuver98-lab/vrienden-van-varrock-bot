@@ -54,12 +54,20 @@ REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", "afgekeurd": "❌", "dubbel": "�
            "limiet": "⏸️"}
 
 
-def _afbeelding(bericht: discord.Message) -> discord.Attachment | None:
+MAX_BIJLAGEN = 4
+# Onder een bericht met meer screenshots komt één reactie: die van de uitkomst die de meeste aandacht vraagt.
+ERNST = ("⚠️", REACTIE["geen_team"], REACTIE["limiet"], REACTIE["afgekeurd"], REACTIE[TWIJFEL], REACTIE["dubbel"],
+         REACTIE[GOEDGEKEURD])
+
+
+def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
+    """Alle bruikbare screenshots in een bericht, max. 4: wie drie drops tegelijk post, krijgt er drie geteld."""
+    uit = []
     for a in bericht.attachments:
         mime = (a.content_type or "").split(";")[0]
         if mime in TOEGESTANE_TYPES and a.size <= MAX_BESTAND:
-            return a
-    return None
+            uit.append(a)
+    return uit[:MAX_BIJLAGEN]
 
 
 def telt_tekst(vakje: Vakje, item: str | None, stand: TegelStand | None, team: Team, staat: BingoStaat,
@@ -291,8 +299,8 @@ class Bingo(commands.Cog):
     async def on_message(self, bericht: discord.Message) -> None:
         if bericht.author.bot or bericht.guild is None or not bericht.attachments:
             return
-        bijlage = _afbeelding(bericht)
-        if bijlage is None:
+        bijlagen = _afbeeldingen(bericht)
+        if not bijlagen:
             return
         inst = await self.bot.instellingen()
         team_id = None if inst.test_mode else self._inlever.get(bericht.channel.id)
@@ -303,40 +311,52 @@ class Bingo(commands.Cog):
             return
         with contextlib.suppress(discord.HTTPException):
             await bericht.add_reaction("⏳")
+        teksten: list[str] = []
+        reacties: list[str] = []
+        teams: dict[str, Team] = {}  # teams met een nieuwe afvinking: hun kaart gaat mee in het antwoord
+        for bijlage in bijlagen:
+            try:
+                async with self._slot:
+                    staat = await self.service.actieve() or staat  # vers, na het wachten op het slot
+                    uitkomst = await self.service.verwerk(
+                        staat, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
+                        discord_id=str(bericht.author.id), naam=bericht.author.display_name,
+                        rol_ids=[str(r.id) for r in getattr(bericht.author, "roles", [])],
+                        channel_id=str(bericht.channel.id), message_id=str(bericht.id),
+                        max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone,
+                        team=staat.team(team_id) if team_id else None)
+                teksten.append(antwoord_tekst(uitkomst, staat))
+                reacties.append(REACTIE.get(uitkomst.soort, "❌"))
+                if uitkomst.soort == GOEDGEKEURD and uitkomst.team:
+                    teams[uitkomst.team.id] = uitkomst.team
+                    if uitkomst.vakje:
+                        await self.bot.repo.log(f"🎯 Bingo: {uitkomst.item or uitkomst.vakje.naam} voor tegel "
+                                                f"{uitkomst.vakje.positie + 1} van {uitkomst.team.naam} "
+                                                f"(door {bericht.author.display_name}, AI)")
+                if uitkomst.soort in ("geen_team", "limiet"):
+                    break  # voor de volgende screenshots geldt hetzelfde
+            except Exception:  # één kapotte screenshot mag de andere niet ophouden
+                log.exception("Bingo-screenshot verwerken mislukt")
+                teksten.append("⚠️ Er ging iets mis bij het verwerken. Staff kan hem in het dashboard alsnog afvinken.")
+                reacties.append("⚠️")
+        if len(bijlagen) > 1 and len(teksten) > 1:
+            teksten = [f"{nr}. {t}" for nr, t in enumerate(teksten, 1)]
         try:
-            async with self._slot:
-                staat = await self.service.actieve() or staat  # vers, na het wachten op het slot
-                rollen = [str(r.id) for r in getattr(bericht.author, "roles", [])]
-                uitkomst = await self.service.verwerk(
-                    staat, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
-                    discord_id=str(bericht.author.id), naam=bericht.author.display_name, rol_ids=rollen,
-                    channel_id=str(bericht.channel.id), message_id=str(bericht.id),
-                    max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone,
-                    team=staat.team(team_id) if team_id else None)
-                bestand = (await self._kaartbestand(staat, uitkomst.team)
-                           if uitkomst.soort == GOEDGEKEURD and uitkomst.team else None)
-            await bericht.reply(antwoord_tekst(uitkomst, staat), file=bestand,
+            bestand = await self._kaartbestand(staat, next(iter(teams.values()))) if teams else None
+            await bericht.reply("\n".join(teksten)[:2000], file=bestand,
                                 allowed_mentions=GEEN_MENTIONS, mention_author=False)
-            reactie = REACTIE.get(uitkomst.soort, "❌")
-            if uitkomst.soort == GOEDGEKEURD and uitkomst.vakje and uitkomst.team:
-                await self.bot.repo.log(f"🎯 Bingo: {uitkomst.item or uitkomst.vakje.naam} voor tegel "
-                                        f"{uitkomst.vakje.positie + 1} van {uitkomst.team.naam} "
-                                        f"(door {bericht.author.display_name}, AI)")
-                try:
-                    await self.werk_scorebord_bij(staat, inst)
-                    await self.werk_teaminfo_bij(staat, inst)
-                except Exception:  # het scorebord is bijzaak; de ronde probeert het zo opnieuw
-                    log.exception("Bingo-scorebord bijwerken na screenshot mislukt")
         except Exception:
-            log.exception("Bingo-screenshot verwerken mislukt")
-            reactie = "⚠️"
-            with contextlib.suppress(discord.HTTPException):
-                await bericht.reply("⚠️ Er ging iets mis bij het verwerken. Staff kan hem in het dashboard "
-                                    "alsnog afvinken.", allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            log.exception("Bingo-antwoord plaatsen mislukt")
+        if teams:
+            try:
+                await self.werk_scorebord_bij(staat, inst)
+                await self.werk_teaminfo_bij(staat, inst)
+            except Exception:  # het scorebord is bijzaak; de ronde probeert het zo opnieuw
+                log.exception("Bingo-scorebord bijwerken na screenshot mislukt")
         with contextlib.suppress(discord.HTTPException):
             if self.bot.user:
                 await bericht.remove_reaction("⏳", self.bot.user)
-            await bericht.add_reaction(reactie)
+            await bericht.add_reaction(min(reacties, key=lambda r: ERNST.index(r) if r in ERNST else 0))
 
     # ------------------------------------------------------------------ vanuit het dashboard
     async def plaats_kaart(self, payload: dict, inst: Instellingen) -> str:
