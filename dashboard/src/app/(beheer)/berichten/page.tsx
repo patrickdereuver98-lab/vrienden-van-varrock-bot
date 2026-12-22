@@ -8,7 +8,7 @@ import { BerichtMaker } from "@/components/BerichtMaker";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { TemplateEditor } from "@/components/TemplateEditor";
-import { Badge, Kaart, kiesTab, LegeStaat, Melding, PaginaKop, Tabel, type Tab } from "@/components/ui";
+import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { verwijderTemplate } from "@/lib/acties-berichten";
 import { verstuurOpnieuw } from "@/lib/acties-concept";
@@ -22,12 +22,6 @@ import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Berichten & polls" };
 
-const TABS: Tab[] = [
-  { sleutel: "maken", label: "Bericht of poll maken" },
-  { sleutel: "templates", label: "Vaste templates" },
-  { sleutel: "geplaatst", label: "Geplaatst" },
-];
-
 /** Na 2 minuten nog niet geplaatst: dan ging er waarschijnlijk iets mis (de actie kijkt of het nog in de wachtrij staat). */
 function opnieuwKan(b: VerzondenBericht, nu = Date.now()): boolean {
   return !b.message_id && b.kanaal !== "discord" && nu - Date.parse(b.created_at) > 2 * 60_000;
@@ -40,8 +34,10 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const p = await searchParams;
   const { template: gekozenId, nieuw, tab: tabParam } = p;
   if (tabParam === "stemevent") redirect("/events/stemmen"); // verhuisd naar Events
-  const tab = kiesTab(TABS, tabParam);
-  const maken = tab === "maken";
+  // "templates" is de oude link naar een template; die staan nu links op Plaatsen.
+  const geplaatstTab = tabParam === "geplaatst";
+  const templateGevraagd = !!gekozenId || !!nieuw || tabParam === "templates";
+  const maken = !geplaatstTab && !templateGevraagd;
   const [templates, verzonden, serverEmojis, concepten, stemOpties, events] = await Promise.all([
     data.templates(), data.verzondenBerichten(200), data.serverEmojis(), data.berichtConcepten(),
     maken ? data.stemOpties() : [], maken && p.event ? data.events(100) : [],
@@ -58,7 +54,9 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
     && (!p.status || (p.status === "wacht" ? !b.message_id : !!b.message_id)));
   const geplaatstWaarden = Object.fromEntries(Object.entries({ tab: "geplaatst", q: p.q, soort: p.soort, status: p.status })
     .filter(([, v]) => v)) as Record<string, string>;
-  const gekozen = nieuw ? undefined : templates.find((t) => t.id === gekozenId) ?? templates[0];
+  const gekozen = nieuw || maken ? undefined : templates.find((t) => t.id === gekozenId) ?? templates[0];
+  const keuze = (actief: boolean) => `flex min-h-11 items-center justify-between gap-2 rounded-xl px-4 text-[0.9375rem] font-medium transition ${
+    actief ? "bg-paneel text-tekst shadow-vlak" : "text-tekst-2 hover:text-tekst"}`;
 
   return (
     <>
@@ -76,80 +74,82 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
         )}
       </PaginaKop>
 
-      {maken && (
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <Kaart titel="Wat wil je versturen?">
-            {event && (
-              <Melding soort="info">Ingevuld vanuit {event.title}. De bot kondigt een BOTW of SOTW zelf al aan; dit wordt een extra bericht.</Melding>
-            )}
-            <div className={event ? "mt-4" : undefined}>
-              <BerichtMaker key={`${p.event ?? ""}-${p.stemmen ?? ""}`} begin={begin} catalogus={keuzes} serverEmojis={serverEmojis} />
-            </div>
-          </Kaart>
-          <section aria-label="Concepten" className={`flex min-w-0 flex-col gap-4 ${openConcepten.length ? "max-xl:order-first" : ""}`}>
-            <h2 className="breed text-lg leading-6 text-tekst">Concepten</h2>
-            {netVerstuurd > 0 && (
-              <p role="status" className="text-sm text-goed">
-                {netVerstuurd === 1 ? "Je bericht is" : `${netVerstuurd} berichten zijn`} onderweg naar Discord.{" "}
-                <Link href="/berichten?tab=geplaatst" className="underline">Bekijk geplaatste berichten</Link>
-              </p>
-            )}
-            {openConcepten.map((c) => (
-              <BerichtConcept key={`${c.id}-${c.status}`} concept={c} invoer={c.invoer!} hangt={conceptHangt(c)} serverEmojis={serverEmojis} />
-            ))}
-            {!openConcepten.length && <LegeStaat>Nog geen concepten. Vul het formulier in en laat Gemini schrijven.</LegeStaat>}
-          </section>
-        </div>
-      )}
-
-      {tab === "templates" && (
-      <div className="grid gap-6 xl:grid-cols-[16rem_1fr]">
-        <Kaart titel="Templates" className="xl:self-start">
-          <ul className="flex flex-col gap-1">
-            {templates.map((t) => (
-              <li key={t.id}>
-                <Link href={`/berichten?tab=templates&template=${t.id}`} aria-current={t.id === gekozen?.id ? "page" : undefined}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${t.id === gekozen?.id ? "bg-goud-zacht text-merk" : "text-tekst hover:bg-tekst/5"}`}>
-                  <span className="truncate">{t.naam}</span>
-                  {t.soort === "poll" && <Badge soort="goud">poll</Badge>}
-                </Link>
+      {!geplaatstTab && (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8">
+          <nav aria-label="Wat wil je plaatsen?" className="min-w-0">
+            <Link href="/berichten" aria-current={maken ? "page" : undefined} className={keuze(maken)}>Schrijf met Gemini</Link>
+            <h2 className="breed mb-1 mt-5 px-4 text-sm text-tekst-3">Templates</h2>
+            <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:flex-col">
+              {templates.map((t) => (
+                <li key={t.id} className="shrink-0">
+                  <Link href={`/berichten?template=${t.id}`} aria-current={t.id === gekozen?.id ? "page" : undefined}
+                    className={keuze(t.id === gekozen?.id)}>
+                    <span className="truncate">{t.naam}</span>
+                    {t.soort === "poll" && <Badge soort="goud">poll</Badge>}
+                  </Link>
+                </li>
+              ))}
+              <li className="shrink-0">
+                <Link href="/berichten?nieuw=1" aria-current={nieuw ? "page" : undefined} className={keuze(!!nieuw)}>+ Nieuw template</Link>
               </li>
-            ))}
-          </ul>
-          <Link href="/berichten?tab=templates&nieuw=1" className="mt-3 block rounded-lg border border-dashed border-paneel-rand px-3 py-2 text-center text-sm text-tekst hover:border-merk hover:text-tekst">
-            + Nieuw template
-          </Link>
-        </Kaart>
+            </ul>
+          </nav>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          {gekozen ? (
-            <>
-              <Kaart titel={`Plaatsen: ${gekozen.naam}`}>
-                <BerichtOpsteller key={gekozen.id} template={gekozen} />
+          {maken ? (
+            <div className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
+              <Kaart titel="Wat wil je versturen?">
+                {event && (
+                  <Melding soort="info">Ingevuld vanuit {event.title}. De bot kondigt een BOTW of SOTW zelf al aan; dit wordt een extra bericht.</Melding>
+                )}
+                <div className={event ? "mt-4" : undefined}>
+                  <BerichtMaker key={`${p.event ?? ""}-${p.stemmen ?? ""}`} begin={begin} catalogus={keuzes} serverEmojis={serverEmojis} />
+                </div>
               </Kaart>
-              <Kaart titel="Template bewerken">
-                <details>
-                  <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Tekst, soort en reacties aanpassen</summary>
-                  <div className="mt-4"><TemplateEditor serverEmojis={serverEmojis} key={gekozen.id} template={gekozen} /></div>
-                  <ActieFormulier actie={verwijderTemplate} className="mt-6 border-t border-paneel-rand pt-4">
-                    <input type="hidden" name="id" value={gekozen.id} />
-                    <Knop variant="gevaar" bevestig={{
-                      vraag: `Template ${gekozen.naam} verwijderen?`,
-                      uitleg: "Berichten die al in Discord staan, blijven staan. Het template zelf kun je niet terughalen.",
-                      ja: "Template verwijderen", nee: "Bewaren",
-                    }}>Template verwijderen</Knop>
-                  </ActieFormulier>
-                </details>
-              </Kaart>
-            </>
+              <section aria-label="Concepten" className={`flex min-w-0 flex-col gap-4 ${openConcepten.length ? "max-xl:order-first" : ""}`}>
+                <h2 className="breed text-lg leading-6 text-tekst">Concepten</h2>
+                {netVerstuurd > 0 && (
+                  <p role="status" className="text-sm text-goed">
+                    {netVerstuurd === 1 ? "Je bericht is" : `${netVerstuurd} berichten zijn`} onderweg naar Discord.{" "}
+                    <Link href="/berichten?tab=geplaatst" className="underline">Bekijk geplaatste berichten</Link>
+                  </p>
+                )}
+                {openConcepten.map((c) => (
+                  <BerichtConcept key={`${c.id}-${c.status}`} concept={c} invoer={c.invoer!} hangt={conceptHangt(c)} serverEmojis={serverEmojis} />
+                ))}
+                {!openConcepten.length && <LegeStaat>Nog geen concepten. Vul het formulier in en laat Gemini schrijven.</LegeStaat>}
+              </section>
+            </div>
           ) : (
-            <Kaart titel="Nieuw template"><TemplateEditor serverEmojis={serverEmojis} /></Kaart>
+            <div className="flex min-w-0 flex-col gap-6">
+              {gekozen ? (
+                <>
+                  <Kaart titel={`Plaatsen: ${gekozen.naam}`}>
+                    <BerichtOpsteller key={gekozen.id} template={gekozen} />
+                  </Kaart>
+                  <Kaart titel="Template bewerken">
+                    <details>
+                      <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Tekst, soort en reacties aanpassen</summary>
+                      <div className="mt-4"><TemplateEditor serverEmojis={serverEmojis} key={gekozen.id} template={gekozen} /></div>
+                      <ActieFormulier actie={verwijderTemplate} className="mt-6 border-t border-paneel-rand pt-4">
+                        <input type="hidden" name="id" value={gekozen.id} />
+                        <Knop variant="gevaar" bevestig={{
+                          vraag: `Template ${gekozen.naam} verwijderen?`,
+                          uitleg: "Berichten die al in Discord staan, blijven staan. Het template zelf kun je niet terughalen.",
+                          ja: "Template verwijderen", nee: "Bewaren",
+                        }}>Template verwijderen</Knop>
+                      </ActieFormulier>
+                    </details>
+                  </Kaart>
+                </>
+              ) : (
+                <Kaart titel="Nieuw template"><TemplateEditor serverEmojis={serverEmojis} /></Kaart>
+              )}
+            </div>
           )}
         </div>
-      </div>
       )}
 
-      {tab === "geplaatst" && (
+      {geplaatstTab && (
       <Kaart titel="Geplaatste berichten">
         <Zoekbalk placeholder="Zoek op titel, tekst of wie" waarden={geplaatstWaarden} aantal={geplaatst.length}
           totaal={verzonden.length} eenheid="berichten" filters={[
@@ -157,7 +157,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
             { naam: "status", label: "Status", opties: [{ waarde: "geplaatst", label: "Geplaatst" }, { waarde: "wacht", label: "Wacht op bot" }] },
           ]} />
         <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!geplaatst.length}
-          leegTekst={verzonden.length ? "Geen berichten gevonden. Pas je zoekopdracht aan." : "Nog niets geplaatst. Kies een template of stel een stemevent samen."}>
+          leegTekst={verzonden.length ? "Geen berichten gevonden. Pas je zoekopdracht aan." : "Nog niets geplaatst. Kies bij Plaatsen een template of laat Gemini schrijven."}>
           {geplaatst.map((b) => (
             <tr key={b.id}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>

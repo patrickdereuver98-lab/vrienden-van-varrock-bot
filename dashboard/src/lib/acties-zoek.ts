@@ -60,7 +60,7 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
     treffers.push({ soort: "bingo", titel: b.titel, uitleg: `Bingo · ${b.status}`, href: `/bingo/${b.id}` });
   }
   for (const t of (templates.data ?? []) as { id: string; naam: string; soort: string }[]) {
-    treffers.push({ soort: "template", titel: t.naam, uitleg: `Template · ${t.soort}`, href: `/berichten?tab=templates&template=${t.id}` });
+    treffers.push({ soort: "template", titel: t.naam, uitleg: `Template · ${t.soort}`, href: `/berichten?template=${t.id}` });
   }
   const woorden = normaliseer(q).split(" ");
   const eigenaar = await isEigenaar(); // AI-opdrachten alleen voor de eigenaar
