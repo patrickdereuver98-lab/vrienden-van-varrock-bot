@@ -246,8 +246,8 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       { actie: "lid.bijwerken", details: { member_id: id, ...veranderd } });
     return ok(rank !== huidig.current_rank
       ? `Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ${blijftLager
-        ? "pas de rank ook in-game aan. De dagen zijn genoeg voor een hogere rank, maar de bot zet die niet vanzelf terug."
-        : "ken de rank ook in-game toe."}`
+        ? "pas de rank ook binnen een dag in-game aan, anders zet de bot de rank uit Wise Old Man terug. De dagen zijn genoeg voor een hogere rank, maar de bot zet die niet vanzelf terug."
+        : vastzetten ? "ken de rank ook in-game toe." : "ken de rank ook binnen een dag in-game toe, anders zet de bot de rank uit Wise Old Man terug."}`
       : "Lid opgeslagen.");
   });
 }

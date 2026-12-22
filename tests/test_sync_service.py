@@ -47,6 +47,8 @@ class NepRepo:
         return {"id": f"nieuw{len(self.nieuw)}"}
     async def lid(self, member_id): return next(lid for lid in self.leden if lid["id"] == member_id)
     async def claim_melding(self, soort, sleutel, **kw): self.claims.append((sleutel, kw["posted"]))
+    net_aangepast = False
+    async def rank_net_aangepast(self, member_id, sinds): return self.net_aangepast
     async def open_rankups(self): return self.open
     async def vink_melding_af(self, melding_id, door): self.afgevinkt.append((melding_id, door))
     async def log_rank_wijziging(self, *a): self.historie.append(a)
@@ -200,9 +202,9 @@ def _rank_lid(rank, wom_rank=None, vast=False):
     return lid
 
 
-def _verwerk(lid, rol, open_=()):
+def _verwerk(lid, rol, open_=(), net_aangepast=False):
     repo = NepRepo([lid], had_historie=True)
-    repo.open = list(open_)
+    repo.open, repo.net_aangepast = list(open_), net_aangepast
 
     async def draai():
         leden = await sync_leden(repo, NepWom([WomLid(1, "speler1", "Speler1", rol, None)]), 1,
@@ -248,14 +250,32 @@ def test_verlaging_in_game_wordt_niet_teruggedraaid_door_diensttijd():
 
 
 def test_wanneer_wom_rank_telt():
-    def telt(huidig, wom, vorig, vast=False): return neem_wom_rank_over(huidig, wom, vorig, vast, TIERS)
-    assert telt("Guardian", "Warden", None)          # eerste keer gezien en hoger
-    assert not telt("Warden", "Guardian", None)      # eerste keer en lager: in-game loopt achter
-    assert telt("Captain", "Warden", "Captain")      # in-game verlaagd
-    assert not telt("Guardian", "Warden", "Warden")  # staff paste net het dashboard aan, WOM is niet veranderd
+    def telt(huidig, wom, vorig, vast=False, wachten=False):
+        return neem_wom_rank_over(huidig, wom, vorig, vast, wachten, TIERS)
+    # Een wijziging in WOM telt meteen, ook als de bot net iets aanpaste.
+    assert telt("Guardian", "Captain", "Guardian", wachten=True)
+    assert telt("Captain", "Warden", "Captain", wachten=True)
+    # WOM niet veranderd: de database volgt, maar pas als in-game de tijd kreeg om bij te trekken.
+    assert telt("Captain", "Warden", "Warden")
+    assert telt("Guardian", "Warden", "Warden")
+    assert not telt("Guardian", "Warden", "Warden", wachten=True)
+    # In-game trekt stap voor stap bij: nog geen reden om de rank-up terug te draaien.
+    assert not telt("Vanguard", "Warden", "Guardian", wachten=True)
     assert not telt("Guardian", "Captain", "Guardian", vast=True)
     assert not telt("Guardian", "member", "Guardian")
     assert not rankup_gegeven("Warden", "member", TIERS)
+
+
+def test_oud_verschil_volgt_wom_en_blokkeert_geen_rankup():
+    lid = _rank_lid("Captain", "Guardian") | {"joined_clan_at": "2025-06-01"}
+    repo, _, res = _verwerk(lid, "guardian")
+    assert repo.lid_updates["m1"]["current_rank"] == "Guardian" and len(res.overgenomen) == 1
+    assert repo.claims == []  # in-game niet verlaagd: de verdiende rank-up naar Warden wordt gewoon gemeld
+
+
+def test_rank_net_in_het_dashboard_gezet_blijft_een_dag_staan():
+    repo, _, res = _verwerk(_rank_lid("Captain", "Guardian"), "guardian", net_aangepast=True)
+    assert repo.lid_updates == {} and res.overgenomen == []
 
 
 def test_details_noemen_wie_erbij_en_weg_is():

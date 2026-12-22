@@ -123,23 +123,30 @@ def beoordeel_lid(lid: LidRankInvoer, tiers: list[RankTier], vandaag: date) -> R
     )
 
 
-def neem_wom_rank_over(huidige: str | None, wom_rank: str | None, vorige_wom_rank: str | None,
-                       vastgezet: bool, tiers: list[RankTier]) -> bool:
-    """Moet de rank uit WOM (= in-game) de rank in de database vervangen?
+def verlaagd_in_wom(wom_rank: str | None, vorige_wom_rank: str | None, tiers: list[RankTier]) -> bool:
+    """Heeft staff de rank in-game omlaag gezet sinds de vorige keer dat we keken?"""
+    per_naam = {t.name: t for t in tiers}
+    wom, vorig = per_naam.get(wom_rank or ""), per_naam.get(vorige_wom_rank or "")
+    return wom is not None and vorig is not None and wom.sort_order < vorig.sort_order
 
-    `vorige_wom_rank` is wat WOM de vorige keer zei (None = nog nooit gezien). Alleen een echte
-    wijziging telt: anders zou WOM een rank terugzetten die staff net in het dashboard aanpaste.
-    Staat WOM lager zonder dat de rank in-game omlaag ging, dan loopt in-game achter op de bot
-    (rank-up nog niet gegeven) en blijft de rank in de database staan.
+
+def neem_wom_rank_over(huidige: str | None, wom_rank: str | None, vorige_wom_rank: str | None,
+                       vastgezet: bool, wachten: bool, tiers: list[RankTier]) -> bool:
+    """Moet de rank uit WOM de rank in de database vervangen? WOM is leidend: dat is de in-game rank.
+
+    `vorige_wom_rank` is wat WOM de vorige keer zei (None = nog nooit gezien). Een wijziging in WOM
+    telt meteen. Is WOM niet veranderd, dan volgt de database ook, behalve bij `wachten`: er staat een
+    rank-up open of de rank is net aangepast, en in-game moet dan nog even bijtrekken.
     """
     per_naam = {t.name: t for t in tiers}
-    wom = per_naam.get(wom_rank or "")
-    if wom is None or wom_rank in (huidige, vorige_wom_rank) or vastgezet:
+    wom, huidig = per_naam.get(wom_rank or ""), per_naam.get(huidige or "")
+    if wom is None or wom_rank == huidige or vastgezet:
         return False
-    huidig, vorig = per_naam.get(huidige or ""), per_naam.get(vorige_wom_rank or "")
-    if huidig is None or wom.sort_order > huidig.sort_order:
+    if huidig is None or verlaagd_in_wom(wom_rank, vorige_wom_rank, tiers):
         return True
-    return vorig is not None and wom.sort_order < vorig.sort_order
+    if wom_rank != vorige_wom_rank and wom.sort_order > huidig.sort_order:
+        return True
+    return not wachten
 
 
 def rankup_gegeven(naar_rank: str | None, wom_rank: str | None, tiers: list[RankTier]) -> bool:
