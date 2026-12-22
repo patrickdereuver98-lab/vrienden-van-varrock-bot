@@ -1,12 +1,20 @@
 """Tests voor de ledensync met WOM: koppelen, nieuwe leden, vertrek en terugkeer."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
+from src.cogs.progression import Progressie
+from src.services.instellingen import Instellingen
+from src.services.rank_engine import RankTier, neem_wom_rank_over, rankup_gegeven
 from src.services.sync_service import (
+    WomRankResultaat,
+    is_ledennieuws,
+    leden_details,
     mag_vertrek_markeren,
     naam_sleutel,
     sync_leden,
+    verwerk_wom_ranks,
     wom_naamwijzigingen_rijen,
 )
 from src.services.wom_client import WomFout, WomLid, WomNaamwijziging
@@ -26,6 +34,7 @@ class NepWom:
 class NepRepo:
     def __init__(self, leden, had_historie=False):
         self.leden, self.lid_updates, self.acc_updates, self.nieuw = leden, {}, {}, []
+        self.open, self.afgevinkt, self.historie, self.claims = [], [], [], []
         self.namen, self.instellingen = [], {"naamgeschiedenis_geladen": True} if had_historie else {}
     async def instelling(self, key): return self.instellingen.get(key)
     async def zet_instelling(self, key, value): self.instellingen[key] = value
@@ -36,6 +45,11 @@ class NepRepo:
     async def maak_lid(self, velden):
         self.nieuw.append(velden)
         return {"id": f"nieuw{len(self.nieuw)}"}
+    async def lid(self, member_id): return next(lid for lid in self.leden if lid["id"] == member_id)
+    async def claim_melding(self, soort, sleutel, **kw): self.claims.append((sleutel, kw["posted"]))
+    async def open_rankups(self): return self.open
+    async def vink_melding_af(self, melding_id, door): self.afgevinkt.append((melding_id, door))
+    async def log_rank_wijziging(self, *a): self.historie.append(a)
     async def maak_account(self, velden): return {"id": f"acc-{velden['rsn']}", **velden}
 
 
@@ -170,3 +184,135 @@ def test_databasefout_bij_naamhistorie_breekt_de_sync_niet():
     res = asyncio.run(sync_leden(repo, wom, 1, {"Protector"}))
     assert res.naamwijzigingen == [("Oudenaam", "Nieuwenaam")]
     assert repo.acc_updates["a1"]["rsn"] == "Nieuwenaam"
+
+
+# ---------------------------------------------------------------- ranks uit WOM
+TIERS = [RankTier("Guardian", 50, 270, True, False), RankTier("Warden", 60, 365, True, False),
+         RankTier("Vanguard", 70, 730, True, False), RankTier("Captain", 170, None, False, True)]
+
+
+VANDAAG = date(2026, 12, 22)
+
+
+def _rank_lid(rank, wom_rank=None, vast=False):
+    lid = _lid(1, "Speler1", wom_id=1) | {"current_rank": rank, "manual_override": vast}
+    lid["member_accounts"][0]["wom_rank"] = wom_rank
+    return lid
+
+
+def _verwerk(lid, rol, open_=()):
+    repo = NepRepo([lid], had_historie=True)
+    repo.open = list(open_)
+
+    async def draai():
+        leden = await sync_leden(repo, NepWom([WomLid(1, "speler1", "Speler1", rol, None)]), 1,
+                                 {t.name for t in TIERS}, naamgeschiedenis=False)
+        return leden, await verwerk_wom_ranks(repo, leden, TIERS, VANDAAG)
+    return repo, *asyncio.run(draai())
+
+
+def _open(id_, naar): return {"id": id_, "member_id": "m1", "payload": {"naar": naar}}
+
+
+def test_rank_in_wom_gegeven_vinkt_de_rankup_af():
+    # De bot zette de database al op Warden bij de melding; staff gaf hem daarna in-game.
+    repo, leden, res = _verwerk(_rank_lid("Warden", "Guardian"), "warden", [_open(7, "Warden")])
+    assert repo.afgevinkt == [(7, "WOM")] and res.afgevinkt == [7] and res.overgenomen == []
+    assert repo.lid_updates == {} and repo.acc_updates == {"a1": {"wom_rank": "Warden"}}
+    assert is_ledennieuws(leden, res)
+
+
+def test_rankup_blijft_open_zolang_wom_achterloopt():
+    repo, leden, res = _verwerk(_rank_lid("Warden", "Guardian"), "guardian", [_open(7, "Warden")])
+    assert repo.afgevinkt == [] and repo.lid_updates == {} and repo.acc_updates == {}
+    assert not is_ledennieuws(leden, res)
+
+
+def test_alleen_de_gegeven_stap_wordt_afgevinkt():
+    repo, _, _ = _verwerk(_rank_lid("Vanguard", "Guardian"), "warden", [_open(7, "Warden"), _open(8, "Vanguard")])
+    assert repo.afgevinkt == [(7, "WOM")] and repo.lid_updates == {}
+
+
+def test_nieuwe_rank_uit_wom_wordt_overgenomen():
+    repo, _, res = _verwerk(_rank_lid("Guardian", "Guardian"), "captain")
+    assert repo.lid_updates["m1"]["current_rank"] == "Captain"
+    assert repo.historie == [("m1", "Guardian", "Captain", "wom")]
+    assert [(r.van, r.naar) for r in res.overgenomen] == [("Guardian", "Captain")]
+
+
+def test_verlaging_in_game_wordt_niet_teruggedraaid_door_diensttijd():
+    lid = _rank_lid("Warden", "Warden") | {"joined_clan_at": "2025-06-01"}  # recht op Warden
+    repo, _, res = _verwerk(lid, "guardian")
+    assert repo.lid_updates["m1"]["current_rank"] == "Guardian" and len(res.overgenomen) == 1
+    assert repo.claims == [("rank_up:m1:Warden", False)]  # rankcheck meldt deze rank-up niet meer
+
+
+def test_wanneer_wom_rank_telt():
+    def telt(huidig, wom, vorig, vast=False): return neem_wom_rank_over(huidig, wom, vorig, vast, TIERS)
+    assert telt("Guardian", "Warden", None)          # eerste keer gezien en hoger
+    assert not telt("Warden", "Guardian", None)      # eerste keer en lager: in-game loopt achter
+    assert telt("Captain", "Warden", "Captain")      # in-game verlaagd
+    assert not telt("Guardian", "Warden", "Warden")  # staff paste net het dashboard aan, WOM is niet veranderd
+    assert not telt("Guardian", "Captain", "Guardian", vast=True)
+    assert not telt("Guardian", "member", "Guardian")
+    assert not rankup_gegeven("Warden", "member", TIERS)
+
+
+def test_details_noemen_wie_erbij_en_weg_is():
+    leden = [_lid(i, f"Speler{i}", wom_id=i) for i in range(1, 9)]
+    leden.append(_lid(9, "Oudlid", status="verlaten", wom_id=9))
+    wom = [_wom(i, f"Speler{i}") for i in range(1, 8)] + [_wom(9, "Oudlid"), _wom(10, "Nieuw")]
+    res = asyncio.run(sync_leden(NepRepo(leden), NepWom(wom), 1, {"Protector"}))
+    d = leden_details(res, WomRankResultaat())
+    assert d["erbij"] == [{"id": "m9", "rsn": "Oudlid", "terug": True}, {"id": "nieuw1", "rsn": "Nieuw"}]
+    assert d["weg"] == [{"id": "m8", "rsn": "Speler8"}]
+    assert (d["nieuw"], d["teruggekeerd"], d["vertrokken"]) == (1, 1, 1)
+
+
+class CogRepo(NepRepo):
+    def __init__(self, leden):
+        super().__init__(leden, had_historie=True)
+        self.runs, self.logs = [], []
+    async def rank_tiers(self): return TIERS
+    async def start_run(self, kind):
+        self.runs.append(kind)
+        return len(self.runs)
+    async def eind_run(self, run_id, ok, details): self.runs.append((ok, details))
+    async def log(self, bericht, *a, **kw): self.logs.append(bericht)
+
+
+def _cog(repo, rol):
+    gevinkt = []
+
+    async def vink(ids): gevinkt.append(ids)
+    cog = Progressie.__new__(Progressie)
+    cog._sync_slot = asyncio.Lock()
+    cog.bot = SimpleNamespace(repo=repo, wom=NepWom([WomLid(1, "speler1", "Speler1", rol, None)]),
+                              get_cog=lambda _naam: SimpleNamespace(vink_rankups=vink))
+    return cog, gevinkt
+
+
+def test_ledencheck_zonder_nieuws_schrijft_niets_op():
+    repo = CogRepo([_rank_lid("Warden", "Warden")])
+    cog, gevinkt = _cog(repo, "warden")
+    asyncio.run(cog.ledencheck(Instellingen()))
+    assert repo.runs == [] and repo.logs == [] and gevinkt == [] and cog.bot.wom.gevraagd == []
+
+
+def test_ledencheck_met_nieuws_legt_vast_en_zet_vinkje():
+    repo = CogRepo([_rank_lid("Warden", "Guardian")])
+    repo.open = [_open(7, "Warden")]
+    cog, gevinkt = _cog(repo, "warden")
+    tekst = asyncio.run(cog.ledencheck(Instellingen()))
+    assert repo.runs[0] == "leden_check" and repo.runs[1][1]["rankups_afgevinkt"] == 1
+    assert gevinkt == [[7]] and "Speler1 (Warden)" in tekst and repo.logs
+
+
+def test_fout_bij_ranks_bewaart_wel_wie_erbij_is():
+    class Kapot(CogRepo):
+        async def open_rankups(self): raise RuntimeError("database weg")
+    repo = Kapot([])
+    cog, _ = _cog(repo, "warden")
+    asyncio.run(cog.ledencheck(Instellingen()))
+    assert repo.runs[1][1]["erbij"] == [{"id": "nieuw1", "rsn": "Speler1"}]
+    assert any("Niet alle ranks" in r for r in repo.logs)

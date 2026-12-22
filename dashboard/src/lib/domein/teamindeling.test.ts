@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   berekenScores, bossesOpKaart, combatLevel, kandidaten, niveauVolgensRegels, leesNamenlijst, referentie, samenvatting, verdeel,
-  zoekLeden, type Kandidaat, type LidStats,
+  STANDAARDTEAM, leesTeams, teamNamen, zetAantalTeams, zoekLeden,
+  type Kandidaat, type LidStats, type TeamConcept,
 } from "./teamindeling";
 
 const niveauVan = (score: number) => (score >= 75 ? "endgame" : score >= 50 ? "midgame" : "beginner") as Kandidaat["niveau"];
@@ -125,5 +126,50 @@ describe("bossesOpKaart", () => {
     const drops = { Zulrah: ["Tanzanite fang", "Magic fang"], Vorkath: ["Draconic visage"] };
     expect(bossesOpKaart(["Tanzanite fang", "Zulrahs scales x", "Twisted bow"], drops, bosses)).toEqual(["zulrah"]);
     expect(bossesOpKaart(["Kree'arra", "Draconic visage"], drops, bosses)).toEqual(["vorkath", "kreearra"]);
+  });
+});
+
+describe("teams samenstellen", () => {
+  const t = (id: string, naam: string, vast = false): TeamConcept => ({ sleutel: id, id, naam, rol_id: null, vast });
+  let nr = 0;
+  const sleutel = () => `n${++nr}`;
+  it("maakt teams met een naam en hergebruikt het standaardteam", () => {
+    const uit = zetAantalTeams([t("a", STANDAARDTEAM)], 3, sleutel);
+    expect(uit.map((x) => x.naam)).toEqual(["Saradomin", "Zamorak", "Guthix"]);
+    expect(uit[0].id).toBe("a");
+    expect(uit.slice(1).every((x) => x.id === null)).toBe(true);
+  });
+  it("houdt eigen namen en geeft geen dubbele", () => {
+    expect(zetAantalTeams([t("a", "zamorak"), t("b", "De Hakkers")], 4, sleutel).map((x) => x.naam))
+      .toEqual(["zamorak", "De Hakkers", "Saradomin", "Guthix"]);
+  });
+  it("haalt bij minder teams alleen weg wat weg kan", () => {
+    expect(zetAantalTeams([t("a", "A"), t("b", "B", true), t("c", "C", true)], 2, sleutel).map((x) => x.id)).toEqual(["b", "c"]);
+    expect(zetAantalTeams([t("a", "A", true), t("b", "B", true), t("c", "C", true)], 2, sleutel)).toHaveLength(3);
+  });
+  it("heeft genoeg namen, ook als er veel bezet zijn", () => {
+    const namen = teamNamen(10, ["Saradomin", "Team 1"]);
+    expect(new Set(namen).size).toBe(10);
+    expect(namen).not.toContain("Team 1");
+  });
+});
+
+describe("leesTeams", () => {
+  const lid = "123456789012345678";
+  const rij = (extra = {}) => ({ id: null, naam: "Rood", rol_id: null, leden: [lid], ...extra });
+  const lees = (...rijen: unknown[]) => leesTeams(JSON.stringify(rijen), ["a", "b"]);
+  it("leest geldige teams", () => {
+    expect(lees(rij({ id: "a", naam: " Rood " }), rij({ naam: "Blauw", leden: [] })))
+      .toEqual({ teams: [{ id: "a", naam: "Rood", rol_id: null, leden: [lid] }, { id: null, naam: "Blauw", rol_id: null, leden: [] }] });
+  });
+  it("weigert wat niet klopt", () => {
+    expect(leesTeams("kapot", [])).toHaveProperty("fout");
+    expect(lees()).toHaveProperty("fout");
+    expect(lees(rij({ naam: " " }))).toHaveProperty("fout");
+    expect(lees(rij(), rij({ naam: "rood", leden: [] }))).toEqual({ fout: "Er zijn twee teams met de naam rood." });
+    expect(lees(rij(), rij({ naam: "Blauw" }))).toEqual({ fout: "Iemand staat in twee teams." });
+    expect(lees(rij({ id: "weg" }))).toHaveProperty("fout");
+    expect(lees(rij({ rol_id: "abc" }))).toHaveProperty("fout");
+    expect(lees(rij({ rol_id: lid }), rij({ naam: "Blauw", leden: [], rol_id: lid }))).toHaveProperty("fout");
   });
 });

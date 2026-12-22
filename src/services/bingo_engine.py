@@ -3,7 +3,8 @@
 Een bingo heeft een vierkante kaart (grootte x grootte) met drops en één of meer teams.
 Leden plaatsen een screenshot in het bingokanaal; Gemini leest uit welke drop erop staat
 (`bingo_prompt` + `lees_ai_antwoord`), en `beslis` bepaalt deterministisch of het vakje
-automatisch wordt afgevinkt, naar staff gaat (twijfel) of wordt afgekeurd.
+automatisch wordt afgevinkt, naar staff gaat (twijfel) of wordt afgekeurd. Een item dat niet op
+de kaart staat, wordt gewoon afgekeurd: daar hoeft staff niet naar te kijken.
 AI is dus alleen de ogen: of iets telt, beslist deze module (en bij twijfel de staff).
 """
 
@@ -12,8 +13,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
 STANDAARD_DREMPEL = 0.8
@@ -154,6 +156,7 @@ class Team:
     naam: str
     rol_id: str | None = None
     leden: tuple[str, ...] = ()   # Discord-ID's
+    kanalen: Mapping[str, str] = field(default_factory=dict, compare=False)  # zie bingo_kanalen.py
 
 
 @dataclass(frozen=True)
@@ -247,6 +250,27 @@ def zoek_vakje(item: str, vakjes: Iterable[Vakje]) -> Vakje | None:
     return houders[0] if len(houders) == 1 else None
 
 
+LEESBAAR = 0.5  # onder deze zekerheid kon de AI het item eigenlijk niet lezen
+LIJKT_OP = 0.88  # 'Archer ring' ~ 'Archers ring' wel, 'Dragon pickaxe' ~ 'Dragon axe' niet
+
+
+def kan_op_kaart_staan(tekst: str, vakjes: Iterable[Vakje]) -> bool:
+    """Is `tekst` (bijna) de naam van een item op de kaart? Ook waar als niet duidelijk is welk.
+
+    Ruimer dan `zoek_vakje`: een tikfout van de AI of een item dat op meer tegels staat, mag nooit
+    tot een automatische afkeuring leiden.
+    """
+    doel = normaliseer(tekst)
+    if not doel:
+        return False
+    for naam in {n for v in vakjes for i in v.vereist.items for n in i.namen()}:
+        if naam == doel or SequenceMatcher(None, doel, naam).ratio() >= LIJKT_OP:
+            return True
+        if (len(naam) >= 4 and f" {naam} " in f" {doel} ") or (len(doel) >= 4 and f" {doel} " in f" {naam} "):
+            return True
+    return False
+
+
 # ---------------------------------------------------------------------------
 # Teams
 # ---------------------------------------------------------------------------
@@ -291,7 +315,8 @@ def bingo_prompt(vakjes: Iterable[Vakje]) -> str:
         "'+' = al deze items zijn nodig (elk apart in te sturen), ';' = een andere set die ook mag.\n"
         f"{lijst}\n\n"
         "Bepaal welk item deze screenshot bewijst en bij welke tegel het hoort. Kies alleen een tegel als "
-        "het item echt zichtbaar is; gok niet op basis van de boss of de omgeving. Twijfel je, geef dan een "
+        "het item echt zichtbaar is en in de lijst staat; staat het er niet in, dan is vakje null. "
+        "Gok niet op basis van de boss of de omgeving. Twijfel je, geef dan een "
         "lage zekerheid.\n"
         "Antwoord uitsluitend met JSON in deze vorm:\n"
         '{"vakje": <nummer van de tegel of null>, '
@@ -300,6 +325,10 @@ def bingo_prompt(vakjes: Iterable[Vakje]) -> str:
         '"geen_drop": <true als er geen drop te zien is>, "zekerheid": <0 tot 1>, '
         '"uitleg": "<één korte zin in het Nederlands: wat je ziet>"}'
     )
+
+
+# Zo schrijft Gemini soms op dat het niets zag; dat is geen itemnaam.
+GEEN_ITEM = {"", "null", "none", "geen", "geen item", "niets", "onbekend", "onbekend item", "unknown", "n a"}
 
 
 def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
@@ -331,7 +360,7 @@ def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
     return AiLezing(
         aantal=min(1000, max(1, aantal)),
         vakje=vakje,
-        item=str(data.get("item") or "")[:120],
+        item="" if normaliseer(str(data.get("item") or "")) in GEEN_ITEM else str(data["item"]).strip()[:120],
         zekerheid=min(1.0, max(0.0, zekerheid)),
         uitleg=str(data.get("uitleg") or "")[:300],
         geen_drop=data.get("geen_drop") is True,
@@ -367,7 +396,9 @@ def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], bijdragen: Mapping[
     `bijdragen`: vakje_id → wat het team al heeft goedgekeurd voor die tegel.
     Automatisch goedkeuren alleen als álles klopt: Gemini kiest een bestaande tegel, de itemnaam
     die het zag hoort bij die tegel (zelf nagerekend), het item brengt de tegel verder, de
-    zekerheid haalt de drempel. Anders twijfel (staff kijkt) of afgekeurd.
+    zekerheid haalt de drempel. Koos Gemini geen tegel en staat het item niet op de kaart, dan is het
+    afgekeurd, tenzij de AI het item amper kon lezen. Bij de rest: twijfel (staff kijkt) of afgekeurd.
+    Noemt Gemini wel een tegel maar een ander item, dan spreekt het zichzelf tegen: ook twijfel.
     """
     vakjes = list(vakjes)
     if lezing is None:
@@ -384,8 +415,11 @@ def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], bijdragen: Mapping[
     if vakje is None:
         if lezing.geen_drop and lezing.zekerheid >= drempel:
             return Beslissing(AFGEKEURD, None, f"Geen drop van de kaart gevonden. {lezing.uitleg}".strip())
-        wat = f"'{lezing.item}'" if lezing.item else "geen bekend item"
-        return Beslissing(TWIJFEL, None, f"De AI zag {wat}, maar dat staat niet op de kaart.")
+        if lezing.item and lezing.zekerheid >= LEESBAAR and not kan_op_kaart_staan(lezing.item, vakjes):
+            return Beslissing(AFGEKEURD, None, f"{lezing.item} staat niet op de bingokaart.")
+        if lezing.item:
+            return Beslissing(TWIJFEL, None, f"De AI zag '{lezing.item}', maar het is niet duidelijk voor welke tegel.")
+        return Beslissing(TWIJFEL, None, "De AI kon geen item herkennen.")
     eerder = list(bijdragen.get(vakje.id, ()))
     stand = tegel_stand(vakje.vereist, eerder)
     item_naam = item.naam if item else None

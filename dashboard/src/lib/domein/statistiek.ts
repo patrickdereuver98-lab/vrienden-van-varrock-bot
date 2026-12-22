@@ -77,8 +77,26 @@ function getal(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
+export type Mutatie = { id: string | null; rsn: string; soort: "erbij" | "weg"; terug: boolean; op: string };
+
+/** Namen achter erbij/weg, nieuwste eerst. Runs van voor 22-12-2026 bewaarden alleen aantallen, geen namen. */
+export function mutatieLijst(runs: SyncRun[]): Mutatie[] {
+  const uit: Mutatie[] = [];
+  for (const r of runs) {
+    for (const soort of ["erbij", "weg"] as const) {
+      const lijst = r.details?.[soort];
+      if (!Array.isArray(lijst)) continue;
+      for (const m of lijst as { id?: unknown; rsn?: unknown; terug?: unknown }[]) {
+        if (typeof m?.rsn !== "string") continue;
+        uit.push({ id: typeof m.id === "string" ? m.id : null, rsn: m.rsn, soort, terug: m.terug === true, op: r.started_at });
+      }
+    }
+  }
+  return uit.sort((a, b) => b.op.localeCompare(a.op));
+}
+
 /**
- * Wie er bij kwam en wie wegging, opgeteld uit de geslaagde WOM-syncs van de laatste `dagen` dagen.
+ * Wie er bij kwam en wie wegging, opgeteld uit de WOM-syncs van de laatste `dagen` dagen.
  * Erbij = nieuw + teruggekeerd. Weg = `vertrokken` (echt als verlaten gemarkeerd); oudere runs hebben
  * dat veld niet, daar telt `niet_meer_in_wom`.
  */

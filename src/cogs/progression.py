@@ -40,7 +40,8 @@ log = logging.getLogger(__name__)
 # Bewaarde gegevens van het rank-up-bericht van vandaag (bot_settings).
 RANKUP_DAGBERICHT = "rankup_dagbericht"
 
-# Tussen de dagelijkse syncs door: elk uur alleen de skills checken waarin iemand bijna 99 is.
+# Tussen de dagelijkse syncs door: elk uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
+# en alleen de skills waarin iemand bijna 99 is.
 SNELLE_CHECK_MINUTEN = 60
 
 
@@ -71,6 +72,7 @@ class Progressie(commands.Cog):
                    or nu - self._laatste_99_check >= timedelta(minutes=SNELLE_CHECK_MINUTEN))
                   and not self.bot.wom.pauze_resterend):
                 self._laatste_99_check = nu
+                await self.ledencheck(inst)
                 await self.snelle_99_check(inst)
             if (self._laatste_rankcheck is None
                     or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
@@ -91,12 +93,14 @@ class Progressie(commands.Cog):
             return "Er loopt al een sync."
         async with self._sync_slot:
             run = await self.bot.repo.start_run("wom_sync")
+            details: dict = {}
             try:
-                ranks = {t.name for t in await self.bot.repo.rank_tiers()}
-                leden = await sync_service.sync_leden(self.bot.repo, self.bot.wom, inst.wom_group_id, ranks)
+                leden, ranks = await self._sync_leden(inst)
+                # Ook bewaren als de levels hierna mislukken: de ledenwijzigingen zijn dan al verwerkt.
+                details = sync_service.leden_details(leden, ranks)
                 levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
             except WomFout as fout:
-                await self.bot.repo.eind_run(run, False, {"fout": str(fout)})
+                await self.bot.repo.eind_run(run, False, {**details, "fout": str(fout)})
                 log.warning("WOM-sync mislukt: %s", fout)
                 # Alleen in het logboek: een echte WOM-storing meldt de bewaking één keer in Discord.
                 if self.bot.wom_demper.mag("wom"):
@@ -107,17 +111,13 @@ class Progressie(commands.Cog):
             except Exception as fout:
                 # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.
                 log.exception("WOM-sync gecrasht")
-                await self.bot.repo.eind_run(run, False, {"fout": type(fout).__name__})
+                await self.bot.repo.eind_run(run, False, {**details, "fout": type(fout).__name__})
                 await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs.",
                                          inst, niveau="fout")
                 return "Sync mislukt door een interne fout. Kijk in het logboek."
             self.bot.wom_demper.reset("wom")
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
-            details = {
-                "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
-                "niet_meer_in_wom": len(leden.niet_meer_in_wom),
-                "vertrokken": 0 if leden.vertrek_overgeslagen else len(leden.niet_meer_in_wom),
-                "teruggekeerd": len(leden.teruggekeerd),
+            details |= {
                 "accounts": levels.accounts_bijgewerkt, "baseline": levels.baseline_vastgelegd,
                 "nieuwe_mijlpalen": len(levels.nieuwe_mijlpalen),
             }
@@ -127,9 +127,60 @@ class Progressie(commands.Cog):
 
             # Alleen in het dashboard-logboek (en bij Leden: wie nog gekoppeld moet worden),
             # niet in #bot-logs. Fouten en waarschuwingen gaan wel naar Discord.
-            samenvatting, _ = sync_service.sync_samenvatting(leden, levels)
+            samenvatting, _ = sync_service.sync_samenvatting(leden, levels, ranks)
             await self.bot.repo.log(f"🔄 {samenvatting}")
             return samenvatting
+
+    async def _sync_leden(self, inst: Instellingen, naamgeschiedenis: bool = True
+                          ) -> tuple[sync_service.LedenSyncResultaat, sync_service.WomRankResultaat]:
+        """Leden en ranks uit WOM verwerken, inclusief Discord-rollen en ✅ onder rank-up-berichten."""
+        repo = self.bot.repo
+        tiers = await repo.rank_tiers()
+        leden = await sync_service.sync_leden(repo, self.bot.wom, inst.wom_group_id, {t.name for t in tiers},
+                                              naamgeschiedenis)
+        ranks = sync_service.WomRankResultaat()
+        try:
+            vandaag = lokale_datum(datetime.now(timezone.utc), inst.timezone)
+            ranks = await sync_service.verwerk_wom_ranks(repo, leden, tiers, vandaag)
+            if not inst.test_mode:
+                per_naam = {t.name: t for t in tiers}
+                for r in ranks.overgenomen:
+                    if r.discord_id:
+                        await self._zet_rol(int(r.discord_id), r.van, r.naar, per_naam, inst)
+            taken = self.bot.get_cog("Taken")
+            if ranks.afgevinkt and taken is not None:
+                await taken.vink_rankups(ranks.afgevinkt)
+        except Exception:
+            # De leden zijn al verwerkt: wie erbij en weg is moet hoe dan ook bewaard worden.
+            log.exception("Ranks uit WOM verwerken mislukt")
+            ranks.mislukt += 1
+        if ranks.mislukt:
+            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het over een uur opnieuw.",
+                           "waarschuwing")
+        return leden, ranks
+
+    async def ledencheck(self, inst: Instellingen) -> str:
+        """Tussendoor: alleen de ledenlijst van WOM (één verzoek). Schrijft alleen iets op bij nieuws."""
+        if self._sync_slot.locked():
+            return "Er loopt al een sync."
+        async with self._sync_slot:
+            try:
+                leden, ranks = await self._sync_leden(inst, naamgeschiedenis=False)
+                if not sync_service.is_ledennieuws(leden, ranks):
+                    return "Ledencheck: niets nieuws."
+                run = await self.bot.repo.start_run("leden_check")
+                await self.bot.repo.eind_run(run, True, sync_service.leden_details(leden, ranks))
+            except WomFout as fout:
+                # Stil: de volgende ronde probeert het opnieuw, de dagelijkse sync meldt storingen.
+                log.warning("Ledencheck mislukt: %s", fout)
+                return f"Ledencheck mislukt: {fout}"
+            except Exception as fout:
+                log.exception("Ledencheck gecrasht")
+                await self.bot.repo.log(f"❌ Ledencheck gecrasht ({type(fout).__name__}); zie de serverlogs.", "fout")
+                return "Ledencheck mislukt door een interne fout."
+            tekst, _ = sync_service.sync_samenvatting(leden, sync_service.LevelSyncResultaat(), ranks, "Ledencheck")
+            await self.bot.repo.log(f"🔄 {tekst}")
+            return tekst
 
     async def snelle_99_check(self, inst: Instellingen) -> str:
         """Alleen de skills waarin iemand bijna 99 is: een paar WOM-calls in plaats van 24."""
@@ -271,8 +322,8 @@ class Progressie(commands.Cog):
     @staticmethod
     def _rankup_embed(regels: list[str], vandaag) -> discord.Embed:
         e = embed(rankup_dag_titel(vandaag, len(regels)), rankup_dag_tekst(regels))
-        e.set_footer(text="Staff: ken de ranks ook in-game toe. ✅ onder dit bericht = allemaal gedaan "
-                          "(per persoon afvinken kan in het dashboard).")
+        e.set_footer(text="Staff: ken de ranks ook in-game toe. Zodra Wise Old Man de nieuwe ranks ziet, "
+                          "zet de bot hier zelf ✅.")
         return e
 
     @commands.Cog.listener()
@@ -345,8 +396,8 @@ class Progressie(commands.Cog):
             if oud and oud.discord_role_id:
                 oude_rol = guild.get_role(int(oud.discord_role_id))
                 if oude_rol and oude_rol in lid.roles and oude_rol < guild.me.top_role:
-                    await lid.remove_roles(oude_rol, reason=f"Rank-up naar {naar}")
-            await lid.add_roles(rol, reason=f"Automatische rank-up naar {naar}")
+                    await lid.remove_roles(oude_rol, reason=f"Nieuwe rank: {naar}")
+            await lid.add_roles(rol, reason=f"Nieuwe rank: {naar}")
         except discord.NotFound:
             await self._waarschuw(f"Discord-lid {discord_id} niet gevonden voor rank-up naar {naar}.", inst)
         except discord.Forbidden:

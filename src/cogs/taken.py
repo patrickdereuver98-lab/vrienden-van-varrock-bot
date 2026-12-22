@@ -30,6 +30,7 @@ OPDRACHT_LABELS = {
     "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
     "bingo_lezen": "bingokaart laten lezen",
+    "bingo_kanalen": "teamkanalen van de bingo",
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
 }
@@ -92,8 +93,8 @@ class Taken(commands.Cog):
         await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
                                 door=door, actie=f"taak.{soort}")
 
-    async def _vink_rankups(self, ids: list[int]) -> str:
-        """Zet ✅ onder rank-up-berichten die in het dashboard zijn afgevinkt."""
+    async def vink_rankups(self, ids: list[int]) -> str:
+        """Zet ✅ onder rank-up-berichten waarvan alle rank-ups zijn afgevinkt."""
         gelukt = 0
         gezien: set[str] = set()
         for m in await self.bot.repo.meldingen(ids):
@@ -121,7 +122,7 @@ class Taken(commands.Cog):
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
         if soort == "rank_vinken":
-            return await self._vink_rankups([int(i) for i in payload.get("ids") or []])
+            return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
         if soort == "rol_sync":
             if progressie is None:
                 raise RuntimeError("de progressie-module is niet geladen")
@@ -161,6 +162,11 @@ class Taken(commands.Cog):
             if bingo is None:
                 raise RuntimeError("de bingo-module is niet geladen")
             return await bingo.plaats_kaart(payload, inst)
+        if soort == "bingo_kanalen":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.teamkanalen(payload, inst)
         if soort == "bingo_lezen":
             bingo = self.bot.get_cog("Bingo")
             if bingo is None:
