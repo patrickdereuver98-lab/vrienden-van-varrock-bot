@@ -123,6 +123,32 @@ def beoordeel_lid(lid: LidRankInvoer, tiers: list[RankTier], vandaag: date) -> R
     )
 
 
+def neem_wom_rank_over(huidige: str | None, wom_rank: str | None, vorige_wom_rank: str | None,
+                       vastgezet: bool, tiers: list[RankTier]) -> bool:
+    """Moet de rank uit WOM (= in-game) de rank in de database vervangen?
+
+    `vorige_wom_rank` is wat WOM de vorige keer zei (None = nog nooit gezien). Alleen een echte
+    wijziging telt: anders zou WOM een rank terugzetten die staff net in het dashboard aanpaste.
+    Staat WOM lager zonder dat de rank in-game omlaag ging, dan loopt in-game achter op de bot
+    (rank-up nog niet gegeven) en blijft de rank in de database staan.
+    """
+    per_naam = {t.name: t for t in tiers}
+    wom = per_naam.get(wom_rank or "")
+    if wom is None or wom_rank in (huidige, vorige_wom_rank) or vastgezet:
+        return False
+    huidig, vorig = per_naam.get(huidige or ""), per_naam.get(vorige_wom_rank or "")
+    if huidig is None or wom.sort_order > huidig.sort_order:
+        return True
+    return vorig is not None and wom.sort_order < vorig.sort_order
+
+
+def rankup_gegeven(naar_rank: str | None, wom_rank: str | None, tiers: list[RankTier]) -> bool:
+    """Heeft het lid deze rank-up volgens WOM in-game al (of zelfs een hogere rank)?"""
+    per_naam = {t.name: t for t in tiers}
+    naar, wom = per_naam.get(naar_rank or ""), per_naam.get(wom_rank or "")
+    return naar is not None and wom is not None and wom.sort_order >= naar.sort_order
+
+
 def rank_up_dedupe_sleutel(member_id: str, naar_rank: str) -> str:
     return f"rank_up:{member_id}:{naar_rank}"
 

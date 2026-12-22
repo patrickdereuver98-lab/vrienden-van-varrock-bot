@@ -226,6 +226,13 @@ class Repository:
                      .eq("message_id", message_id).execute())
         return res.data
 
+    async def open_rankups(self) -> list[dict[str, Any]]:
+        """Gemelde rank-ups die nog niet zijn afgevinkt (zonder die uit de testmodus)."""
+        res = await (self.db.table("announcements_log").select("id,member_id,payload")
+                     .eq("kind", "rank_up").eq("posted", True).is_("afgevinkt_op", "null")
+                     .not_.is_("message_id", "null").not_.like("dedupe_key", "test:%").limit(1000).execute())
+        return res.data
+
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})

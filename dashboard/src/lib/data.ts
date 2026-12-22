@@ -263,7 +263,7 @@ export async function recenteRankups(dagen = 30) {
     .neq("source", "import").gte("changed_at", vanaf).order("changed_at", { ascending: false }).limit(100));
   return rijen.map((r) => ({
     rsn: primaireRsn(r.members?.member_accounts), van: r.from_rank, naar: r.to_rank,
-    door: r.source === "auto" ? "bot" : "staff", op: r.changed_at,
+    door: r.source === "auto" ? "bot" : r.source === "wom" ? "WOM" : "staff", op: r.changed_at,
   }));
 }
 
@@ -275,14 +275,15 @@ export async function recenteMeldingen(limiet = 30) {
 
 export async function syncRuns(limiet = 10) {
   return check<{ id: number; kind: string; status: string; started_at: string; details: Record<string, unknown> }[]>(
-    await db().from("sync_runs").select("*").order("started_at", { ascending: false }).limit(limiet));
+    await db().from("sync_runs").select("*").neq("kind", "leden_check").order("started_at", { ascending: false }).limit(limiet));
 }
 
-/** Geslaagde WOM-syncs van de laatste `dagen` dagen, voor erbij/weg op het overzicht. */
+/** Dagelijkse syncs en ledenchecks (elk uur, alleen bewaard bij nieuws) van de laatste `dagen` dagen, voor
+ *  erbij/weg op het overzicht. Ook mislukte syncs: de leden kunnen dan al verwerkt zijn. */
 export async function ledenSyncs(dagen = 30) {
   const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
   return check<{ started_at: string; details: Record<string, unknown> | null }[]>(
-    await db().from("sync_runs").select("started_at,details").eq("kind", "wom_sync").eq("status", "ok")
+    await db().from("sync_runs").select("started_at,details").in("kind", ["wom_sync", "leden_check"])
       .gte("started_at", sinds).order("started_at", { ascending: false }));
 }
 

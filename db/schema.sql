@@ -921,3 +921,9 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
                      'bingo_kanalen'));
+
+-- ---------------------------------------------------------------------
+-- Ranks uit WOM volgen (22-12)
+-- ---------------------------------------------------------------------
+-- Laatst geziene rank in de WOM-groep. Zo weet de bot of een rank in-game echt veranderde.
+alter table public.member_accounts add column if not exists wom_rank text;
