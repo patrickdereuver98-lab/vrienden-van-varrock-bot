@@ -6,6 +6,7 @@ import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat }
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { leesEventTeksten, MAX_EVENTTEKST } from "@/lib/domein/eventteksten";
 import { leesDoel, metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
@@ -39,6 +40,12 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
     if (!aankondiging) return fout("Schrijf de aankondiging, of laat Gemini een voorstel doen.", "aankondiging");
     if (lengte(aankondiging) > MAX_CONCEPT) return fout(`De aankondiging is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+    const teksten = leesEventTeksten(metric, (s) => String(fd.get(`tekst_${s}`) ?? ""));
+    for (const [s, t] of Object.entries(teksten)) {
+      const met = await metEmoji(String(t));
+      if (lengte(met) > MAX_EVENTTEKST) return fout(`Een van de latere berichten is te lang (maximaal ${MAX_EVENTTEKST} tekens).`, `tekst_${s}`);
+      teksten[s] = met;
+    }
     const { doel, fout: doelFout } = leesDoel(tekst(fd, "doel"));
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
@@ -49,7 +56,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
-      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);

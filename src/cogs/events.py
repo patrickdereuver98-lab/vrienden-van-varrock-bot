@@ -574,6 +574,14 @@ class Events(commands.Cog):
         doel = metric_label(ev.metric)
         if soort == TriggerSoort.AANKONDIGING:
             return await self._kondig_aan(ev, inst)
+        # Tekst die staff zelf schreef gaat er precies zo uit; er komt geen zin van de bot bij.
+        eigen = ev.teksten.get(soort.value, "") if soort != TriggerSoort.EINDE else ""
+        if eigen:
+            if "{leider}" in eigen:
+                feiten = await self._feiten(ev, inst, eindstand=False)
+                winnaars = feiten.stand.winnaars
+                eigen = eigen.replace("{leider}", winnaars[0].rsn if winnaars else "nog niemand")
+            return await self.bot.stuur("events", eigen, instellingen=inst)
         if soort == TriggerSoort.HERINNERING_START and not ev.metric:
             return await self.bot.stuur(
                 "events", f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}**!", instellingen=inst)
@@ -605,7 +613,12 @@ class Events(commands.Cog):
             # Eén bericht met eindstand en prijzen. De live stand wordt tegelijk bijgewerkt
             # naar de eindstand (bewerken, geen nieuw bericht).
             feiten = await self._feiten(ev, inst, eindstand=True)
-            tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
+            tekst = ev.teksten.get("uitslag", "")
+            if tekst:
+                winnaars = feiten.stand.winnaars
+                tekst = tekst.replace("{winnaar}", winnaars[0].rsn if winnaars else "niemand")
+            else:
+                tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
             e = embed(f"🏆 Uitslag {ev.title}", tekst)
             e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)
             gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen), ev.doel, ev.doel_winnaars)

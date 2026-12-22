@@ -9,6 +9,7 @@ import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { vereisEigenaar } from "@/lib/auth";
+import { leesEventTeksten, MAX_EVENTTEKST, tekstenVoor } from "@/lib/domein/eventteksten";
 import { laatsteKanalenTaak } from "@/lib/data";
 import { db } from "@/lib/supabase/admin";
 
@@ -23,9 +24,10 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
   return beveiligd(`/events/${id}`, async (door) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
     type Rij = { type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
-      prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null; aankondiging: string | null };
+      prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null; aankondiging: string | null;
+      teksten: Record<string, unknown> | null };
     const e = await schrijf<Rij | null>(db().from("events")
-      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging").eq("id", id).maybeSingle());
+      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging,teksten").eq("id", id).maybeSingle());
     if (!e || e.type === "DROP") return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const titel = tekst(fd, "titel");
@@ -44,18 +46,28 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
     if (!aankondiging && e.aankondiging) return fout("De aankondiging is leeg.", "aankondiging");
     if (lengte(aankondiging) > MAX_CONCEPT) return fout(`De aankondiging is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+    const teksten = leesEventTeksten(e.metric, (s) => String(fd.get(`tekst_${s}`) ?? ""), e.teksten ?? {});
+    for (const { sleutel } of tekstenVoor(e.metric)) {
+      if (!teksten[sleutel]) continue;
+      const met = await metEmoji(String(teksten[sleutel]));
+      if (lengte(met) > MAX_EVENTTEKST) return fout(`Een van de latere berichten is te lang (maximaal ${MAX_EVENTTEKST} tekens).`, `tekst_${sleutel}`);
+      teksten[sleutel] = met;
+    }
+    // Vergelijken per veld: de database geeft de sleutels niet altijd in dezelfde volgorde terug.
+    const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
     const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
     const veranderd = wijzigingen(
       { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
       nieuw);
-    if (!Object.keys(veranderd).length) return ok("Er was niets veranderd.");
-    const rijen = await schrijf<unknown[]>(db().from("events").update(nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
+    if (!Object.keys(veranderd).length && !tekstenAnders) return ok("Er was niets veranderd.");
+    const rijen = await schrijf<unknown[]>(db().from("events").update(tekstenAnders ? { ...nieuw, teksten } : nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
     if (!rijen?.length) return fout("Dit event is intussen afgelopen of geannuleerd.");
-    const inDiscord = !!(e.announce_message_id || e.discord_event_id);
+    // Alleen de latere berichten anders: die staan nog niet in Discord.
+    const inDiscord = !!(e.announce_message_id || e.discord_event_id) && !!Object.keys(veranderd).length;
     if (inDiscord) {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
-    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${[veranderd.aankondiging ? "aankondiging aangepast" : "", wijzigingTekst(
+    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${[veranderd.aankondiging ? "aankondiging aangepast" : "", tekstenAnders ? "latere berichten aangepast" : "", wijzigingTekst(
         Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde" })].filter(Boolean).join(", ")}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -32,6 +33,8 @@ class EventInfo:
     doel: int | None = None             # XP of KC; wie het haalt krijgt de eerste prijs
     doel_winnaars: int | None = None    # hoeveel winnaars bij een doel; leeg = iedereen
     aankondiging: str = ""              # eigen tekst uit het dashboard; leeg = de bot schrijft zelf
+    # Eigen teksten voor later: "herinnering_start", "herinnering_einde", "uitslag"; ontbreekt = de bot schrijft.
+    teksten: Mapping[str, str] = field(default_factory=dict)
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
