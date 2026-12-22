@@ -4,9 +4,12 @@ import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { vereisBeheerder } from "@/lib/auth";
+import { bingoStaffRol, laatsteKanalenTaak, serverRollen } from "@/lib/data";
 import {
-  MAX_GROOTTE, MIN_GROOTTE, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoVakje,
+  MAX_GROOTTE, MIN_GROOTTE, heeftKanalen, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoTeam, type BingoVakje,
 } from "@/lib/domein/bingo";
+import { bewaarLes, lesMelding } from "@/lib/ai-les";
+import { STANDAARDTEAM, leesTeams } from "@/lib/domein/teamindeling";
 import { db } from "@/lib/supabase/admin";
 
 const pad = (id: string) => `/bingo/${id}`;
@@ -21,13 +24,22 @@ async function kaartOpdracht(door: string, payload: Record<string, unknown>) {
   await schrijf(db().from("bot_opdrachten").insert({ soort: "bingo_kaart", aangevraagd_door: door, payload }));
 }
 
-function rolId(invoer: string): string | null | "fout" {
-  const schoon = invoer.replace(/[<@&>]/g, "").trim();
-  if (!schoon) return null;
-  return /^\d{17,20}$/.test(schoon) ? schoon : "fout";
+/** Laat de bot de teamkanalen maken, bijwerken of verwijderen. Eén wachtende opdracht per soort is genoeg. */
+async function kanalenOpdracht(door: string, bingoId: string, actie: "maak" | "bijwerken" | "verwijder") {
+  const payload = { bingo_id: bingoId, actie };
+  const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
+    .eq("soort", "bingo_kanalen").eq("status", "wachtend").contains("payload", payload);
+  if (!count) await schrijf(db().from("bot_opdrachten").insert({ soort: "bingo_kanalen", aangevraagd_door: door, payload }));
 }
 
-/** Nieuwe bingo (concept) met één standaardteam; daarna naar de bingopagina. */
+/** "Opslaan en verder": na een gelukte actie door naar de volgende stap. Buiten `beveiligd`: redirect gooit bewust. */
+function verder(fd: FormData, id: string, resultaat: ActieResultaat): ActieResultaat {
+  const stap = tekst(fd, "verder");
+  if (resultaat?.ok && /^[a-z]+$/.test(stap)) redirect(`${pad(id)}?tab=opzet&stap=${stap}`);
+  return resultaat;
+}
+
+/** Nieuwe bingo (concept) met één standaardteam; daarna door naar de items. */
 export async function maakBingo(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const door = await vereisBeheerder();
   const titel = tekst(fd, "titel").slice(0, 80);
@@ -36,27 +48,24 @@ export async function maakBingo(_: ActieResultaat, fd: FormData): Promise<ActieR
   if (!Number.isInteger(grootte) || grootte < MIN_GROOTTE || grootte > MAX_GROOTTE) return fout("Kies een kaartgrootte.");
   const { data, error } = await db().from("bingos").insert({ titel, grootte, door }).select("id").single();
   if (error || !data) return fout("Opslaan mislukt. Probeer het opnieuw.");
-  await db().from("bingo_teams").insert({ bingo_id: data.id, naam: "Clan" });
+  await db().from("bingo_teams").insert({ bingo_id: data.id, naam: STANDAARDTEAM });
   await log(`Bingo aangemaakt: ${titel}`, door);
-  redirect(pad(data.id)); // buiten try/catch: redirect gooit bewust
+  redirect(`${pad(data.id)}?tab=opzet&stap=items`); // buiten try/catch: redirect gooit bewust
 }
 
+/** Stap Kaart: titel en grootte. */
 export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const id = tekst(fd, "id");
-  return beveiligd(pad(id), async (door) => {
+  return verder(fd, id, await beveiligd(pad(id), async (door) => {
     const bingo = await haalBingo(id);
     if (!bingo) return fout("Bingo niet gevonden.");
     const titel = tekst(fd, "titel").slice(0, 80);
-    const drempel = Number(tekst(fd, "drempel")) / 100;
-    if (!titel) return fout("Geef de bingo een titel.");
-    if (!(drempel >= 0.5 && drempel <= 1)) return fout("De drempel moet tussen 50 en 100% liggen.");
-    const velden: Record<string, unknown> = {
-      titel, drempel, automatisch: fd.get("automatisch") === "on", updated_at: new Date().toISOString(),
-    };
+    if (!titel) return fout("Geef de bingo een titel.", "titel");
+    const velden: Record<string, unknown> = { titel, updated_at: new Date().toISOString() };
     const grootte = Number(tekst(fd, "grootte") || bingo.grootte);
     if (grootte !== bingo.grootte) {
       if (bingo.status !== "concept") return fout("De kaartgrootte kan alleen voor de start veranderen.");
-      if (!(grootte >= MIN_GROOTTE && grootte <= MAX_GROOTTE)) return fout("Kies een kaartgrootte.");
+      if (!(Number.isInteger(grootte) && grootte >= MIN_GROOTTE && grootte <= MAX_GROOTTE)) return fout("Kies een kaartgrootte.");
       velden.grootte = grootte;
       // Vakjes die niet meer op de kaart passen, gaan weg.
       await schrijf(db().from("bingo_vakjes").delete().eq("bingo_id", id).gte("positie", grootte * grootte));
@@ -64,12 +73,28 @@ export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<Actie
     await schrijf(db().from("bingos").update(velden).eq("id", id));
     await log(`Bingo bijgewerkt: ${titel}`, door);
     return ok("Opgeslagen.");
+  }));
+}
+
+/** Stap Starten: hoe streng de herkenning is. */
+export async function slaHerkenningOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    const drempel = Number(tekst(fd, "drempel")) / 100;
+    if (!(drempel >= 0.5 && drempel <= 1)) return fout("De drempel moet tussen 50 en 100% liggen.", "drempel");
+    await schrijf(db().from("bingos").update({
+      drempel, automatisch: fd.get("automatisch") === "on", updated_at: new Date().toISOString(),
+    }).eq("id", id));
+    await log(`Herkenning van de bingo bijgewerkt: ${bingo.titel}`, door);
+    return ok("Opgeslagen.");
   });
 }
 
 export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const id = tekst(fd, "id");
-  return beveiligd(pad(id), async (door) => {
+  return verder(fd, id, await beveiligd(pad(id), async (door) => {
     const bingo = await haalBingo(id);
     if (!bingo) return fout("Bingo niet gevonden.");
     if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
@@ -83,7 +108,7 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
     if (fd.get("voorstel_wissen") === "ja") await schrijf(db().from("bingos").update({ voorstel: null }).eq("id", id));
     await log(`Bingokaart bijgewerkt: ${bingo.titel} (${vakjes.length} tegels)`, door);
     return ok(`${vakjes.length} tegels opgeslagen.`);
-  });
+  }));
 }
 
 const PLAATJE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -142,62 +167,98 @@ export async function wisVoorstel(_: ActieResultaat, fd: FormData): Promise<Acti
   });
 }
 
-export async function slaTeamOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+/**
+ * Stap Teams: alle teams met naam, rol en leden in één keer. Teams die niet meer in de lijst staan gaan weg,
+ * behalve als er al vakjes voor zijn afgevinkt of als ze nog Discord-kanalen hebben.
+ */
+export async function slaTeamsOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const bingoId = tekst(fd, "bingo_id");
-  return beveiligd(pad(bingoId), async (door) => {
-    const teamId = tekst(fd, "id");
-    const naam = tekst(fd, "naam").slice(0, 40);
-    const rol = rolId(tekst(fd, "rol_id"));
-    if (!naam) return fout("Geef het team een naam.");
-    if (rol === "fout") return fout("Dat is geen geldige rol-ID (17 tot 20 cijfers).");
-    const rij = { bingo_id: bingoId, naam, rol_id: rol };
-    const res = teamId
-      ? await db().from("bingo_teams").update(rij).eq("id", teamId).eq("bingo_id", bingoId)
-      : await db().from("bingo_teams").insert(rij);
-    if (res.error?.code === "23505") return fout("Er is al een team met die naam.");
-    await schrijf(Promise.resolve(res));
-    await log(`Bingoteam ${teamId ? "bijgewerkt" : "toegevoegd"}: ${naam}`, door);
-    return ok("Team opgeslagen.");
-  });
-}
-
-/** Teamindeling uit het dashboard: per team de Discord-ID's van de leden (vervangt de oude lijst). */
-export async function slaTeamIndelingOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const bingoId = tekst(fd, "bingo_id");
-  return beveiligd(pad(bingoId), async (door) => {
+  return verder(fd, bingoId, await beveiligd(pad(bingoId), async (door) => {
     const bingo = await haalBingo(bingoId);
     if (!bingo) return fout("Bingo niet gevonden.");
     if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
-    let indeling: Record<string, string[]>;
-    try { indeling = JSON.parse(tekst(fd, "indeling") || "{}"); } catch { return fout("De indeling is niet goed doorgekomen. Probeer het opnieuw."); }
-    const { data: teams } = await db().from("bingo_teams").select("id").eq("bingo_id", bingoId);
-    const geldig = new Set((teams ?? []).map((t) => t.id as string));
-    const gezien = new Set<string>();
-    for (const [teamId, leden] of Object.entries(indeling)) {
-      if (!geldig.has(teamId) || !Array.isArray(leden)) return fout("Een van de teams bestaat niet meer. Ververs de pagina.");
-      for (const id of leden) {
-        if (typeof id !== "string" || !/^\d{17,20}$/.test(id)) return fout("Ongeldig Discord-ID in de indeling.");
-        if (gezien.has(id)) return fout("Iemand staat in twee teams.");
-        gezien.add(id);
+    const { data, error } = await db().from("bingo_teams").select("*").eq("bingo_id", bingoId);
+    if (error) return fout("De teams konden niet worden gelezen. Probeer het opnieuw.");
+    const bestaand = data as BingoTeam[];
+    const invoer = leesTeams(tekst(fd, "teams"), bestaand.map((t) => t.id));
+    if ("fout" in invoer) return fout(invoer.fout);
+    const { teams } = invoer;
+
+    const weg = bestaand.filter((t) => !teams.some((n) => n.id === t.id));
+    if (weg.length) {
+      const metKanalen = weg.find(heeftKanalen);
+      if (metKanalen) return fout(`Team ${metKanalen.naam} heeft nog Discord-kanalen en kan daarom niet weg.`);
+      const { count, error: telFout } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true })
+        .in("team_id", weg.map((t) => t.id)).eq("status", "goedgekeurd");
+      if (telFout) return fout("De inzendingen konden niet worden gecontroleerd. Probeer het opnieuw.");
+      if (count) return fout("Een team dat je weghaalt heeft al afgevinkte vakjes; dat kan niet meer.");
+      await schrijf(db().from("bingo_teams").delete().eq("bingo_id", bingoId).in("id", weg.map((t) => t.id)));
+    }
+    // Wisselen of schuiven teams van naam, dan botsen ze onderweg: geef alle hernoemde teams eerst een tijdelijke naam.
+    const oudeNaam = new Map(bestaand.map((t) => [t.id, t.naam]));
+    const hernoemd = teams.filter((t) => t.id && oudeNaam.get(t.id) !== t.naam);
+    if (teams.some((t) => hernoemd.some((h) => h !== t && oudeNaam.get(h.id!) === t.naam))) {
+      for (const t of hernoemd) {
+        await schrijf(db().from("bingo_teams").update({ naam: `~${t.id}` }).eq("id", t.id!).eq("bingo_id", bingoId));
       }
     }
-    for (const teamId of geldig) {
-      await schrijf(db().from("bingo_teams").update({ leden: indeling[teamId] ?? [] }).eq("id", teamId).eq("bingo_id", bingoId));
+    for (const t of teams) {
+      const rij = { bingo_id: bingoId, naam: t.naam, rol_id: t.rol_id, leden: t.leden };
+      await schrijf(t.id
+        ? db().from("bingo_teams").update(rij).eq("id", t.id).eq("bingo_id", bingoId)
+        : db().from("bingo_teams").insert(rij));
     }
-    await log(`Bingoteams ingedeeld: ${bingo.titel} (${gezien.size} leden)`, door);
-    return ok(`Indeling opgeslagen: ${gezien.size} ${gezien.size === 1 ? "lid" : "leden"} in ${geldig.size} teams.`);
-  });
+    const kanalen = bestaand.some(heeftKanalen);
+    // Loopt de bingo al, dan krijgt een nieuw team meteen eigen kanalen; anders komen die bij de start.
+    if (kanalen) await kanalenOpdracht(door, bingoId, bingo.status === "actief" && bingo.team_kanalen ? "maak" : "bijwerken");
+    const leden = teams.reduce((s, t) => s + t.leden.length, 0);
+    await log(`Bingoteams opgeslagen: ${bingo.titel} (${teams.length} teams, ${leden} leden)`, door);
+    return ok(`${teams.length === 1 ? "1 team" : `${teams.length} teams`} opgeslagen met ${leden === 1 ? "1 lid" : `${leden} leden`}.${
+      kanalen ? " De bot werkt de teamkanalen binnen een minuut bij." : ""}`);
+  }));
 }
 
-export async function verwijderTeam(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const bingoId = tekst(fd, "bingo_id");
-  return beveiligd(pad(bingoId), async (door) => {
-    const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true })
-      .eq("team_id", tekst(fd, "id")).eq("status", "goedgekeurd");
-    if (count) return fout("Dit team heeft al afgevinkte vakjes; verwijderen kan niet meer.");
-    await schrijf(db().from("bingo_teams").delete().eq("id", tekst(fd, "id")).eq("bingo_id", bingoId));
-    await log("Bingoteam verwijderd", door);
-    return ok("Team verwijderd.");
+/** Stap Kanalen: wel of geen eigen kanalen per team, en welke staff daarin meekijkt. */
+export async function slaKanaalKeuzeOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return verder(fd, id, await beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    const rol = tekst(fd, "staffrol");
+    const naam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
+    if (rol && (!naam || naam === "@everyone")) return fout("Kies een rol uit de lijst.", "staffrol");
+    const aan = fd.get("team_kanalen") === "on";
+    const { data: teams, error } = await db().from("bingo_teams").select("kanalen").eq("bingo_id", id);
+    if (error) return fout("De teams konden niet worden gelezen. Probeer het opnieuw.");
+    const andereRol = (await bingoStaffRol()) !== (rol || null);
+    // Zonder rij geldt de standaard (General); de kolom value mag niet leeg zijn.
+    await schrijf(rol
+      ? db().from("bot_settings").upsert({ key: "bingo_staff_vanaf_rol", value: rol, updated_at: new Date().toISOString() })
+      : db().from("bot_settings").delete().eq("key", "bingo_staff_vanaf_rol"));
+    await schrijf(db().from("bingos").update({ team_kanalen: aan, updated_at: new Date().toISOString() }).eq("id", id));
+    const bijwerken = andereRol && (teams as Pick<BingoTeam, "kanalen">[]).some(heeftKanalen);
+    if (bijwerken) await kanalenOpdracht(door, id, "bijwerken");
+    await log(`Teamkanalen van ${bingo.titel}: ${aan ? `aan, staff vanaf ${naam ?? "General"}` : "uit"}`, door);
+    return ok(bijwerken ? "Opgeslagen. De bot past de rechten van de teamkanalen binnen een minuut aan." : "Opgeslagen.");
+  }));
+}
+
+/** Teamkanalen nu laten maken of bijwerken, of ze na afloop opruimen. */
+export async function teamKanalenActie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    if (tekst(fd, "actie") === "verwijder") {
+      if (bingo.status === "actief") return fout("Stop de bingo eerst.");
+      await kanalenOpdracht(door, id, "verwijder");
+      await log(`Teamkanalen verwijderen: ${bingo.titel}`, door);
+      return ok("De bot verwijdert de kanalen binnen een minuut. Ververs daarna de pagina.");
+    }
+    if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
+    await kanalenOpdracht(door, id, "maak");
+    await log(`Teamkanalen maken: ${bingo.titel}`, door);
+    return ok("De bot maakt de kanalen binnen een minuut. Ververs daarna de pagina.");
   });
 }
 
@@ -222,7 +283,7 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
       await schrijf(Promise.resolve(res));
       await kaartOpdracht(door, { bingo_id: id, start: true });
       await log(`Bingo gestart: ${bingo.titel}`, door);
-      return ok("Gestart. De bot plaatst de kaarten binnen 30 seconden in #bingo.");
+      return ok("Gestart. De bot zet binnen een minuut alles klaar in Discord.");
     }
     if (actie === "stop") {
       if (bingo.status !== "actief") return fout("Deze bingo loopt niet.");
@@ -234,7 +295,7 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
     }
     if (actie === "kaarten") {
       await kaartOpdracht(door, { bingo_id: id });
-      return ok("De bot plaatst de kaarten binnen 30 seconden in #bingo.");
+      return ok("De bot plaatst de kaarten binnen een minuut in Discord.");
     }
     return fout("Onbekende actie.");
   });
@@ -245,6 +306,13 @@ export async function verwijderBingo(_: ActieResultaat, fd: FormData): Promise<A
   const bingo = await haalBingo(tekst(fd, "id"));
   if (!bingo) return fout("Bingo niet gevonden.");
   if (bingo.status === "actief") return fout("Stop de bingo eerst.");
+  const { data: teams, error: teamFout } = await db().from("bingo_teams").select("kanalen").eq("bingo_id", bingo.id);
+  if (teamFout) return fout("De teams konden niet worden gelezen. Probeer het opnieuw.");
+  if ((teams as Pick<BingoTeam, "kanalen">[]).some(heeftKanalen)) {
+    return fout("Verwijder eerst de teamkanalen bij stap Kanalen, anders blijven ze in Discord staan.");
+  }
+  const taak = await laatsteKanalenTaak(bingo.id);
+  if (taak && ["wachtend", "bezig"].includes(taak.status)) return fout("De bot is nog met de teamkanalen bezig. Probeer het over een minuut opnieuw.");
   const { error } = await db().from("bingos").delete().eq("id", bingo.id);
   if (error) return fout(`Verwijderen mislukt: ${error.message}`);
   await log(`Bingo verwijderd: ${bingo.titel}`, door);
@@ -282,7 +350,9 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     }).eq("id", id));
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });
     await log(`Bingo-inzending ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.naam ?? "onbekend"})`, door);
-    return ok(goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.");
+    const les = await bewaarLes("bingo", tekst(fd, "les"), goed, door);
+    return ok((goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.")
+      + lesMelding[les]);
   });
 }
 

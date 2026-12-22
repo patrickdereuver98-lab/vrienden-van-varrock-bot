@@ -17,7 +17,7 @@ const MAX = 3000;
 /** Leesbare namen voor velden in de details (de rest: underscores worden spaties). */
 const VELDEN: Record<string, string> = {
   current_rank: "rank", joined_clan_at: "join-datum", manual_override: "rank vast", niveau_override: "niveau",
-  event_staff_vanaf_rol: "staff-rol", member_id: "lid",
+  event_staff_vanaf_rol: "staff-rol", member_id: "lid", main: "main",
 };
 
 type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string };

@@ -52,7 +52,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
               {FEATURES_ALGEMEEN.map((k) => <input key={k} type="hidden" name="functie" value={k} />)}
               <div className="divide-y divide-paneel-rand/60">
                 <Schakelaar naam="test_mode" label="Testmodus" aan={inst.test_mode !== false}
-                  uitleg="Alles naar het testkanaal, geen DM's aan nieuwe leden, geen rolwijzigingen." />
+                  uitleg="Alles naar het testkanaal, geen DM's aan leden, geen rolwijzigingen." />
                 {FEATURES_ALGEMEEN.map((k) => (
                   <Schakelaar key={k} naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} />
                 ))}

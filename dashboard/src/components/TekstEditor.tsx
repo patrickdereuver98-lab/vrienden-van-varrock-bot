@@ -5,12 +5,13 @@ import { useRef, useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
+import { EmojiKiezer } from "@/components/EmojiKiezer";
 import { Badge } from "@/components/ui";
 import { slaTekstOp } from "@/lib/acties";
 import { VOORBEELD, maxLengte, onbekendePlaceholders, vulIn, type TekstDefinitie } from "@/lib/domein/teksten";
 
-export function TekstEditor({ definitie, huidig, aangepast, info, open = false }: {
-  definitie: TekstDefinitie; huidig: string; aangepast: boolean; info: string; open?: boolean;
+export function TekstEditor({ definitie, huidig, aangepast, info, serverEmojis, open = false }: {
+  definitie: TekstDefinitie; huidig: string; aangepast: boolean; info: string; serverEmojis: string[]; open?: boolean;
 }) {
   const [inhoud, setInhoud] = useState(huidig);
   // Na opslaan of terugzetten komt er een nieuwe tekst van de server: neem die over.
@@ -23,10 +24,9 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
   const onbekend = onbekendePlaceholders(definitie.key, inhoud);
   const veld = useRef<HTMLTextAreaElement>(null);
 
-  /** Placeholder invoegen waar de cursor staat (of de selectie vervangen), en de cursor erachter zetten. */
-  const voegIn = (placeholder: string) => {
+  /** Placeholder of emoji invoegen waar de cursor staat (of de selectie vervangen), en de cursor erachter zetten. */
+  const voegIn = (stuk: string) => {
     const el = veld.current;
-    const stuk = `{${placeholder}}`;
     const van = el?.selectionStart ?? inhoud.length;
     const tot = el?.selectionEnd ?? inhoud.length;
     setInhoud(inhoud.slice(0, van) + stuk + inhoud.slice(tot));
@@ -53,7 +53,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
         <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2">
           Invullen:
           {definitie.placeholders.map((p) => (
-            <button key={p} type="button" onClick={() => voegIn(p)}
+            <button key={p} type="button" onClick={() => voegIn(`{${p}}`)}
               className="rounded bg-tekst/5 px-1.5 font-mono text-merk hover:bg-tekst/5">{`{${p}}`}</button>
           ))}
         </p>
@@ -62,7 +62,10 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
         <input type="hidden" name="key" value={definitie.key} />
         <textarea ref={veld} name="inhoud" value={inhoud} onChange={(e) => setInhoud(e.target.value)} maxLength={limiet} rows={8}
           className="veld font-mono" aria-label={definitie.titel} />
-        <div className="mt-1 text-right text-hulp text-tekst-3">{inhoud.length} / {limiet}</div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-hulp">
+          <EmojiKiezer serverEmojis={serverEmojis} onKies={voegIn} />
+          <span className={inhoud.length > limiet ? "text-fout" : "text-tekst-3"}>{inhoud.length} / {limiet}</span>
+        </div>
         {onbekend.length > 0 && (
           <p className="mt-2 text-sm text-let-op">
             Deze placeholders kent de bot niet en blijven letterlijk staan: {onbekend.map((p) => `{${p}}`).join(", ")}

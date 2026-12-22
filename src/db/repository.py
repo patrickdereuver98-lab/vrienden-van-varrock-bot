@@ -20,6 +20,9 @@ from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
 
+# Wat een DM van een lid nodig heeft (zie dm_service).
+_DM_LID = "discord_id,discord_name,status,current_rank,member_accounts(rsn,is_primary)"
+
 
 def _nu_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -223,6 +226,13 @@ class Repository:
                      .eq("message_id", message_id).execute())
         return res.data
 
+    async def open_rankups(self) -> list[dict[str, Any]]:
+        """Gemelde rank-ups die nog niet zijn afgevinkt (zonder die uit de testmodus)."""
+        res = await (self.db.table("announcements_log").select("id,member_id,payload")
+                     .eq("kind", "rank_up").eq("posted", True).is_("afgevinkt_op", "null")
+                     .not_.is_("message_id", "null").not_.like("dedupe_key", "test:%").limit(1000).execute())
+        return res.data
+
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
@@ -231,6 +241,50 @@ class Repository:
     async def geef_claim_vrij(self, dedupe_key: str) -> None:
         """Bij een mislukte post: claim weghalen zodat een volgende run het opnieuw probeert."""
         await self.db.table("announcements_log").delete().eq("dedupe_key", dedupe_key).execute()
+
+    # ------------------------------------------------------------------ persoonlijke DM's
+    async def bestaande_sleutels(self, sleutels: list[str]) -> set[str]:
+        """Welke van deze dedupe-sleutels staan al in het meldingen-log?"""
+        uit: set[str] = set()
+        for i in range(0, len(sleutels), 100):
+            res = await (self.db.table("announcements_log").select("dedupe_key")
+                         .in_("dedupe_key", sleutels[i:i + 100]).execute())
+            uit.update(r["dedupe_key"] for r in res.data)
+        return uit
+
+    async def afgevinkte_rankups(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Rank-ups die staff sinds `sinds` als in-game gegeven heeft afgevinkt."""
+        res = await (self.db.table("announcements_log")
+                     .select(f"id,dedupe_key,payload,member_id,created_at,afgevinkt_op,members({_DM_LID})")
+                     .eq("kind", "rank_up").gt("afgevinkt_op", sinds.isoformat())
+                     .order("afgevinkt_op").limit(500).execute())
+        return res.data
+
+    async def staff_rankwijzigingen(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Ranks die staff zelf zette (dashboard of /zetrank)."""
+        res = await (self.db.table("rank_history")
+                     .select(f"id,member_id,from_rank,to_rank,changed_at,members({_DM_LID})")
+                     .like("source", "staff:%").gt("changed_at", sinds.isoformat())
+                     .order("changed_at").limit(500).execute())
+        return res.data
+
+    async def winnaars_sinds(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Winnaars van events waarvan de uitslag in Discord staat (status 'afgelopen')."""
+        res = await (self.db.table("event_winners")
+                     .select("event_id,positie,rsn,rsn_normalized,gained,prijs,created_at,"
+                             "events!inner(type,title,status)")
+                     .eq("events.status", "afgelopen").gt("created_at", sinds.isoformat())
+                     .order("created_at").limit(1000).execute())
+        return res.data
+
+    async def leden_op_rsns(self, rsns: list[str]) -> dict[str, dict[str, Any]]:
+        """rsn_normalized → lid (met accounts)."""
+        uit: dict[str, dict[str, Any]] = {}
+        for i in range(0, len(rsns), 100):
+            res = await (self.db.table("member_accounts").select(f"rsn_normalized,members(id,{_DM_LID})")
+                         .in_("rsn_normalized", rsns[i:i + 100]).execute())
+            uit.update({r["rsn_normalized"]: r["members"] for r in res.data if r.get("members")})
+        return uit
 
     # ------------------------------------------------------------------ events
     async def maak_event(self, velden: dict[str, Any]) -> dict[str, Any]:
@@ -243,6 +297,33 @@ class Repository:
     async def event(self, event_id: str) -> dict[str, Any] | None:
         res = await self.db.table("events").select("*").eq("id", event_id).limit(1).execute()
         return res.data[0] if res.data else None
+
+    # ------------------------------------------------------------------ AI-concepten en voorbeelden
+    async def ai_concept(self, concept_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("ai_concepten").select("*").eq("id", concept_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_ai_concept_bij(self, concept_id: str, velden: dict[str, Any], *,
+                                  alleen_als: str | None = None) -> None:
+        """Concept bijwerken; met `alleen_als` alleen als het nog die status heeft (staff kan het
+        intussen hebben weggegooid of opnieuw hebben gevraagd)."""
+        q = self.db.table("ai_concepten").update({**velden, "bijgewerkt_op": _nu_iso()}).eq("id", concept_id)
+        if alleen_als:
+            q = q.eq("status", alleen_als)
+        await q.execute()
+
+    async def herstel_hangende_concepten(self) -> None:
+        """Na een herstart: concepten die op 'schrijven' of 'plaatsen' bleven hangen terug naar 'klaar'."""
+        await self.db.table("ai_concepten").update({
+            "status": "klaar", "fout": "Onderbroken door een herstart van de bot. Kijk de tekst na en probeer opnieuw.",
+            "bijgewerkt_op": _nu_iso(),
+        }).in_("status", ["schrijven", "plaatsen"]).execute()
+
+    async def ai_voorbeelden(self) -> list[dict[str, Any]]:
+        """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 1000)."""
+        res = await (self.db.table("ai_voorbeelden").select("soort,event_type,situatie,tekst,oordeel,actief,created_at")
+                     .eq("actief", True).order("created_at", desc=True).limit(1000).execute())
+        return res.data or []
 
     # ------------------------------------------------------------------ berichten en polls
     async def verzonden_bericht(self, bericht_id: str) -> dict[str, Any] | None:
@@ -423,6 +504,16 @@ class Repository:
 
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def bingo_teams(self, bingo_id: str) -> list[dict[str, Any]]:
+        res = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
+        return res.data
+
+    async def zet_team_kanalen(self, team_id: str, kanalen: dict[str, str]) -> None:
+        """Discord-ID's van de teamkanalen, zie services/bingo_kanalen.py."""
+        res = await self.db.table("bingo_teams").update({"kanalen": kanalen}).eq("id", team_id).execute()
+        if not res.data:  # team intussen weg: de beller ruimt het net gemaakte kanaal op
+            raise RuntimeError("het bingoteam bestaat niet meer")
 
     async def werk_bingo_bij(self, bingo_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("bingos").update(velden).eq("id", bingo_id).execute()

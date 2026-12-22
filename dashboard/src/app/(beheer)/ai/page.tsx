@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { AiTrainen } from "@/components/AiTrainen";
 import { GetalVeld } from "@/components/GetalVeld";
 import { TekstEditor } from "@/components/TekstEditor";
 import { Kaart, kiesTab, LegeStaat, PaginaKop, Schakelaar, Tabbladen, type Tab } from "@/components/ui";
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "AI" };
 const TABS: Tab[] = [
   { sleutel: "limieten", label: "Aan/uit en limieten" },
   { sleutel: "opdrachten", label: "AI-opdrachten" },
+  { sleutel: "trainen", label: "AI trainen" },
 ];
 
 /** "Vandaag 7 van 18" uit de teller die de bot in `ai_gebruik` bijhoudt. */
@@ -35,7 +37,9 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
   await vereisEigenaar();
   const p = await searchParams;
   const tab = kiesTab(TABS, p.tab);
-  const [inst, opgeslagen] = await Promise.all([data.instellingen(), data.teksten()]);
+  const [inst, opgeslagen, voorbeelden, serverEmojis] = await Promise.all([
+    data.instellingen(), data.teksten(), data.aiVoorbeelden(), data.serverEmojis(),
+  ]);
   const zoek = (p.q ?? "").trim().toLowerCase();
   const opdrachten = DEFINITIES.filter((d) => d.groep === "ai"
     && (!zoek || [d.titel, d.uitleg, d.key].some((t) => t.toLowerCase().includes(zoek))));
@@ -79,12 +83,23 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
               {opdrachten.map((d) => {
                 const rij = opgeslagen[d.key];
                 return (
-                  <TekstEditor key={d.key} definitie={d} huidig={rij?.inhoud ?? d.standaard} aangepast={!!rij} open={opdrachten.length === 1}
+                  <TekstEditor serverEmojis={serverEmojis} key={d.key} definitie={d} huidig={rij?.inhoud ?? d.standaard} aangepast={!!rij} open={opdrachten.length === 1}
                     info={rij ? `Aangepast ${toonTijd(rij.updated_at)} door ${rij.updated_by ?? "onbekend"}` : "Standaardtekst"} />
                 );
               })}
             </div>
           ) : <LegeStaat>Geen AI-opdracht gevonden.</LegeStaat>}
+        </>
+      )}
+
+      {tab === "trainen" && (
+        <>
+          <p className="mb-4 max-w-3xl text-sm text-tekst-2">
+            Leer de AI hoe jullie het willen. Bij elke opdracht krijgt Gemini jullie voorbeelden voor die soort mee
+            (tot 60, eerst die van hetzelfde soort event), en bij screenshots de lessen van de staff. Het model zelf verandert niet:
+            zet je een voorbeeld uit, dan is het meteen weer weg. Aanpassingen op een AI-concept bij Events komen hier vanzelf bij.
+          </p>
+          <AiTrainen voorbeelden={voorbeelden} serverEmojis={serverEmojis} />
         </>
       )}
     </>

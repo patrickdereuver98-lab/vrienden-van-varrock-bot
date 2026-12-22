@@ -883,6 +883,54 @@ create index if not exists event_inzendingen_twijfel_idx on public.event_inzendi
 create index if not exists event_inzendingen_member_idx on public.event_inzendingen (member_id) where member_id is not null;
 
 -- ---------------------------------------------------------------------
+-- AI-concepten en AI-voorbeelden ("trainen" met eigen templates)
+-- ---------------------------------------------------------------------
+-- Een AI-bericht dat staff eerst ziet en kan aanpassen. Verloop:
+-- schrijven (bot vraagt Gemini) → klaar (staff past aan) → plaatsen (opdracht staat klaar)
+-- → geplaatst; of weggegooid. Lukt plaatsen niet, dan terug naar klaar met een fout.
+create table if not exists public.ai_concepten (
+  id              uuid primary key default gen_random_uuid(),
+  soort           text not null default 'event_bericht' check (soort in ('event_bericht')),
+  event_id        uuid references public.events (id) on delete cascade,
+  wens            text check (length(wens) <= 300),
+  ai_tekst        text,                 -- wat Gemini schreef (blijft bewaard om correcties te zien)
+  tekst           text check (length(tekst) <= 1900),  -- wat staff plaatst
+  status          text not null default 'schrijven'
+                  check (status in ('schrijven', 'klaar', 'plaatsen', 'geplaatst', 'weggegooid')),
+  fout            text,
+  aangevraagd_door text,
+  geplaatst_door  text,
+  bericht_id      text,
+  created_at      timestamptz not null default now(),
+  bijgewerkt_op   timestamptz not null default now()
+);
+create index if not exists ai_concepten_event_idx on public.ai_concepten (event_id, created_at desc);
+-- Eén lopend concept per event (twee klikken tegelijk geven geen twee Gemini-aanroepen).
+create unique index if not exists ai_concepten_lopend_uq on public.ai_concepten (event_id)
+  where status in ('schrijven', 'klaar', 'plaatsen');
+alter table public.ai_concepten enable row level security;
+
+-- Voorbeelden en lessen die als few-shot in de Gemini-opdracht gaan (geen echte modeltraining).
+-- soort = de AI-functie: tekstsoorten ('aankondiging', 'uitslag', '99', 'max', 'welkom',
+-- 'herinnering_start', 'herinnering_einde') of herkenning ('bingo', 'drop_event').
+-- event_type leeg = geldt voor elk type. oordeel alleen bij herkenning (goed/fout).
+create table if not exists public.ai_voorbeelden (
+  id          uuid primary key default gen_random_uuid(),
+  soort       text not null check (soort in ('aankondiging', 'uitslag', '99', 'max', 'welkom',
+                'herinnering_start', 'herinnering_einde', 'bingo', 'drop_event')),
+  event_type  text check (event_type in ('BOTW', 'SOTW', 'DROP')),
+  situatie    text check (length(situatie) <= 500),
+  tekst       text not null check (length(tekst) between 1 and 1900),
+  oordeel     text check (oordeel in ('goed', 'fout')),
+  bron        text not null default 'handmatig' check (bron in ('handmatig', 'correctie', 'staff')),
+  actief      boolean not null default true,
+  door        text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists ai_voorbeelden_soort_idx on public.ai_voorbeelden (soort, created_at desc) where actief;
+alter table public.ai_voorbeelden enable row level security;
+
+-- ---------------------------------------------------------------------
 -- Review 20-12: kanalen en rollen kiezen op naam, BOTW/SOTW bewerken
 -- ---------------------------------------------------------------------
 -- server_lijsten: dashboard vraagt de bot de kanalen en rollen opnieuw op te halen.
@@ -893,3 +941,37 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));
+
+-- ---------------------------------------------------------------------
+-- Nurses zijn alts: een nurse hangt aan het main-account van dezelfde speler
+-- ---------------------------------------------------------------------
+-- Elke nurse blijft een eigen lid (eigen RSN, rank en join-datum). Bij een vertrokken main (status verlaten)
+-- blijft de koppeling staan; alleen als de rij echt wordt verwijderd, staat de nurse weer los.
+alter table public.members add column if not exists main_member_id uuid;
+alter table public.members drop constraint if exists members_main_member_fk;
+alter table public.members add constraint members_main_member_fk
+    foreign key (main_member_id) references public.members(id) on delete set null;
+alter table public.members drop constraint if exists members_main_niet_zelf;
+alter table public.members add constraint members_main_niet_zelf check (main_member_id <> id);
+create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
+
+-- ---------------------------------------------------------------------
+-- Bingo 22-12: eigen Discord-kanalen per team
+-- ---------------------------------------------------------------------
+-- team_kanalen: maakt de bot bij de start per team een info-, inlever-, chat- en voicekanaal?
+alter table public.bingos add column if not exists team_kanalen boolean not null default true;
+-- Discord-ID's van die kanalen, zie src/services/bingo_kanalen.py. Leeg object = nog geen kanalen.
+alter table public.bingo_teams add column if not exists kanalen jsonb not null default '{}'::jsonb;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
+                     'bingo_kanalen'));
+
+-- ---------------------------------------------------------------------
+-- Ranks uit WOM volgen (22-12)
+-- ---------------------------------------------------------------------
+-- Laatst geziene rank in de WOM-groep. Zo weet de bot of een rank in-game echt veranderde.
+alter table public.member_accounts add column if not exists wom_rank text;

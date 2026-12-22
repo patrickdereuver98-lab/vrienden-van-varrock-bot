@@ -19,8 +19,12 @@ from src.services.rank_engine import (
     LidRankInvoer,
     RankActie,
     RankBesluit,
+    RankTier,
     beoordeel_lid,
     komende_rankups,
+    neem_wom_rank_over,
+    rank_up_dedupe_sleutel,
+    rankup_gegeven,
 )
 from src.services.wom_client import WomClient, WomFout, WomNaamwijziging
 
@@ -46,6 +50,31 @@ class LedenSyncResultaat:
     teruggekeerd: list[str] = field(default_factory=list)
     vertrek_overgeslagen: bool = False  # te veel vermisten: niet als vertrokken gemarkeerd
     naamwijzigingen: list[tuple[str, str]] = field(default_factory=list)  # (oud, nieuw)
+    # Voor het dashboard: wie er bij kwam en wie wegging ({"id", "rsn"}, bij terugkeer ook "terug").
+    erbij: list[dict[str, Any]] = field(default_factory=list)
+    weg: list[dict[str, Any]] = field(default_factory=list)
+    # Rank in WOM per bekend lid (hoofdaccount): (lid, account, rank).
+    wom_ranks: list[tuple[dict[str, Any], dict[str, Any], str]] = field(default_factory=list)
+
+
+@dataclass
+class WomRankWijziging:
+    member_id: str
+    discord_id: str | None
+    rsn: str
+    van: str | None
+    naar: str
+
+
+@dataclass
+class WomRankResultaat:
+    overgenomen: list[WomRankWijziging] = field(default_factory=list)
+    afgevinkt: list[int] = field(default_factory=list)  # meldingen (rank-ups) die in-game gegeven zijn
+    afgevinkt_namen: list[str] = field(default_factory=list)
+    mislukt: int = 0
+
+
+WOM_AFGEVINKT_DOOR = "WOM"
 
 
 # Eerste keer: de geschiedenis van de WOM-groep ophalen (max. 10 pagina's); daarna alleen de nieuwste.
@@ -119,7 +148,9 @@ def _primair_account(lid: dict[str, Any]) -> dict[str, Any] | None:
     return accounts[0] if accounts else None
 
 
-async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: set[str]) -> LedenSyncResultaat:
+async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: set[str],
+                     naamgeschiedenis: bool = True) -> LedenSyncResultaat:
+    """Leden gelijktrekken met de WOM-groep. Zonder `naamgeschiedenis` kost dit één WOM-verzoek."""
     resultaat = LedenSyncResultaat()
     wom_leden = await wom.groepsleden(group_id)
     resultaat.wom_leden = len(wom_leden)
@@ -154,11 +185,17 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
             if wijzig:
                 await repo.werk_account_bij(acc["id"], wijzig)
             eigenaar = lid_per_id.get(acc["member_id"])
+            wom_rank = wom_rol_naar_rank(w.role, bekende_ranks)
+            if eigenaar and wom_rank and acc.get("is_primary"):
+                resultaat.wom_ranks.append((eigenaar, acc, wom_rank))
             if eigenaar and eigenaar.get("status") == "verlaten":
                 # Weer in de clan: terug naar actief (of koppeling nodig zonder Discord).
                 await repo.werk_lid_bij(eigenaar["id"], {
                     "status": "actief" if eigenaar.get("discord_id") else "koppeling_nodig"})
                 resultaat.teruggekeerd.append(w.display_name)
+                resultaat.erbij.append({"id": eigenaar["id"], "rsn": w.display_name, "terug": True})
+                # Een tweede account van hetzelfde lid mag niet nog een keer als terugkeer tellen.
+                eigenaar["status"] = "actief"
             continue
 
         rank = wom_rol_naar_rank(w.role, bekende_ranks) or "Protector"
@@ -172,11 +209,13 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
             "member_id": lid["id"], "rsn": w.display_name,
             "rsn_normalized": normaliseer_rsn(w.display_name),
             "wom_player_id": w.player_id, "is_primary": True,
+            "wom_rank": wom_rol_naar_rank(w.role, bekende_ranks),
         })
         per_rsn[acc["rsn_normalized"]] = acc
         per_wom_id[w.player_id] = acc
         gezien.add(acc["id"])
         resultaat.nieuw_aangemaakt.append(w.display_name)
+        resultaat.erbij.append({"id": lid["id"], "rsn": w.display_name})
 
     # Een lid is vertrokken als geen van zijn accounts nog in de WOM-groep zit.
     vermist = [
@@ -189,11 +228,77 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
     if mag_vertrek_markeren(actief, len(vermist), resultaat.wom_leden):
         for lid in vermist:
             await repo.werk_lid_bij(lid["id"], {"status": "verlaten"})
+            resultaat.weg.append({"id": lid["id"], "rsn": (_primair_account(lid) or {}).get("rsn", "?")})
     elif vermist:
         resultaat.vertrek_overgeslagen = True
 
-    await _haal_naamwijzigingen(repo, wom, group_id, per_wom_id)
+    if naamgeschiedenis:
+        await _haal_naamwijzigingen(repo, wom, group_id, per_wom_id)
     return resultaat
+
+
+async def verwerk_wom_ranks(repo: Any, leden: LedenSyncResultaat, tiers: list[RankTier],
+                            vandaag: date) -> WomRankResultaat:
+    """Rankwijzigingen uit WOM overnemen en rank-ups afvinken die in-game al gegeven zijn.
+    Een fout bij één lid houdt de rest niet tegen; dat lid komt de volgende ronde opnieuw aan bod."""
+    resultaat = WomRankResultaat()
+    open_rankups: dict[str, list[dict[str, Any]]] = {}
+    for m in await repo.open_rankups():
+        open_rankups.setdefault(m["member_id"], []).append(m)
+
+    for lid, acc, wom_rank in leden.wom_ranks:
+        try:
+            await _verwerk_wom_rank(repo, lid, acc, wom_rank, open_rankups.get(lid["id"], []), tiers, vandaag,
+                                    resultaat)
+        except Exception:
+            log.exception("Rank uit WOM verwerken mislukt voor lid %s", lid["id"])
+            resultaat.mislukt += 1
+    return resultaat
+
+
+async def _verwerk_wom_rank(repo: Any, lid: dict[str, Any], acc: dict[str, Any], wom_rank: str,
+                            open_rankups: list[dict[str, Any]], tiers: list[RankTier], vandaag: date,
+                            resultaat: WomRankResultaat) -> None:
+    vorige = acc.get("wom_rank")
+    if neem_wom_rank_over(lid.get("current_rank"), wom_rank, vorige, bool(lid.get("manual_override")), tiers):
+        # Opnieuw lezen: staff kan de rank tijdens de sync hebben aangepast of vastgezet.
+        lid = {**lid, **(await repo.lid(lid["id"]) or {})}
+        huidige = lid.get("current_rank")
+        if neem_wom_rank_over(huidige, wom_rank, vorige, bool(lid.get("manual_override")), tiers):
+            volgorde = {t.name: t.sort_order for t in tiers}
+            if volgorde[wom_rank] < volgorde.get(huidige or "", 0):
+                # In-game verlaagd door staff: de diensttijd mag dat niet meteen weer terugdraaien.
+                besluit = beoordeel_lid(_rank_invoer(lid | {"current_rank": wom_rank}), tiers, vandaag)
+                if besluit.actie == RankActie.PROMOVEREN:
+                    await repo.claim_melding("rank_up", rank_up_dedupe_sleutel(lid["id"], besluit.naar_rank or ""),
+                                             member_id=lid["id"], posted=False,
+                                             payload={"van": wom_rank, "naar": besluit.naar_rank, "verlaagd": True})
+            await repo.log_rank_wijziging(lid["id"], huidige, wom_rank, "wom")
+            await repo.werk_lid_bij(lid["id"], {"current_rank": wom_rank, "skip_auto_rank_until_eligible": False})
+            resultaat.overgenomen.append(
+                WomRankWijziging(lid["id"], lid.get("discord_id"), acc["rsn"], huidige, wom_rank))
+    for m in open_rankups:
+        if rankup_gegeven((m.get("payload") or {}).get("naar"), wom_rank, tiers):
+            await repo.vink_melding_af(m["id"], WOM_AFGEVINKT_DOOR)
+            resultaat.afgevinkt.append(m["id"])
+            resultaat.afgevinkt_namen.append(f"{acc['rsn']} ({m['payload']['naar']})")
+    # Als laatste: gaat er hierboven iets mis, dan ziet de volgende ronde de wijziging opnieuw.
+    if vorige != wom_rank:
+        await repo.werk_account_bij(acc["id"], {"wom_rank": wom_rank})
+
+
+def leden_details(leden: LedenSyncResultaat, ranks: WomRankResultaat) -> dict[str, Any]:
+    """Wat `sync_runs.details` over de leden bewaart; het dashboard toont hieruit wie erbij en weg is."""
+    return {
+        "wom_leden": leden.wom_leden, "nieuw": len(leden.nieuw_aangemaakt),
+        "niet_meer_in_wom": len(leden.niet_meer_in_wom), "vertrokken": len(leden.weg),
+        "teruggekeerd": len(leden.teruggekeerd), "erbij": leden.erbij, "weg": leden.weg,
+        "ranks_uit_wom": len(ranks.overgenomen), "rankups_afgevinkt": len(ranks.afgevinkt),
+    }
+
+
+def is_ledennieuws(leden: LedenSyncResultaat, ranks: WomRankResultaat) -> bool:
+    return bool(leden.erbij or leden.weg or leden.naamwijzigingen or ranks.overgenomen or ranks.afgevinkt)
 
 
 async def _haal_naamwijzigingen(repo: Any, wom: WomClient, group_id: int,
@@ -300,7 +405,8 @@ def _namen(lijst: list[str], max_aantal: int = 20) -> str:
     return ", ".join(lijst[:max_aantal]) + (f" en nog {meer}" if meer > 0 else "")
 
 
-def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat) -> tuple[str, bool]:
+def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat,
+                      ranks: WomRankResultaat | None = None, naam: str = "WOM-sync") -> tuple[str, bool]:
     """Korte samenvatting van een WOM-sync en of er iets nieuws in staat.
 
     Alleen bij nieuws (nieuwe leden, vertrek, terugkeer, nieuwe 99/max) hoort de
@@ -317,12 +423,29 @@ def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat) -> 
         regels.append(f"Weer terug in de clan: {_namen(leden.teruggekeerd)}")
     if leden.naamwijzigingen:
         regels.append("Nieuwe naam: " + _namen([f"{oud} → {nieuw}" for oud, nieuw in leden.naamwijzigingen]))
+    if ranks and ranks.overgenomen:
+        regels.append("Rank overgenomen uit WOM: "
+                      + _namen([f"{r.rsn} ({r.van or '?'} → {r.naar})" for r in ranks.overgenomen]))
+    if ranks and ranks.afgevinkt:
+        regels.append(f"Rank-up in-game gegeven, dus afgevinkt: {_namen(ranks.afgevinkt_namen)}")
     if levels.nieuwe_mijlpalen:
         regels.append(f"Nieuwe 99/max: {_namen([nm.rsn for nm in levels.nieuwe_mijlpalen])}")
-    kop = f"WOM-sync: {leden.wom_leden} leden"
+    kop = f"{naam}: {leden.wom_leden} leden"
     if not regels:
         return f"{kop}, niets nieuws.", False
     return kop + "\n" + "\n".join(regels), True
+
+
+def _rank_invoer(lid: dict[str, Any]) -> LidRankInvoer:
+    joined = lid.get("joined_clan_at")
+    return LidRankInvoer(
+        member_id=lid["id"],
+        current_rank=lid.get("current_rank"),
+        joined_clan_at=date.fromisoformat(joined[:10]) if joined else None,
+        status=lid.get("status", "actief"),
+        manual_override=bool(lid.get("manual_override")),
+        skip_auto_rank_until_eligible=bool(lid.get("skip_auto_rank_until_eligible")),
+    )
 
 
 async def rank_kandidaten(repo: Any, vandaag: date) -> tuple[list[RankKandidaat], list[RankKandidaat]]:
@@ -331,16 +454,7 @@ async def rank_kandidaten(repo: Any, vandaag: date) -> tuple[list[RankKandidaat]
     promoties: list[RankKandidaat] = []
     vlaggen: list[RankKandidaat] = []
     for lid in await repo.alle_leden():
-        joined = lid.get("joined_clan_at")
-        invoer = LidRankInvoer(
-            member_id=lid["id"],
-            current_rank=lid.get("current_rank"),
-            joined_clan_at=date.fromisoformat(joined[:10]) if joined else None,
-            status=lid.get("status", "actief"),
-            manual_override=bool(lid.get("manual_override")),
-            skip_auto_rank_until_eligible=bool(lid.get("skip_auto_rank_until_eligible")),
-        )
-        besluit = beoordeel_lid(invoer, tiers, vandaag)
+        besluit = beoordeel_lid(_rank_invoer(lid), tiers, vandaag)
         acc = _primair_account(lid)
         kandidaat = RankKandidaat(besluit, lid, acc["rsn"] if acc else None)
         if besluit.actie == RankActie.PROMOVEREN:

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { AiConcept, AiVoorbeeld } from "@/lib/domein/ai";
 import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
@@ -91,6 +92,14 @@ export async function leden(): Promise<Lid[]> {
   }));
 }
 
+/** nurse → main (member_id's). null zolang de kolom nog niet in de database staat; de rest blijft dan werken. */
+export async function mainKoppelingen(): Promise<Map<string, string> | null> {
+  const res = await db().from("members").select("id,main_member_id").not("main_member_id", "is", null).limit(2000);
+  if (res.error?.code === "42703") return null; // kolom bestaat pas na de migratie
+  const rijen = check<{ id: string; main_member_id: string }[]>(res);
+  return new Map(rijen.map((r) => [r.id, r.main_member_id]));
+}
+
 export type LidKaart = {
   lid: Lid & { discord_id: string | null; niveau_override: string | null };
   accounts: { rsn: string; is_primary: boolean }[];
@@ -147,6 +156,22 @@ export async function rankTiers(): Promise<RankTier[]> {
 
 export async function events(limiet = 100): Promise<EventRij[]> {
   return check<EventRij[]>(await db().from("events").select("*").order("starts_at", { ascending: false }).limit(limiet));
+}
+
+/** AI-concepten van deze events (laatste 2 dagen, niet weggegooid). Lege lijst als de tabel nog ontbreekt. */
+export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
+  if (!eventIds.length) return [];
+  const { data, error } = await db().from("ai_concepten").select("*").in("event_id", eventIds)
+    .in("status", ["schrijven", "klaar", "plaatsen", "geplaatst"])
+    .gte("bijgewerkt_op", new Date(Date.now() - 2 * 86_400_000).toISOString())
+    .order("created_at", { ascending: false }).limit(50);
+  return error ? [] : (data as AiConcept[]);
+}
+
+/** Alle voorbeelden en lessen voor de AI, nieuwste eerst. */
+export async function aiVoorbeelden(): Promise<AiVoorbeeld[]> {
+  const { data, error } = await db().from("ai_voorbeelden").select("*").order("created_at", { ascending: false }).limit(1000);
+  return error ? [] : (data as AiVoorbeeld[]);
 }
 
 export type WeekEventDetail = {
@@ -265,7 +290,7 @@ export async function recenteRankups(dagen = 30) {
     .neq("source", "import").gte("changed_at", vanaf).order("changed_at", { ascending: false }).limit(100));
   return rijen.map((r) => ({
     rsn: primaireRsn(r.members?.member_accounts), van: r.from_rank, naar: r.to_rank,
-    door: r.source === "auto" ? "bot" : "staff", op: r.changed_at,
+    door: r.source === "auto" ? "bot" : r.source === "wom" ? "WOM" : "staff", op: r.changed_at,
   }));
 }
 
@@ -277,14 +302,15 @@ export async function recenteMeldingen(limiet = 30) {
 
 export async function syncRuns(limiet = 10) {
   return check<{ id: number; kind: string; status: string; started_at: string; details: Record<string, unknown> }[]>(
-    await db().from("sync_runs").select("*").order("started_at", { ascending: false }).limit(limiet));
+    await db().from("sync_runs").select("*").neq("kind", "leden_check").order("started_at", { ascending: false }).limit(limiet));
 }
 
-/** Geslaagde WOM-syncs van de laatste `dagen` dagen, voor erbij/weg op het overzicht. */
+/** Dagelijkse syncs en ledenchecks (elk uur, alleen bewaard bij nieuws) van de laatste `dagen` dagen, voor
+ *  erbij/weg op het overzicht. Ook mislukte syncs: de leden kunnen dan al verwerkt zijn. */
 export async function ledenSyncs(dagen = 30) {
   const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
   return check<{ started_at: string; details: Record<string, unknown> | null }[]>(
-    await db().from("sync_runs").select("started_at,details").eq("kind", "wom_sync").eq("status", "ok")
+    await db().from("sync_runs").select("started_at,details").in("kind", ["wom_sync", "leden_check"])
       .gte("started_at", sinds).order("started_at", { ascending: false }));
 }
 
@@ -446,6 +472,20 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
 }
 
+/** Laatste keer dat de bot voor deze bingo teamkanalen maakte, bijwerkte of verwijderde (ook bij de start). */
+export async function laatsteKanalenTaak(bingoId: string): Promise<Pick<Opdracht, "status" | "resultaat" | "created_at"> | null> {
+  const { data } = await db().from("bot_opdrachten").select("status,resultaat,created_at")
+    .or(`and(soort.eq.bingo_kanalen,payload->>bingo_id.eq.${bingoId}),and(soort.eq.bingo_kaart,payload->>bingo_id.eq.${bingoId},payload->>start.eq.true)`)
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return data as Pick<Opdracht, "status" | "resultaat" | "created_at"> | null;
+}
+
+/** Vanaf welke rol staff meekijkt in de teamkanalen van de bingo; null = de rol General. */
+export async function bingoStaffRol(): Promise<string | null> {
+  const { data } = await db().from("bot_settings").select("value").eq("key", "bingo_staff_vanaf_rol").maybeSingle();
+  return data?.value ? String(data.value) : null;
+}
+
 /** Actieve leden met hun stats, voor de teamindeling van de bingo. Leeg als de view nog ontbreekt. */
 export async function lidStats(): Promise<LidStats[]> {
   const { data, error } = await db().from("lid_stats").select("*").range(0, 1999);
@@ -530,7 +570,7 @@ export async function aantalTeBeoordelen(): Promise<number> {
   return count ?? 0;
 }
 
-/** Drop-screenshots met 🔎, per event (voor "Nu nodig" met een directe link). */
+/** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
 export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
   const { data, error } = await db().from("event_inzendingen").select("event_id,events(title)").eq("status", "twijfel").limit(1000);
   if (error || !data) return [];
@@ -551,7 +591,7 @@ export async function bingoMetTwijfel(): Promise<string | null> {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
-// ------------------------------------------------------------------ tellers voor "Nu nodig" en het menu
+// ------------------------------------------------------------------ tellers voor "Te doen" en het menu
 async function tel(res: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {
   const { count, error } = await res;
   return error ? 0 : count ?? 0; // tabel of kolom nog niet gemigreerd = niets te doen

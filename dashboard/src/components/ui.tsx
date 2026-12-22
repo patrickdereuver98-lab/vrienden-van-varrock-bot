@@ -85,7 +85,7 @@ const BADGE_KLEUREN = {
   goed: "bg-goed-zacht text-goed",
   waarschuwing: "bg-let-op-zacht text-let-op",
   fout: "bg-fout-zacht text-fout",
-  neutraal: "bg-paneel-rand/70 text-tekst-2",
+  neutraal: "bg-paneel-rand text-tekst-2",
   info: "bg-info-zacht text-info",
   goud: "bg-goud-zacht text-goud-diep",
 };

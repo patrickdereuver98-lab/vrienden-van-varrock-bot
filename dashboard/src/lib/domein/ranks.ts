@@ -1,4 +1,4 @@
-import { plusDagen } from "./tijd";
+import { dagenTussen, plusDagen } from "./tijd";
 
 export type RankTier = {
   name: string;
@@ -26,6 +26,33 @@ export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[]): { rank: str
     .sort((a, b) => a.sort_order - b.sort_order)[0];
   if (!volgende) return null;
   return { rank: volgende.name, datum: plusDagen(lid.joined_clan_at.slice(0, 10), volgende.min_days!) };
+}
+
+export type TeHogeRank = {
+  /** Rank die bij de diensttijd past; null als zelfs de laagste rank nog niet verdiend is. */
+  hoort: string | null;
+  /** Dag waarop de huidige rank wel verdiend is, en hoeveel dagen dat nog duurt. */
+  datum: string;
+  tekort: number;
+};
+
+/**
+ * Heeft dit lid een rank waarvoor de dagen nog niet gehaald zijn? Alleen ranks met een dagengrens tellen
+ * (ook Templar). Speciale ranks, een vaste rank en een onbekende join-datum geven null.
+ */
+export function teHogeRank(lid: LidVoorRank, tiers: RankTier[], vandaag: string): TeHogeRank | null {
+  if (lid.status === "verlaten" || lid.manual_override || !lid.joined_clan_at) return null;
+  const huidig = tiers.find((t) => t.name === lid.current_rank);
+  if (!huidig || !huidig.is_auto || huidig.min_days === null) return null;
+  const joined = lid.joined_clan_at.slice(0, 10);
+  const datum = plusDagen(joined, huidig.min_days);
+  const tekort = dagenTussen(vandaag, datum);
+  if (tekort <= 0) return null;
+  const dagen = dagenTussen(joined, vandaag);
+  const hoort = tiers
+    .filter((t) => t.is_auto && t.min_days !== null && t.min_days <= dagen)
+    .sort((a, b) => b.sort_order - a.sort_order)[0];
+  return { hoort: hoort?.name ?? null, datum, tekort };
 }
 
 export type LadderWijziging = { naam: string; min_days?: number; discord_role_id: string | null };

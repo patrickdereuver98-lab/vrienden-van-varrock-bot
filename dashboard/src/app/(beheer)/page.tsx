@@ -14,7 +14,7 @@ import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { eenheid, liveStandUit } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
-import { telMutaties } from "@/lib/domein/statistiek";
+import { mutatieLijst, telMutaties, type Mutatie } from "@/lib/domein/statistiek";
 import { uitslag } from "@/lib/domein/templates";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -71,6 +71,26 @@ function lopendeZaken(
   return uit;
 }
 
+/** Eén regel in de Clan-kaart: wie, erbij of weg, en wanneer. */
+function MutatieRegel({ m }: { m: Mutatie }) {
+  const erbij = m.soort === "erbij";
+  return (
+    <li className="flex items-center justify-between gap-3 py-1.5">
+      <span className="flex min-w-0 items-center gap-2">
+        <span aria-hidden className={`w-3 shrink-0 text-center font-semibold ${erbij ? "text-goed" : "text-fout"}`}>{erbij ? "+" : "−"}</span>
+        {m.id
+          ? <Link href={`/leden?lid=${m.id}`} className="truncate font-medium hover:text-merk hover:underline">{m.rsn}</Link>
+          : <span className="truncate font-medium">{m.rsn}</span>}
+        <span className="shrink-0 text-hulp text-tekst-3">{erbij ? (m.terug ? "terug" : "nieuw") : "weg"}</span>
+      </span>
+      <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(m.op, "kort")}</span>
+    </li>
+  );
+}
+
+const MUTATIES_ZICHTBAAR = 6;
+const MUTATIE_LIJST = "grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3";
+
 export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
@@ -90,7 +110,10 @@ export default async function OverzichtPagina() {
     const d = volgendeRankup(l, tiers)?.datum;
     return d && d > vandaag && d <= grens;
   }).length;
-  const mutaties = syncs && telMutaties(syncs, 30);
+  const gekoppeld = inClan.filter((l) => l.discord_id).length;
+  const mutaties30 = syncs && telMutaties(syncs, 30);
+  const mutaties7 = syncs && telMutaties(syncs, 7);
+  const mutaties = syncs ? mutatieLijst(syncs) : [];
   // Testmodus staat als label in de kop en rank-ups hebben hun eigen blok; in de lijst zouden ze dubbel staan.
   const nodig = punten.filter((p) => p.id !== "test" && p.id !== "afvinken");
   const lopend = lopendeZaken(bingo, komendeEvents, berichten);
@@ -101,7 +124,7 @@ export default async function OverzichtPagina() {
         <Suspense fallback={<Badge>Status laden…</Badge>}><StatusLabel /></Suspense>
         {inst.test_mode !== false && <Link href="/instellingen" className="rounded-full"><Badge soort="waarschuwing">Testmodus</Badge></Link>}
         <Link href="/leden" className="text-sm text-kop-tekst hover:text-white">
-          {inClan.length} leden{mutaties && `, in 30 dagen +${mutaties.erbij} en −${mutaties.weg}`}
+          {inClan.length} leden
         </Link>
       </PaginaKop>
 
@@ -172,6 +195,27 @@ export default async function OverzichtPagina() {
             ))}
             {!lopend.length && <li className={`${RIJ} text-sm text-tekst-3`}>Er loopt nu niets en er is niets gepland.</li>}
           </ul>
+        </Kaart>
+
+        <Kaart titel="Erbij en weg" className="lg:col-span-6" actie={<KaartLink href="/leden">Alle leden</KaartLink>}
+          uitleg={`${inClan.length} leden, ${gekoppeld} op Discord. ${mutaties30 && mutaties7
+            ? `In 30 dagen +${mutaties30.erbij} en −${mutaties30.weg}, deze week +${mutaties7.erbij} en −${mutaties7.weg}.`
+            : "Erbij en weg is nu niet te laden."}`}>
+          {mutaties.length > 0 ? (
+            <ul aria-label="Wie erbij en wie weg" className={MUTATIE_LIJST}>
+              {mutaties.slice(0, MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
+            </ul>
+          ) : (
+            <p className="text-sm text-tekst-3">Nog geen namen bekend. Wie erbij komt of weggaat, verschijnt hier na de volgende sync.</p>
+          )}
+          {mutaties.length > MUTATIES_ZICHTBAAR && (
+            <details className="mt-1 text-sm">
+              <summary className="cursor-pointer py-1.5 text-merk hover:underline">Nog {mutaties.length - MUTATIES_ZICHTBAAR} tonen</summary>
+              <ul className={MUTATIE_LIJST}>
+                {mutaties.slice(MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
+              </ul>
+            </details>
+          )}
         </Kaart>
       </div>
     </>

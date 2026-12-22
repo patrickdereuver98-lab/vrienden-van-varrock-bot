@@ -65,6 +65,7 @@ export default function PrivacyPagina() {
           <li>Rank-ups uitrekenen en aan staff doorgeven, en 99&apos;s en maxed accounts feliciteren.</li>
           <li>Events, bingo&apos;s en drop-events draaien: standen bijhouden, screenshots controleren, winnaars bepalen.</li>
           <li>Je welkom heten als je de server binnenkomt.</li>
+          <li>Je een DM sturen als je een nieuwe rank krijgt of een event wint.</li>
           <li>Staff laten zien wat er gebeurt en fouten opsporen.</li>
         </ul>
         <p>

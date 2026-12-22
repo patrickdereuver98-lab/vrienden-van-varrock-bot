@@ -5,6 +5,7 @@
  * zet het dan ook hier, anders ontbreekt het na een nieuwe uitnodiging.
  */
 export const BOT_RECHTEN: { naam: string; /** bitnummer in Discords rechtenveld */ bit: number; waarom: string }[] = [
+  { naam: "Kanalen beheren", bit: 4, waarom: "teamkanalen van de bingo maken en opruimen" },
   { naam: "Reacties toevoegen", bit: 6, waarom: "✅/❌/⏳ bij inzendingen en stemmen" },
   { naam: "Kanalen bekijken", bit: 10, waarom: "kanalen lezen waarin hij post" },
   { naam: "Berichten sturen", bit: 11, waarom: "aankondigingen, welkom, events" },
@@ -13,8 +14,10 @@ export const BOT_RECHTEN: { naam: string; /** bitnummer in Discords rechtenveld 
   { naam: "Berichtgeschiedenis lezen", bit: 16, waarom: "gemiste screenshots alsnog beoordelen" },
   { naam: "@everyone, @here en alle rollen noemen", bit: 17, waarom: "staffrol taggen bij twijfel (@everyone staat uit in de code)" },
   { naam: "Externe emoji", bit: 18, waarom: "clan-emoji in teksten" },
+  { naam: "Verbinden", bit: 20, waarom: "voicekanaal per bingoteam beheren (de bot luistert niet mee)" },
+  { naam: "Spreken", bit: 21, waarom: "teamleden spreekrecht geven in hun voicekanaal" },
   { naam: "Bijnaam wijzigen", bit: 26, waarom: "eigen bijnaam uit de instellingen" },
-  { naam: "Rollen beheren", bit: 28, waarom: "rank-rollen na een rank-up" },
+  { naam: "Rollen beheren", bit: 28, waarom: "rank-rollen na een rank-up en rechten op teamkanalen" },
   { naam: "Evenementen beheren", bit: 33, waarom: "geplande Discord-events maken en bijwerken" },
   { naam: "Berichten sturen in threads", bit: 38, waarom: "antwoorden in threads" },
   { naam: "Berichten vastzetten", bit: 51, waarom: "eventbericht en bingokaart vastpinnen" },

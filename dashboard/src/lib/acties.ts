@@ -14,6 +14,7 @@ import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { controleerServer } from "@/lib/domein/uitnodiging";
 import { vereisAdmin } from "@/lib/auth";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
 
 // Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
@@ -62,7 +63,7 @@ export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<Actie
       await log(`Tekst teruggezet naar standaard: ${d.titel}`, door);
       return ok(`${d.titel} staat weer op de standaardtekst.`);
     }
-    const inhoud = tekst(fd, "inhoud");
+    const inhoud = await metEmoji(tekst(fd, "inhoud"));
     if (!inhoud) return fout("De tekst mag niet leeg zijn. Gebruik 'Standaardtekst terugzetten' om te herstellen.");
     if (inhoud.length > maxLengte(key)) return fout(`De tekst mag maximaal ${maxLengte(key)} tekens zijn.`);
     await schrijf(db().from("bot_texts").upsert({ key, inhoud, updated_by: door }));
@@ -206,9 +207,16 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
     }).eq("id", id));
     if (rank !== huidig.current_rank) {
-      await schrijf(db().from("rank_history").insert({
+      const historie = await schrijf<{ id: number }>(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
-      }));
+      }).select("id").single());
+      // Geen DM gewenst: leg dat vast (zelfde sleutel als stil_sleutel in dm_engine). De bot wacht
+      // een minuut voordat hij een rank-DM stuurt, dus dit is altijd op tijd.
+      if (fd.get("rank_dm") !== "on") {
+        await schrijf(db().from("announcements_log").insert({
+          kind: "dm", dedupe_key: `dm:stil:${historie.id}`, member_id: id, posted: false,
+        }));
+      }
       // De bot zet binnen een minuut ook de Discord-rol om.
       await schrijf(db().from("bot_opdrachten").insert({
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },

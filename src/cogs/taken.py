@@ -8,21 +8,26 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 
 import discord
 from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
 from src.db.repository import event_uit_rij
+from src.services.ai_voorbeelden import voorbeeld_uit_rij
 
 log = logging.getLogger(__name__)
+
+VOORBEELDEN_VERVERSEN = 120  # seconden; nieuwe voorbeelden uit het dashboard gelden binnen 2 minuten
 
 OPDRACHT_LABELS = {
     "wom_sync": "WOM-sync",
     "rankcheck": "rank-check",
     "commands_sync": "slash-commands opnieuw registreren",
     "test_bericht": "testbericht",
-    "event_bericht": "eventbericht met AI",
+    "event_bericht": "eventbericht plaatsen",
+    "ai_concept": "AI-concept schrijven",
     "bericht_sturen": "bericht plaatsen",
     "stemmen_tellen": "stemmen tellen",
     "stem_uitslag": "uitslag onder stembericht zetten",
@@ -30,6 +35,7 @@ OPDRACHT_LABELS = {
     "rank_vinken": "rank-ups afvinken",
     "bingo_kaart": "bingokaart plaatsen",
     "bingo_lezen": "bingokaart laten lezen",
+    "bingo_kanalen": "teamkanalen van de bingo",
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
 }
@@ -39,6 +45,7 @@ class Taken(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
         self._hersteld = False
+        self._voorbeelden_op: float | None = None
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -49,9 +56,14 @@ class Taken(commands.Cog):
         try:
             if not self._hersteld:
                 await self.bot.repo.herstel_hangende_opdrachten()
+                try:
+                    await self.bot.repo.herstel_hangende_concepten()
+                except Exception as fout:  # tabel nog niet gemigreerd: niet de hele ronde laten vallen
+                    log.warning("Concepten herstellen mislukt: %s", type(fout).__name__)
                 self._hersteld = True
             await self._hartslag()
             await self.bot.bewaar_ai_gebruik()
+            await self._ververs_voorbeelden()
             # Prefix en bijnaam uit het dashboard binnen 30 seconden doorvoeren.
             await self.bot.pas_identiteit_toe(await self.bot.instellingen())
             for opdracht in await self.bot.repo.wachtende_opdrachten():
@@ -63,6 +75,19 @@ class Taken(commands.Cog):
     @ronde.before_loop
     async def _wacht(self) -> None:
         await self.bot.wait_until_ready()
+
+    async def _ververs_voorbeelden(self, nu: bool = False) -> None:
+        """Voorbeelden en lessen van staff naar de Gemini-writer (elke 2 minuten, of meteen)."""
+        vorige = self._voorbeelden_op
+        if not nu and vorige is not None and time.monotonic() - vorige < VOORBEELDEN_VERVERSEN:
+            return
+        self._voorbeelden_op = time.monotonic()
+        try:
+            rijen = await self.bot.repo.ai_voorbeelden()
+        except Exception as fout:  # tabel nog niet gemigreerd of storing: oude lijst houden
+            log.warning("AI-voorbeelden ophalen mislukt: %s", type(fout).__name__)
+            return
+        self.bot.gemini.voorbeelden = [v for v in map(voorbeeld_uit_rij, rijen) if v is not None]
 
     async def _hartslag(self) -> None:
         guild = self.bot.guild()
@@ -92,8 +117,8 @@ class Taken(commands.Cog):
         await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
                                 door=door, actie=f"taak.{soort}")
 
-    async def _vink_rankups(self, ids: list[int]) -> str:
-        """Zet ✅ onder rank-up-berichten die in het dashboard zijn afgevinkt."""
+    async def vink_rankups(self, ids: list[int]) -> str:
+        """Zet ✅ onder rank-up-berichten waarvan alle rank-ups zijn afgevinkt."""
         gelukt = 0
         gezien: set[str] = set()
         for m in await self.bot.repo.meldingen(ids):
@@ -113,6 +138,68 @@ class Taken(commands.Cog):
                 log.warning("✅ zetten mislukt op %s: %s", m["message_id"], fout)
         return f"{len(ids)} rank-ups afgevinkt, ✅ gezet onder {gelukt} Discord-bericht(en)."
 
+    def _events(self):
+        events = self.bot.get_cog("Events")
+        if events is None:
+            raise RuntimeError("de events-module is niet geladen")
+        return events
+
+    async def _concept_en_event(self, concept_id: str) -> tuple[dict, dict]:
+        concept = await self.bot.repo.ai_concept(concept_id) if concept_id else None
+        if concept is None:
+            raise RuntimeError("concept niet gevonden")
+        rij = await self.bot.repo.event(str(concept.get("event_id") or ""))
+        if rij is None or rij.get("status") not in ("gepland", "actief"):
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {
+                "status": "weggegooid", "fout": "Het event is niet meer gepland of bezig."})
+            raise RuntimeError("het event is niet meer gepland of bezig")
+        return concept, rij
+
+    async def _schrijf_concept(self, concept_id: str, inst) -> str:
+        """Gemini schrijft het bericht; het komt als concept in het dashboard, nog niet in Discord."""
+        concept, rij = await self._concept_en_event(concept_id)
+        if concept.get("status") != "schrijven":
+            return "Concept was al geschreven of weggegooid."
+        await self._ververs_voorbeelden(nu=True)  # net toegevoegde voorbeelden meteen gebruiken
+        try:
+            tekst, ai = await self._events().schrijf_concept(event_uit_rij(rij), concept.get("wens") or None, inst)
+        except Exception:
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {
+                "status": "klaar", "fout": "Schrijven mislukte. Schrijf de tekst zelf of probeer opnieuw."},
+                alleen_als="schrijven")
+            raise
+        tekst = tekst.strip()[:1900]
+        await self.bot.repo.werk_ai_concept_bij(concept_id, {
+            "status": "klaar", "ai_tekst": tekst, "tekst": tekst,
+            "fout": None if ai else "Gemini gaf geen tekst (geen key, budget op of fout): dit is de vaste tekst.",
+        }, alleen_als="schrijven")
+        return "Concept klaar; staat in het dashboard om na te kijken."
+
+    async def _plaats_concept(self, concept_id: str, inst) -> str:
+        """Plaats de tekst die staff heeft nagekeken, precies zoals hij is."""
+        concept, rij = await self._concept_en_event(concept_id)
+        if concept.get("status") != "plaatsen":
+            return "Concept was al geplaatst of weggegooid."
+        tekst = str(concept.get("tekst") or "").strip()
+        if not tekst:
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {"status": "klaar", "fout": "De tekst is leeg."},
+                                                    alleen_als="plaatsen")
+            raise RuntimeError("de tekst is leeg")
+        try:
+            bericht = await self._events().plaats_bericht(event_uit_rij(rij), None, inst, tekst=tekst)
+        except Exception as fout:
+            # Alleen terug naar 'klaar' als er zeker niets in Discord kwam (anders dubbel plaatsen).
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {
+                "status": "klaar", "fout": f"Plaatsen mislukte: {fout}"[:300]}, alleen_als="plaatsen")
+            raise
+        if bericht is None:
+            await self.bot.repo.werk_ai_concept_bij(concept_id, {
+                "status": "klaar", "fout": "Geen kanaal ingesteld (in testmodus: #test)."}, alleen_als="plaatsen")
+            raise RuntimeError("geen kanaal ingesteld (in testmodus: #test)")
+        await self.bot.repo.werk_ai_concept_bij(concept_id, {
+            "status": "geplaatst", "bericht_id": str(bericht.id), "fout": None})
+        return f"Geplaatst in #{getattr(bericht.channel, 'name', 'events')}."
+
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
@@ -121,7 +208,7 @@ class Taken(commands.Cog):
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
         if soort == "rank_vinken":
-            return await self._vink_rankups([int(i) for i in payload.get("ids") or []])
+            return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
         if soort == "rol_sync":
             if progressie is None:
                 raise RuntimeError("de progressie-module is niet geladen")
@@ -137,10 +224,13 @@ class Taken(commands.Cog):
             if bericht is None:
                 raise RuntimeError("geen #bot-logs-kanaal ingesteld")
             return f"Verstuurd naar #{getattr(bericht.channel, 'name', 'bot-logs')}."
+        if soort == "ai_concept":
+            return await self._schrijf_concept(str(payload.get("concept_id") or ""), inst)
         if soort == "event_bericht":
-            events = self.bot.get_cog("Events")
-            if events is None:
-                raise RuntimeError("de events-module is niet geladen")
+            events = self._events()
+            concept_id = str(payload.get("concept_id") or "")
+            if concept_id:
+                return await self._plaats_concept(concept_id, inst)
             rij = await self.bot.repo.event(str(payload.get("event_id") or ""))
             if rij is None:
                 raise RuntimeError("event niet gevonden")
@@ -161,6 +251,11 @@ class Taken(commands.Cog):
             if bingo is None:
                 raise RuntimeError("de bingo-module is niet geladen")
             return await bingo.plaats_kaart(payload, inst)
+        if soort == "bingo_kanalen":
+            bingo = self.bot.get_cog("Bingo")
+            if bingo is None:
+                raise RuntimeError("de bingo-module is niet geladen")
+            return await bingo.teamkanalen(payload, inst)
         if soort == "bingo_lezen":
             bingo = self.bot.get_cog("Bingo")
             if bingo is None:

@@ -4,6 +4,11 @@ export const MAX_REACTIES = 20;
 export const KANAAL_KEUZES = ["events", "gz", "welkom", "ranks", "bot_logs"] as const;
 
 const EIGEN_EMOJI = /^<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>$/;
+// Precies één gewone emoji: cijfertoets (1️⃣), vlag of letter (🇳🇱), of een plaatje met huidskleur,
+// samenstelling (🏴‍☠️) of regiovlag. Zonder de v-vlag, want oudere browsers kennen die niet.
+const DEEL = String.raw`\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?`;
+const GEWONE_EMOJI = new RegExp(
+  String.raw`^(?:[0-9#*]\uFE0F?\u20E3|\p{Regional_Indicator}{1,2}|${DEEL}(?:[\u{E0020}-\u{E007F}]+|(?:\u200D${DEEL})*))$`, "u");
 const VARIABELE = /\[([^[\]\n]{1,60})\]/g;
 
 export type Template = {
@@ -21,8 +26,7 @@ export type VerzondenBericht = {
 
 export function isEmoji(tekst: string): boolean {
   const t = tekst.trim();
-  if (EIGEN_EMOJI.test(t)) return true;
-  return t.length > 0 && t.length <= 8 && !/[\p{L}\p{N}\s]/u.test(t);
+  return EIGEN_EMOJI.test(t) || GEWONE_EMOJI.test(t);
 }
 
 /** Unieke [Variabelen] in volgorde van voorkomen. */
@@ -47,7 +51,7 @@ export function parseReacties(tekst: string): { reacties: string[]; fout: string
 export function stelReactiesVoor(inhoud: string): string[] {
   const gevonden: string[] = [];
   for (const regel of inhoud.split("\n")) {
-    const m = /^(<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>|\S{1,8})\s+(.+)$/.exec(regel.trim());
+    const m = /^(<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>|\S{1,16})\s+(.+)$/.exec(regel.trim());
     if (!m || !isEmoji(m[1]) || m[2].includes("**") || m[2].endsWith("?") || m[2].endsWith(":")) continue;
     if (!gevonden.includes(m[1])) gevonden.push(m[1]);
   }

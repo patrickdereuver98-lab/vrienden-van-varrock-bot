@@ -4,10 +4,12 @@ import type { ReactNode } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { LidStats } from "@/components/LidStats";
 import { NIVEAU_LABEL, NiveauBadge } from "@/components/Niveau";
+import { KoppelNurse, OntkoppelNurse } from "@/components/NurseKoppeling";
 import { Badge, Plek } from "@/components/ui";
 import { ontkoppelLid, werkLidBij } from "@/lib/acties";
-import type { LidKaart as LidKaartData } from "@/lib/data";
-import { volgendeRankup, type RankTier } from "@/lib/domein/ranks";
+import type { Lid, LidKaart as LidKaartData } from "@/lib/data";
+import { NURSE_RANK, type MainKoppelingen } from "@/lib/domein/nurses";
+import { teHogeRank, volgendeRankup, type RankTier } from "@/lib/domein/ranks";
 import type { Kandidaat } from "@/lib/domein/teamindeling";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -17,7 +19,7 @@ const STATUS: Record<string, { label: string; soort: "goed" | "neutraal" }> = {
   verlaten: { label: "vertrokken", soort: "neutraal" },
 };
 
-const BRON: Record<string, string> = { auto: "automatisch", import: "import" };
+const BRON: Record<string, string> = { auto: "automatisch", wom: "in-game (WOM)", import: "import" };
 function bronTekst(bron: string): string {
   if (bron.startsWith("staff:dashboard:")) return `dashboard (${bron.slice(16)})`;
   if (bron.startsWith("staff:")) return "staff in Discord";
@@ -34,13 +36,23 @@ function Blok({ titel, children }: { titel: string; children: ReactNode }) {
 }
 
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
-export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null }) {
+export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }: {
+  kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
+  /** Alle leden en nurse → main, voor het blok over nurses (null = database nog niet bijgewerkt). */
+  leden: Lid[]; koppelingen: MainKoppelingen | null;
+  /** Link naar een andere ledenkaart, met behoud van tab en filters. */
+  kaartHref: (id: string) => string;
+}) {
   const { lid, ranks, namen, winsten, bingoTeam } = kaart;
   const rsn = lid.rsn ?? "Onbekend";
   const vandaag = vandaagLokaal();
   const dagen = lid.joined_clan_at ? dagenTussen(lid.joined_clan_at, vandaag) : null;
   const volgende = volgendeRankup(lid, tiers);
   const status = STATUS[lid.status];
+  const teHoog = teHogeRank(lid, tiers, vandaag);
+  const mainId = koppelingen?.get(lid.id);
+  const main = mainId ? leden.find((l) => l.id === mainId) ?? null : null;
+  const nurses = leden.filter((l) => koppelingen?.get(l.id) === lid.id);
 
   return (
     <div className="flex flex-col gap-5">
@@ -53,6 +65,14 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
       </div>
       {kaart.accounts.length > 1 && (
         <p className="-mt-3 text-hulp text-tekst-3">Accounts: {kaart.accounts.map((a) => a.rsn).join(", ")}</p>
+      )}
+
+      {teHoog && (
+        <p className="rounded-lg border border-let-op/30 bg-let-op/[0.07] px-3 py-2 text-sm text-tekst">
+          <strong className="text-let-op">Rank te hoog.</strong> {lid.current_rank} klopt pas vanaf{" "}
+          {toonTijd(`${teHoog.datum}T12:00:00Z`, "datum")} (nog {teHoog.tekort} {teHoog.tekort === 1 ? "dag" : "dagen"}).{" "}
+          {teHoog.hoort ? `Bij de diensttijd hoort ${teHoog.hoort}.` : ""}
+        </p>
       )}
 
       <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
@@ -84,6 +104,10 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
             <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-schild" />
             Rank vastzetten (bot past niets meer aan)
           </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-tekst sm:col-span-2">
+            <input type="checkbox" name="rank_dm" defaultChecked className="accent-schild" />
+            Bij een hogere rank: stuur het lid een DM
+          </label>
           <div className="sm:col-span-2"><Knop>Opslaan</Knop></div>
         </ActieFormulier>
         <p className="mt-2 text-hulp text-tekst-3">
@@ -91,6 +115,32 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
           Een nieuwe rank komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om. Ken hem ook in-game toe.
         </p>
       </Blok>
+
+      {koppelingen && (lid.current_rank === NURSE_RANK || main) && (
+        <Blok titel="Main-account">
+          <p className="mb-3 text-sm text-tekst-2">
+            {main ? <>Nurse van <Link href={kaartHref(main.id)} scroll={false} className="text-merk underline">{main.rsn ?? "?"}</Link>
+              {main.status === "verlaten" ? " (vertrokken)" : main.current_rank ? ` (${main.current_rank})` : ""}.</>
+              : "Een nurse is een alt. Bij welke main hoort dit account?"}
+          </p>
+          <div className="flex flex-wrap items-start gap-3">
+            {lid.current_rank === NURSE_RANK && <KoppelNurse nurse={{ id: lid.id, rsn }} main={main?.rsn} />}
+            {main && <OntkoppelNurse nurse={{ id: lid.id, rsn }} main={main.rsn ?? ""} />}
+          </div>
+        </Blok>
+      )}
+      {nurses.length > 0 && (
+        <Blok titel={nurses.length === 1 ? "Nurse van dit lid" : "Nurses van dit lid"}>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {nurses.map((n) => (
+              <li key={n.id}>
+                <Link href={kaartHref(n.id)} scroll={false} className="text-merk underline">{n.rsn ?? "?"}</Link>
+                {n.status === "verlaten" && <span className="text-tekst-3"> (vertrokken)</span>}
+              </li>
+            ))}
+          </ul>
+        </Blok>
+      )}
 
       <Blok titel="Discord">
         {lid.discord_id ? (
