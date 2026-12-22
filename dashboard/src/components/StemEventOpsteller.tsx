@@ -59,11 +59,19 @@ function EmojiVeld({ waarde, onChange, serverEmojis, label, id }: {
   );
 }
 
-export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: StemOptie[]; serverEmojis: string[] }) {
+export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" }: {
+  catalogus: StemOptie[]; serverEmojis: string[]; beginWanneer?: string;
+}) {
   const lijstId = useId();
   const [gekozen, setGekozen] = useState<Keuze[]>([]);
   const [zoek, setZoek] = useState("");
-  const [velden, setVelden] = useState({ wanneer: "", world: "", locatie: "", ...STANDAARD_TEKST });
+  const [velden, setVelden] = useState({ wanneer: beginWanneer, world: "", locatie: "", ...STANDAARD_TEKST });
+  // Verzet je de tijd bij een andere soort, dan loopt "wanneer" mee.
+  const [vorigeWanneer, setVorigeWanneer] = useState(beginWanneer);
+  if (vorigeWanneer !== beginWanneer) {
+    setVorigeWanneer(beginWanneer);
+    setVelden((v) => ({ ...v, wanneer: beginWanneer }));
+  }
   const [eigen, setEigen] = useState({ naam: "", emoji: "", groep: "" });
   const [eigenFout, setEigenFout] = useState<string | null>(null);
 
@@ -255,7 +263,10 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
               </label>
             </div>
             {probleem && gekozen.length > 0 && <p className="text-sm text-let-op">{probleem}</p>}
-            <div><Knop uit={!!probleem || tekst.length > MAX_STEMBERICHT}>Plaatsen in Discord</Knop></div>
+            <div><Knop uit={!!probleem || tekst.length > MAX_STEMBERICHT} bevestig={{
+              vraag: "Stembericht plaatsen?", uitleg: "Het staat binnen 30 seconden in Discord, met de reacties eronder.",
+              ja: "Plaatsen", nee: "Nog niet",
+            }}>Plaatsen in Discord</Knop></div>
             <p className="text-hulp text-tekst-3">
               De bot zet onder het bericht één reactie per optie, in deze volgorde. Na afloop zet je met één klik de uitslag onder hetzelfde bericht.
             </p>

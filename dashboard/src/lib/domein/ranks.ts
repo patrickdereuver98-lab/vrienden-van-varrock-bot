@@ -1,4 +1,4 @@
-import { dagenTussen, plusDagen } from "./tijd";
+import { dagenTussen, plusDagen, vandaagLokaal } from "./tijd";
 
 export type RankTier = {
   name: string;
@@ -17,7 +17,7 @@ export type LidVoorRank = {
 };
 
 /** Zelfde als volgende_rankup in de bot: volgende automatische rank en de datum waarop die verdiend is. */
-export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[]): { rank: string; datum: string } | null {
+export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[], vandaag: string = vandaagLokaal()): { rank: string; datum: string } | null {
   if (lid.status === "verlaten" || lid.manual_override || !lid.joined_clan_at) return null;
   const huidig = tiers.find((t) => t.name === lid.current_rank);
   if (!huidig || !huidig.is_auto || huidig.is_endpoint) return null;
@@ -25,7 +25,26 @@ export function volgendeRankup(lid: LidVoorRank, tiers: RankTier[]): { rank: str
     .filter((t) => t.is_auto && t.sort_order > huidig.sort_order && t.min_days !== null)
     .sort((a, b) => a.sort_order - b.sort_order)[0];
   if (!volgende) return null;
-  return { rank: volgende.name, datum: plusDagen(lid.joined_clan_at.slice(0, 10), volgende.min_days!) };
+  const joined = lid.joined_clan_at.slice(0, 10);
+  // Al genoeg dagen voor een nog hogere rank? De bot geeft meteen de hoogste verdiende.
+  const dagen = dagenTussen(joined, vandaag);
+  const doel = tiers
+    .filter((t) => t.is_auto && t.sort_order > volgende.sort_order && t.min_days !== null && t.min_days <= dagen)
+    .sort((a, b) => b.sort_order - a.sort_order)[0] ?? volgende;
+  return { rank: doel.name, datum: plusDagen(joined, doel.min_days!) };
+}
+
+/**
+ * Wat er na een verlaging met de "al gemeld"-regels boven de nieuwe rank moet. De bot meldt elke rank-up
+ * maar één keer. Ranks waar het lid de dagen nog niet voor heeft: wissen, anders krijgt het die nooit meer.
+ * Ranks waar de dagen al wel genoeg voor zijn: bezet houden, anders zet de bot de verlaging meteen terug.
+ */
+export function naVerlaging(lidId: string, tiers: RankTier[], nieuw: string, dagen: number | null) {
+  const doel = tiers.find((t) => t.name === nieuw);
+  const hoger = doel ? tiers.filter((t) => t.sort_order > doel.sort_order) : [];
+  const verdiend = (t: RankTier) => t.is_auto && t.min_days !== null && dagen !== null && t.min_days <= dagen;
+  const sleutel = (t: RankTier) => `rank_up:${lidId}:${t.name}`;
+  return { wissen: hoger.filter((t) => !verdiend(t)).map(sleutel), bezet: hoger.filter(verdiend).map(sleutel) };
 }
 
 export type TeHogeRank = {

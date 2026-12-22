@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
+import { BingoPlanning } from "@/components/BingoPlanning";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { ItemZoeker } from "@/components/ItemZoeker";
 import { TeamIndeler } from "@/components/TeamIndeler";
@@ -62,9 +63,9 @@ function Opslaan({ verder, concept }: { verder: StapSleutel; concept: boolean })
 function StapKaart({ detail: { bingo, vakjes } }: { detail: Detail }) {
   const concept = bingo.status === "concept";
   return (
-    <Kaart titel="Naam en grid" className="max-w-2xl"
+    <Kaart titel="Naam, grid, tijd en prijzen" className="max-w-2xl"
       uitleg={concept ? "Hoe heet de bingo en hoe groot wordt de kaart?" : "De grootte staat vast zodra de bingo is gestart."}>
-      <ActieFormulier actie={slaBingoOp} className="space-y-5">
+      <ActieFormulier actie={slaBingoOp} className="space-y-5" bewaak>
         <input type="hidden" name="id" value={bingo.id} />
         <div><label className="label" htmlFor="b-titel">Titel</label>
           <input id="b-titel" name="titel" defaultValue={bingo.titel} maxLength={80} required className="veld" /></div>
@@ -72,6 +73,7 @@ function StapKaart({ detail: { bingo, vakjes } }: { detail: Detail }) {
         {concept && vakjes.length > 0 && (
           <p className="text-hulp text-tekst-3">Maak je de kaart kleiner, dan vervallen de laatste tegels.</p>
         )}
+        <BingoPlanning start={bingo.start_op} eind={bingo.eind_op} prijzen={bingo.prijzen} />
         <Opslaan verder="items" concept={concept} />
       </ActieFormulier>
     </Kaart>
@@ -109,7 +111,12 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
               bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
           )}
-          <ActieFormulier actie={slaVakjesOp} className="space-y-3">
+          {bingo.status === "actief" && (
+            <p className="mb-3 text-hulp text-let-op">
+              De bingo loopt. Geef je een tegel andere items, dan vervallen de vinkjes die zonder item op die tegel zijn gezet.
+            </p>
+          )}
+          <ActieFormulier actie={slaVakjesOp} className="space-y-3" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
             <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, nodig))} defaultValue={vakjesAlsTekst(vakjes)}
               aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
@@ -200,7 +207,7 @@ async function StapKanalen({ detail: { bingo, teams } }: { detail: Detail }) {
     <div className="grid gap-6 xl:grid-cols-2">
       <Kaart titel="Eigen kanalen per team" className="xl:self-start"
         uitleg="Per team een informatiekanaal met de kaart, een inleverkanaal, een teamchat en een voicekanaal. Alleen de teamleden en staff zien ze.">
-        <ActieFormulier actie={slaKanaalKeuzeOp} className="space-y-4">
+        <ActieFormulier actie={slaKanaalKeuzeOp} className="space-y-4" bewaak>
           <input type="hidden" name="id" value={bingo.id} />
           <Schakelaar naam="team_kanalen" label="Teamkanalen maken" aan={bingo.team_kanalen}
             uitleg="De bot maakt ze bij de start. Uit: alles gaat via #bingo." />
@@ -292,13 +299,17 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
           {problemen.length > 0 && <p className="mb-3 text-sm text-let-op">{problemen.join(" ")}</p>}
           <ActieFormulier actie={bingoActie}>
             <input type="hidden" name="id" value={bingo.id} />
-            <Knop naam="actie" waarde="start" uit={problemen.length > 0}>Bingo starten</Knop>
+            <Knop naam="actie" waarde="start" uit={problemen.length > 0} bevestig={{
+              vraag: `${bingo.titel} starten?`,
+              uitleg: "De bot plaatst meteen de kaarten en het scorebord in Discord. Starten kun je niet terugdraaien, en de grootte staat daarna vast.",
+              ja: "Bingo starten", nee: "Nog niet",
+            }}>Bingo starten</Knop>
           </ActieFormulier>
         </Kaart>
       )}
       <div className="flex flex-col gap-6">
         <Kaart titel="Screenshots herkennen" uitleg="Een item dat niet op de kaart staat, keurt de bot altijd zelf af.">
-          <ActieFormulier actie={slaHerkenningOp} className="space-y-4">
+          <ActieFormulier actie={slaHerkenningOp} className="space-y-4" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
             <Schakelaar naam="automatisch" label="AI mag zelf afvinken" aan={bingo.automatisch}
               uitleg="Uit: staff keurt elke herkende drop goed bij Nakijken." />

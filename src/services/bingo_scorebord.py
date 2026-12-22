@@ -12,6 +12,7 @@ import hashlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from src.services.bingo_engine import GOEDGEKEURD, Team, Vakje, tegel_standen, voortgang
@@ -97,6 +98,19 @@ def recente_afvinkingen(vakjes: Iterable[Vakje], teams: Iterable[Team], inzendin
         if len(uit) >= aantal:
             break
     return uit
+
+
+def eindtijd(bingo: Mapping[str, Any]) -> datetime | None:
+    """Het geplande einde van een bingo (`bingos.eind_op`), of None als staff hem zelf stopt."""
+    try:
+        return datetime.fromisoformat(str(bingo["eind_op"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return None
+
+
+def is_verlopen(bingo: Mapping[str, Any], nu: datetime) -> bool:
+    einde = eindtijd(bingo)
+    return bingo.get("status") == "actief" and einde is not None and einde <= nu
 
 
 def plek_regel(p: Plek) -> str:

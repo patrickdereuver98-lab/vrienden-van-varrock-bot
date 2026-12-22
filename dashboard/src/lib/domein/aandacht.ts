@@ -31,6 +31,7 @@ export type AandachtInvoer = {
   dropTeBeoordelen?: DropTeBeoordelen[]; // drop-screenshots met 🔎, per event
   rankupsAfvinken?: number; // rank-ups in Discord die nog in-game gegeven moeten worden
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
+  teHoog?: number; // leden met een rank waarvoor de dagen niet gehaald zijn
 };
 
 /** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
@@ -117,11 +118,27 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
     });
   }
   if (i.rankupsTeLaat > 0) {
+    const wie = `${i.rankupsTeLaat} ${i.rankupsTeLaat === 1 ? "lid heeft" : "leden hebben"} genoeg dagen voor een hogere rank`;
+    // In testmodus verandert een rank-check niets; een knop die de taak nooit afrondt hoort niet bij "te doen".
+    if (i.testmodus) {
+      p.push({
+        id: "rankups", ernst: "info", titel: wie,
+        uitleg: "Testmodus staat aan: de bot meldt ze alleen en de ranks blijven staan.",
+        actie: { soort: "link", href: "/rankups?weergave=komend", label: "Bekijken" },
+      });
+    } else {
+      taak({
+        id: "rankups", ernst: "waarschuwing", titel: wie,
+        uitleg: "De bot doet dit vanzelf om de paar uur. Met een rank-check gebeurt het nu.",
+        actie: { soort: "taak", taak: "rankcheck", label: "Rank-check starten" },
+      });
+    }
+  }
+  if (i.teHoog) {
     taak({
-      id: "rankups", ernst: "waarschuwing",
-      titel: `${i.rankupsTeLaat} ${i.rankupsTeLaat === 1 ? "lid heeft" : "leden hebben"} recht op een rank-up`,
-      uitleg: "Een rank-check zet ze op de juiste rank (in testmodus alleen een melding, geen rollen).",
-      actie: { soort: "taak", taak: "rankcheck", label: "Rank-check starten" },
+      id: "tehoog", ernst: "info", titel: `${i.teHoog} ${i.teHoog === 1 ? "rank is" : "ranks zijn"} te hoog`,
+      uitleg: "Te weinig dagen voor de rank. Verlaag in-game of zet de rank vast.",
+      actie: { soort: "link", href: "/rankups?weergave=te-hoog", label: "Bekijken" },
     });
   }
   for (const e of i.eventsZonderUitslag) {

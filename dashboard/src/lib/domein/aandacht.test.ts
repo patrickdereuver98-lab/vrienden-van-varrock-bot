@@ -43,7 +43,7 @@ describe("aandachtspunten", () => {
 
   it("telt enkelvoud en meervoud goed", () => {
     expect(aandachtspunten({ ...rustig, wachtendeAanvragen: 1 })[0].titel).toBe("1 aanvraag wacht op goedkeuring");
-    expect(aandachtspunten({ ...rustig, rankupsTeLaat: 2 })[0].titel).toBe("2 leden hebben recht op een rank-up");
+    expect(aandachtspunten({ ...rustig, rankupsTeLaat: 2 })[0].titel).toBe("2 leden hebben genoeg dagen voor een hogere rank");
   });
 });
 

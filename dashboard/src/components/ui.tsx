@@ -153,15 +153,17 @@ function metLabels(knopen: ReactNode, koppen: string[]): ReactNode {
 /** Sorteerbare kolom: waar een klik heen gaat en of hij nu de sortering bepaalt. */
 export type KolomSortering = { href: string; actief: "oplopend" | "aflopend" | null };
 
-export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer }: {
+export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
   /** Per kop (zelfde tekst als in `koppen`) een link om op die kolom te sorteren. */
   sorteer?: Record<string, KolomSortering>;
+  /** Op een telefoon één regel per rij met alleen de eerste kolom, Rank en Dagen. */
+  compact?: boolean;
 }) {
   if (leeg) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table role="table" className="tabel-stapel w-full text-left text-sm tabular-nums">
+      <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}`}>
         <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr role="row">
             {koppen.map((k, i) => {

@@ -1,6 +1,7 @@
 """Live scorebord en geschiedenis van de PvM-bingo (puur rekenwerk en het overzichtsplaatje)."""
 
 import io
+from datetime import datetime, timezone
 
 from PIL import Image
 
@@ -8,6 +9,7 @@ from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, Vakje
 from src.services.bingo_kaart import MiniKaart, teken_overzicht
 from src.services.bingo_scorebord import (
     eindstand,
+    is_verlopen,
     recente_afvinkingen,
     scorebord_tekst,
     stand_sleutel,
@@ -85,3 +87,11 @@ def test_teken_overzicht_geeft_png():
     assert img.format == "PNG" and img.height > 300  # vijf teams = twee rijen
     leeg = Image.open(io.BytesIO(teken_overzicht("Leeg", 3, [])))
     assert leeg.format == "PNG"
+
+
+def test_is_verlopen():
+    nu = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    assert is_verlopen({"status": "actief", "eind_op": "2026-12-24T11:59:00+00:00"}, nu)
+    assert not is_verlopen({"status": "actief", "eind_op": "2026-12-24T12:01:00+00:00"}, nu)
+    assert not is_verlopen({"status": "actief", "eind_op": None}, nu)
+    assert not is_verlopen({"status": "concept", "eind_op": "2026-12-01T00:00:00+00:00"}, nu)

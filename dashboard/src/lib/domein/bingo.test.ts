@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  eisOmschrijving, lijnen, opzetStappen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
+  eisOmschrijving, bingoWinnaars, gewijzigdeTegels, leesPlanning, lijnen, opzetStappen, parseTegel, parseVakjes, ranglijst, startProblemen, tegelAlsTekst, tegelStand, tegelStanden,
   vakjesAlsTekst, volgendeStap, voortgang, voortgangTekst, winnaarTekst,
   type BingoTeam, type BingoVakje, type Inzending,
 } from "./bingo";
@@ -103,8 +103,11 @@ describe("standen en ranglijst", () => {
     expect(stand[0].voortgang.lijnen).toBe(1);
   });
   it("startProblemen", () => {
-    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [1])).toEqual([]);
+    const t = (naam: string, leden: string[] = []) => ({ naam, leden, rol_id: null });
+    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [t("Clan")])).toEqual([]);
     expect(startProblemen({ grootte: 2 }, [1], [])).toHaveLength(2);
+    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [t("Rood", ["1"]), t("Blauw")])).toEqual(["Blauw heeft nog geen leden."]);
+    expect(startProblemen({ grootte: 2, eind_op: "2026-01-01T00:00:00Z" }, [1, 2, 3, 4], [t("Clan")])).toEqual(["De einddatum is al voorbij."]);
   });
 });
 
@@ -143,5 +146,29 @@ describe("opzetten in stappen", () => {
     expect(uitleg({ ...b, team_kanalen: false }, twee)).toBe("Uit");
     expect(uitleg(b, twee.map((t) => ({ ...t, kanalen: { info: "1", inleveren: "2", chat: "3", spraak: "4" } })))).toBe("Staan klaar");
     expect(uitleg(b, twee.map((t) => ({ ...t, kanalen: { info: "1" } })))).toBe("Komen bij de start");
+  });
+});
+
+describe("planning, prijzen en gewijzigde tegels", () => {
+  const nu = new Date("2026-12-22T12:00:00Z");
+  it("leest optionele start en einde in Nederlandse tijd", () => {
+    expect(leesPlanning("", "", { moetToekomst: true }, nu)).toEqual({ planning: { start_op: null, eind_op: null } });
+    expect(leesPlanning("2026-12-24T20:00", "2026-12-31T20:00", { moetToekomst: true }, nu))
+      .toEqual({ planning: { start_op: "2026-12-24T19:00:00.000Z", eind_op: "2026-12-31T19:00:00.000Z" } });
+    expect(leesPlanning("2026-12-31T20:00", "2026-12-24T20:00", { moetToekomst: true }, nu)).toMatchObject({ veld: "eind_op" });
+    expect(leesPlanning("", "2026-12-01T20:00", { moetToekomst: true }, nu)).toMatchObject({ veld: "eind_op" });
+  });
+  it("geeft per plek een prijsregel aan teams die iets haalden", () => {
+    const rij = (plek: number, team: string, vakjes: number) =>
+      ({ plek, team, vakjes, totaal: 9, lijnen: 0, vol: false, drops: vakjes, topper: null });
+    const uit = bingoWinnaars({ id: "b", titel: "Winter", created_at: "x", geeindigd_op: "y", prijzen: ["10M"],
+      prijzen_uitgekeerd: ["team rood"], uitslag: [rij(1, "Team Rood", 5), rij(2, "Blauw", 3), rij(3, "Groen", 0)] });
+    expect(uit.map((w) => [w.rsn, w.prijs, w.prijs_uitgekeerd])).toEqual([["Team Rood", "10M", true], ["Blauw", null, false]]);
+  });
+  it("ziet alleen andere items als wijziging", () => {
+    const oud = parseVakjes("Dragon warhammer\nTwisted bow\nA + B\nElder maul", 2).vakjes
+      .map((v, positie) => ({ ...v, positie }));
+    const nieuw = parseVakjes("Hamer: dragon warhammer\nTanzanite fang\nB + A\n3x Elder maul", 2).vakjes;
+    expect(gewijzigdeTegels(oud, nieuw)).toEqual([1]);
   });
 });

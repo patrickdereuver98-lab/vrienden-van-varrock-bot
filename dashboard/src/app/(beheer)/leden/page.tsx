@@ -30,7 +30,7 @@ type Zoek = {
   q?: string; status?: string; rank?: string; discord?: string; dagen?: string; vast?: string; niveau?: string; tehoog?: string;
   /** Ledenkaart open voor dit lid (`bewerk` is de oude naam). */
   lid?: string; bewerk?: string;
-  tab?: string; sort?: string;
+  tab?: string; sort?: string; aantal?: string;
 };
 
 /** Kolom → sorteersleutel. Diensttijd en join-datum zijn dezelfde volgorde, andersom. */
@@ -38,7 +38,8 @@ const SORTEER_KOLOM: Record<string, { sleutel: string; eerstAflopend?: boolean }
   RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveau", eerstAflopend: true }, Rank: { sleutel: "rank", eerstAflopend: true },
   "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgende" },
 };
-const MAX_RIJEN = 500;
+const PER_KEER = 100;
+const MAX_RIJEN = 1000;
 
 const SLEUTELS = ["rank", "status", "discord", "dagen", "vast", "niveau", "tehoog"] as const;
 const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
@@ -95,13 +96,16 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     dagen: (l) => (l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null),
     volgende: (l) => volgendeRankup(l, tiers)?.datum ?? null,
   };
+  const toon = Math.min(MAX_RIJEN, Math.max(PER_KEER, Math.trunc(Number(p.aantal) || PER_KEER)));
   const gesorteerd = sorteerOp(gefilterd, sorteerWaarde[sortering.sleutel], sortering.aflopend);
   const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "bewerk" && k !== "lid" && k !== "tab" && v)) as Record<string, string>;
+  // Filteren of sorteren begint weer bovenaan; een ledenkaart openen houdt de lengte van de lijst.
+  const zonderAantal = Object.fromEntries(Object.entries(filterParams).filter(([k]) => k !== "aantal"));
   const tabParams: Record<string, string> = tab === "leden" ? {} : { tab };
   const kaartHref = (id: string) => `/leden?${new URLSearchParams({ ...tabParams, ...filterParams, lid: id })}`;
   const sluitHref = `/leden${Object.keys({ ...tabParams, ...filterParams }).length ? `?${new URLSearchParams({ ...tabParams, ...filterParams })}` : ""}`;
   const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => [kop, {
-    href: `/leden?${new URLSearchParams({ ...filterParams, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
+    href: `/leden?${new URLSearchParams({ ...zonderAantal, sort: volgendeSortering(sortering, k.sleutel, k.eerstAflopend) })}`,
     actief: sortering.sleutel === k.sleutel ? (sortering.aflopend ? "aflopend" : "oplopend") : null,
   } as const]));
 
@@ -140,7 +144,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (<>
 
-      <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={filterParams} aantal={gefilterd.length}
+      <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={zonderAantal} aantal={gefilterd.length}
         totaal={leden.length} eenheid="leden" filters={[
           { naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) },
           { naam: "rank", label: "Rank", opties: tiers.map((t) => ({ waarde: t.name, label: t.name })) },
@@ -154,14 +158,9 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
         ]} />
 
       <Kaart>
-        {gesorteerd.length > MAX_RIJEN && (
-          <p className="mb-3 text-hulp text-let-op">
-            Je ziet de eerste {MAX_RIJEN} van {gesorteerd.length} leden. Zoek of filter om de rest te vinden.
-          </p>
-        )}
-        <Tabel koppen={smal ? ["RSN", "Niveau", "Rank", "Dagen"] : ["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
+        <Tabel compact koppen={smal ? ["RSN", "Niveau", "Rank", "Dagen"] : ["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]} leeg={!gesorteerd.length}
           leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
-          {gesorteerd.slice(0, MAX_RIJEN).map((l) => {
+          {gesorteerd.slice(0, toon).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
               <tr key={l.id} className={l.id === gekozenId ? "bg-goud-zacht" : undefined}>
@@ -187,6 +186,12 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             );
           })}
         </Tabel>
+        {gesorteerd.length > toon && (
+          <p className="mt-3 text-center text-sm">
+            <Link href={`/leden?${new URLSearchParams({ ...filterParams, aantal: String(toon + PER_KEER) })}`} scroll={false}
+              className="knop-secundair">Meer tonen ({toon} van {gesorteerd.length})</Link>
+          </p>
+        )}
       </Kaart>
       </>)}
       </div>

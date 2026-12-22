@@ -19,13 +19,17 @@ export const DUUR_DROP: DuurKeuze[] = [
  * Start en einde. Het einde schuift mee als je de start verzet (de duur blijft gelijk),
  * en met de knoppen kies je in één klik hoe lang het event duurt.
  */
-export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel = "", onWissel }: {
+export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel = "", gestuurd = false, onWissel }: {
   start: string; eind: string; duren?: DuurKeuze[]; idVoorvoegsel?: string;
+  /** `start` en `eind` komen van de ouder en kunnen van buitenaf veranderen. */
+  gestuurd?: boolean;
   /** Voor een voorvertoning of hint die meeloopt. */
   onWissel?: (start: string, eind: string) => void;
 }) {
-  const [van, setVan] = useState(start);
-  const [tot, setTot] = useState(eind);
+  const [eigenVan, setVan] = useState(start);
+  const [eigenTot, setTot] = useState(eind);
+  const van = gestuurd ? start : eigenVan;
+  const tot = gestuurd ? eind : eigenTot;
   const duur = minutenTussenVelden(van, tot);
   const zet = (s: string, e: string) => {
     setVan(s);

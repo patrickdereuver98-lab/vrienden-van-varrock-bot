@@ -990,3 +990,9 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 -- ---------------------------------------------------------------------
 -- Laatst geziene rank in de WOM-groep. Zo weet de bot of een rank in-game echt veranderde.
 alter table public.member_accounts add column if not exists wom_rank text;
+
+-- Geplande start (alleen informatie) en einde (de bot stopt de bingo dan zelf), plus prijzen per plek.
+alter table public.bingos add column if not exists start_op            timestamptz;
+alter table public.bingos add column if not exists eind_op             timestamptz;
+alter table public.bingos add column if not exists prijzen             text[] not null default '{}';
+alter table public.bingos add column if not exists prijzen_uitgekeerd  text[] not null default '{}';  -- teamnamen

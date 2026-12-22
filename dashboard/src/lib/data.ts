@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AiConcept, AiVoorbeeld } from "@/lib/domein/ai";
-import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
+import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
@@ -205,12 +205,19 @@ export async function winnaars(): Promise<Winnaar[]> {
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
   const rijen = check<Rij[]>(await db().from("event_winners")
     .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)"));
+  const bingo = await afgelopenBingos();
   return rijen.flatMap((r) =>
     r.events ? [{
       event_type: r.events.type, event_titel: r.events.title, metric: r.events.metric,
       geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
       event_id: r.event_id, prijs: r.prijs, prijs_uitgekeerd: r.prijs_uitgekeerd,
-    }] : []);
+    }] : []).concat(bingo.flatMap(bingoWinnaars));
+}
+
+/** Bingo's met een vastgelegde eindstand; hun teams tellen mee bij Prijzen. */
+async function afgelopenBingos(): Promise<Bingo[]> {
+  return check<Bingo[]>(await db().from("bingos").select("*").eq("status", "afgelopen").not("uitslag", "is", null)
+    .order("created_at", { ascending: false }).limit(50));
 }
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
@@ -668,9 +675,13 @@ export function aantalRankupsAfTeVinken(): Promise<number> {
 }
 
 /** Prijzen die zijn toegekend maar nog niet uitgekeerd. */
-export function aantalPrijzenOpen(): Promise<number> {
-  return tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
-    .not("prijs", "is", null).eq("prijs_uitgekeerd", false));
+export async function aantalPrijzenOpen(): Promise<number> {
+  const [events, bingo] = await Promise.all([
+    tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
+      .not("prijs", "is", null).eq("prijs_uitgekeerd", false)),
+    afgelopenBingos().catch(() => []),
+  ]);
+  return events + bingo.flatMap(bingoWinnaars).filter((w) => w.prijs && !w.prijs_uitgekeerd).length;
 }
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
@@ -681,4 +692,24 @@ export async function menuTellers(admin: boolean): Promise<Record<Teller, number
     aantalRankupsAfTeVinken(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
   ]);
   return { gebruikers, bingo, rankups, drops, prijzen };
+}
+
+/** Het laatste nakijkbesluit van deze persoon (afgelopen 10 minuten), om een misklik te herzien. */
+export async function laatsteBesluit(door: string): Promise<{ naam: string; goed: boolean; href: string } | null> {
+  const sinds = new Date(Date.now() - 10 * 60_000).toISOString();
+  const [bingo, drop] = await Promise.all([
+    db().from("bingo_inzendingen").select("id,bingo_id,naam,status,beoordeeld_op,bingos!inner(status)").eq("beoordeeld_door", door)
+      .eq("bingos.status", "actief")
+      .eq("bron", "discord").gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
+    db().from("event_inzendingen").select("id,event_id,rsn,naam,status,beoordeeld_op,events!inner(status)").eq("beoordeeld_door", door)
+      .neq("events.status", "afgelopen")
+      .gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
+  ]);
+  type Rij = { id: string; bingo_id?: string; event_id?: string; naam?: string | null; rsn?: string | null; status: string; beoordeeld_op: string };
+  const rij = [...check<Rij[]>(bingo), ...check<Rij[]>(drop)].sort((a, b) => b.beoordeeld_op.localeCompare(a.beoordeeld_op))[0];
+  if (!rij) return null;
+  return {
+    naam: rij.rsn ?? rij.naam ?? "onbekend", goed: rij.status === "goedgekeurd",
+    href: rij.bingo_id ? `/bingo/${rij.bingo_id}?tab=inzendingen&herzie=${rij.id}` : `/events/${rij.event_id}?herzie=${rij.id}`,
+  };
 }

@@ -20,7 +20,7 @@ export function hallOfFame(winnaars: Winnaar[], top = 50): HofRegel[] {
   const tellers = new Map<string, { winsten: number; podiums: number; naam: string; laatst: string }>();
   for (const w of winnaars) {
     if (w.positie > 3) continue; // prijswinnaars buiten het podium tellen niet mee
-    if (w.event_type === "DROP" || w.event_type === "LOS") continue; // alleen BOTW en SOTW tellen mee in de hall of fame
+    if (w.event_type === "DROP" || w.event_type === "LOS" || w.event_type === "BINGO") continue; // bingo is per team // alleen BOTW en SOTW tellen mee in de hall of fame
     const sleutel = normaliseerRsn(w.rsn);
     const t = tellers.get(sleutel) ?? { winsten: 0, podiums: 0, naam: w.rsn, laatst: w.geeindigd_op };
     t.podiums += 1;

@@ -3,7 +3,7 @@
 import { ArrowRight, Loader2, RefreshCw, Scale, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop, useWegWaarschuwing } from "@/components/ActieFormulier";
 import { NiveauBadge } from "@/components/Niveau";
 import { Kaart } from "@/components/ui";
 import { slaTeamsOp } from "@/lib/acties-bingo";
@@ -55,6 +55,7 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
   const [plek, setPlek] = useState<Record<string, string>>(() =>
     Object.fromEntries(opgeslagen.flatMap((t) => t.leden.map((d) => [d, t.id]))));
   const [gewijzigd, setGewijzigd] = useState(false);
+  useWegWaarschuwing(gewijzigd);
   const [zoek, setZoek] = useState("");
   const [plakken, setPlakken] = useState(false);
   const [lijst, setLijst] = useState("");

@@ -1,7 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier } from "@/components/ActieFormulier";
 import { AiTrainen } from "@/components/AiTrainen";
 import { GetalVeld } from "@/components/GetalVeld";
 import { TekstEditor } from "@/components/TekstEditor";
@@ -56,7 +56,7 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
         <Kaart titel="AI (Gemini)" className="max-w-2xl"
           uitleg="Geldt voor alle AI samen: felicitaties, eventberichten, welkom én screenshots. Is het op, dan gebruikt de bot de vaste teksten en beoordeelt de staff de screenshots.">
           <p className="mb-5 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">{aiGebruikTekst(inst.ai_gebruik)}</p>
-          <ActieFormulier actie={slaAiLimietenOp} className="space-y-4" bewaak>
+          <ActieFormulier actie={slaAiLimietenOp} className="space-y-4" balk>
             <div className="border-b border-paneel-rand/60 pb-2">
               <Schakelaar naam={`feature_${AI_FEATURE}`} label={FEATURES[AI_FEATURE]} aan={inst[`feature_${AI_FEATURE}`] !== false} />
             </div>
@@ -66,7 +66,6 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
               standaard={4} min={0} max={1000} uitleg="Gratis laag: 5 per minuut. 0 = geen grens." />
             <GetalVeld naam="bingo_max_per_dag" label="Bingo-screenshots per lid per dag" waarde={inst.bingo_max_per_dag}
               standaard={30} min={0} max={1000} />
-            <Knop>AI-instellingen opslaan</Knop>
           </ActieFormulier>
           <p className="mt-5 text-hulp text-tekst-3">Je echte quotum zie je in Google AI Studio.</p>
         </Kaart>

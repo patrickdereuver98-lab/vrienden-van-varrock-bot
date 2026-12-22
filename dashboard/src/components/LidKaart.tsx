@@ -100,10 +100,8 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
         </p>
       )}
 
-      <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
-
       <Blok titel="Rank, join-datum en niveau">
-        <ActieFormulier actie={werkLidBij} bewaak className="grid gap-3 sm:grid-cols-2 sm:items-end">
+        <ActieFormulier actie={werkLidBij} balk className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <input type="hidden" name="id" value={lid.id} />
           <input type="hidden" name="rsn" value={rsn} />
           <div>
@@ -133,13 +131,15 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
             <input type="checkbox" name="rank_dm" defaultChecked className="accent-schild" />
             Bij een hogere rank: stuur het lid een DM
           </label>
-          <div className="sm:col-span-2"><Knop>Opslaan</Knop></div>
         </ActieFormulier>
         <p className="mt-2 text-hulp text-tekst-3">
           {niveau ? `Niveau berekend: ${NIVEAU_LABEL[niveau.berekend]} (${niveau.reden}). ` : ""}
           Een nieuwe rank komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om. Ken hem ook in-game toe.
         </p>
       </Blok>
+
+      <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
+
 
       {koppelingen && (lid.current_rank === NURSE_RANK || main) && (
         <Blok titel="Main-account">
