@@ -29,7 +29,9 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const { template: gekozenId, nieuw, tab: tabParam } = p;
   if (tabParam === "stemevent") redirect("/events/stemmen"); // verhuisd naar Events
   const tab = kiesTab(TABS, tabParam);
-  const [templates, verzonden] = await Promise.all([data.templates(), data.verzondenBerichten(200)]);
+  const [templates, verzonden, serverEmojis] = await Promise.all([
+    data.templates(), data.verzondenBerichten(200), data.serverEmojis(),
+  ]);
   const zoekGeplaatst = parseZoek(p.q, []);
   const geplaatst = verzonden.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
     && (!p.soort || b.soort === p.soort)
@@ -73,7 +75,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               <Kaart titel="Template bewerken">
                 <details>
                   <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Tekst, soort en reacties aanpassen</summary>
-                  <div className="mt-4"><TemplateEditor key={gekozen.id} template={gekozen} /></div>
+                  <div className="mt-4"><TemplateEditor serverEmojis={serverEmojis} key={gekozen.id} template={gekozen} /></div>
                   <ActieFormulier actie={verwijderTemplate} className="mt-6 border-t border-paneel-rand pt-4">
                     <input type="hidden" name="id" value={gekozen.id} />
                     <Knop variant="gevaar" bevestig={{
@@ -86,7 +88,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               </Kaart>
             </>
           ) : (
-            <Kaart titel="Nieuw template"><TemplateEditor /></Kaart>
+            <Kaart titel="Nieuw template"><TemplateEditor serverEmojis={serverEmojis} /></Kaart>
           )}
         </div>
       </div>

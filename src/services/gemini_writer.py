@@ -15,12 +15,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
 from src.services.ai_budget import AiBudget
+from src.services.ai_voorbeelden import Voorbeeld, blok_voor
 from src.services.event_engine import Stand, eenheid, formatteer_getal
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 STIJLGIDS = PER_KEY["ai_stijl"].standaard  # standaard; overschrijfbaar via de tekst `ai_stijl`
 _COMMANDO = re.compile(r"(?<![\w<>/:.])/[a-z_]+")
 _PLACEHOLDER_OVER = re.compile(r"\{\w+\}")
+MAX_TOKENS_MET_VOORBEELDEN = 900
 MAX_WACHT = 65.0  # langer wachten op de minuutgrens heeft geen zin: dan maar zonder AI
 
 
@@ -151,6 +153,39 @@ def zonder_nep_mentions(tekst: str) -> str:
     return _NEP_MENTION.sub(r"\1", tekst)
 
 
+_GROEPSPING = re.compile(r"@(?:everyone|here)\b|<@&\d+>")
+_EIGEN_EMOJI = re.compile(r"<a?:(\w{2,32}):(\d+)>")
+_EMOJI_NAAM = re.compile(r"(?<!<)(?<!<a)(?<!\d):(\w{2,32}):(?!\d)")
+
+
+def zonder_groepspings(tekst: str) -> str:
+    """Oude aankondigingen bevatten vaak @everyone; de AI mag dat nooit zelf in een bericht zetten."""
+    return _GROEPSPING.sub("", tekst)
+
+
+def herstel_emojis(tekst: str, server_emojis: Iterable[str]) -> str:
+    """Laat server-emoji kloppen: Gemini verhaspelt soms het nummer of schrijft alleen `:naam:`.
+
+    Bekend nummer of bekende naam → de echte emoji. Een onbekende `<:naam:id>` toont Discord als
+    losse tekst, dus die valt weg. Zonder lijst (bot net gestart) blijft de tekst zoals hij is.
+    """
+    op_naam: dict[str, str] = {}
+    op_id: dict[str, str] = {}
+    for e in server_emojis:
+        if m := _EIGEN_EMOJI.fullmatch(e):
+            op_naam[m.group(1).lower()] = e
+            op_id[m.group(2)] = e
+    if not op_id:
+        return tekst
+    tekst = _EIGEN_EMOJI.sub(lambda m: op_id.get(m.group(2)) or op_naam.get(m.group(1).lower(), ""), tekst)
+    return _EMOJI_NAAM.sub(lambda m: op_naam.get(m.group(1).lower(), m.group(0)), tekst)
+
+
+def _netjes(tekst: str) -> str:
+    """Dubbele spaties en spaties aan regeleinden weg (blijven over als er iets is weggehaald)."""
+    return re.sub(r"[ \t]+$", "", re.sub(r"(?<=\S) {2,}", " ", tekst), flags=re.M).strip()
+
+
 class GeminiWriter:
     def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash", timeout: float = 20.0,
                  client: Any | None = None, budget: AiBudget | None = None,
@@ -165,6 +200,10 @@ class GeminiWriter:
         self.gelukt = 0
         self.mislukt = 0
         self.laatste_fout: str | None = None
+        # Voorbeelden en lessen van staff (tabel `ai_voorbeelden`); de bot ververst ze geregeld.
+        self.voorbeelden: list[Voorbeeld] = []
+        # Eigen emoji die de bot kan gebruiken (`<:naam:id>`); gevuld door de cog polls.
+        self.server_emojis: list[str] = []
         if self._client is None and api_key:
             try:
                 from google import genai
@@ -232,11 +271,15 @@ class GeminiWriter:
         return None
 
     async def lees_afbeelding(self, functie: str, afbeelding: bytes, mime: str, opdracht: str,
-                              max_tokens: int = 400) -> str | None:
+                              max_tokens: int = 400, event_type: str | None = None) -> str | None:
         """Laat Gemini een afbeelding bekijken en JSON teruggeven. None bij geen key, fout of timeout.
 
         Wat er met het antwoord gebeurt, beslist de aanroeper deterministisch (zie bingo_engine).
+        Lessen van staff voor deze functie (`ai_voorbeelden`, soort = functie) gaan mee in de opdracht.
         """
+        lessen = blok_voor(self.voorbeelden, functie, event_type)
+        if lessen:
+            opdracht = f"{opdracht}\n\n{lessen}"
         if self._client is None:
             log.info("AI %s: overgeslagen (geen key)", functie)
             return None
@@ -269,8 +312,11 @@ class GeminiWriter:
 
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
-                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None) -> str:
+                      moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None,
+                      event_type: str | None = None) -> str:
         """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
+
+        Voorbeelden van staff voor deze soort (en dit event-type) gaan als few-shot mee.
 
         `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
         of een mention); ontbreekt er één, dan gaat de vaste tekst. Zo kan AI nooit
@@ -282,11 +328,17 @@ class GeminiWriter:
         opdracht = vul_in(tekst_of_standaard(f"ai_{soort}", dict(prompts)), dict(waarden), limiet=6000)
         if extra:
             opdracht += "\n" + extra
+        voorbeelden = blok_voor(self.voorbeelden, soort, event_type)
+        if voorbeelden:
+            opdracht += "\n\n" + voorbeelden
+            max_tokens = max(max_tokens, MAX_TOKENS_MET_VOORBEELDEN)  # de eigen stijl mag langer zijn
         stijl = tekst_of_standaard("ai_stijl", dict(prompts))
         tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
         if tekst is None:
             return fallback
-        tekst = zonder_nep_mentions(tekst)
+        tekst = _netjes(herstel_emojis(zonder_groepspings(zonder_nep_mentions(tekst)), self.server_emojis))
+        if not tekst:
+            return fallback
         ontbreekt = [m for m in moet_bevatten if m not in tekst]
         if ontbreekt or _PLACEHOLDER_OVER.search(tekst):
             log.warning("AI %s status=afgekeurd (mist %d verplichte delen)", soort, len(ontbreekt))
@@ -316,7 +368,8 @@ class GeminiWriter:
         }
         if not f.eindstand:  # tussenstanden staan alleen in het live bericht, zonder AI-tekst
             return fallback_stand(f)
-        return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400)
+        return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400,
+                                  event_type=f.type)
 
     async def schrijf_welkom(self, tekst: str, naam: str, server: str, ai: bool = True,
                              prompts: Mapping[str, str] | None = None) -> str:
@@ -338,4 +391,4 @@ class GeminiWriter:
             # De gewone opdracht gaat over een doel en "wie de meeste XP haalt, wint"; dat klopt hier niet.
             prompts = {**(prompts or {}), "ai_aankondiging": AANKONDIGING_ZONDER_DOEL}
         return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
-                                  max_tokens=300, extra=extra)
+                                  max_tokens=300, extra=extra, event_type=f.type)

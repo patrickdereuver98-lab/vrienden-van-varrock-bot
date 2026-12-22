@@ -35,6 +35,23 @@ class NepRepo:
     async def meldingen(self, ids):
         return [{"id": i, "channel_id": None, "message_id": None} for i in ids]
 
+    concepten: dict = {}
+    events: dict = {}
+    voorbeelden: list = []
+
+    async def ai_voorbeelden(self):
+        return self.voorbeelden
+
+    async def ai_concept(self, cid):
+        return self.concepten.get(cid)
+
+    async def werk_ai_concept_bij(self, cid, velden, alleen_als=None):
+        if alleen_als is None or self.concepten[cid]["status"] == alleen_als:
+            self.concepten[cid] = {**self.concepten[cid], **velden}
+
+    async def event(self, eid):
+        return self.events.get(eid)
+
 
 class NepProgressie:
     async def volledige_sync(self, _inst):
@@ -80,6 +97,7 @@ def maak_taken(repo, progressie=None, stuur_resultaat=None):
     taken = Taken.__new__(Taken)  # zonder de lus te starten
     taken.bot = bot
     taken._hersteld = False
+    taken._voorbeelden_op = None
     return taken
 
 
@@ -151,3 +169,82 @@ async def test_rank_vinken_zonder_bericht_telt_niet():
     taken = maak_taken(repo, NepProgressie())
     await taken._voer_uit({"id": 6, "soort": "rank_vinken", "payload": {"ids": [1, 2]}})
     assert repo.afgerond == [(6, True, "2 rank-ups afgevinkt, ✅ gezet onder 0 Discord-bericht(en).")]
+
+
+# ---------------------------------------------------------------- AI-concepten
+
+EVENT = {"id": "e1", "type": "BOTW", "title": "Zulrah", "metric": "zulrah", "status": "actief",
+         "starts_at": "2026-12-18T19:00:00+00:00", "ends_at": "2026-12-25T19:00:00+00:00", "prijzen": []}
+
+
+class NepEvents:
+    def __init__(self, tekst="Laatste dag Zulrah!", ai=True):
+        self.tekst, self.ai = tekst, ai
+        self.geplaatst: list[str | None] = []
+
+    async def schrijf_concept(self, ev, wens, inst):
+        return self.tekst, self.ai
+
+    async def plaats_bericht(self, ev, wens, inst, tekst=None):
+        self.geplaatst.append(tekst)
+        return SimpleNamespace(id=99, channel=SimpleNamespace(name="events"))
+
+
+def concept_taken(concept, events=None, voorbeelden=()):
+    repo = NepRepo()
+    repo.concepten = {"c1": dict(concept)}
+    repo.events = {"e1": dict(EVENT)}
+    repo.voorbeelden = list(voorbeelden)
+    taken = maak_taken(repo)
+    nep = events or NepEvents()
+    taken.bot.get_cog = lambda naam: nep if naam == "Events" else None
+    return taken, repo, nep
+
+
+async def test_concept_schrijven_komt_in_dashboard_en_niet_in_discord():
+    taken, repo, events = concept_taken({"id": "c1", "event_id": "e1", "status": "schrijven", "wens": "grappig"},
+                                        voorbeelden=[{"soort": "aankondiging", "tekst": "Onze stijl", "actief": True}])
+    await taken._voer_uit({"id": 10, "soort": "ai_concept", "payload": {"concept_id": "c1"}})
+    c = repo.concepten["c1"]
+    assert c["status"] == "klaar" and c["tekst"] == c["ai_tekst"] == "Laatste dag Zulrah!" and c["fout"] is None
+    assert events.geplaatst == []  # nog niets in Discord
+    assert [v.tekst for v in taken.bot.gemini.voorbeelden] == ["Onze stijl"]  # meteen ververst
+
+
+async def test_concept_zonder_ai_meldt_vaste_tekst():
+    taken, repo, _ = concept_taken({"id": "c1", "event_id": "e1", "status": "schrijven"},
+                                   events=NepEvents("Vaste tekst", ai=False))
+    await taken._voer_uit({"id": 11, "soort": "ai_concept", "payload": {"concept_id": "c1"}})
+    assert repo.concepten["c1"]["status"] == "klaar" and "vaste tekst" in repo.concepten["c1"]["fout"]
+
+
+async def test_plaatsen_gebruikt_precies_de_tekst_van_staff():
+    taken, repo, events = concept_taken({"id": "c1", "event_id": "e1", "status": "plaatsen",
+                                         "ai_tekst": "AI", "tekst": "Door staff aangepast"})
+    await taken._voer_uit({"id": 12, "soort": "event_bericht", "payload": {"concept_id": "c1"}})
+    assert events.geplaatst == ["Door staff aangepast"]
+    assert repo.concepten["c1"]["status"] == "geplaatst" and repo.concepten["c1"]["bericht_id"] == "99"
+    assert repo.afgerond[-1] == (12, True, "Geplaatst in #events.")
+
+
+async def test_plaatsen_niet_twee_keer_en_niet_bij_afgelopen_event():
+    taken, repo, events = concept_taken({"id": "c1", "event_id": "e1", "status": "geplaatst", "tekst": "x"})
+    await taken._voer_uit({"id": 13, "soort": "event_bericht", "payload": {"concept_id": "c1"}})
+    assert events.geplaatst == []
+    repo.concepten["c1"]["status"] = "plaatsen"
+    repo.events["e1"]["status"] = "afgelopen"
+    await taken._voer_uit({"id": 14, "soort": "event_bericht", "payload": {"concept_id": "c1"}})
+    assert events.geplaatst == [] and repo.concepten["c1"]["status"] == "weggegooid"
+    assert repo.afgerond[-1][1] is False
+
+
+async def test_voorbeelden_ophalen_mag_de_ronde_niet_breken():
+    repo = NepRepo([{"id": 1, "soort": "wom_sync"}])
+
+    async def stuk():
+        raise RuntimeError("tabel bestaat niet")
+    repo.ai_voorbeelden = stuk
+    taken = maak_taken(repo, NepProgressie())
+    taken.bot.gemini.voorbeelden = ["oud"]
+    await Taken.ronde.coro(taken)
+    assert taken.bot.gemini.voorbeelden == ["oud"] and repo.afgerond[0][1] is True

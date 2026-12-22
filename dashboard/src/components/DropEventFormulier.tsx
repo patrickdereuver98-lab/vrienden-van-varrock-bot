@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schakelaar } from "@/components/ui";
 import { maakDropEvent } from "@/lib/acties-drop";
@@ -21,7 +22,8 @@ function eerstvolgende(uurMinuut: string | null, standaard: string): string {
  * Drop-event plannen (bv. Barrows). Kies bovenin een template; alle velden blijven aan te passen.
  * De bot plaatst op de starttijd het startbericht en het eisenbericht met de live stand.
  */
-export function DropEventFormulier({ templates, gekozen, basisHref }: {
+export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis }: {
+  serverEmojis: string[];
   templates: EventTemplate[]; gekozen: EventTemplate | null; basisHref: string;
 }) {
   const t = gekozen;
@@ -89,11 +91,11 @@ export function DropEventFormulier({ templates, gekozen, basisHref }: {
         </div>
         <div>
           <label className="label" htmlFor="tekst_start">Startbericht</label>
-          <textarea id="tekst_start" name="tekst_start" rows={8} maxLength={1900} defaultValue={t?.teksten?.start ?? ""} className="veld text-sm" />
+          <EmojiTekstveld serverEmojis={serverEmojis} id="tekst_start" name="tekst_start" rows={8} maxLength={1900} defaultValue={t?.teksten?.start ?? ""} className="veld text-sm" />
         </div>
         <div>
           <label className="label" htmlFor="tekst_eisen">Eisenbericht (met de live stand eronder)</label>
-          <textarea id="tekst_eisen" name="tekst_eisen" rows={6} maxLength={1500} defaultValue={t?.teksten?.eisen ?? ""} className="veld text-sm" />
+          <EmojiTekstveld serverEmojis={serverEmojis} id="tekst_eisen" name="tekst_eisen" rows={6} maxLength={1500} defaultValue={t?.teksten?.eisen ?? ""} className="veld text-sm" />
           <p className="mt-1 text-hulp text-tekst-3">
             Placeholders: {PLACEHOLDERS.map((p) => `{${p}}`).join(" ")}. Tijden in Nederlandse tijd.
           </p>

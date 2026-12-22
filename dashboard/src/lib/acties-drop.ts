@@ -3,6 +3,8 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropEvent } from "@/lib/domein/drop";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { bewaarLes, lesMelding } from "@/lib/ai-les";
+import { metEmojis } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
 
 // Drop-events (bv. het Barrows-event): plannen vanuit een template en screenshots nakijken.
@@ -40,7 +42,10 @@ export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<Ac
       ...oud, items, pot_gp: pot!, hoofdprijs_gp: hoofdprijs!, marge_minuten: marge,
       automatisch: fd.get("automatisch") === "on", tijd_controleren: fd.get("tijd_controleren") === "on",
     };
-    const teksten = { start: tekst(fd, "tekst_start").slice(0, 1900), eisen: tekst(fd, "tekst_eisen").slice(0, 1500) };
+    const [startTekst, eisen] = await metEmojis([tekst(fd, "tekst_start"), tekst(fd, "tekst_eisen")]);
+    if (startTekst.length > 1900) return fout(`Het startbericht is ${startTekst.length} tekens, maximaal 1900.`, "tekst_start");
+    if (eisen.length > 1500) return fout(`Het eisenbericht is ${eisen.length} tekens, maximaal 1500.`, "tekst_eisen");
+    const teksten = { start: startTekst, eisen };
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type: "DROP", title: titel, metric: "", starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
@@ -93,7 +98,8 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
     }
     await log(`Drop-screenshot ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.rsn ?? inz.naam ?? "onbekend"})`, door,
       "info", { actie: "drop.nakijken" });
-    return ok(goed ? "Goedgekeurd. De bot past de reactie en de stand binnen een minuut aan."
-      : "Afgekeurd. De bot zet de reden binnen een minuut onder de screenshot.");
+    const les = await bewaarLes("drop_event", tekst(fd, "les"), goed, door, "DROP");
+    return ok((goed ? "Goedgekeurd. De bot past de reactie en de stand binnen een minuut aan."
+      : "Afgekeurd. De bot zet de reden binnen een minuut onder de screenshot.") + lesMelding[les]);
   });
 }

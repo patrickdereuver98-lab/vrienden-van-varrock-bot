@@ -95,6 +95,8 @@ function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; 
           <textarea id={`items-${inz.id}`} name="items" rows={3} defaultValue={itemsTekst(items)} className="veld text-sm" />
         </div>
         <input name="reden" maxLength={200} placeholder="Reden bij afkeuren (komt onder de screenshot)" aria-label="Reden bij afkeuren" className="veld" />
+        <input name="les" maxLength={500} placeholder="Les voor de AI (optioneel), bv. kleine wapen-iconen in de kist tellen ook"
+          aria-label="Les voor de AI (optioneel)" className="veld" />
         <div className="flex flex-wrap gap-2">
           <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
           <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>

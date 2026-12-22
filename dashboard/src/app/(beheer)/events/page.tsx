@@ -1,7 +1,8 @@
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { AiBericht } from "@/components/AiBericht";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier } from "@/components/EventFormulier";
 import { LiveTop } from "@/components/LiveTop";
@@ -9,9 +10,9 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { ZijPaneel } from "@/components/ZijPaneel";
 import { annuleerEvent } from "@/lib/acties";
-import { eventBerichtMetAi } from "@/lib/acties-eventbericht";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { conceptHangt, openConcept } from "@/lib/domein/ai";
 import {
   SOORT_OPTIES, STATUS_LABELS, doelVan, liveStandUit, looptEnKomt, prijzenUit, soortKort, statusNu,
 } from "@/lib/domein/events";
@@ -38,12 +39,13 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   await vereisBeheerder();
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
-  const [events, inst, bingo, templates, dropTwijfel] = await Promise.all([
+  const [events, inst, bingo, templates, dropTwijfel, serverEmojis] = await Promise.all([
     data.events(100), data.instellingen(), data.lopendeBingo().catch(() => null), p.drop ? data.eventTemplates() : Promise.resolve([]),
-    data.dropTwijfelPerEvent(),
+    data.dropTwijfelPerEvent(), data.serverEmojis(),
   ]);
   const nakijken = new Map(dropTwijfel.map((d) => [d.id, d.aantal]));
   const { loopt, komt } = looptEnKomt(events);
+  const aiConcepten = await data.aiConcepten(loopt.filter((e) => e.type !== "DROP").map((e) => e.id));
   const zoek = parseZoek(q, SLEUTELS);
   const gefilterd = events.filter((e) => bevatAlles(zoek.tekst, [e.title, e.metric, doelVan(e), e.type])
     && eenVan(zoek.filters.type, e.type)
@@ -120,20 +122,8 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
                 <Link href={`/events/${e.id}`} className="mt-3 text-sm text-goud-licht underline">Details en aanpassen</Link>
-                <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4">
-                  <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-white">
-                    <Sparkles aria-hidden className="size-4" /> Extra bericht met AI…
-                  </summary>
-                  <ActieFormulier actie={eventBerichtMetAi} className="mt-2 grid gap-3">
-                    <input type="hidden" name="event_id" value={e.id} />
-                    <div>
-                      <label className="label" htmlFor={`ai-wens-${e.id}`}>Wens (optioneel)</label>
-                      <input id={`ai-wens-${e.id}`} name="wens" maxLength={300} className="veld"
-                        placeholder="bv. grappig, noem dat het de laatste dag is" />
-                    </div>
-                    <div><Knop variant="secundair">Schrijven en plaatsen in #events</Knop></div>
-                  </ActieFormulier>
-                </details>
+                <AiBericht serverEmojis={serverEmojis} eventId={e.id} concept={openConcept(aiConcepten, e.id)}
+                  hangt={conceptHangt(openConcept(aiConcepten, e.id))} />
               </Kaart>
             );
           })}
@@ -197,7 +187,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
       {p.drop && (
         <ZijPaneel titel="Nieuw drop-event" sluitHref={hier}>
-          <DropEventFormulier templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
+          <DropEventFormulier serverEmojis={serverEmojis} templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
         </ZijPaneel>
       )}
 
