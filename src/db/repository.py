@@ -226,6 +226,16 @@ class Repository:
                      .eq("message_id", message_id).execute())
         return res.data
 
+    async def rank_net_aangepast(self, member_id: str, sinds: datetime) -> bool:
+        """Is de rank van dit lid sinds `sinds` gewijzigd in de bot, of een rank-up afgevinkt?"""
+        gewijzigd = await (self.db.table("rank_history").select("id").eq("member_id", member_id)
+                           .gte("changed_at", sinds.isoformat()).limit(1).execute())
+        if gewijzigd.data:
+            return True
+        afgevinkt = await (self.db.table("announcements_log").select("id").eq("member_id", member_id)
+                           .eq("kind", "rank_up").gte("afgevinkt_op", sinds.isoformat()).limit(1).execute())
+        return bool(afgevinkt.data)
+
     async def open_rankups(self) -> list[dict[str, Any]]:
         """Gemelde rank-ups die nog niet zijn afgevinkt (zonder die uit de testmodus)."""
         res = await (self.db.table("announcements_log").select("id,member_id,payload")

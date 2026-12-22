@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
@@ -25,6 +25,7 @@ from src.services.rank_engine import (
     neem_wom_rank_over,
     rank_up_dedupe_sleutel,
     rankup_gegeven,
+    verlaagd_in_wom,
 )
 from src.services.wom_client import WomClient, WomFout, WomNaamwijziging
 
@@ -75,6 +76,8 @@ class WomRankResultaat:
 
 
 WOM_AFGEVINKT_DOOR = "WOM"
+# Zo lang krijgt in-game de tijd om bij te trekken nadat een rank in de bot is aangepast of afgevinkt.
+WOM_BIJTREKKEN = timedelta(hours=24)
 
 
 # Eerste keer: de geschiedenis van de WOM-groep ophalen (max. 10 pagina's); daarna alleen de nieuwste.
@@ -260,13 +263,14 @@ async def _verwerk_wom_rank(repo: Any, lid: dict[str, Any], acc: dict[str, Any],
                             open_rankups: list[dict[str, Any]], tiers: list[RankTier], vandaag: date,
                             resultaat: WomRankResultaat) -> None:
     vorige = acc.get("wom_rank")
-    if neem_wom_rank_over(lid.get("current_rank"), wom_rank, vorige, bool(lid.get("manual_override")), tiers):
+    if lid.get("current_rank") != wom_rank and not lid.get("manual_override"):
         # Opnieuw lezen: staff kan de rank tijdens de sync hebben aangepast of vastgezet.
         lid = {**lid, **(await repo.lid(lid["id"]) or {})}
         huidige = lid.get("current_rank")
-        if neem_wom_rank_over(huidige, wom_rank, vorige, bool(lid.get("manual_override")), tiers):
-            volgorde = {t.name: t.sort_order for t in tiers}
-            if volgorde[wom_rank] < volgorde.get(huidige or "", 0):
+        wachten = (any((m.get("payload") or {}).get("naar") == huidige for m in open_rankups)
+                   or await repo.rank_net_aangepast(lid["id"], datetime.now(timezone.utc) - WOM_BIJTREKKEN))
+        if neem_wom_rank_over(huidige, wom_rank, vorige, bool(lid.get("manual_override")), wachten, tiers):
+            if verlaagd_in_wom(wom_rank, vorige, tiers):
                 # In-game verlaagd door staff: de diensttijd mag dat niet meteen weer terugdraaien.
                 besluit = beoordeel_lid(_rank_invoer(lid | {"current_rank": wom_rank}), tiers, vandaag)
                 if besluit.actie == RankActie.PROMOVEREN:
