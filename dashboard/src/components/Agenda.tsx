@@ -60,8 +60,10 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
 }
 
 /** Eén regel in de eventlijst: icoon, naam, wanneer, hoe het staat en de knop. */
-export function EventRegel({ soort, titel, href, knopHref, wanneer, stand, knop, primair }: {
+export function EventRegel({ soort, titel, href, knopHref, wanneer, stand, knop, primair, actie }: {
   soort: string; titel: string; href: string; knopHref: string; wanneer: string; stand?: string; knop: string; primair?: boolean;
+  /** Tweede knop, bv. annuleren. */
+  actie?: React.ReactNode;
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:flex-nowrap">
@@ -72,9 +74,13 @@ export function EventRegel({ soort, titel, href, knopHref, wanneer, stand, knop,
       </div>
       <div className="w-full text-sm sm:w-auto sm:flex-[2]">{wanneer}</div>
       <div className="min-w-0 flex-1 text-sm text-tekst-2 sm:flex-[3]">{stand}</div>
-      <Link href={knopHref} className={primair ? "knop-primair" : "knop-secundair"}>
-        {knop}<span className="sr-only">: {titel}</span>
-      </Link>
+      {/* Vaste breedte, zodat de kolommen in elke rij recht onder elkaar staan. */}
+      <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:w-80">
+        <Link href={knopHref} className={primair ? "knop-primair" : "knop-secundair"}>
+          {knop}<span className="sr-only">: {titel}</span>
+        </Link>
+        {actie}
+      </div>
     </li>
   );
 }

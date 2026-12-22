@@ -76,12 +76,3 @@ export function aanvulling(zoek: string, namen: string[]): string {
   const naam = namen.find((n) => n.length > zoek.length && n.toLowerCase().startsWith(zoek.toLowerCase()));
   return naam ? naam.slice(zoek.length) : "";
 }
-
-/** Waar de keuze op de Events-pagina heen gaat. */
-export function nieuwEventHref(o: Onderwerp): string {
-  const q: Record<string, string> = o.soort === "boss" ? { soort: "BOTW", metric: o.metric! }
-    : o.soort === "skill" ? { soort: "SOTW", metric: o.metric! }
-      : o.soort === "item" ? { soort: "DROP", item: o.naam }
-        : { soort: "LOS", titel: o.naam };
-  return `/events/nieuw?${new URLSearchParams(q)}`;
-}

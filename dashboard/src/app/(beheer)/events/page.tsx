@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { EventRegel } from "@/components/Agenda";
 import { NieuwEventStart } from "@/components/NieuwEventStart";
+import { RegelActie } from "@/components/RegelActie";
 import { Kaart, LegeStaat, Melding, PaginaKop } from "@/components/ui";
 import { isEigenaar, vereisBeheerder } from "@/lib/auth";
 import { eventRegels, type Regel } from "@/lib/event-regels";
@@ -71,7 +72,8 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
           <ul className="divide-y divide-paneel-rand">
             {g.lijst.map((r, i) => (
               <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.knop === "Uitkeren" ? "/winnaars?tab=prijzen" : r.href} wanneer={r.wanneer} stand={r.stand}
-                knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0} />
+                knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0}
+                actie={g.titel === "Loopt en gepland" && r.weg ? <RegelActie soort={r.weg} id={r.sleutel} titel={r.titel} /> : undefined} />
             ))}
           </ul>
         </Kaart>

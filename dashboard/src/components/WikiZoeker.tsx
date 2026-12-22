@@ -10,8 +10,8 @@ import { aanvulling, SOORT_NAAM, zoekMetrics, type Onderwerp } from "@/lib/domei
  * Zoekbalk over de OSRS Wiki: bosses, skills, minigames en items. Bosses en skills staan er meteen,
  * de rest komt er even later bij. Wat je typt kun je ook zo gebruiken.
  */
-export function WikiZoeker({ onKies, label, plaatshouder = "Zoek een boss, skill, minigame of item" }: {
-  onKies: (o: Onderwerp) => void; label: string; plaatshouder?: string;
+export function WikiZoeker({ onKies, label, plaatshouder = "Zoek een boss, skill, minigame of item", alleenItems = false }: {
+  onKies: (o: Onderwerp) => void; label: string; plaatshouder?: string; alleenItems?: boolean;
 }) {
   const [zoek, setZoek] = useState("");
   const [gevonden, setGevonden] = useState<{ q: string; lijst: Onderwerp[] }>({ q: "", lijst: [] });
@@ -30,7 +30,8 @@ export function WikiZoeker({ onKies, label, plaatshouder = "Zoek een boss, skill
     return () => clearTimeout(t);
   }, [q]);
 
-  const treffers = q.length < 2 ? [] : gevonden.q === q ? gevonden.lijst : zoekMetrics(q);
+  const alle = q.length < 2 ? [] : gevonden.q === q ? gevonden.lijst : zoekMetrics(q);
+  const treffers = alleenItems ? alle.filter((t) => t.soort === "item") : alle;
   const eigen: Onderwerp[] = q.length >= 2 && !treffers.some((t) => t.naam.toLowerCase() === q.toLowerCase())
     ? [{ naam: q.slice(0, 80), soort: "eigen", metric: null, icoon: null }] : [];
   const rijen = [...treffers, ...eigen];

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { WikiZoeker } from "@/components/WikiZoeker";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schakelaar } from "@/components/ui";
@@ -51,6 +52,10 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
   const regels = regelsUit(t?.regels);
   const tijden = periode ?? templatePeriode(t);
   const sleutel = t?.id ?? "leeg";
+  // De itemlijst hoort bij de gekozen template: een andere template begint weer met zijn eigen items.
+  const [getypt, setGetypt] = useState<{ sleutel: string; tekst: string } | null>(null);
+  const lijst = getypt?.sleutel === sleutel ? getypt.tekst : (items ?? regels.items).join("\n");
+  const zetLijst = (tekst: string) => setGetypt({ sleutel, tekst });
   return (
     <div className="space-y-4">
       {templates.length > 0 && (
@@ -87,7 +92,11 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         )}
         <div>
           <label className="label" htmlFor="items">Items die meetellen (één per regel)</label>
-          <textarea id="items" name="items" required rows={items ? 2 : 6} defaultValue={(items ?? regels.items).join("\n")} className="veld font-mono text-sm" />
+          <textarea id="items" name="items" required rows={6} value={lijst} onChange={(e) => zetLijst(e.target.value)} className="veld font-mono text-sm" />
+          <div className="mt-2">
+            <WikiZoeker label="Item zoeken" plaatshouder="Zoek een item om toe te voegen" alleenItems
+              onKies={(o) => { if (!lijst.split("\n").includes(o.naam)) zetLijst([lijst.trim(), o.naam].filter(Boolean).join("\n")); }} />
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>

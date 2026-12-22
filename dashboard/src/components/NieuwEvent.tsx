@@ -11,16 +11,15 @@ import { EventFormulier, plusZevenDagen, standaardTijd, type AnderEvent, type Ev
 import { SoortIcoon } from "@/components/SoortIcoon";
 import { Stap } from "@/components/Stap";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
-import { WikiZoeker } from "@/components/WikiZoeker";
 import { Kaart, Melding } from "@/components/ui";
 import { maakBingo } from "@/lib/acties-bingo";
 import type { EventTemplate } from "@/lib/data";
-import type { Onderwerp } from "@/lib/domein/onderwerp";
+import { EVENT_KEUZES, type EventKeuze } from "@/lib/domein/eventkeuzes";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 
-/** "Nieuw event": zoek wat je gaat doen; dat bepaalt de soort. Titel en tijd blijven staan als je wisselt. */
+/** "Nieuw event": kies de soort, en bij een boss- of skillweek welke. Titel en tijd blijven staan als je wisselt. */
 export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal }: {
   voorstel: EventVoorstel; anderen: AnderEvent[];
   templates: EventTemplate[]; template: EventTemplate | null;
@@ -54,43 +53,40 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
   const later = periode && datumTekst(periode.start) && datumTekst(periode.eind) && lokaalNaarUtc(periode.start) > new Date() ? periode : null;
   const gemini = `/berichten?${new URLSearchParams({ stemmen: "ja", ...(titel ? { titel } : {}) })}`;
 
-  const kies = (o: Onderwerp) => {
-    if (o.soort === "boss") setKeuze({ soort: "BOTW", metric: o.metric!, naam: o.naam });
-    else if (o.soort === "skill") setKeuze({ soort: "SOTW", metric: o.metric!, naam: o.naam });
-    else if (o.soort === "item") {
-      setKeuze({ soort: "DROP", metric: "", naam: o.naam, item: o.naam });
-      setTitel((t) => t || `Haal de ${o.naam}`);
-    } else {
-      setKeuze({ soort: "LOS", metric: "", naam: o.naam });
-      setTitel((t) => t || o.naam);
-    }
-  };
+  // Van soort wisselen: de gekozen boss of skill blijft alleen staan als hij er ook bij hoort.
+  const kiesSoort = (nieuw: EventKeuze) => setKeuze((oud) => ({
+    soort: nieuw, metric: oud && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
+  }));
+  const metrics = soort ? metricsVoor(soort) : [];
+  const klaarVoorStap2 = !!keuze && (keuze.metric !== "" || (soort !== "BOTW" && soort !== "SOTW"));
 
   return (
     <>
       <Stap nummer={1} titel="Wat gaan we doen?">
         <Kaart className="max-w-3xl">
-          {keuze ? (
-            <p className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold">{keuze.naam}</span>
-              <span className="text-hulp text-tekst-3">{UITLEG[keuze.soort]}</span>
-              <button type="button" className="knop-secundair ml-auto" onClick={() => setKeuze(null)}>Wijzig</button>
-            </p>
-          ) : (
-            <>
-              <WikiZoeker label="Wat gaan we doen?" onKies={kies} />
-              <div className="mt-4 flex flex-wrap gap-2">
-                {LOSSE_KEUZES.map((k) => (
-                  <button key={k.soort} type="button" className="knop-secundair" onClick={() => setKeuze(k)}>
-                    <SoortIcoon soort={k.soort} />{k.naam}
-                  </button>
-                ))}
-              </div>
-            </>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {EVENT_KEUZES.map((k) => (
+              <button key={k.soort} type="button" aria-pressed={soort === k.soort} onClick={() => kiesSoort(k.soort)}
+                className={`knop-secundair !justify-start !py-3 ${soort === k.soort ? "!border-merk !bg-goud-zacht" : ""}`}>
+                <SoortIcoon soort={k.soort} />{k.naam}
+              </button>
+            ))}
+          </div>
+          {keuze && <p className="mt-3 text-hulp text-tekst-3">{EVENT_KEUZES.find((k) => k.soort === soort)?.uitleg}</p>}
+          {keuze && metrics.length > 0 && (
+            <div className="mt-4 max-w-sm">
+              <label className="label" htmlFor="kies-metric">
+                {soort === "BOTW" ? "Welke boss?" : soort === "SOTW" ? "Welke skill?" : "Boss of skill (optioneel)"}
+              </label>
+              <select id="kies-metric" className="veld" value={keuze.metric} onChange={(e) => setKeuze({ ...keuze, metric: e.target.value })}>
+                <option value="">{soort === "LOS" ? "Geen" : "Kies…"}</option>
+                {metrics.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
+              </select>
+            </div>
           )}
         </Kaart>
       </Stap>
-      {keuze && (
+      {keuze && klaarVoorStap2 && (
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
             <EventFormulier key={`${soort}-${keuze.metric}`} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
@@ -145,27 +141,17 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
   );
 }
 
-type Keuze = { soort: "LOS" | "BOTW" | "SOTW" | "DROP" | "BINGO" | "STEM"; metric: string; naam: string; item?: string };
+type Keuze = { soort: EventKeuze; metric: string; item?: string };
 
-const UITLEG: Record<Keuze["soort"], string> = {
-  BOTW: "Boss of the Week: meeste kills telt", SOTW: "Skill of the Week: meeste XP telt", DROP: "Spelers leveren screenshots in",
-  LOS: "Eigen event: aankondiging en herinnering", BINGO: "Teams vinken items af", STEM: "Leden kiezen wat we doen",
-};
-const LOSSE_KEUZES: Keuze[] = [
-  { soort: "BINGO", metric: "", naam: "Bingo" },
-  { soort: "STEM", metric: "", naam: "Stemming" },
-  { soort: "DROP", metric: "", naam: "Drop-event" },
-  { soort: "LOS", metric: "", naam: "Eigen event" },
-];
+/** Welke bosses of skills je bij deze soort kunt kiezen. */
+function metricsVoor(soort: EventKeuze): readonly string[] {
+  return soort === "BOTW" ? BOSSES : soort === "SOTW" ? SKILLS : soort === "LOS" ? [...BOSSES, ...SKILLS] : [];
+}
 
-/** ?soort= en ?metric= uit een link (menu "Nieuw", winnaar van een stemming). Zonder soort: eerst zoeken. */
+/** ?soort= en ?metric= uit een link (Events, menu "Nieuw", winnaar van een stemming). */
 function keuzeUitLink(v: EventVoorstel): Keuze | null {
-  const soort = v.type as Keuze["soort"] | undefined;
-  if (soort === "DROP" && v.item) return { soort, metric: "", naam: v.item, item: v.item };
-  if (soort === "BOTW" || soort === "SOTW") {
-    const lijst = soort === "BOTW" ? BOSSES : SKILLS;
-    return v.metric && lijst.includes(v.metric) ? { soort, metric: v.metric, naam: metricLabel(v.metric) } : null;
-  }
-  if (soort === "LOS" && v.metric && [...BOSSES, ...SKILLS].includes(v.metric)) return { soort, metric: v.metric, naam: metricLabel(v.metric) };
-  return LOSSE_KEUZES.find((k) => k.soort === soort) ?? null;
+  const soort = EVENT_KEUZES.find((k) => k.soort === v.type)?.soort;
+  if (!soort) return null;
+  if (soort === "DROP") return { soort, metric: "", item: v.item };
+  return { soort, metric: v.metric && metricsVoor(soort).includes(v.metric) ? v.metric : "" };
 }
