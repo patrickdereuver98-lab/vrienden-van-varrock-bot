@@ -7,6 +7,7 @@ import { NIVEAU_LABEL, NiveauBadge } from "@/components/Niveau";
 import { Badge, Plek } from "@/components/ui";
 import { ontkoppelLid, werkLidBij } from "@/lib/acties";
 import type { LidKaart as LidKaartData } from "@/lib/data";
+import { metSoort } from "@/lib/domein/events";
 import { volgendeRankup, type RankTier } from "@/lib/domein/ranks";
 import type { Kandidaat } from "@/lib/domein/teamindeling";
 import { dagenTussen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
@@ -152,7 +153,7 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
             {winsten.map((w) => (
               <li key={w.event_id} className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2"><Plek positie={w.positie} />
-                  <span className="truncate"><span className="text-hulp text-tekst-3">[{w.type}]</span> {w.titel}</span></span>
+                  <span className="truncate">{metSoort(w.type, w.titel)}</span></span>
                 <span className="shrink-0 text-hulp text-tekst-3">
                   {w.prijs ? <>{w.prijs} · {w.uitgekeerd ? "uitgekeerd" : <span className="text-let-op">nog uitkeren</span>}</> : w.einde ? toonTijd(w.einde, "datum") : ""}
                 </span>

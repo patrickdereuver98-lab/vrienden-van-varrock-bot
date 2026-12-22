@@ -1,16 +1,18 @@
-"""BOTW/SOTW-logica: tijden, triggers en standen. Puur en deterministisch."""
+"""Logica voor BOTW, SOTW en losse events: tijden, triggers en standen. Puur en deterministisch."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from zoneinfo import ZoneInfo
 
 from src.services.osrs import is_boss, is_skill
 
-EVENT_TYPES = ("BOTW", "SOTW")
+# LOS = los event met een eigen naam. De metric (boss of skill) is daar optioneel: zonder metric is er
+# niets te meten, dus geen live stand en geen uitslag.
+EVENT_TYPES = ("BOTW", "SOTW", "LOS")
 
 
 class EventFout(ValueError):
@@ -22,7 +24,7 @@ class EventInfo:
     id: str
     type: str
     title: str
-    metric: str
+    metric: str           # leeg bij een los event zonder boss of skill
     starts_at: datetime   # timezone-aware (UTC)
     ends_at: datetime
     status: str = "gepland"
@@ -97,11 +99,13 @@ def parse_lokale_tijd(tekst: str, tz_naam: str = "Europe/Amsterdam") -> datetime
 
 def valideer_event(type_: str, metric: str, starts_at: datetime, ends_at: datetime, nu: datetime) -> None:
     if type_ not in EVENT_TYPES:
-        raise EventFout(f"Onbekend eventtype '{type_}'. Kies BOTW of SOTW.")
+        raise EventFout(f"Onbekend eventtype '{type_}'. Kies BOTW, SOTW of LOS.")
     if type_ == "BOTW" and not is_boss(metric):
         raise EventFout(f"'{metric}' is geen boss die Wise Old Man bijhoudt.")
     if type_ == "SOTW" and not is_skill(metric):
         raise EventFout(f"'{metric}' is geen skill.")
+    if type_ == "LOS" and metric and not (is_boss(metric) or is_skill(metric)):
+        raise EventFout(f"'{metric}' is geen boss of skill die Wise Old Man bijhoudt.")
     if ends_at <= starts_at:
         raise EventFout("De eindtijd moet na de starttijd liggen.")
     if ends_at <= nu:
@@ -113,13 +117,6 @@ def valideer_event(type_: str, metric: str, starts_at: datetime, ends_at: dateti
 # ---------------------------------------------------------------------------
 # Triggers
 # ---------------------------------------------------------------------------
-
-def parse_uur_minuut(tekst: str) -> time:
-    m = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})\s*", tekst or "")
-    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
-        raise EventFout(f"Ongeldige tijd '{tekst}'. Gebruik UU:MM, bijvoorbeeld 10:00.")
-    return time(int(m.group(1)), int(m.group(2)))
-
 
 def sleutel(event_id: str, soort: TriggerSoort, extra: str = "") -> str:
     basis = f"event:{event_id}:{soort.value}"
@@ -137,7 +134,8 @@ def bepaal_triggers(
     Per event zijn dat er hooguit vier: aankondiging, herinnering voor de start,
     herinnering voor het einde en de uitslag. Elke trigger heeft een unieke
     dedupe-sleutel; wat in `al_verstuurd` zit wordt overgeslagen. Verouderde
-    herinneringen (bijv. na downtime) worden niet alsnog verstuurd.
+    herinneringen (bijv. na downtime) worden niet alsnog verstuurd. Een event zonder
+    metric heeft geen stand, dus ook geen eindsprint en geen uitslag.
     """
     if event.status in AFGESLOTEN:
         return []
@@ -152,7 +150,7 @@ def bepaal_triggers(
     herinneringen = []
     if event.starts_at - venster <= nu < event.starts_at:
         herinneringen.append(TriggerSoort.HERINNERING_START)
-    if event.ends_at - venster <= nu < event.ends_at:
+    if event.metric and event.ends_at - venster <= nu < event.ends_at:
         herinneringen.append(TriggerSoort.HERINNERING_EINDE)
 
     # Aankondiging + Discord-agenda-item: zodra het event bestaat (ook als het via het
@@ -168,7 +166,7 @@ def bepaal_triggers(
         if k:
             triggers.append(Trigger(soort, k))
 
-    if nu >= event.ends_at:
+    if event.metric and nu >= event.ends_at:
         k = nodig(TriggerSoort.EINDE)
         if k:
             triggers.append(Trigger(TriggerSoort.EINDE, k))
@@ -277,9 +275,14 @@ def prijzenlijst(regels: list[StandRegel], prijzen: list[str]) -> list[PrijsRege
 _MEDAILLES = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
-def eenheid(type_: str) -> str:
-    """SOTW telt XP, BOTW telt kc."""
-    return "kc" if type_ == "BOTW" else "XP"
+def eenheid(type_: str, metric: str = "") -> str:
+    """SOTW telt XP, BOTW telt kc; bij een los event bepaalt de metric het."""
+    return "kc" if type_ == "BOTW" or (type_ == "LOS" and is_boss(metric)) else "XP"
+
+
+def met_soort(type_: str, titel: str) -> str:
+    """'[BOTW] Zulrah-week'; een los event heet precies zoals staff het noemt."""
+    return titel if type_ == "LOS" else f"[{type_}] {titel}"
 
 
 def live_kop(type_: str, titel: str, aantal: int, eind: bool) -> str:
@@ -291,11 +294,12 @@ def live_kop(type_: str, titel: str, aantal: int, eind: bool) -> str:
     return f"📊 Live top {aantal} · {titel}"
 
 
-def prijzen_tekst(type_: str, prijzen: list[str], winnaars: list[PrijsRegel] | None = None) -> str:
+def prijzen_tekst(type_: str, prijzen: list[str], winnaars: list[PrijsRegel] | None = None,
+                  metric: str = "") -> str:
     """Prijzen per plek; met `winnaars` de prijzenlijst na afloop (wie krijgt wat)."""
     if winnaars is not None:
         if not winnaars:
             return "Niemand heeft een prijs gewonnen."
         return "\n".join(f"{_MEDAILLES.get(w.positie, f'{w.positie}.')} **{w.rsn}** krijgt {w.prijs} "
-                         f"({formatteer_getal(w.gained)} {eenheid(type_)})" for w in winnaars)
+                         f"({formatteer_getal(w.gained)} {eenheid(type_, metric)})" for w in winnaars)
     return "\n".join(f"{_MEDAILLES.get(i, f'{i}.')} {p}" for i, p in enumerate(prijzen, start=1) if p)

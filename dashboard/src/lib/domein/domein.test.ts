@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { valideerEvent } from "./events";
-import { geheelGetal, parseDiscordId, parseUurMinuut } from "./instellingen";
+import { geheelGetal, parseDiscordId } from "./instellingen";
 import { hallOfFame, type Winnaar } from "./leaderboard";
 import { metricLabel, normaliseerRsn } from "./osrs";
 import { volgendeRankup, type RankTier } from "./ranks";
@@ -32,6 +32,8 @@ describe("events", () => {
   it("weigert ongeldige events", () => {
     expect(valideerEvent("BOTW", "x", "woodcutting", start, eind, nu)).toMatch("geen boss");
     expect(valideerEvent("SOTW", "x", "zulrah", start, eind, nu)).toMatch("geen skill");
+    for (const m of ["", "zulrah", "woodcutting"]) expect(valideerEvent("LOS", "Verstoppertje", m, start, eind, nu)).toBeNull();
+    expect(valideerEvent("LOS", "x", "onzin", start, eind, nu)).toMatch("geen boss of skill");
     expect(valideerEvent("BOTW", " ", "zulrah", start, eind, nu)).toMatch("titel");
     expect(valideerEvent("BOTW", "x", "zulrah", eind, start, nu)).toMatch("na de starttijd");
     expect(valideerEvent("BOTW", "x", "zulrah", start, new Date("2027-02-01T00:00:00Z"), nu)).toMatch("31 dagen");
@@ -52,12 +54,10 @@ describe("teksten", () => {
 });
 
 describe("instellingen", () => {
-  it("valideert Discord-ID's, tijden en getallen", () => {
+  it("valideert Discord-ID's en getallen", () => {
     expect(parseDiscordId("")).toBeNull();
     expect(parseDiscordId("<#123456789012345678>")).toBe("123456789012345678");
     expect(() => parseDiscordId("123")).toThrow();
-    expect(parseUurMinuut("9.30")).toBe("09:30");
-    expect(() => parseUurMinuut("25:00")).toThrow();
     expect(geheelGetal("60", 5, 1440, "x")).toBe(60);
     expect(() => geheelGetal("3", 5, 1440, "x")).toThrow();
   });

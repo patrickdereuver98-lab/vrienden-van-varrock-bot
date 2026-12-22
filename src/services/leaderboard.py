@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from src.services.event_engine import StandRegel, formatteer_getal, lokale_datum
+from src.services.event_engine import StandRegel, eenheid, formatteer_getal, lokale_datum, met_soort
 from src.services.osrs import metric_label, normaliseer_rsn
 
 PODIUM = 3
@@ -14,7 +14,7 @@ PODIUM = 3
 @dataclass(frozen=True)
 class Winnaar:
     """Eén podiumplaats in een afgelopen event."""
-    event_type: str      # BOTW / SOTW
+    event_type: str      # BOTW / SOTW / LOS / DROP
     event_titel: str
     metric: str
     geeindigd_op: datetime
@@ -47,7 +47,7 @@ def hall_of_fame(winnaars: list[Winnaar], top: int = 10) -> list[HofRegel]:
     for w in winnaars:
         if w.positie > PODIUM:  # prijswinnaars buiten het podium tellen niet mee
             continue
-        if w.event_type == "DROP":  # drop-events (Barrows) tellen niet mee in de hall of fame
+        if w.event_type in ("DROP", "LOS"):  # alleen BOTW en SOTW tellen mee in de hall of fame
             continue
         sleutel = normaliseer_rsn(w.rsn)
         teller = tellers.setdefault(sleutel, [0, 0])
@@ -102,10 +102,10 @@ def hof_tekst(regels: list[HofRegel]) -> str:
 def recente_tekst(winnaars: list[Winnaar], tz_naam: str = "Europe/Amsterdam") -> str:
     if not winnaars:
         return "Nog geen winnaars."
-    eenheid = {"BOTW": "kc", "SOTW": "XP", "DROP": "items"}
     uit = []
     for w in winnaars:
         datum = lokale_datum(w.geeindigd_op, tz_naam)
-        uit.append(f"[{w.event_type}] {w.event_titel} ({metric_label(w.metric)}): **{w.rsn}** met "
-                   f"{formatteer_getal(w.gained)} {eenheid.get(w.event_type, '')} · {datum:%d-%m-%Y}")
+        telt = "items" if w.event_type == "DROP" else eenheid(w.event_type, w.metric)
+        uit.append(f"{met_soort(w.event_type, w.event_titel)} ({metric_label(w.metric)}): **{w.rsn}** met "
+                   f"{formatteer_getal(w.gained)} {telt} · {datum:%d-%m-%Y}")
     return "\n".join(uit)

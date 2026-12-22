@@ -807,7 +807,7 @@ alter table public.event_concepten enable row level security;
 -- Zie src/services/drop_event_engine.py. type 'DROP'; metric mag leeg zijn.
 -- ---------------------------------------------------------------------
 alter table public.events drop constraint if exists events_type_check;
-alter table public.events add constraint events_type_check check (type in ('BOTW', 'SOTW', 'DROP'));
+alter table public.events add constraint events_type_check check (type in ('BOTW', 'SOTW', 'LOS', 'DROP'));
 alter table public.events add column if not exists wachtwoord text;
 alter table public.events add column if not exists inlever_kanaal_id text;
 -- items, pot_gp, hoofdprijs_gp, afronding_gp, drempel, automatisch, tijd_controleren, marge_minuten …
@@ -893,3 +893,8 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));
+
+-- ---------------------------------------------------------------------
+-- Losse events (22-12): type LOS (zie events_type_check bij de drop-events), met een eigen naam. metric is leeg als er geen boss of skill bij hoort.
+-- De voorstellen van de bot zijn vervallen; event_concepten blijft alleen staan als geschiedenis.
+-- ---------------------------------------------------------------------

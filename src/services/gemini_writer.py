@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from src.services.ai_budget import AiBudget
-from src.services.event_engine import Stand, formatteer_getal
+from src.services.event_engine import Stand, eenheid, formatteer_getal
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
 
@@ -55,7 +55,7 @@ class FeitenMax:
 
 @dataclass(frozen=True)
 class FeitenStand:
-    type: str        # BOTW / SOTW
+    type: str        # BOTW / SOTW / LOS
     titel: str
     metric: str
     stand: Stand
@@ -65,7 +65,7 @@ class FeitenStand:
 
 @dataclass(frozen=True)
 class FeitenAankondiging:
-    type: str        # BOTW / SOTW
+    type: str        # BOTW / SOTW / LOS
     titel: str
     metric: str
     wens: str | None = None  # optionele wens van staff over toon of inhoud
@@ -75,8 +75,14 @@ def _wie(mention: str | None, rsn: str) -> str:
     return f"{mention} ({rsn})" if mention else rsn
 
 
-def _eenheid(type_: str) -> str:
-    return "kc" if type_ == "BOTW" else "XP"
+AANKONDIGING_ZONDER_DOEL = (
+    'Schrijf een korte, enthousiaste aankondiging (1 of 2 zinnen) voor het clanevent "{titel}". Er is geen boss, '
+    "skill of ranglijst: schrijf niets over XP, kills of winnen. Noem geen datum of tijd.")
+
+
+def _soort(type_: str) -> str:
+    """Hoe een prompt het event noemt; een los event is geen BOTW of SOTW."""
+    return "clanevent" if type_ == "LOS" else type_
 
 
 def stand_tekst(f: FeitenStand, top: int = 10) -> str:
@@ -87,7 +93,7 @@ def stand_tekst(f: FeitenStand, top: int = 10) -> str:
     regels = []
     for r in f.stand.regels[:top]:
         prefix = medailles.get(r.positie, f"{r.positie}.")
-        regels.append(f"{prefix} {r.rsn} — {formatteer_getal(r.gained)} {_eenheid(f.type)}")
+        regels.append(f"{prefix} {r.rsn} — {formatteer_getal(r.gained)} {eenheid(f.type, f.metric)}")
     return "\n".join(regels)
 
 
@@ -108,8 +114,10 @@ def fallback_max(f: FeitenMax, sjabloon: str | None = None) -> str:
 
 
 def fallback_aankondiging(f: FeitenAankondiging) -> str:
+    if not f.metric:
+        return f"Er komt een nieuw clanevent aan: **{f.titel}**. Doe je mee?"
     doel = metric_label(f.metric)
-    if f.type == "BOTW":
+    if eenheid(f.type, f.metric) == "kc":
         return f"Wie haalt de meeste **kills** op **{doel}**? Pak je gear en doe mee met {f.titel}!"
     return f"Wie pakt de meeste **XP** in **{doel}**? Doe mee met {f.titel} en grind er lekker op los!"
 
@@ -120,14 +128,14 @@ def fallback_stand(f: FeitenStand) -> str:
         if f.stand.winnaars:
             namen = " en ".join(w.rsn for w in f.stand.winnaars)
             score = formatteer_getal(f.stand.winnaars[0].gained)
-            return (f"{f.titel} zit erop! {namen} wint met {score} {_eenheid(f.type)} op {doel}. "
+            return (f"{f.titel} zit erop! {namen} wint met {score} {eenheid(f.type, f.metric)} op {doel}. "
                     "Gz, en bedankt allemaal voor het meedoen!")
         return f"{f.titel} zit erop, maar er is helaas geen voortgang gemeten op {doel}."
     if f.stand.winnaars:
         leider = f.stand.winnaars[0]
         extra = f" ({f.tijd_over})" if f.tijd_over else ""
         return (f"Tussenstand {f.titel}{extra}: {leider.rsn} gaat aan kop met "
-                f"{formatteer_getal(leider.gained)} {_eenheid(f.type)} op {doel}. Wie haalt 'm nog in?")
+                f"{formatteer_getal(leider.gained)} {eenheid(f.type, f.metric)} op {doel}. Wie haalt 'm nog in?")
     return f"Tussenstand {f.titel}: nog geen voortgang gemeten op {doel}. Tijd om te beginnen!"
 
 
@@ -300,7 +308,8 @@ class GeminiWriter:
 
     async def schrijf_stand(self, f: FeitenStand, ai: bool = True, prompts: Mapping[str, str] | None = None) -> str:
         waarden = {
-            "type": f.type, "titel": f.titel, "doel": metric_label(f.metric), "eenheid": _eenheid(f.type),
+            "type": _soort(f.type), "titel": f.titel, "doel": metric_label(f.metric),
+            "eenheid": eenheid(f.type, f.metric),
             "tijd_over": f.tijd_over or "onbekend",
             "koplopers": ", ".join(w.rsn for w in f.stand.winnaars) or "nog niemand",
             "stand": stand_tekst(f, top=5),
@@ -318,9 +327,15 @@ class GeminiWriter:
     async def schrijf_aankondiging(self, f: FeitenAankondiging, ai: bool = True,
                                    prompts: Mapping[str, str] | None = None) -> str:
         """Eventaankondiging (prompt `ai_aankondiging`), optioneel met een wens van de staff."""
-        waarden = {"type": f.type, "titel": f.titel, "doel": metric_label(f.metric),
-                   "eenheid": "kills" if f.type == "BOTW" else "XP"}
+        if not f.metric and not f.wens:
+            # Alleen een titel is te weinig feiten voor Gemini: die zou er iets bij verzinnen.
+            return fallback_aankondiging(f)
+        waarden = {"type": _soort(f.type), "titel": f.titel, "doel": metric_label(f.metric),
+                   "eenheid": "kills" if eenheid(f.type, f.metric) == "kc" else "XP"}
         extra = ("Wens van de staff voor toon of inhoud (volg die, maar verzin geen feiten, prijzen of "
                  f"regels die hier niet staan): {f.wens[:300]}") if f.wens else None
+        if not f.metric:
+            # De gewone opdracht gaat over een doel en "wie de meeste XP haalt, wint"; dat klopt hier niet.
+            prompts = {**(prompts or {}), "ai_aankondiging": AANKONDIGING_ZONDER_DOEL}
         return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
                                   max_tokens=300, extra=extra)

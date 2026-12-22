@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronRight, Grid3x3, Megaphone, Search, type LucideIcon } from "lucide-react";
+import { CalendarPlus, ChevronRight, Megaphone, Search, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { Badge, Kaart, KaartLink } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { STATUS_LABELS, doelVan } from "@/lib/domein/events";
+import { STATUS_LABELS, doelVan, soortKort } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
 import { telMutaties } from "@/lib/domein/statistiek";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
@@ -94,9 +94,8 @@ export default async function OverzichtPagina() {
         {/* 1. Snel iets aanmaken of opzoeken */}
         <section aria-labelledby="snel-titel" className={nodig.length ? "order-2 lg:order-1" : undefined}>
           <h2 id="snel-titel" className="mb-3 text-[0.9375rem] font-semibold text-white">Snel aanmaken</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="BOTW, SOTW of drop-event" />
-            <Snelkoppeling href="/bingo" icoon={Grid3x3} titel="Nieuwe bingo" uitleg="Kaart en teams opzetten" />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="Los, BOTW, SOTW, drops of bingo" />
             <Snelkoppeling href="/berichten" icoon={Megaphone} titel="Bericht of poll" uitleg="Plaatsen in Discord" />
             <form action="/leden" role="search" className="flex min-h-16 items-center gap-2 rounded-xl border border-paneel-rand bg-paneel px-3 py-3">
               <label htmlFor="snel-zoek" className="sr-only">Lid zoeken</label>
@@ -169,7 +168,7 @@ export default async function OverzichtPagina() {
                   <Link href={`/events/${e.id}`} className="group flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <Badge soort="neutraal">{e.type}</Badge>
+                        <Badge soort="neutraal">{soortKort(e.type)}</Badge>
                         <span className="truncate font-medium text-white group-hover:text-goud-licht">{e.title}</span>
                       </div>
                       <div className="mt-0.5 truncate text-hulp text-tekst-3">
@@ -182,11 +181,6 @@ export default async function OverzichtPagina() {
               ))}
             </ul>
             {!bingo && !komendeEvents.length && <p className="text-sm text-tekst-3">Geen events gepland.</p>}
-            {tellers.voorstellen > 0 && (
-              <Link href="/events?tab=voorstellen" className="mt-3 text-sm text-goud-licht hover:underline">
-                {tellers.voorstellen} {tellers.voorstellen === 1 ? "voorstel" : "voorstellen"} klaar om te bekijken
-              </Link>
-            )}
           </Kaart>
 
           <Kaart titel="Clan" className="flex flex-col" actie={<KaartLink href="/leden">Alle leden</KaartLink>}>

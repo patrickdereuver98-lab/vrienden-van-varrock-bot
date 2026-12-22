@@ -1,9 +1,10 @@
-"""BOTW/SOTW-events: plannen, Discord-agenda, herinneringen, live stand en uitslag.
+"""BOTW, SOTW en losse events: plannen, Discord-agenda, herinneringen, live stand en uitslag.
 
 Zo min mogelijk berichten in Discord. Per event plaatst de bot alleen:
 1. de aankondiging (bij aanmaken), 2. een herinnering voor de start,
 3. één live stand die steeds wordt bewerkt, 4. een herinnering voor het einde en
-5. de uitslag met prijzen. Annuleren bewerkt de aankondiging in plaats van een nieuw bericht.
+5. de uitslag met prijzen. Een los event zonder boss of skill heeft geen stand: daar blijft het
+bij 1 en 2. Annuleren bewerkt de aankondiging in plaats van een nieuw bericht.
 """
 
 from __future__ import annotations
@@ -23,9 +24,7 @@ from src.bot.knoppen import GeenInhoud
 from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
-from src.services.event_concepten import Eerder, stel_voor
 from src.services.event_engine import (
-    EVENT_TYPES,
     Deelnemer,
     EventFout,
     EventInfo,
@@ -36,6 +35,7 @@ from src.services.event_engine import (
     live_kop,
     live_top,
     lokale_tijd_tekst,
+    met_soort,
     nieuwe_status,
     parse_lokale_tijd,
     prijzen_tekst,
@@ -59,7 +59,9 @@ GEEN_EVENTS = "Er staan geen events gepland."
 SOORT_KEUZES = [
     app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
     app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
+    app_commands.Choice(name="Los event (eigen naam)", value="LOS"),
 ]
+GEEN_DOEL = "geen"  # los event zonder boss of skill
 
 
 def is_uuid(tekst: str) -> bool:
@@ -69,10 +71,6 @@ def is_uuid(tekst: str) -> bool:
         return True
     except ValueError:
         return False
-
-
-def _iso(waarde: str) -> datetime:
-    return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
 
 
 def _tijd_over(einde: datetime, nu: datetime) -> str:
@@ -89,14 +87,13 @@ class Events(commands.Cog):
         # Laatst opgehaalde stand per event, zodat een herinnering of /event stand vlak na
         # een live-update geen tweede WOM-verzoek kost.
         self._standen: dict[str, tuple[datetime, Stand]] = {}
-        self._concepten_gecheckt: datetime | None = None
         self.ronde.start()
 
     def cog_unload(self) -> None:
         self.ronde.cancel()
 
     # ------------------------------------------------------------------ commands
-    @commands.hybrid_group(name="event", description="BOTW, SOTW en drop-events")
+    @commands.hybrid_group(name="event", description="BOTW, SOTW, losse events en drop-events")
     async def groep(self, ctx: commands.Context) -> None:
         # Alleen bij prefix-gebruik zonder subcommando (`!event`).
         if ctx.invoked_subcommand is None:
@@ -104,7 +101,7 @@ class Events(commands.Cog):
 
     @groep.command(name="nieuw", description="(Staff) Event plannen")
     @app_commands.describe(
-        doel="Boss (BOTW) of skill (SOTW)",
+        doel="Boss of skill; bij een los event mag ook 'geen'",
         start="Starttijd, bv. 2026-12-20 20:00 (Nederlandse tijd)",
         eind="Eindtijd, bv. 2026-12-27 20:00 (Nederlandse tijd)",
     )
@@ -120,6 +117,8 @@ class Events(commands.Cog):
             ends_at = parse_lokale_tijd(eind, inst.timezone)
             soort = keuze_waarde(soort, SOORT_KEUZES) or soort.upper()
             doel = doel.strip().lower().replace(" ", "_")
+            if soort == "LOS" and doel == GEEN_DOEL:
+                doel = ""
             valideer_event(soort, doel, starts_at, ends_at, nu)
         except EventFout as fout:
             await ctx.send(str(fout), ephemeral=True)
@@ -143,7 +142,10 @@ class Events(commands.Cog):
         # Discord toont max. 25 opties: typ een deel van de naam om verder te zoeken.
         h = huidig.lower().strip()
         treffers = [m for m in bron if h.replace(" ", "_") in m or h in metric_label(m).lower()]
-        return [app_commands.Choice(name=metric_label(m), value=m) for m in treffers][:25]
+        keuzes = [app_commands.Choice(name=metric_label(m), value=m) for m in treffers]
+        if soort == "LOS" and h in GEEN_DOEL:
+            keuzes.insert(0, app_commands.Choice(name="Geen boss of skill", value=GEEN_DOEL))
+        return keuzes[:25]
 
     @groep.command(name="annuleer", description="(Staff) Event annuleren")
     @staff
@@ -173,7 +175,7 @@ class Events(commands.Cog):
             await ctx.send("Er is geen gepland of lopend event.", ephemeral=True)
             return
         if rij.get("type") == "DROP":
-            await ctx.send("Een drop-event heeft zijn eigen berichten; dit commando is voor BOTW en SOTW.",
+            await ctx.send("Een drop-event heeft zijn eigen berichten; dit commando is voor de andere events.",
                            ephemeral=True)
             return
         inst = await self.bot.instellingen()
@@ -209,7 +211,8 @@ class Events(commands.Cog):
         for r in rijen[:10]:
             ev = event_uit_rij(r)
             doel = "drop-event, screenshots inleveren" if ev.type == "DROP" else metric_label(ev.metric)
-            e.add_field(name=f"[{ev.type}] {ev.title} — {doel}"[:256], inline=False,
+            naam = met_soort(ev.type, ev.title) + (f" — {doel}" if doel else "")
+            e.add_field(name=naam[:256], inline=False,
                         value=f"{lokale_tijd_tekst(ev.starts_at, inst.timezone)} t/m "
                               f"{lokale_tijd_tekst(ev.ends_at, inst.timezone)} ({ev.status})")
         return e
@@ -226,6 +229,9 @@ class Events(commands.Cog):
             await ctx.send("Voor een drop-event staat de live stand in het inleverkanaal.", ephemeral=True)
             return
         ev = event_uit_rij(rij)
+        if not ev.metric:
+            await ctx.send(f"**{ev.title}** heeft geen boss of skill, dus er is geen stand.", ephemeral=True)
+            return
         if ev.starts_at > datetime.now(timezone.utc):
             await ctx.send(f"**{ev.title}** is nog niet begonnen.", ephemeral=True)
             return
@@ -241,7 +247,7 @@ class Events(commands.Cog):
     @stand.autocomplete("event")
     async def _event_autocomplete(self, interaction: discord.Interaction, huidig: str):
         rijen = await self.bot.repo.lopende_events()
-        return [app_commands.Choice(name=f"[{r['type']}] {r['title']}"[:100], value=r["id"])
+        return [app_commands.Choice(name=met_soort(r['type'], r['title'])[:100], value=r["id"])
                 for r in rijen if huidig.lower() in r["title"].lower()][:25]
 
     async def _zoek_event(self, invoer: str) -> dict | None:
@@ -263,13 +269,15 @@ class Events(commands.Cog):
             FeitenAankondiging(ev.type, ev.title, ev.metric, wens),
             ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
         )
-        e = embed(f"📣 [{ev.type}] {ev.title}",
-                  f"{tekst}\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})")
+        if ev.metric:
+            tekst += f"\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})"
+        e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
         if ev.prijzen:
             e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
-        e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
+        if ev.metric:
+            e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
 
     async def plaats_bericht(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> discord.Message | None:
@@ -308,7 +316,7 @@ class Events(commands.Cog):
                                        instellingen=inst)
         if bericht:
             await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
-            await self.bot.repo.log(f"📣 Event aangekondigd: [{ev.type}] {ev.title}")
+            await self.bot.repo.log(f"📣 Event aangekondigd: {met_soort(ev.type, ev.title)}")
         return bericht
 
     async def _annuleer(self, rij: dict, inst: Instellingen) -> None:
@@ -329,7 +337,7 @@ class Events(commands.Cog):
             if rij.get(bericht_sleutel):
                 await self._bewerk(rij.get(kanaal_sleutel) if kanaal_sleutel else inst.kanaal_voor("events"),
                                    rij[bericht_sleutel], weg, losmaken=True)
-        await self.bot.repo.log(f"❌ Event geannuleerd: [{rij['type']}] {rij['title']}")
+        await self.bot.repo.log(f"❌ Event geannuleerd: {met_soort(rij['type'], rij['title'])}")
 
     async def werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
         """Na een wijziging in het dashboard (titel, tijden, prijzen): het agenda-item en de aankondiging
@@ -358,7 +366,7 @@ class Events(commands.Cog):
                 try:
                     bericht = await kanaal.fetch_message(int(rij["announce_message_id"]))
                     e = bericht.embeds[0] if bericht.embeds else embed("")
-                    e.title = f"📣 [{ev.type}] {ev.title}"
+                    e.title = f"📣 {met_soort(ev.type, ev.title)}"
                     e.clear_fields()
                     e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
                     e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
@@ -457,7 +465,7 @@ class Events(commands.Cog):
     async def _ververs_live(self, rij: dict, inst: Instellingen, nu: datetime) -> None:
         """Elk `stand_interval_minuten` per lopend event: één WOM-verzoek, alleen deze metric."""
         ev = event_uit_rij(rij)
-        if not (ev.starts_at <= nu < ev.ends_at):
+        if not ev.metric or not (ev.starts_at <= nu < ev.ends_at):
             return
         laatst = rij.get("stand_bijgewerkt_op")
         laatst_dt = datetime.fromisoformat(str(laatst).replace("Z", "+00:00")) if laatst else None
@@ -467,33 +475,6 @@ class Events(commands.Cog):
             await self._feiten(ev, inst, eindstand=False)
         except WomFout as fout:
             log.warning("Live stand %s niet bijgewerkt: %s", ev.title, fout)
-
-    # ------------------------------------------------------------------ voorstellen
-    async def _vul_concepten(self, inst: Instellingen, nu: datetime) -> None:
-        """Zorg dat er per soort één open voorstel klaarstaat (hooguit één check per uur)."""
-        if self._concepten_gecheckt and nu - self._concepten_gecheckt < timedelta(hours=1):
-            return
-        self._concepten_gecheckt = nu
-        open_ = await self.bot.repo.open_concept_soorten()
-        for soort in EVENT_TYPES:
-            if soort in open_:
-                continue
-            events, afgewezen = await self.bot.repo.concept_geschiedenis(soort)
-            eerder = [Eerder(r["metric"], _iso(r["starts_at"]), _iso(r["ends_at"]),
-                             bezet=r["status"] in ("gepland", "actief")) for r in events]
-            eerder += [Eerder(r["metric"], _iso(r["starts_at"]), _iso(r["ends_at"]), bezet=False, afgewezen=True)
-                       for r in afgewezen]
-            c = stel_voor(soort, eerder, nu, inst.event_prijzen, inst.concept_regels)
-            if c is None:
-                continue
-            if await self.bot.repo.maak_concept({
-                "type": c.type, "metric": c.metric, "title": c.title, "starts_at": c.starts_at.isoformat(),
-                "ends_at": c.ends_at.isoformat(), "prijzen": c.prijzen, "reden": c.reden,
-            }):
-                # Alleen in het dashboard-logboek; het voorstel zelf staat bij Events.
-                await self.bot.repo.log(
-                    f"💡 Nieuw voorstel: [{c.type}] {metric_label(c.metric)}, "
-                    f"{lokale_tijd_tekst(c.starts_at, inst.timezone)}.")
 
     # ------------------------------------------------------------------ geplande ronde
     @tasks.loop(minutes=1)
@@ -510,8 +491,6 @@ class Events(commands.Cog):
                 await self._verwerk(event_uit_rij(rij), inst, nu)
                 await self._ververs_live(rij, inst, nu)
             self._standen = {k: v for k, v in self._standen.items() if nu - v[0] < timedelta(hours=1)}
-            if inst.aan("event_concepten"):
-                await self._vul_concepten(inst, nu)
         except Exception:
             log.exception("Event-ronde mislukt")
 
@@ -545,7 +524,8 @@ class Events(commands.Cog):
             for k in t.dekt:  # herinnering die in de aankondiging is opgegaan: niet meer apart sturen
                 await self.bot.repo.claim_melding(f"event_{k.rsplit(':', 1)[-1]}", k, event_id=ev.id, posted=False)
         # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
-        uitslag_gepost = any(t.soort == TriggerSoort.EINDE for t in triggers) or f"event:{ev.id}:einde" in al
+        uitslag_gepost = (not ev.metric or any(t.soort == TriggerSoort.EINDE for t in triggers)
+                          or f"event:{ev.id}:einde" in al)
         if status != ev.status and (status != "afgelopen" or uitslag_gepost):
             await self.bot.repo.werk_event_bij(ev.id, {"status": status})
 
@@ -554,6 +534,9 @@ class Events(commands.Cog):
         doel = metric_label(ev.metric)
         if soort == TriggerSoort.AANKONDIGING:
             return await self._kondig_aan(ev, inst)
+        if soort == TriggerSoort.HERINNERING_START and not ev.metric:
+            return await self.bot.stuur(
+                "events", f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}**!", instellingen=inst)
         teksten = await self.bot.teksten()
         ai = inst.aan("ai_teksten")
 
@@ -586,7 +569,8 @@ class Events(commands.Cog):
             e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)
             gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen))
             if ev.prijzen:
-                e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen)[:1024], inline=False)
+                e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen, ev.metric)[:1024],
+                            inline=False)
             await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
                 {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
             ]})
