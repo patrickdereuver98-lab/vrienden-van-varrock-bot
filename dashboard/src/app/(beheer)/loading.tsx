@@ -4,7 +4,7 @@ import { PaginaKop } from "@/components/ui";
 export default function Laden() {
   return (
     <>
-      <PaginaKop titel="" />
+      <PaginaKop titel="Laden…" />
       <div aria-busy="true" aria-live="polite" className="animate-pulse motion-reduce:animate-none">
         <span className="sr-only">Pagina laden…</span>
         <div aria-hidden className="mb-3 h-6 w-40 rounded-md bg-paneel-rand" />

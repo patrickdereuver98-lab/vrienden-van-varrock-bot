@@ -37,13 +37,13 @@ export function GrootteKiezer({ waarde, uit = false }: { waarde: number; uit?: b
       <legend className="label">Grid</legend>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {groottes.map((g) => (
-          <label key={g} className={`flex flex-col items-center gap-2 rounded-lg border border-paneel-rand bg-paneel-hoog px-2 py-3 text-center text-tekst-3 transition has-checked:border-goud has-checked:bg-goud/10 has-checked:text-goud has-focus-visible:outline-2 has-focus-visible:outline-goud ${
+          <label key={g} className={`flex flex-col items-center gap-2 rounded-lg border border-paneel-rand bg-paneel-hoog px-2 py-3 text-center text-tekst-3 transition has-checked:border-merk has-checked:bg-goud-zacht has-checked:text-merk has-focus-visible:outline-2 has-focus-visible:outline-merk ${
             uit ? "opacity-60" : "cursor-pointer hover:border-tekst-3"}`}>
             <input type="radio" name="grootte" value={g} defaultChecked={g === waarde} className="sr-only" />
             <span aria-hidden className="grid size-12 gap-0.5" style={{ gridTemplateColumns: `repeat(${g}, minmax(0, 1fr))` }}>
               {Array.from({ length: g * g }, (_, i) => <span key={i} className="rounded-[1px] bg-current" />)}
             </span>
-            <span className="text-sm font-medium text-white">{g} × {g}</span>
+            <span className="text-sm font-medium text-tekst">{g} × {g}</span>
             <span className="text-hulp text-tekst-3">{g * g} tegels</span>
           </label>
         ))}

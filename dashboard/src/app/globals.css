@@ -98,6 +98,10 @@ body {
 :where(.op-kop) :where(a, button, summary):focus-visible {
   outline-color: var(--color-goud);
 }
+/* Witte uitklapmenu's en vensters die in de kop openen: daar valt goud weg. */
+:where(.op-kop) :where(dialog, .bg-paneel) :where(a, button, summary):focus-visible {
+  outline-color: var(--color-merk);
+}
 
 /* Knoppen: 44 px hoog op een telefoon (vingers), 40 px op desktop. */
 @utility knop {

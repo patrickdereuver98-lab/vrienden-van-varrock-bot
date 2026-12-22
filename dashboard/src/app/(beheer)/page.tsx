@@ -138,7 +138,7 @@ export default async function OverzichtPagina() {
             <ul className="space-y-4">
               {wijzigingen.map((w) => (
                 <li key={w.id}>
-                  <Link href={`/logboek?${new URLSearchParams({ q: w.bericht.slice(0, 80) })}`} className="group block">
+                  <Link href={`/logboek?${new URLSearchParams({ wie: w.door ?? "", regel: String(w.id) })}#regel-${w.id}`} className="group block">
                     <span className="line-clamp-2 break-words text-sm font-semibold group-hover:text-merk group-hover:underline">{w.bericht}</span>
                     <span className="block text-hulp text-tekst-3">{w.door}, {geleden(w.created_at)}</span>
                   </Link>

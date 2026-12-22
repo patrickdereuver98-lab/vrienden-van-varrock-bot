@@ -249,7 +249,7 @@ export function Schakelaar({ naam, label, aan, uitleg }: { naam: string; label: 
       <span className="relative inline-flex shrink-0">
         <input type="checkbox" role="switch" name={naam} defaultChecked={aan} className="peer sr-only" />
         <span aria-hidden className="h-6 w-11 rounded-full border border-rand-veld bg-achtergrond transition
-          peer-checked:border-merk peer-checked:bg-goud/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-goud" />
+          peer-checked:border-merk peer-checked:bg-goud/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-merk" />
         <span aria-hidden className="pointer-events-none absolute left-1 top-1 size-4 rounded-full bg-tekst-3 transition
           peer-checked:translate-x-5 peer-checked:bg-white" />
       </span>

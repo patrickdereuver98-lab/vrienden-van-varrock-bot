@@ -32,6 +32,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const [templates, verzonden, serverEmojis] = await Promise.all([
     data.templates(), data.verzondenBerichten(200), data.serverEmojis(),
   ]);
+  const wachtend = verzonden.filter((b) => !b.message_id).length;
   const zoekGeplaatst = parseZoek(p.q, []);
   const geplaatst = verzonden.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
     && (!p.soort || b.soort === p.soort)
@@ -43,7 +44,13 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   return (
     <>
       <PaginaKop titel="Berichten & polls"
-        uitleg="Plaats een bericht of poll uit een template. Een stemevent voor het volgende event maak je bij Events > Stemmen." />
+        uitleg="Plaats een bericht of poll uit een template. Een stemevent voor het volgende event maak je bij Events > Stemmen.">
+        {wachtend > 0 && (
+          <Link href="/berichten?tab=geplaatst&status=wacht" className="rounded-full">
+            <Badge soort="waarschuwing">{wachtend} {wachtend === 1 ? "wacht" : "wachten"} op plaatsen</Badge>
+          </Link>
+        )}
+      </PaginaKop>
 
       {tab === "templates" && (
       <div className="grid gap-6 xl:grid-cols-[16rem_1fr]">
