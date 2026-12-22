@@ -11,7 +11,7 @@ import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { STATUS_LABELS, doelVan } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
-import { telMutaties } from "@/lib/domein/statistiek";
+import { mutatieLijst, telMutaties, type Mutatie } from "@/lib/domein/statistiek";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Overzicht" };
@@ -51,6 +51,25 @@ function Cijfer({ waarde, label, nadruk }: { waarde: ReactNode; label: string; n
   );
 }
 
+/** Eén regel in de Clan-kaart: wie, erbij of weg, en wanneer. */
+function MutatieRegel({ m }: { m: Mutatie }) {
+  const erbij = m.soort === "erbij";
+  return (
+    <li className="flex items-center justify-between gap-3 py-1.5">
+      <span className="flex min-w-0 items-center gap-2">
+        <span aria-hidden className={`w-3 shrink-0 text-center font-semibold ${erbij ? "text-goed" : "text-fout"}`}>{erbij ? "+" : "−"}</span>
+        {m.id
+          ? <Link href={`/leden?lid=${m.id}`} className="truncate font-medium text-white hover:text-goud-licht hover:underline">{m.rsn}</Link>
+          : <span className="truncate font-medium text-white">{m.rsn}</span>}
+        <span className="shrink-0 text-hulp text-tekst-3">{erbij ? (m.terug ? "terug" : "nieuw") : "weg"}</span>
+      </span>
+      <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(m.op, "kort")}</span>
+    </li>
+  );
+}
+
+const MUTATIES_ZICHTBAAR = 5;
+
 export default async function OverzichtPagina() {
   const naam = await vereisBeheerder();
   const toegang = await huidigeToegang();
@@ -71,6 +90,7 @@ export default async function OverzichtPagina() {
   const gekoppeld = inClan.filter((l) => l.discord_id).length;
   const mutaties30 = syncs && telMutaties(syncs, 30);
   const mutaties7 = syncs && telMutaties(syncs, 7);
+  const mutaties = syncs ? mutatieLijst(syncs) : [];
   const laatsteSync = inst.last_wom_sync as string | null;
   const testmodus = inst.test_mode !== false;
   // De testmodus staat al als label in de kop; in de lijst zou hij dubbel staan.
@@ -203,6 +223,19 @@ export default async function OverzichtPagina() {
                 ? `Erbij / weg over 30 dagen. Deze week: +${mutaties7.erbij} / −${mutaties7.weg}.`
                 : "Erbij / weg is nu niet te laden."}
             </p>
+            {mutaties.length > 0 && (
+              <ul aria-label="Wie erbij en wie weg" className="mt-2 divide-y divide-paneel-rand/60 text-sm">
+                {mutaties.slice(0, MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
+              </ul>
+            )}
+            {mutaties.length > MUTATIES_ZICHTBAAR && (
+              <details className="mt-1 text-sm">
+                <summary className="cursor-pointer py-1.5 text-goud-licht hover:underline">Nog {mutaties.length - MUTATIES_ZICHTBAAR} tonen</summary>
+                <ul className="divide-y divide-paneel-rand/60">
+                  {mutaties.slice(MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}
+                </ul>
+              </details>
+            )}
           </Kaart>
         </div>
       </div>

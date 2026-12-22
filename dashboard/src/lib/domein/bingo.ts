@@ -10,6 +10,8 @@ export type Bingo = {
   id: string; titel: string; grootte: number; status: BingoStatus; automatisch: boolean; drempel: number;
   door: string | null; created_at: string; achtergrond: string | null; achtergrond_kop: boolean;
   voorstel: string | null;
+  /** Maakt de bot bij de start eigen Discord-kanalen per team? */
+  team_kanalen: boolean;
   gestart_op?: string | null; geeindigd_op?: string | null; uitslag?: UitslagRij[] | null;
 };
 /** Bevroren eindstand die de bot vastlegt als een bingo afloopt (`bingos.uitslag`). */
@@ -23,7 +25,12 @@ export type Eis = { aantal: number; sets: Item[][][] };
 export type BingoVakje = {
   id: string; bingo_id: string; positie: number; naam: string; aliassen: string[]; eis: Eis | null;
 };
-export type BingoTeam = { id: string; bingo_id: string; naam: string; rol_id: string | null; leden: string[] };
+export type BingoTeam = {
+  id: string; bingo_id: string; naam: string; rol_id: string | null; leden: string[];
+  /** Discord-ID's van de teamkanalen (gelijk aan bingo_kanalen.py in de bot); leeg = nog geen kanalen. */
+  kanalen: Partial<Record<TeamKanaal | "categorie" | "info_bericht" | "naam", string>>;
+};
+export type TeamKanaal = "info" | "inleveren" | "chat" | "spraak";
 export type AiLezing = {
   vakje: number | null; item: string; zekerheid: number; uitleg: string; geen_drop: boolean; aantal?: number;
 };
@@ -221,4 +228,47 @@ export function winnaarTekst(uitslag: UitslagRij[] | null | undefined): string {
   const r = eerste[0];
   const lijnen = r.lijnen === 1 ? "1 lijn" : `${r.lijnen} lijnen`;
   return `${eerste.map((e) => e.team).join(" en ")} (${r.vakjes}/${r.totaal} vakjes · ${lijnen})`;
+}
+
+// ------------------------------------------------------------------ opzetten in stappen
+export const TEAM_KANALEN: { soort: TeamKanaal; label: string }[] = [
+  { soort: "info", label: "Informatie" }, { soort: "inleveren", label: "Inleveren" },
+  { soort: "chat", label: "Teamchat" }, { soort: "spraak", label: "Voice" },
+];
+
+/** Staat er nog iets van dit team in Discord? Ook een losse categorie telt. */
+export const heeftKanalen = (t: Pick<BingoTeam, "kanalen">) => !!t.kanalen?.categorie || TEAM_KANALEN.some(({ soort }) => !!t.kanalen?.[soort]);
+export const kanalenCompleet = (t: Pick<BingoTeam, "kanalen">) => TEAM_KANALEN.every(({ soort }) => !!t.kanalen?.[soort]);
+
+/** Eén team zonder leden of rol = de hele clan speelt samen; eigen kanalen hebben dan geen zin. */
+export const heleClan = (teams: Pick<BingoTeam, "leden" | "rol_id">[]) =>
+  teams.length === 1 && !teams[0].leden.length && !teams[0].rol_id;
+
+export type StapSleutel = "kaart" | "items" | "teams" | "kanalen" | "starten";
+export type Stap = { sleutel: StapSleutel; label: string; klaar: boolean; uitleg: string };
+
+/** De stappen om een bingo op te zetten, in volgorde, met hoe ver je bent. */
+export function opzetStappen(bingo: Pick<Bingo, "grootte" | "status" | "team_kanalen">, vakjes: unknown[],
+  teams: Pick<BingoTeam, "leden" | "rol_id" | "kanalen">[]): Stap[] {
+  const nodig = bingo.grootte * bingo.grootte;
+  const leeg = teams.filter((t) => !t.leden.length && !t.rol_id).length;
+  const samen = heleClan(teams);
+  const leden = teams.reduce((s, t) => s + t.leden.length, 0);
+  const kanalen = samen ? "Niet nodig" : teams.length && teams.every(kanalenCompleet) ? "Staan klaar"
+    : !bingo.team_kanalen ? "Uit" : bingo.status === "concept" ? "Komen bij de start" : "Nog niet gemaakt";
+  return [
+    { sleutel: "kaart", label: "Kaart", klaar: true, uitleg: `${bingo.grootte} × ${bingo.grootte}` },
+    { sleutel: "items", label: "Items", klaar: vakjes.length === nodig, uitleg: `${vakjes.length} van ${nodig} tegels` },
+    { sleutel: "teams", label: "Teams", klaar: samen || (teams.length > 0 && !leeg),
+      uitleg: samen ? "Hele clan samen" : !teams.length ? "Nog geen teams"
+        : leeg ? `${leeg} ${leeg === 1 ? "team" : "teams"} zonder leden` : `${teams.length} ${teams.length === 1 ? "team" : "teams"}, ${leden} leden` },
+    { sleutel: "kanalen", label: "Kanalen", klaar: kanalen !== "Nog niet gemaakt", uitleg: kanalen },
+    { sleutel: "starten", label: bingo.status === "concept" ? "Starten" : "Regels", klaar: bingo.status !== "concept",
+      uitleg: bingo.status === "concept" ? "Controleren en starten" : "Herkenning" },
+  ];
+}
+
+/** Waar je verdergaat: de eerste stap die nog niet klaar is. */
+export function volgendeStap(stappen: Stap[]): StapSleutel {
+  return stappen.find((s) => !s.klaar)?.sleutel ?? "starten";
 }

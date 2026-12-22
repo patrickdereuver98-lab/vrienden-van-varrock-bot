@@ -226,6 +226,13 @@ class Repository:
                      .eq("message_id", message_id).execute())
         return res.data
 
+    async def open_rankups(self) -> list[dict[str, Any]]:
+        """Gemelde rank-ups die nog niet zijn afgevinkt (zonder die uit de testmodus)."""
+        res = await (self.db.table("announcements_log").select("id,member_id,payload")
+                     .eq("kind", "rank_up").eq("posted", True).is_("afgevinkt_op", "null")
+                     .not_.is_("message_id", "null").not_.like("dedupe_key", "test:%").limit(1000).execute())
+        return res.data
+
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
@@ -497,6 +504,16 @@ class Repository:
 
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
+
+    async def bingo_teams(self, bingo_id: str) -> list[dict[str, Any]]:
+        res = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
+        return res.data
+
+    async def zet_team_kanalen(self, team_id: str, kanalen: dict[str, str]) -> None:
+        """Discord-ID's van de teamkanalen, zie services/bingo_kanalen.py."""
+        res = await self.db.table("bingo_teams").update({"kanalen": kanalen}).eq("id", team_id).execute()
+        if not res.data:  # team intussen weg: de beller ruimt het net gemaakte kanaal op
+            raise RuntimeError("het bingoteam bestaat niet meer")
 
     async def werk_bingo_bij(self, bingo_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("bingos").update(velden).eq("id", bingo_id).execute()
