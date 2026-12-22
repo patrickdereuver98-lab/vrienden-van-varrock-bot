@@ -13,12 +13,18 @@ type Props = {
   vraag: VeldBron;
   /** Vaste aanwijzing voor Gemini, naast wat staff typt. */
   stijl?: string;
+  /** Eén veld: wat er staat is de opdracht voor Gemini, zonder apart wensveld. */
+  opdracht?: string;
+  /** Met `opdracht`: mag Gemini ook op een leeg veld schrijven (er zijn al feiten). */
+  leegMag?: boolean;
+  /** Wat Gemini schreef, om van een aanpassing te kunnen leren. */
+  onGeschreven?: (tekst: string) => void;
   rows?: number; max?: number; required?: boolean; placeholder?: string; hulp?: string;
 } & ({ waarde: string; onWaarde: (w: string) => void; begin?: never } | { begin?: string; waarde?: never; onWaarde?: never });
 
 /** Een tekstveld dat van staff is: zelf typen, of door Gemini laten vullen en daarna aanpassen. */
 export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows = 6, max = 1900, required, placeholder, hulp,
-  waarde, onWaarde, begin = "" }: Props) {
+  opdracht, leegMag, onGeschreven, waarde, onWaarde, begin = "" }: Props) {
   const [eigen, setEigen] = useState(begin);
   const tekst = waarde ?? eigen;
   const zet = onWaarde ?? setEigen;
@@ -37,7 +43,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
     setBezig(true);
     setMelding(null);
     try {
-      const gevraagd = await vraagVeldtekst({ ...leesVeldBron(vraag), huidig: tekst, wens: [stijl, wens.trim()].filter(Boolean).join(" ") });
+      const gevraagd = await vraagVeldtekst({ ...leesVeldBron(vraag), huidig: tekst, wens: opdracht ? (tekst.trim() ? opdracht : "") : [stijl, wens.trim()].filter(Boolean).join(" ") });
       if ("fout" in gevraagd) return setMelding(gevraagd.fout);
       // De bot kijkt elke halve minuut; na ongeveer anderhalve minuut geven we op.
       for (let poging = 1; poging <= 45; poging++) {
@@ -46,7 +52,9 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
         if (!klaar) continue;
         if (klaar.tekst) {
           setVorige(tekst.trim() && tekst !== klaar.tekst ? tekst : null);
-          vul([...klaar.tekst].slice(0, max).join(""));
+          const nieuw = [...klaar.tekst].slice(0, max).join("");
+          vul(nieuw);
+          onGeschreven?.(nieuw);
         }
         const afgekapt = [...klaar.tekst].length > max ? `De tekst is afgekapt op ${max} tekens; controleer het einde.` : null;
         return setMelding([klaar.melding, afgekapt].filter(Boolean).join(" ") || null);
@@ -65,10 +73,12 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
         placeholder={placeholder} className="veld text-sm" readOnly={bezig} value={tekst} onChange={(e) => zet(e.target.value)} />
       {hulp && <p className="mt-1 text-hulp text-tekst-3">{hulp}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <input aria-label={`Wens voor Gemini bij ${label}`} className="veld min-w-0 flex-1 basis-56" maxLength={300} value={wens}
-          onChange={(e) => setWens(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-          placeholder={tekst.trim() ? "Wat moet er anders? (optioneel)" : "Wat moet erin? (optioneel)"} />
-        <button type="button" className="knop-secundair" disabled={bezig} onClick={schrijf}>
+        {!opdracht && (
+          <input aria-label={`Wens voor Gemini bij ${label}`} className="veld min-w-0 flex-1 basis-56" maxLength={300} value={wens}
+            onChange={(e) => setWens(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+            placeholder={tekst.trim() ? "Wat moet er anders? (optioneel)" : "Wat moet erin? (optioneel)"} />
+        )}
+        <button type="button" className="knop-secundair" disabled={bezig || (!!opdracht && !leegMag && !tekst.trim())} onClick={schrijf}>
           {bezig ? "Gemini schrijft…" : "Laat Gemini schrijven"}
         </button>
         {vorige !== null && !bezig && (

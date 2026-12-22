@@ -1,6 +1,8 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { isCorrectie } from "@/lib/domein/ai";
+import { berichtTitel, lengte, maxBericht } from "@/lib/domein/bericht";
 import {
   bouwStemBericht, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
 } from "@/lib/domein/stemevent";
@@ -134,5 +136,42 @@ export async function verwijderStem(_: ActieResultaat, fd: FormData): Promise<Ac
     if (!rijen?.length) return fout("Stemming niet gevonden.");
     await log(`Stemming verwijderd: ${rijen[0].titel}`, door, "waarschuwing");
     return ok("Verwijderd.");
+  });
+}
+
+// ------------------------------------------------------------------ los bericht
+
+/** Plaats een bericht in Discord. Gemini vult hooguit het tekstveld; wat hier staat gaat eruit. */
+export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/berichten", async (door) => {
+    const inhoud = await metEmoji(String(fd.get("tekst") ?? "").replace(/\r\n/g, "\n").trim());
+    const kanaal = tekst(fd, "kanaal");
+    if (!inhoud) return fout("Het bericht is leeg.", "tekst");
+    if (lengte(inhoud) > maxBericht(false)) return fout(`Het bericht is ${lengte(inhoud)} tekens, maximaal ${maxBericht(false)}.`, "tekst");
+    if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
+    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
+    const titel = berichtTitel(inhoud);
+    const bericht = await schrijf<{ id: string }>(db().from("verzonden_berichten").insert({
+      titel, soort: "bericht", kanaal, inhoud, reacties: [], door,
+    }).select("id").single());
+    try {
+      await zetOpdracht("bericht_sturen", bericht.id, door);
+    } catch (e) {
+      // Weg met het halve bericht, anders komt het naast een nieuwe poging ook nog in Discord.
+      await db().from("verzonden_berichten").delete().eq("id", bericht.id).is("message_id", null);
+      throw e;
+    }
+    const aiTekst = String(fd.get("ai_tekst") ?? "");
+    let geleerd = fd.get("leren") === "ja" && !!aiTekst && isCorrectie(aiTekst, inhoud);
+    if (geleerd) {
+      // Het bericht is al onderweg: een mislukt voorbeeld mag dat niet als fout tonen.
+      // Het begin "los bericht" herkent de bot (LOS_BERICHT in ai_voorbeelden.py).
+      const { error } = await db().from("ai_voorbeelden").insert({
+        soort: "aankondiging", event_type: null, situatie: "los bericht: bericht", tekst: inhoud, bron: "correctie", door,
+      });
+      if (error) { console.error("AI-voorbeeld niet opgeslagen:", error.message); geleerd = false; }
+    }
+    await log(`Bericht klaargezet: ${titel} → #${kanaal}`, door, "info", { actie: "ai.bericht_versturen", details: { voorbeeld: geleerd } });
+    return ok("Onderweg naar Discord.");
   });
 }
