@@ -898,3 +898,16 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 -- Losse events (22-12): type LOS (zie events_type_check bij de drop-events), met een eigen naam. metric is leeg als er geen boss of skill bij hoort.
 -- De voorstellen van de bot zijn vervallen; event_concepten blijft alleen staan als geschiedenis.
 -- ---------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------
+-- Nurses zijn alts: een nurse hangt aan het main-account van dezelfde speler
+-- ---------------------------------------------------------------------
+-- Elke nurse blijft een eigen lid (eigen RSN, rank en join-datum). Bij een vertrokken main (status verlaten)
+-- blijft de koppeling staan; alleen als de rij echt wordt verwijderd, staat de nurse weer los.
+alter table public.members add column if not exists main_member_id uuid;
+alter table public.members drop constraint if exists members_main_member_fk;
+alter table public.members add constraint members_main_member_fk
+    foreign key (main_member_id) references public.members(id) on delete set null;
+alter table public.members drop constraint if exists members_main_niet_zelf;
+alter table public.members add constraint members_main_niet_zelf check (main_member_id <> id);
+create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
