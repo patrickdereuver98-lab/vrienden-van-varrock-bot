@@ -94,8 +94,8 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
 
       {teHoog && (
         <p className="rounded-lg border border-let-op/30 bg-let-op/[0.07] px-3 py-2 text-sm text-tekst">
-          <strong className="text-let-op">Rank te hoog.</strong> {lid.current_rank} klopt pas vanaf{" "}
-          {toonTijd(`${teHoog.datum}T12:00:00Z`, "datum")} (nog {teHoog.tekort} {teHoog.tekort === 1 ? "dag" : "dagen"}).{" "}
+          <strong className="text-let-op">Rank te hoog.</strong> {teHoog.dagen} van {teHoog.nodig} dagen, {lid.current_rank} mag vanaf{" "}
+          {toonTijd(`${teHoog.datum}T12:00:00Z`, "datum")}.{lid.source === "wom" && " De join-datum is geschat: de dag dat de bot dit lid voor het eerst in Wise Old Man zag."}{" "}
           {teHoog.hoort ? `Bij de diensttijd hoort ${teHoog.hoort}.` : ""}
         </p>
       )}

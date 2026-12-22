@@ -25,6 +25,8 @@ export type Lid = {
   current_rank: string | null;
   joined_clan_at: string | null;
   manual_override: boolean;
+  /** 'wom' = join-datum geschat (eerste keer gezien in Wise Old Man). */
+  source?: string;
   rsn: string | null;
 };
 
@@ -82,7 +84,7 @@ export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
 
 export async function leden(): Promise<Lid[]> {
   const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
-    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,member_accounts(rsn,is_primary)",
+    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary)",
   ).limit(2000));
   return rijen.map(({ member_accounts, ...lid }) => ({
     ...lid, rsn: primaireRsn(member_accounts),
@@ -111,7 +113,7 @@ export async function lidKaart(id: string): Promise<LidKaart | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const rij = check<(Omit<Lid, "rsn"> & { niveau_override: string | null; member_accounts: AccountRij[] }) | null>(
     await db().from("members").select(
-      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,member_accounts(rsn,is_primary)",
+      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,source,member_accounts(rsn,is_primary)",
     ).eq("id", id).maybeSingle());
   if (!rij) return null;
   const { member_accounts: accounts, ...lid } = rij;

@@ -226,6 +226,8 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     let blijftLager = false;
     await schrijf(db().from("members").update({
       joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
+      // Zelf ingevuld: niet langer "geschat".
+      ...(joined !== huidig.joined_clan_at ? { source: "bot" } : {}),
       ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
       ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
     }).eq("id", id));

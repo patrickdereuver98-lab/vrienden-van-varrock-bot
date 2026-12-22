@@ -120,7 +120,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                       <Link href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</Link>
                       <span className="w-56">{r.lid.current_rank} <span aria-hidden>↓</span><span className="sr-only">hoort</span> <strong>{r.hoort ?? "geen rank"}</strong></span>
                       <span className="min-w-0 flex-1 text-tekst-3">
-                        {dagenTussen(r.lid.joined_clan_at!.slice(0, 10), vandaag)} dagen, klopt vanaf {toonTijd(`${r.datum}T12:00:00Z`, "datum")}
+                        {r.dagen} van {r.nodig} dagen, {r.lid.current_rank} mag vanaf {toonTijd(`${r.datum}T12:00:00Z`, "datum")}
+                        {r.lid.source === "wom" && " · join-datum geschat"}
                       </span>
                       <span className="flex gap-2">
                         <ActieFormulier actie={rankKloptZo} stil>
