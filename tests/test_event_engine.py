@@ -1,6 +1,6 @@
 """Tests voor BOTW/SOTW-logica."""
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -15,7 +15,6 @@ from src.services.event_engine import (
     lokale_tijd_tekst,
     nieuwe_status,
     parse_lokale_tijd,
-    parse_uur_minuut,
     valideer_event,
 )
 
@@ -49,6 +48,10 @@ def test_valideer_event():
             valideer_event(*args, START, EIND, nu)
     with pytest.raises(EventFout):
         valideer_event("BOTW", "zulrah", EIND, START, nu)
+    for metric in ("", "zulrah", "woodcutting"):  # los event: boss of skill mag, hoeft niet
+        valideer_event("LOS", metric, START, EIND, nu)
+    with pytest.raises(EventFout):
+        valideer_event("LOS", "onzin", START, EIND, nu)
     with pytest.raises(EventFout):
         valideer_event("BOTW", "zulrah", START, START + timedelta(days=40), nu)
 
@@ -145,7 +148,4 @@ def test_stand_leeg():
 
 def test_hulpfuncties():
     assert formatteer_getal(1234567) == "1.234.567"
-    assert parse_uur_minuut("9:05") == time(9, 5)
-    with pytest.raises(EventFout):
-        parse_uur_minuut("25:00")
     assert lokale_tijd_tekst(START) == "zondag 20 december om 20:00"

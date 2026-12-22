@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, ChevronDown, Gem, Grid3x3, Megaphone, Plus, Vote, type LucideIcon } from "lucide-react";
+import { CalendarPlus, ChevronDown, Megaphone, Plus, Vote, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -8,9 +8,7 @@ type Keuze = { href: string; label: string; uitleg: string; icoon: LucideIcon };
 
 /** Alles wat je kunt aanmaken, vanaf elke pagina twee klikken weg. */
 export const NIEUW: Keuze[] = [
-  { href: "/events?nieuw=1", label: "BOTW of SOTW", uitleg: "Boss of skill van de week", icoon: CalendarPlus },
-  { href: "/events?drop=1", label: "Drop-event", uitleg: "Screenshots inleveren, zoals Barrows", icoon: Gem },
-  { href: "/bingo#nieuwe-bingo", label: "PvM-bingo", uitleg: "Kaart en teams opzetten", icoon: Grid3x3 },
+  { href: "/events?nieuw=1", label: "Event", uitleg: "Los, BOTW, SOTW, drops of bingo", icoon: CalendarPlus },
   { href: "/berichten", label: "Bericht", uitleg: "Gemini schrijft, jij past aan", icoon: Megaphone },
   { href: "/berichten?stemmen=ja", label: "Poll", uitleg: "Leden laten kiezen", icoon: Vote },
 ];

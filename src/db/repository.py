@@ -272,7 +272,7 @@ class Repository:
         """Winnaars van events waarvan de uitslag in Discord staat (status 'afgelopen')."""
         res = await (self.db.table("event_winners")
                      .select("event_id,positie,rsn,rsn_normalized,gained,prijs,created_at,"
-                             "events!inner(type,title,status)")
+                             "events!inner(type,title,metric,status)")
                      .eq("events.status", "afgelopen").gt("created_at", sinds.isoformat())
                      .order("created_at").limit(1000).execute())
         return res.data
@@ -370,30 +370,6 @@ class Repository:
             for r in regels
         ]).execute()
 
-    # ------------------------------------------------------------------ voorstellen (concepten)
-    async def open_concept_soorten(self) -> set[str]:
-        res = await self.db.table("event_concepten").select("type").eq("status", "open").execute()
-        return {r["type"] for r in res.data}
-
-    async def concept_geschiedenis(self, type_: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Recente events (niet geannuleerd) en afgewezen voorstellen van één soort."""
-        events = await (self.db.table("events").select("metric,starts_at,ends_at,status").eq("type", type_)
-                        .in_("status", ["gepland", "actief", "afgelopen"])
-                        .order("starts_at", desc=True).limit(40).execute())
-        afgewezen = await (self.db.table("event_concepten").select("metric,starts_at,ends_at")
-                           .eq("type", type_).eq("status", "afgewezen")
-                           .order("created_at", desc=True).limit(20).execute())
-        return events.data, afgewezen.data
-
-    async def maak_concept(self, velden: dict[str, Any]) -> bool:
-        """False als er intussen al een open voorstel van deze soort is (unieke index)."""
-        try:
-            await self.db.table("event_concepten").insert(velden).execute()
-            return True
-        except Exception as fout:  # noqa: BLE001 - dubbele open rij: niets aan de hand
-            log.info("Voorstel niet opgeslagen: %s", type(fout).__name__)
-            return False
-
     async def winnaars(self) -> list[Winnaar]:
         res = await (self.db.table("event_winners")
                      .select("positie,rsn,gained,events(type,title,metric,ends_at)").execute())
@@ -404,7 +380,7 @@ class Repository:
         ]
 
     async def lopende_events(self) -> list[dict[str, Any]]:
-        """Geplande en lopende BOTW/SOTW-events. Drop-events hebben hun eigen cog (drop_events)."""
+        """Geplande en lopende BOTW-, SOTW- en losse events. Drop-events hebben hun eigen cog (drop_events)."""
         res = await (self.db.table("events").select("*").in_("status", ["gepland", "actief"])
                      .neq("type", "DROP").order("starts_at").execute())
         return res.data

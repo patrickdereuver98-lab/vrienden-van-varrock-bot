@@ -1,47 +1,16 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
+import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
-import { geheelGetal, parseUurMinuut } from "@/lib/domein/instellingen";
-import { metricLabel } from "@/lib/domein/osrs";
+import { geheelGetal } from "@/lib/domein/instellingen";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
-// Voorstellen (concepten) van de bot, prijzen en de eventinstellingen.
-
-/** Keur een voorstel goed, eventueel aangepast: het wordt een gewoon event en de bot kondigt het aan. */
-export async function keurConceptGoed(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events", async (door) => {
-    const id = tekst(fd, "id");
-    const concept = await schrijf<{ type: string; status: string } | null>(
-      db().from("event_concepten").select("type,status").eq("id", id).maybeSingle());
-    if (!concept || concept.status !== "open") return fout("Dit voorstel is al verwerkt.");
-    const titel = tekst(fd, "titel");
-    const metric = tekst(fd, "metric");
-    const start = lokaalNaarUtc(tekst(fd, "start"));
-    const eind = lokaalNaarUtc(tekst(fd, "eind"));
-    const prijzen = parsePrijzen(tekst(fd, "prijzen"));
-    const probleem = valideerEvent(concept.type, titel, metric, start, eind);
-    if (probleem) return fout(probleem);
-    // Eerst het voorstel vastzetten, zodat twee keer klikken geen twee events geeft.
-    const geclaimd = await schrijf<unknown[]>(db().from("event_concepten")
-      .update({ status: "goedgekeurd", beoordeeld_door: door, metric, title: titel,
-        starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen })
-      .eq("id", id).eq("status", "open").select("id"));
-    if (!geclaimd?.length) return fout("Dit voorstel is al verwerkt.");
-    const event = await schrijf<{ id: string }>(db().from("events").insert({
-      type: concept.type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
-      status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, prijzen,
-    }).select("id").single());
-    await schrijf(db().from("event_concepten").update({ event_id: event.id }).eq("id", id));
-    await log(`Voorstel goedgekeurd: [${concept.type}] ${titel} (${metricLabel(metric)})`, door);
-    return ok(`${titel} staat gepland. De bot kondigt het binnen een minuut aan; daarna volgt een nieuw voorstel.`);
-  });
-}
+// Events aanpassen, prijzen en de eventinstellingen.
 
 /**
- * BOTW/SOTW aanpassen: titel, tijden en prijzen. De start kan alleen zolang het event nog niet loopt.
+ * BOTW, SOTW of los event aanpassen: titel, tijden en prijzen. De start kan alleen zolang het event nog niet loopt.
  * Is het al aangekondigd, dan werkt de bot de aankondiging en het agenda-item bij (geen nieuw bericht).
  */
 export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
@@ -78,20 +47,9 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (inDiscord) {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
-    await log(`Event aangepast: [${e.type}] ${titel}: ${wijzigingTekst(veranderd, { title: "titel", starts_at: "start", ends_at: "einde" })}`,
+    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${wijzigingTekst(veranderd, { title: "titel", starts_at: "start", ends_at: "einde" })}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
-  });
-}
-
-export async function wijsConceptAf(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events", async (door) => {
-    const rijen = await schrijf<{ type: string; metric: string }[]>(db().from("event_concepten")
-      .update({ status: "afgewezen", beoordeeld_door: door }).eq("id", tekst(fd, "id")).eq("status", "open")
-      .select("type,metric"));
-    if (!rijen?.length) return fout("Dit voorstel is al verwerkt.");
-    await log(`Voorstel afgewezen: [${rijen[0].type}] ${metricLabel(rijen[0].metric)}`, door);
-    return ok("Afgewezen. De bot doet binnen een uur een nieuw voorstel met een andere skill of boss.");
   });
 }
 
@@ -135,12 +93,9 @@ export async function slaEventInstellingenOp(_: ActieResultaat, fd: FormData): P
     const waarden = {
       stand_interval_minuten: geheelGetal(fd.get("stand_interval_minuten"), 15, 1440, "Live stand"),
       event_prijzen: parsePrijzen(tekst(fd, "event_prijzen")),
-      concept_startdag: geheelGetal(fd.get("concept_startdag"), 0, 6, "Startdag"),
-      concept_starttijd: parseUurMinuut(tekst(fd, "concept_starttijd")),
-      concept_duur_dagen: geheelGetal(fd.get("concept_duur_dagen"), 1, 31, "Duur"),
     };
     await schrijf(db().from("bot_settings").upsert(Object.entries(waarden).map(([key, value]) => ({ key, value }))));
     await log(`Eventinstellingen opgeslagen: live stand elke ${waarden.stand_interval_minuten} min`, door);
-    return ok("Opgeslagen. Nieuwe voorstellen gebruiken deze instellingen.");
+    return ok("Opgeslagen. Een nieuw event begint met deze prijzen.");
   });
 }

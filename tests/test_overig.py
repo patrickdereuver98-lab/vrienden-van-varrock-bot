@@ -46,6 +46,19 @@ def test_discord_spec():
     assert "zondag 20 december om 20:00" in spec.omschrijving
 
 
+def test_los_event_heet_zoals_staff_het_noemt():
+    from dataclasses import replace
+
+    from src.services.gemini_writer import FeitenAankondiging, fallback_aankondiging
+    met_boss = bouw_spec(replace(EV, type="LOS", title="Slangenjacht", metric="zulrah"))
+    assert met_boss.naam == "Slangenjacht" and "kills op Zulrah" in met_boss.omschrijving
+    zonder = bouw_spec(replace(EV, type="LOS", title="Verstoppertje", metric=""))
+    assert zonder.naam == "Verstoppertje" and "Wise Old Man" not in zonder.omschrijving
+    for metric in ("", "zulrah", "fishing"):
+        tekst = fallback_aankondiging(FeitenAankondiging("LOS", "Verstoppertje", metric))
+        assert "Verstoppertje" in tekst and "of the Week" not in tekst
+
+
 def test_gemini_zonder_key_valt_terug():
     w = GeminiWriter(api_key=None)
     assert not w.actief
@@ -91,6 +104,28 @@ def test_aankondiging_met_ai_neemt_wens_mee_en_valt_terug():
     # Zonder AI of zonder key: vaste tekst met het doel erin.
     assert asyncio.run(GeminiWriter(api_key=None).schrijf_aankondiging(f)) == fallback_aankondiging(f)
     assert "kills" in fallback_aankondiging(f) and "Zulrah" in fallback_aankondiging(f)
+
+
+def test_aankondiging_zonder_boss_vraagt_niet_om_xp():
+    from src.services.gemini_writer import FeitenAankondiging
+    gezien = []
+
+    class Nep:
+        class aio:
+            class models:
+                @staticmethod
+                async def generate_content(**kw):
+                    gezien.append(kw["contents"])
+
+                    class A:
+                        text = "Verstoppertje! Wie verstopt zich het best?"
+                    return A()
+
+    w = GeminiWriter(api_key=None, client=Nep())
+    asyncio.run(w.schrijf_aankondiging(FeitenAankondiging("LOS", "Verstoppertje", "", wens="maak het gezellig")))
+    assert "gezellig" in gezien[0] and "Verstoppertje" in gezien[0] and "wie de meeste" not in gezien[0]
+    asyncio.run(w.schrijf_aankondiging(FeitenAankondiging("LOS", "Verstoppertje", "")))
+    assert len(gezien) == 1  # alleen een titel: vaste tekst, geen AI
 
 
 def test_bossnamen_en_wikilink():

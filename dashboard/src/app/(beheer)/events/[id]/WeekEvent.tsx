@@ -8,45 +8,52 @@ import { Badge, Kaart, LegeStaat, PaginaKop, Plek, Tabel, type BadgeSoort } from
 import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
-import { STATUS_LABELS, eenheid, liveStandUit, prijzenUit } from "@/lib/domein/events";
+import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, prijzenUit, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 
 const STATUS_KLEUR: Record<string, BadgeSoort> = {
-  gepland: "info", actief: "goed", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
+  gepland: "info", actief: "goed", uitslag: "waarschuwing", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
 };
 
-/** Detail van een BOTW of SOTW: stand of uitslag, aanpassen zolang het loopt, en nog eens plannen. */
+/** Detail van een BOTW, SOTW of los event: stand of uitslag, aanpassen zolang het loopt, en nog eens plannen. */
 export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; standInterval: number }) {
   const { event: e, winnaars } = detail;
-  const open = e.status === "gepland" || e.status === "actief";
+  const nu = statusNu(e); // op basis van de tijden; e.status loopt achter
+  const open = ["gepland", "actief", "uitslag"].includes(nu);
+  const begonnen = nu === "actief" || nu === "uitslag";
   const prijzen = prijzenUit(e.prijzen);
   const opnieuw = `/events?${new URLSearchParams({ nieuw: "1", soort: e.type, metric: e.metric, titel: e.title })}`;
 
   return (
     <>
       <PaginaKop titel={e.title}
-        uitleg={`${e.type === "BOTW" ? "Boss of the Week" : "Skill of the Week"} · ${metricLabel(e.metric)} · ${toonTijd(e.starts_at, "kort")} t/m ${toonTijd(e.ends_at, "kort")}`}>
+        uitleg={`${SOORT_LABELS[e.type] ?? e.type}${e.metric ? ` · ${metricLabel(e.metric)}` : ""} · ${toonTijd(e.starts_at, "kort")} t/m ${toonTijd(e.ends_at, "kort")}`}>
         <div className="flex flex-wrap gap-2">
           <Link href="/events?tab=planning" className="knop-secundair">Alle events</Link>
           <Link href={opnieuw} className="knop-primair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
         </div>
       </PaginaKop>
       <div className="mb-6 flex flex-wrap gap-2">
-        <Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge>
+        <Badge soort={STATUS_KLEUR[nu]}>{STATUS_LABELS[nu] ?? e.status}</Badge>
         {e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : open && <Badge>nog niet aangekondigd</Badge>}
         {e.discord_event_id && <Badge>in de Discord-agenda</Badge>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {e.status === "afgelopen" ? (
+        {!e.metric ? (
+          <Kaart titel="Over dit event">
+            <p className="text-sm text-tekst-2">Er hoort geen boss of skill bij, dus er is geen stand en geen uitslag.</p>
+            {prijzen.length > 0 && <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>}
+          </Kaart>
+        ) : e.status === "afgelopen" ? (
           <Kaart titel="Uitslag">
             <Tabel koppen={["Plek", "RSN", "Score", "Prijs"]} leeg={!winnaars.length} leegTekst="De bot heeft (nog) geen uitslag opgeslagen.">
               {winnaars.map((w) => (
                 <tr key={w.rsn}>
                   <td><Plek positie={w.positie} /></td>
                   <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-goud-licht hover:underline">{w.rsn}</Link></td>
-                  <td>{formatteerGetal(w.gained)} {eenheid(e.type)}</td>
+                  <td>{formatteerGetal(w.gained)} {eenheid(e.type, e.metric)}</td>
                   <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
                 </tr>
               ))}
@@ -56,9 +63,9 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
             )}
           </Kaart>
         ) : (
-          <Kaart titel="Stand" uitleg={e.status === "actief" ? `In Discord elk ${standInterval} min bijgewerkt.` : "De stand begint bij de start."}>
-            {e.status === "actief" ? <LiveTop type={e.type} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
-              : <LegeStaat>{e.status === "gepland" ? `Begint ${toonTijd(e.starts_at, "kort")}.` : "Dit event loopt niet meer."}</LegeStaat>}
+          <Kaart titel="Stand" uitleg={nu === "uitslag" ? "Voorbij; de bot plaatst zo de uitslag." : nu === "actief" ? `In Discord elk ${standInterval} min bijgewerkt.` : "De stand begint bij de start."}>
+            {begonnen ? <LiveTop type={e.type} metric={e.metric} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
+              : <LegeStaat>{nu === "gepland" ? `Begint ${toonTijd(e.starts_at, "kort")}.` : "Dit event loopt niet meer."}</LegeStaat>}
             {prijzen.length > 0 && <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>}
           </Kaart>
         )}
@@ -105,7 +112,7 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
           </Kaart>
         ) : (
           <Kaart titel="Nog eens?">
-            <p className="text-sm text-tekst-2">Plan hetzelfde event opnieuw; titel, soort en {e.type === "BOTW" ? "boss" : "skill"} staan dan al ingevuld.</p>
+            <p className="text-sm text-tekst-2">Plan hetzelfde event opnieuw; de titel, de soort en de boss of skill staan dan al ingevuld.</p>
             <div className="mt-4"><Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link></div>
           </Kaart>
         )}

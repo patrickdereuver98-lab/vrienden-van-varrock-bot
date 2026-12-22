@@ -30,7 +30,6 @@ export type AandachtInvoer = {
   bingoId?: string | null; // de bingo met die screenshots (als het er één is), voor een directe link
   dropTeBeoordelen?: DropTeBeoordelen[]; // drop-screenshots met 🔎, per event
   rankupsAfvinken?: number; // rank-ups in Discord die nog in-game gegeven moeten worden
-  voorstellen?: number; // open SOTW/BOTW-voorstellen van de bot
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
 };
 
@@ -91,14 +90,6 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       titel: `${i.rankupsAfvinken} rank-up${i.rankupsAfvinken === 1 ? " wacht" : "s wachten"} op afvinken`,
       uitleg: "Geef de rank in-game en vink hem daarna af.",
       actie: { soort: "link", href: "/rankups", label: "Afvinken" },
-    });
-  }
-  if (i.voorstellen) {
-    taak({
-      id: "voorstellen", ernst: "info",
-      titel: i.voorstellen === 1 ? "Er staat een voorstel voor BOTW of SOTW klaar" : `Er staan ${i.voorstellen} voorstellen voor BOTW en SOTW klaar`,
-      uitleg: "Keur goed of pas aan, dan wordt het een gewoon event.",
-      actie: { soort: "link", href: "/events?tab=voorstellen", label: "Bekijken" },
     });
   }
   if (i.prijzenOpen) {

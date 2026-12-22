@@ -67,6 +67,7 @@ def test_winst_dm_voor_plek_1_en_prijswinnaars_een_per_lid():
     assert {d.lid.member_id: d.waarden["plek"] for d in dms} == {"m1": 1, "m3": 2}
     assert dms[0].waarden["score"] == "1.234 kc"
     assert winst_dms([winst(event_type="DROP", score=1)])[0].waarden["score"] == "1 item"
+    assert winst_dms([winst(event_type="LOS", metric="zulrah", score=5)])[0].waarden["score"] == "5 kc"
 
 
 def test_tekst_kiest_een_versie_en_laat_prijsregel_weg_zonder_prijs():
