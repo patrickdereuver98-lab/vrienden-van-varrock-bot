@@ -6,6 +6,7 @@ map `events/`), laat Gemini kijken, laat de engine beslissen en schrijft het res
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass, replace
@@ -30,6 +31,8 @@ from src.services.drop_event_engine import (
     regels_uit_json,
     stand,
 )
+from src.services.icoon_herkenning import IcoonLezing, lees_iconen
+from src.services.icoon_herkenning import lezing_json as iconen_json
 from src.services.osrs import normaliseer_rsn
 
 log = logging.getLogger(__name__)
@@ -97,9 +100,37 @@ class Uitkomst:
 
 
 class DropEventService:
-    def __init__(self, repo: Any, gemini: Any) -> None:
+    def __init__(self, repo: Any, gemini: Any, iconen: Any | None = None) -> None:
         self.repo = repo
         self.gemini = gemini
+        self.iconen = iconen    # WikiIconen; None = geen icoon-check
+        self._icoon_cache: dict[str, dict[str, bytes]] = {}  # event-ID → itemnaam → png
+
+    async def _wiki_iconen(self, event_id: str, items: tuple[str, ...]) -> dict[str, bytes]:
+        """Iconen van de items van een event, één keer per event opgehaald (wiki, via de itemcache)."""
+        if event_id in self._icoon_cache:
+            return self._icoon_cache[event_id]
+        bestanden = await self.repo.item_iconen(list(items)) if hasattr(self.repo, "item_iconen") else {}
+        per_plek = await self.iconen.iconen(dict(enumerate(items)), bestanden)
+        gevonden = {items[i]: data for i, data in per_plek.items()}
+        if len(gevonden) < len(items):
+            log.info("Icoon-check: %d van %d iconen gevonden", len(gevonden), len(items))
+        if gevonden:  # niets gevonden (wiki onbereikbaar) = volgende keer opnieuw proberen
+            self._icoon_cache[event_id] = gevonden
+        return gevonden
+
+    async def _icoon_lezing(self, event_id: str, regels: DropRegels, data: bytes) -> IcoonLezing | None:
+        """Wat de icoon-check in de kist ziet. Nooit een reden om een inzending te laten mislukken."""
+        if self.iconen is None or regels.icoon_modus == "uit" or not regels.items:
+            return None
+        try:
+            iconen = await self._wiki_iconen(event_id, regels.items)
+            if not iconen:
+                return None
+            return await asyncio.to_thread(lees_iconen, data, iconen)
+        except Exception as fout:
+            log.warning("Icoon-check mislukt: %s", type(fout).__name__)
+            return None
 
     async def verwerk(self, event: dict[str, Any], *, data: bytes, mime: str, discord_id: str, naam: str,
                       channel_id: str, message_id: str, geplaatst_op: datetime,
@@ -122,6 +153,7 @@ class DropEventService:
             antwoord = await self.gemini.lees_afbeelding("drop_event", data, mime, drop_prompt(regels.items),
                                                          max_tokens=600, event_type="DROP")
             lezing = lees_drop_antwoord(antwoord)
+            iconen = await self._icoon_lezing(event_id, regels, data)
             ctx = Context(
                 start=_tijd(event["starts_at"]), eind=_tijd(event["ends_at"]), geplaatst_op=geplaatst_op,
                 wachtwoord=str(event.get("wachtwoord") or ""),
@@ -130,7 +162,7 @@ class DropEventService:
                 eerder=await self._eerder(event_id, inzending_id, discord_id, member_id),
                 event_tijdzone=tijdzone,
             )
-            besluit = beslis(lezing, regels, ctx)
+            besluit = beslis(lezing, regels, ctx, iconen)
             if besluit.status != AFGEKEURD and await self.repo.hash_bij_ander_event(rij["hash"], event_id):
                 c = Controle("hergebruik", TWIJFEL, "Deze screenshot is al bij een eerder event ingeleverd.")
                 besluit = replace(besluit, status=TWIJFEL, controles=(*besluit.controles, c), reden=c.tekst)
@@ -139,7 +171,8 @@ class DropEventService:
                 "items": items_json(besluit.items),
                 "screenshot_tijd": besluit.screenshot_tijd.isoformat() if besluit.screenshot_tijd else None,
                 "bestand": pad if opgeslagen else None,
-                "ai": lezing_json(lezing) if lezing else None,
+                "ai": ({**lezing_json(lezing), **({"iconen": iconen_json(iconen)} if iconen else {})}
+                       if lezing else None),
                 "controles": [{"naam": c.naam, "uitkomst": c.uitkomst, "tekst": c.tekst} for c in besluit.controles],
             }
             if besluit.status != TWIJFEL:
