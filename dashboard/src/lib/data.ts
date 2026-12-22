@@ -682,3 +682,21 @@ export async function menuTellers(admin: boolean): Promise<Record<Teller, number
   ]);
   return { gebruikers, bingo, rankups, drops, prijzen };
 }
+
+/** Het laatste nakijkbesluit van deze persoon (afgelopen 10 minuten), om een misklik te herzien. */
+export async function laatsteBesluit(door: string): Promise<{ naam: string; goed: boolean; href: string } | null> {
+  const sinds = new Date(Date.now() - 10 * 60_000).toISOString();
+  const [bingo, drop] = await Promise.all([
+    db().from("bingo_inzendingen").select("id,bingo_id,naam,status,beoordeeld_op").eq("beoordeeld_door", door)
+      .eq("bron", "discord").gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
+    db().from("event_inzendingen").select("id,event_id,rsn,naam,status,beoordeeld_op").eq("beoordeeld_door", door)
+      .gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
+  ]);
+  type Rij = { id: string; bingo_id?: string; event_id?: string; naam?: string | null; rsn?: string | null; status: string; beoordeeld_op: string };
+  const rij = [...check<Rij[]>(bingo), ...check<Rij[]>(drop)].sort((a, b) => b.beoordeeld_op.localeCompare(a.beoordeeld_op))[0];
+  if (!rij) return null;
+  return {
+    naam: rij.rsn ?? rij.naam ?? "onbekend", goed: rij.status === "goedgekeurd",
+    href: rij.bingo_id ? `/bingo/${rij.bingo_id}?tab=inzendingen&herzie=${rij.id}` : `/events/${rij.event_id}?herzie=${rij.id}`,
+  };
+}

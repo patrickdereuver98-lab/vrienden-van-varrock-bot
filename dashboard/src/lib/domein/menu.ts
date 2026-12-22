@@ -38,10 +38,10 @@ export const LEADERBOARD_TABS = ["leaderboard", "hall", "geschiedenis"];
 export const SECTIES: Sectie[] = [
   { sleutel: "overzicht", label: "Overzicht", href: "/", paden: [], items: [] },
   {
-    sleutel: "events", label: "Events", href: "/events", paden: ["/events", "/bingo", "/winnaars"],
+    sleutel: "events", label: "Events", href: "/events", paden: ["/events", "/nakijken", "/bingo", "/winnaars"],
     items: [
       { href: "/events", label: "Alle events", teller: ["drops", "bingo"],
-        actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/bingo") },
+        actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/bingo") || onder(p, "/nakijken") },
       { href: "/winnaars?tab=prijzen", label: "Prijzen", teller: "prijzen",
         actief: (p, t) => p === "/winnaars" && (!t || t === "prijzen") },
       { href: "/winnaars?tab=leaderboard", label: "Leaderboard",

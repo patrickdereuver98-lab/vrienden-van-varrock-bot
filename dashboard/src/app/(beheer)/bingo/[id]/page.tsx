@@ -8,7 +8,8 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
-import { bingoActie } from "@/lib/acties-bingo";
+import { BingoVelden } from "@/components/nakijken/BingoVelden";
+import { beoordeel, bingoActie } from "@/lib/acties-bingo";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { heeftKanalen, itemsVan, ranglijst, tegelStanden, voortgangTekst } from "@/lib/domein/bingo";
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: "PvM-bingo" };
 const MEDAILLE: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
 export default async function BingoDetail({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string; tab?: string; q?: string; status?: string; inzteam?: string; stap?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ team?: string; tab?: string; q?: string; status?: string; inzteam?: string; stap?: string; herzie?: string }>;
 }) {
   await vereisBeheerder();
   const [{ id }, zoekParams] = await Promise.all([params, searchParams]);
@@ -157,7 +158,27 @@ export default async function BingoDetail({ params, searchParams }: {
           && eenVan(z.filters.status, i.status) && (!zoekParams.inzteam || i.team_id === zoekParams.inzteam));
         const waarden = Object.fromEntries(Object.entries({ tab: "inzendingen", q: zoekParams.q, status: zoekParams.status, inzteam: zoekParams.inzteam })
           .filter(([, v]) => v)) as Record<string, string>;
+        // Na de eindstand telt een besluit niet meer.
+        const herzien = bingo.status === "actief" ? inzendingen.find((i) => i.id === zoekParams.herzie && i.status !== "nieuw") : undefined;
         return (
+      <>
+      {herzien && (
+        <Kaart titel={`Besluit herzien: ${herzien.naam ?? "onbekend"}`} className="mb-6 max-w-2xl"
+          uitleg="De bot antwoordt opnieuw in Discord.">
+          {screenshots[herzien.id] && (
+            // eslint-disable-next-line @next/next/no-img-element -- tijdelijke Supabase-link
+            <img src={screenshots[herzien.id]} alt="Screenshot van de inzending" className="mb-4 max-h-80 w-full rounded-lg bg-black/40 object-contain" />
+          )}
+          <ActieFormulier key={herzien.id} actie={beoordeel} className="space-y-3">
+            <BingoVelden inz={herzien} vakjes={vakjes} teams={teams} />
+            <div className="flex flex-wrap gap-2">
+              <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
+              <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>
+              <Link href={`/bingo/${bingo.id}?${new URLSearchParams(waarden)}`} scroll={false} className="knop-ghost">Sluiten</Link>
+            </div>
+          </ActieFormulier>
+        </Kaart>
+      )}
       <Kaart titel="Inzendingen" uitleg={gefilterd.length > 200 ? "Je ziet de nieuwste 200; zoek of filter om verder te kijken." : undefined}>
         <Zoekbalk placeholder="Zoek op naam, item of vakje" waarden={waarden} aantal={gefilterd.length} totaal={inzendingen.length}
           eenheid="screenshots" filters={[
@@ -177,7 +198,10 @@ export default async function BingoDetail({ params, searchParams }: {
                 {i.item && <div className="text-hulp text-tekst-3">{i.aantal > 1 ? `${i.aantal}x ` : ""}{i.item}</div>}</td>
               <td><InzendingStatusBadge status={i.status} /></td>
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
-              <td className="text-right">
+              <td className="whitespace-nowrap text-right">
+                {bingo.status === "actief" && i.status !== "nieuw" && i.bron !== "handmatig" && (
+                  <Link href={`/bingo/${bingo.id}?${new URLSearchParams({ ...waarden, herzie: i.id })}`} className="mr-3 text-sm font-semibold text-merk hover:underline">Herzien</Link>
+                )}
                 {screenshots[i.id] ? (
                   <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                     Screenshot <ExternalLink aria-hidden className="size-3.5" />
@@ -188,6 +212,7 @@ export default async function BingoDetail({ params, searchParams }: {
           ))}
         </Tabel>
       </Kaart>
+      </>
         );
       })()}
 

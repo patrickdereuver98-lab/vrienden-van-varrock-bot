@@ -103,8 +103,34 @@ function nieuweUitgangswaarden(form: HTMLFormElement): (() => void)[] {
   });
 }
 
+/**
+ * Weggaan met niet-opgeslagen wijzigingen: de browser vraagt het bij sluiten/verversen,
+ * en bij een klik op een link binnen het dashboard vragen we het zelf.
+ */
+export function useWegWaarschuwing(actief: boolean) {
+  useEffect(() => {
+    if (!actief) return;
+    const bijSluiten = (e: BeforeUnloadEvent) => e.preventDefault();
+    const bijKlik = (e: MouseEvent) => {
+      const link = (e.target as HTMLElement).closest("a[href]");
+      // Ook een link binnen een formulier (in de uitleg) gaat weg van de pagina.
+      if (!link || link.getAttribute("target") === "_blank") return;
+      if (!window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch weggaan?")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", bijSluiten);
+    document.addEventListener("click", bijKlik, true);
+    return () => {
+      window.removeEventListener("beforeunload", bijSluiten);
+      document.removeEventListener("click", bijKlik, true);
+    };
+  }, [actief]);
+}
+
 /** Formulier dat een server action aanroept en het resultaat eronder toont. */
-export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false, balk = false }: {
+export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false, balk = false, id }: {
   actie: Actie; children: ReactNode; className?: string;
   /** Alleen fouten tonen (bv. bij kleine knoppen in een raster). */
   stil?: boolean;
@@ -112,6 +138,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   bewaak?: boolean;
   /** Eén bewaarbalk onderaan zodra er iets gewijzigd is; het formulier heeft dan zelf geen knop. */
   balk?: boolean;
+  /** Voor velden buiten het formulier (`form={id}`). */
+  id?: string;
 }) {
   const [resultaat, verstuur, bezig] = useActionState(actie, null);
   const formulier = useRef<HTMLFormElement>(null);
@@ -134,27 +162,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     setAantal(telWijzigingen(form));
   }, [balk, resultaat]);
 
-  // Weggaan met niet-opgeslagen wijzigingen: de browser vraagt het bij sluiten/verversen,
-  // en bij een klik op een link binnen het dashboard vragen we het zelf.
-  useEffect(() => {
-    if (!bewaakt || !gewijzigd) return;
-    const bijSluiten = (e: BeforeUnloadEvent) => e.preventDefault();
-    const bijKlik = (e: MouseEvent) => {
-      const link = (e.target as HTMLElement).closest("a[href]");
-      // Ook een link binnen het formulier (in de uitleg) gaat weg van de pagina.
-      if (!link || link.getAttribute("target") === "_blank") return;
-      if (!window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch weggaan?")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", bijSluiten);
-    document.addEventListener("click", bijKlik, true);
-    return () => {
-      window.removeEventListener("beforeunload", bijSluiten);
-      document.removeEventListener("click", bijKlik, true);
-    };
-  }, [bewaakt, gewijzigd]);
+  useWegWaarschuwing(bewaakt && gewijzigd);
 
   // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
   useEffect(() => {
@@ -208,7 +216,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   }
 
   return (
-    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
+    <form ref={formulier} id={id} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
       data-gewijzigd={bewaakt && gewijzigd ? "" : undefined}>
       {children}
       {bewaak && !balk && gewijzigd && !bezig && (

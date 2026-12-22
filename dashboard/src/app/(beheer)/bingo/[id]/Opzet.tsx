@@ -64,7 +64,7 @@ function StapKaart({ detail: { bingo, vakjes } }: { detail: Detail }) {
   return (
     <Kaart titel="Naam en grid" className="max-w-2xl"
       uitleg={concept ? "Hoe heet de bingo en hoe groot wordt de kaart?" : "De grootte staat vast zodra de bingo is gestart."}>
-      <ActieFormulier actie={slaBingoOp} className="space-y-5">
+      <ActieFormulier actie={slaBingoOp} className="space-y-5" bewaak>
         <input type="hidden" name="id" value={bingo.id} />
         <div><label className="label" htmlFor="b-titel">Titel</label>
           <input id="b-titel" name="titel" defaultValue={bingo.titel} maxLength={80} required className="veld" /></div>
@@ -109,7 +109,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
               bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
           )}
-          <ActieFormulier actie={slaVakjesOp} className="space-y-3">
+          <ActieFormulier actie={slaVakjesOp} className="space-y-3" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
             <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, nodig))} defaultValue={vakjesAlsTekst(vakjes)}
               aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
@@ -200,7 +200,7 @@ async function StapKanalen({ detail: { bingo, teams } }: { detail: Detail }) {
     <div className="grid gap-6 xl:grid-cols-2">
       <Kaart titel="Eigen kanalen per team" className="xl:self-start"
         uitleg="Per team een informatiekanaal met de kaart, een inleverkanaal, een teamchat en een voicekanaal. Alleen de teamleden en staff zien ze.">
-        <ActieFormulier actie={slaKanaalKeuzeOp} className="space-y-4">
+        <ActieFormulier actie={slaKanaalKeuzeOp} className="space-y-4" bewaak>
           <input type="hidden" name="id" value={bingo.id} />
           <Schakelaar naam="team_kanalen" label="Teamkanalen maken" aan={bingo.team_kanalen}
             uitleg="De bot maakt ze bij de start. Uit: alles gaat via #bingo." />
@@ -302,7 +302,7 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
       )}
       <div className="flex flex-col gap-6">
         <Kaart titel="Screenshots herkennen" uitleg="Een item dat niet op de kaart staat, keurt de bot altijd zelf af.">
-          <ActieFormulier actie={slaHerkenningOp} className="space-y-4">
+          <ActieFormulier actie={slaHerkenningOp} className="space-y-4" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
             <Schakelaar naam="automatisch" label="AI mag zelf afvinken" aan={bingo.automatisch}
               uitleg="Uit: staff keurt elke herkende drop goed bij Nakijken." />

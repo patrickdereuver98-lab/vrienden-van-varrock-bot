@@ -1,4 +1,3 @@
-import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -66,7 +65,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
     const concept = openConcept(concepten, e.id)?.status === "klaar";
     regels.push({
       sleutel: e.id, soort: e.type, titel: e.title, href: concept ? `/events/${e.id}?tab=berichten` : `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
-      groep: open || concept ? "wacht" : klaar ? "klaar" : "loopt",
+      groep: open || concept || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
       wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}`
         : klaar ? `${toonTijd(e.starts_at, "datum")} t/m ${toonTijd(e.ends_at, "datum")}` : `tot ${toonTijd(e.ends_at, "kort")}`,
       stand: open ? nakijkTekst(open)
@@ -78,7 +77,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
           : status === "uitslag" ? "wacht op de uitslag"
             : status === "gepland" ? (e.announce_message_id ? "aangekondigd" : "nog niet aangekondigd")
               : eerste && e.type !== "DROP" ? `${eerste.rsn} eerste met ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type, e.metric)}` : "loopt",
-      knop: open ? "Nakijken" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
+      knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
       volgorde: Date.parse(klaar ? e.ends_at : status === "gepland" ? e.starts_at : e.ends_at),
     });
   }
@@ -140,9 +139,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd.">
-        <Link href="/events/nieuw" className="knop-primair"><Plus aria-hidden className="size-4" /> Nieuw event</Link>
-      </PaginaKop>
+      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd." />
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">
           Eventmeldingen staan uit bij <Link href="/events/instellingen" className="underline">Eventinstellingen</Link>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
@@ -173,14 +170,14 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             : undefined}>
           <ul className="divide-y divide-paneel-rand">
             {g.lijst.map((r, i) => (
-              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.href} wanneer={r.wanneer} stand={r.stand}
+              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.knop === "Uitkeren" ? "/winnaars?tab=prijzen" : r.href} wanneer={r.wanneer} stand={r.stand}
                 knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0} />
             ))}
           </ul>
         </Kaart>
       )) : (
         <div className="mt-6">
-          <LegeStaat>{p.q || soort ? "Geen events gevonden. Pas je zoekopdracht aan." : <>Er zijn nog geen events. Maak er een met <strong className="text-tekst">Nieuw event</strong>.</>}</LegeStaat>
+          <LegeStaat>{p.q || soort ? "Geen events gevonden. Pas je zoekopdracht aan." : <>Er zijn nog geen events. Maak er een met <Link href="/events/nieuw" className="font-semibold underline">Nieuw event</Link>.</>}</LegeStaat>
         </div>
       )}
 

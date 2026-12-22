@@ -6,7 +6,8 @@ import { KoppelNurse, MainsLijst } from "@/components/NurseKoppeling";
 import { RankupVinklijst } from "@/components/RankupVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Tabel } from "@/components/ui";
-import { rankKloptZo, rankVerlaagd } from "@/lib/acties-rankups";
+import { SelecteerAlles } from "@/components/SelecteerAlles";
+import { rankKloptZo, rankVerlaagd, teHogeRanks } from "@/lib/acties-rankups";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { mogelijkeMains, nurseRijen } from "@/lib/domein/nurses";
@@ -28,7 +29,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
   await vereisBeheerder();
   const p = await searchParams;
   // Een zoekopdracht of filter hoort bij "Komend", ook zonder ?weergave (oude links).
-  const weergave = p.weergave === "gedaan" ? "gedaan" : p.weergave === "komend" || p.q || p.termijn || p.rank ? "komend" : "doen";
+  const weergave = p.weergave === "gedaan" || p.weergave === "te-hoog" || p.weergave === "nurses" ? p.weergave
+    : p.weergave === "komend" || p.q || p.termijn || p.rank ? "komend" : "doen";
   const waarden = Object.fromEntries(Object.entries({ ...p, weergave }).filter(([, v]) => v)) as Record<string, string>;
   const termijn = Number(p.termijn ?? 30) || 30;
   const [meldingen, leden, tiers, mains] = await Promise.all([
@@ -56,9 +58,10 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
     .sort((a, b) => b.tekort - a.tekort);
   const zonderMain = mains ? nurseRijen(leden, mains).filter((r) => !r.main) : [];
   const datums = Object.fromEntries(meldingen.open.map((m) => [m.id, geleden(m.geplaatst)]));
-  const teDoen = meldingen.open.length + teHoog.length + zonderMain.length;
   const WEERGAVEN = [
-    ["doen", `Te doen ${teDoen}`, "/rankups"],
+    ["doen", `Rank-up geven ${meldingen.open.length}`, "/rankups"],
+    ["te-hoog", `Te hoog ${teHoog.length}`, "/rankups?weergave=te-hoog"],
+    ["nurses", `Nurse zonder main ${zonderMain.length}`, "/rankups?weergave=nurses"],
     ["komend", `Komend ${alleKomend.filter((r) => r.over <= 30).length}`, "/rankups?weergave=komend"],
     ["gedaan", "Gedaan", "/rankups?weergave=gedaan"],
   ] as const;
@@ -82,15 +85,37 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
               ? <RankupVinklijst meldingen={meldingen.open} datums={datums} />
               : <LegeStaat>Alles is bijgewerkt. Nieuwe rank-ups verschijnen hier vanzelf.</LegeStaat>}
           </Kaart>
+        </div>
+      )}
 
-          <Kaart id="te-hoog" titel={`Rank te hoog (${teHoog.length})`} lijst
+      {weergave === "te-hoog" && (
+          <Kaart titel={`Rank te hoog (${teHoog.length})`} lijst
             uitleg="Te weinig dagen voor de rank. De bot verlaagt nooit zelf: verlaag in-game en klik Verlaagd, of zet de rank vast als het bewust zo is.">
+            {teHoog.length > 1 && (
+              <ActieFormulier id="te-hoog-bulk" actie={teHogeRanks} className="flex flex-wrap items-center gap-2 border-b border-paneel-rand px-5 py-3">
+                <SelecteerAlles naam="lid" />
+                <span className="ml-auto flex flex-wrap gap-2">
+                  <Knop klein naam="besluit" waarde="vast" variant="ghost" bevestig={{
+                    vraag: "Aangevinkte ranks vastzetten?", uitleg: "Deze leden krijgen ook geen nieuwe rank-ups meer, tot je de rank losmaakt op de ledenkaart.",
+                    ja: "Vastzetten", nee: "Niet doen",
+                  }}>Klopt zo</Knop>
+                  <Knop klein naam="besluit" waarde="verlaagd" variant="secundair" bevestig={{
+                    vraag: "Aangevinkte ranks verlaagd?", uitleg: "Doe dit als je ze in-game hebt verlaagd. Elk lid krijgt de rank die bij de dagen hoort; de bot zet de Discord-rollen om.",
+                    ja: "Verlaagd", nee: "Niet doen",
+                  }}>Verlaagd</Knop>
+                </span>
+              </ActieFormulier>
+            )}
             {teHoog.length ? (
               <ul className="divide-y divide-paneel-rand">
                 {teHoog.map((r) => {
                   const naam = r.lid.rsn ?? r.lid.discord_name ?? "—";
                   return (
                     <li key={r.lid.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-sm">
+                      {teHoog.length > 1 && (
+                        <input type="checkbox" form="te-hoog-bulk" name="lid" value={`${r.lid.id}|${r.lid.current_rank ?? ""}`}
+                          aria-label={`${naam} aanvinken`} className="size-4 accent-schild" />
+                      )}
                       <Link href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</Link>
                       <span className="w-56">{r.lid.current_rank} <span aria-hidden>↓</span><span className="sr-only">hoort</span> <strong>{r.hoort ?? "geen rank"}</strong></span>
                       <span className="min-w-0 flex-1 text-tekst-3">
@@ -123,8 +148,9 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
               </ul>
             ) : <p className="px-5 py-4 text-sm text-tekst-3">Niemand heeft een rank die te hoog is.</p>}
           </Kaart>
+      )}
 
-          {mains && (
+      {weergave === "nurses" && mains && (
             <Kaart titel={`Nurse zonder main (${zonderMain.length})`} lijst uitleg="Een nurse is een alt. Van wie is dit account?">
               <MainsLijst namen={mogelijkeMains(leden, mains).map((l) => l.rsn!)} />
               {zonderMain.length ? (
@@ -138,8 +164,6 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                 </ul>
               ) : <p className="px-5 py-4 text-sm text-tekst-3">Alle nurses hebben een main.</p>}
             </Kaart>
-          )}
-        </div>
       )}
 
       {weergave === "gedaan" && (

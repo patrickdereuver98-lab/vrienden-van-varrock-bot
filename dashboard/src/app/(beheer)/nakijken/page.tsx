@@ -18,9 +18,9 @@ import { geleden, toonTijd } from "@/lib/domein/tijd";
 export const metadata: Metadata = { title: "Nakijken" };
 
 export default async function NakijkenPagina({ searchParams }: { searchParams: Promise<{ van?: string; id?: string }> }) {
-  await vereisBeheerder();
+  const door = await vereisBeheerder();
   const p = await searchParams;
-  const alles = await data.nakijkRij();
+  const [alles, vorige] = await Promise.all([data.nakijkRij(), data.laatsteBesluit(door).catch(() => null)]);
   const bronnen = [...new Map(alles.map((i) => [i.vanId, i.vanTitel]))];
   // Is een event klaar, dan blijf je daar; niet ongemerkt door naar een ander.
   const van = p.van;
@@ -38,6 +38,13 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
           { href: "/nakijken", label: "Alles", actief: !van, teller: alles.length },
           ...bronnen.map(([id, titel]) => ({ href: href({ van: id }), label: titel, actief: van === id, teller: alles.filter((i) => i.vanId === id).length })),
         ] : undefined} />
+
+      {vorige && (
+        <p className="mb-4 text-sm text-tekst-2">
+          Laatst {vorige.goed ? "goedgekeurd" : "afgekeurd"}: <strong>{vorige.naam}</strong>.{" "}
+          <Link href={vorige.href} className="font-semibold text-merk underline">Verkeerd geklikt? Herzien</Link>
+        </p>
+      )}
 
       {!open ? (
         <LegeStaat>

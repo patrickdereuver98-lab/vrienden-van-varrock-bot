@@ -67,3 +67,23 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
     return ok("Verlaagd. De bot zet de Discord-rol binnen een minuut om.");
   });
 }
+
+/** Meerdere te hoge ranks tegelijk: vastzetten of als verlaagd vastleggen. Elke keuze is "lid_id|rank". */
+export async function teHogeRanks(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const vast = tekst(fd, "besluit") === "vast";
+  const keuzes = [...new Set(fd.getAll("lid").map(String))].map((k) => k.split("|")).filter((d) => d.length === 2).slice(0, 100);
+  if (!keuzes.length) return fout("Vink eerst minstens één lid aan.");
+  let gelukt = 0;
+  const mislukt: string[] = [];
+  for (const [id, rank] of keuzes) {
+    const een = new FormData();
+    een.set("id", id);
+    een.set("rank", rank);
+    // Dezelfde controles en hetzelfde logboek als per lid.
+    const res = await (vast ? rankKloptZo : rankVerlaagd)(null, een);
+    if (res?.ok) gelukt++;
+    else if (res) mislukt.push(res.bericht);
+  }
+  const klaar = `${gelukt} ${gelukt === 1 ? "lid" : "leden"} ${vast ? "vastgezet" : "verlaagd"}.`;
+  return mislukt.length ? fout(`${klaar} ${mislukt.length} niet gelukt: ${mislukt[0]}`) : ok(klaar);
+}
