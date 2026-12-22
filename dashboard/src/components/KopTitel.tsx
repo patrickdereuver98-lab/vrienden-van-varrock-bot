@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { tabTeller } from "@/lib/domein/menu";
 import { useMenu } from "@/components/MenuContext";
+import { SoortIcoon } from "@/components/SoortIcoon";
 import { Teller } from "@/components/Teller";
 
 /** Titel in de paginakop: het onderdeel met zijn tabbladen, of (met `terug`) de eigen titel van één ding. */
-export function KopTitel({ titel, terug, feiten }: {
-  titel: string; terug?: { href: string; label: string }; feiten?: string;
+export function KopTitel({ titel, terug, feiten, soort }: {
+  titel: string; terug?: { href: string; label: string }; feiten?: string; soort?: string;
 }) {
   const { huidig, pad, tellers } = useMenu();
   const tab = useSearchParams().get("tab");
@@ -31,7 +33,10 @@ export function KopTitel({ titel, terug, feiten }: {
             <ArrowLeft aria-hidden className="size-4" /> {terug.label}
           </Link>
         )}
-        <h1 className="breed text-2xl leading-8 md:text-[2rem] md:leading-9">{titel}</h1>
+        <div className="flex items-center gap-3">
+          {soort && <SoortIcoon soort={soort} />}
+          <h1 className="breed text-2xl leading-8 md:text-[2rem] md:leading-9">{titel}</h1>
+        </div>
         {feiten && <p className="mt-1.5 text-sm text-kop-tekst">{feiten}</p>}
       </div>
     );
@@ -51,7 +56,7 @@ export function KopTitel({ titel, terug, feiten }: {
                   className={`flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[0.5625rem] px-3 text-[0.9375rem] font-medium transition md:min-h-9 md:px-3.5 ${
                     actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
                   {i.label}
-                  <Teller aantal={i.teller ? tellers[i.teller] ?? 0 : 0} />
+                  <Teller aantal={tabTeller(i, tellers)} />
                 </Link>
               </li>
             );

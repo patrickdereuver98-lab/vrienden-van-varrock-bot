@@ -19,26 +19,30 @@ export const DUUR_DROP: DuurKeuze[] = [
  * Start en einde. Het einde schuift mee als je de start verzet (de duur blijft gelijk),
  * en met de knoppen kies je in één klik hoe lang het event duurt.
  */
-export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel = "" }: {
+export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel = "", onWissel }: {
   start: string; eind: string; duren?: DuurKeuze[]; idVoorvoegsel?: string;
+  /** Voor een voorvertoning of hint die meeloopt. */
+  onWissel?: (start: string, eind: string) => void;
 }) {
   const [van, setVan] = useState(start);
   const [tot, setTot] = useState(eind);
   const duur = minutenTussenVelden(van, tot);
-  const zetStart = (w: string) => {
-    setVan(w);
-    if (duur != null && duur > 0) setTot(veldPlusMinuten(w, duur) ?? tot);
+  const zet = (s: string, e: string) => {
+    setVan(s);
+    setTot(e);
+    onWissel?.(s, e);
   };
+  const zetStart = (w: string) => zet(w, duur != null && duur > 0 ? veldPlusMinuten(w, duur) ?? tot : tot);
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3">
         <DatumTijdVeld id={`${idVoorvoegsel}start`} name="start" label="Start (NL-tijd)" required value={van} onChange={zetStart} />
-        <DatumTijdVeld id={`${idVoorvoegsel}eind`} name="eind" label="Einde (NL-tijd)" required value={tot} onChange={setTot} />
+        <DatumTijdVeld id={`${idVoorvoegsel}eind`} name="eind" label="Einde (NL-tijd)" required value={tot} onChange={(w) => zet(van, w)} />
       </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Duur">
         <span className="text-hulp text-tekst-3">Duur:</span>
         {duren.map((d) => (
-          <button key={d.label} type="button" onClick={() => setTot(veldPlusMinuten(van, d.minuten) ?? tot)}
+          <button key={d.label} type="button" onClick={() => zet(van, veldPlusMinuten(van, d.minuten) ?? tot)}
             aria-pressed={duur === d.minuten}
             className={`rounded-full border px-3 py-1 text-hulp ${duur === d.minuten ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
             {d.label}

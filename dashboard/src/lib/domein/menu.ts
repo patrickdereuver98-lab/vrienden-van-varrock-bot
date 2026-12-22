@@ -8,7 +8,7 @@
 export type Teller = "drops" | "bingo" | "prijzen" | "rankups" | "gebruikers";
 
 export type SubItem = {
-  href: string; label: string; teller?: Teller;
+  href: string; label: string; teller?: Teller | Teller[];
   alleenAdmin?: boolean; alleenEigenaar?: boolean;
   /** Is dit tabblad actief voor pad + ?tab=…? */
   actief: (pad: string, tab: string | null) => boolean;
@@ -40,12 +40,8 @@ export const SECTIES: Sectie[] = [
   {
     sleutel: "events", label: "Events", href: "/events", paden: ["/events", "/bingo", "/winnaars"],
     items: [
-      { href: "/events", label: "Lopend", teller: "drops",
-        actief: (p, t) => p === "/events" && t !== "planning" },
-      { href: "/events?tab=planning", label: "Alle events",
-        actief: (p, t) => (p === "/events" && t === "planning") || isEventDetail(p) },
-      { href: "/bingo", label: "Bingo", teller: "bingo", actief: precies("/bingo") },
-      { href: "/events/stemmen", label: "Stemmen", actief: precies("/events/stemmen") },
+      { href: "/events", label: "Alle events", teller: ["drops", "bingo"],
+        actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/bingo") },
       { href: "/winnaars?tab=prijzen", label: "Prijzen", teller: "prijzen",
         actief: (p, t) => p === "/winnaars" && (!t || t === "prijzen") },
       { href: "/winnaars?tab=leaderboard", label: "Leaderboard",
@@ -99,6 +95,11 @@ export function actieveSectie(secties: Sectie[], pad: string): Sectie {
 }
 
 /** Opgeteld aantal open dingen in een onderdeel, voor het bolletje in de hoofdbalk. */
+/** Teller van één tabblad; een tabblad kan meerdere soorten werk optellen. */
+export function tabTeller(item: SubItem, tellers: Partial<Record<Teller, number>>): number {
+  return [item.teller ?? []].flat().reduce((som, t) => som + (tellers[t] ?? 0), 0);
+}
+
 export function sectieTeller(sectie: Sectie, tellers: Partial<Record<Teller, number>>): number {
-  return sectie.items.reduce((som, i) => som + (i.teller ? tellers[i.teller] ?? 0 : 0), 0);
+  return sectie.items.reduce((som, i) => som + tabTeller(i, tellers), 0);
 }

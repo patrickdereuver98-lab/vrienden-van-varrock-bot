@@ -10,14 +10,16 @@ import type { AiConcept } from "@/lib/domein/ai";
  * Extra eventbericht met AI: eerst een concept dat staff kan aanpassen, pas daarna naar #events.
  * Een aangepaste tekst wordt (als het vinkje aan staat) een voorbeeld waar de AI van leert.
  */
-export function AiBericht({ eventId, concept, hangt, serverEmojis }: {
+export function AiBericht({ eventId, concept, hangt, serverEmojis, open = false }: {
   eventId: string; serverEmojis: string[]; concept: AiConcept | null;
   /** Het concept staat al minstens 5 minuten op schrijven/plaatsen: laat staff het weggooien. */
   hangt: boolean;
+  /** Meteen uitgeklapt, als dit het enige op het scherm is. */
+  open?: boolean;
 }) {
   const bezig = concept?.status === "schrijven" || concept?.status === "plaatsen";
   return (
-    <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4" open={!!concept}>
+    <details className="pt-1" open={open || !!concept}>
       <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-tekst">
         <Sparkles aria-hidden className="size-4" /> Extra bericht met AI…
       </summary>
