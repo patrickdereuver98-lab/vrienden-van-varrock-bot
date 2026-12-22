@@ -20,6 +20,9 @@ from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
 
+# Wat een DM van een lid nodig heeft (zie dm_service).
+_DM_LID = "discord_id,discord_name,status,current_rank,member_accounts(rsn,is_primary)"
+
 
 def _nu_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -231,6 +234,50 @@ class Repository:
     async def geef_claim_vrij(self, dedupe_key: str) -> None:
         """Bij een mislukte post: claim weghalen zodat een volgende run het opnieuw probeert."""
         await self.db.table("announcements_log").delete().eq("dedupe_key", dedupe_key).execute()
+
+    # ------------------------------------------------------------------ persoonlijke DM's
+    async def bestaande_sleutels(self, sleutels: list[str]) -> set[str]:
+        """Welke van deze dedupe-sleutels staan al in het meldingen-log?"""
+        uit: set[str] = set()
+        for i in range(0, len(sleutels), 100):
+            res = await (self.db.table("announcements_log").select("dedupe_key")
+                         .in_("dedupe_key", sleutels[i:i + 100]).execute())
+            uit.update(r["dedupe_key"] for r in res.data)
+        return uit
+
+    async def afgevinkte_rankups(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Rank-ups die staff sinds `sinds` als in-game gegeven heeft afgevinkt."""
+        res = await (self.db.table("announcements_log")
+                     .select(f"id,dedupe_key,payload,member_id,created_at,afgevinkt_op,members({_DM_LID})")
+                     .eq("kind", "rank_up").gt("afgevinkt_op", sinds.isoformat())
+                     .order("afgevinkt_op").limit(500).execute())
+        return res.data
+
+    async def staff_rankwijzigingen(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Ranks die staff zelf zette (dashboard of /zetrank)."""
+        res = await (self.db.table("rank_history")
+                     .select(f"id,member_id,from_rank,to_rank,changed_at,members({_DM_LID})")
+                     .like("source", "staff:%").gt("changed_at", sinds.isoformat())
+                     .order("changed_at").limit(500).execute())
+        return res.data
+
+    async def winnaars_sinds(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Winnaars van events waarvan de uitslag in Discord staat (status 'afgelopen')."""
+        res = await (self.db.table("event_winners")
+                     .select("event_id,positie,rsn,rsn_normalized,gained,prijs,created_at,"
+                             "events!inner(type,title,metric,status)")
+                     .eq("events.status", "afgelopen").gt("created_at", sinds.isoformat())
+                     .order("created_at").limit(1000).execute())
+        return res.data
+
+    async def leden_op_rsns(self, rsns: list[str]) -> dict[str, dict[str, Any]]:
+        """rsn_normalized → lid (met accounts)."""
+        uit: dict[str, dict[str, Any]] = {}
+        for i in range(0, len(rsns), 100):
+            res = await (self.db.table("member_accounts").select(f"rsn_normalized,members(id,{_DM_LID})")
+                         .in_("rsn_normalized", rsns[i:i + 100]).execute())
+            uit.update({r["rsn_normalized"]: r["members"] for r in res.data if r.get("members")})
+        return uit
 
     # ------------------------------------------------------------------ events
     async def maak_event(self, velden: dict[str, Any]) -> dict[str, Any]:
