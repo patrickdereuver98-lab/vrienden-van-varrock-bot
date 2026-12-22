@@ -910,6 +910,12 @@ create unique index if not exists ai_concepten_lopend_uq on public.ai_concepten 
   where status in ('schrijven', 'klaar', 'plaatsen');
 alter table public.ai_concepten enable row level security;
 
+-- Losse berichten en polls die Gemini schrijft (Berichten > Bericht maken): geen event, wel de
+-- ingevulde gegevens (soort event, opties, tijden, wens). Versturen gaat via verzonden_berichten.
+alter table public.ai_concepten drop constraint if exists ai_concepten_soort_check;
+alter table public.ai_concepten add constraint ai_concepten_soort_check check (soort in ('event_bericht', 'bericht'));
+alter table public.ai_concepten add column if not exists invoer jsonb;
+
 -- Voorbeelden en lessen die als few-shot in de Gemini-opdracht gaan (geen echte modeltraining).
 -- soort = de AI-functie: tekstsoorten ('aankondiging', 'uitslag', '99', 'max', 'welkom',
 -- 'herinnering_start', 'herinnering_einde') of herkenning ('bingo', 'drop_event').

@@ -11,8 +11,8 @@ export const NIEUW: Keuze[] = [
   { href: "/events?nieuw=1", label: "BOTW of SOTW", uitleg: "Boss of skill van de week", icoon: CalendarPlus },
   { href: "/events?drop=1", label: "Drop-event", uitleg: "Screenshots inleveren, zoals Barrows", icoon: Gem },
   { href: "/bingo#nieuwe-bingo", label: "PvM-bingo", uitleg: "Kaart en teams opzetten", icoon: Grid3x3 },
-  { href: "/berichten?tab=templates", label: "Bericht", uitleg: "Uit een template plaatsen", icoon: Megaphone },
-  { href: "/events/stemmen", label: "Stemevent", uitleg: "Leden laten kiezen", icoon: Vote },
+  { href: "/berichten", label: "Bericht", uitleg: "Gemini schrijft, jij past aan", icoon: Megaphone },
+  { href: "/berichten?stemmen=ja", label: "Poll", uitleg: "Leden laten kiezen", icoon: Vote },
 ];
 
 /** Knop "Nieuw" met een keuzelijst. `compact` = alleen een plusje (kopbalk op een telefoon). */

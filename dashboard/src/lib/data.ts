@@ -168,6 +168,15 @@ export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
   return error ? [] : (data as AiConcept[]);
 }
 
+/** Losse berichten en polls van Gemini die nog open staan of net verstuurd zijn, nieuwste eerst. */
+export async function berichtConcepten(): Promise<AiConcept[]> {
+  const kort = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data, error } = await db().from("ai_concepten").select("*").eq("soort", "bericht")
+    .or(`status.in.(schrijven,klaar),and(status.eq.geplaatst,bijgewerkt_op.gt.${kort})`)
+    .order("created_at", { ascending: false }).limit(20);
+  return error ? [] : (data as AiConcept[]);
+}
+
 /** Alle voorbeelden en lessen voor de AI, nieuwste eerst. */
 export async function aiVoorbeelden(): Promise<AiVoorbeeld[]> {
   const { data, error } = await db().from("ai_voorbeelden").select("*").order("created_at", { ascending: false }).limit(1000);

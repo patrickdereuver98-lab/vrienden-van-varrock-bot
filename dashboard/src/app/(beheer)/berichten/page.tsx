@@ -3,25 +3,37 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { BerichtConcept } from "@/components/BerichtConcept";
+import { BerichtMaker } from "@/components/BerichtMaker";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { TemplateEditor } from "@/components/TemplateEditor";
-import { Badge, Kaart, kiesTab, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { Badge, Kaart, kiesTab, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { verwijderTemplate } from "@/lib/acties-berichten";
+import { verstuurOpnieuw } from "@/lib/acties-concept";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { conceptHangt } from "@/lib/domein/ai";
+import { invoerVanEvent, LEGE_INVOER, onderwerpen } from "@/lib/domein/bericht";
+import type { VerzondenBericht } from "@/lib/domein/templates";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Berichten & polls" };
 
 const TABS: Tab[] = [
-  { sleutel: "templates", label: "Templates" },
+  { sleutel: "maken", label: "Bericht of poll maken" },
+  { sleutel: "templates", label: "Vaste templates" },
   { sleutel: "geplaatst", label: "Geplaatst" },
 ];
 
-type Params = { template?: string; nieuw?: string; tab?: string; q?: string; soort?: string; status?: string };
+/** Na 2 minuten nog niet geplaatst: dan ging er waarschijnlijk iets mis (de actie kijkt of het nog in de wachtrij staat). */
+function opnieuwKan(b: VerzondenBericht, nu = Date.now()): boolean {
+  return !b.message_id && b.kanaal !== "discord" && nu - Date.parse(b.created_at) > 2 * 60_000;
+}
+
+type Params = { event?: string; stemmen?: string; template?: string; nieuw?: string; tab?: string; q?: string; soort?: string; status?: string };
 
 export default async function BerichtenPagina({ searchParams }: { searchParams: Promise<Params> }) {
   await vereisBeheerder();
@@ -29,9 +41,16 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   const { template: gekozenId, nieuw, tab: tabParam } = p;
   if (tabParam === "stemevent") redirect("/events/stemmen"); // verhuisd naar Events
   const tab = kiesTab(TABS, tabParam);
-  const [templates, verzonden, serverEmojis] = await Promise.all([
-    data.templates(), data.verzondenBerichten(200), data.serverEmojis(),
+  const maken = tab === "maken";
+  const [templates, verzonden, serverEmojis, concepten, stemOpties, events] = await Promise.all([
+    data.templates(), data.verzondenBerichten(200), data.serverEmojis(), data.berichtConcepten(),
+    maken ? data.stemOpties() : [], maken && p.event ? data.events(100) : [],
   ]);
+  const keuzes = onderwerpen(stemOpties);
+  const event = events.find((e) => e.id === p.event);
+  const begin = { ...(event ? invoerVanEvent(event, keuzes) : LEGE_INVOER), stemmen: p.stemmen === "ja" };
+  const openConcepten = concepten.filter((c) => c.status !== "geplaatst" && c.invoer);
+  const netVerstuurd = concepten.filter((c) => c.status === "geplaatst").length;
   const zoekGeplaatst = parseZoek(p.q, []);
   const geplaatst = verzonden.filter((b) => bevatAlles(zoekGeplaatst.tekst, [b.titel, b.inhoud, b.door, b.kanaal])
     && (!p.soort || b.soort === p.soort)
@@ -43,9 +62,37 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
   return (
     <>
       <PaginaKop titel="Berichten & polls"
-        uitleg="Plaats een bericht of poll uit een template. Een stemevent voor het volgende event maak je bij Events > Stemmen." />
-      <Tabbladen tabs={TABS.map((t) => (t.sleutel === "geplaatst" ? { ...t, teller: verzonden.filter((b) => !b.message_id).length } : t))}
+        uitleg="Vul in wat je wilt. Gemini schrijft het in jullie stijl, jij past het aan en verstuurt het." />
+      <Tabbladen tabs={TABS.map((t) => ((
+        t.sleutel === "geplaatst" ? { ...t, teller: verzonden.filter((b) => !b.message_id).length }
+          : t.sleutel === "maken" ? { ...t, teller: openConcepten.length } : t)))}
         actief={tab} basis="/berichten" label="Onderdelen van berichten" />
+
+      {maken && (
+        <div className="grid items-start gap-6 xl:grid-cols-2">
+          <Kaart titel="Wat wil je versturen?">
+            {event && (
+              <Melding soort="info">Ingevuld vanuit {event.title}. De bot kondigt een BOTW of SOTW zelf al aan; dit wordt een extra bericht.</Melding>
+            )}
+            <div className={event ? "mt-4" : undefined}>
+              <BerichtMaker key={`${p.event ?? ""}-${p.stemmen ?? ""}`} begin={begin} catalogus={keuzes} serverEmojis={serverEmojis} />
+            </div>
+          </Kaart>
+          <section aria-label="Concepten" className={`flex min-w-0 flex-col gap-4 ${openConcepten.length ? "max-xl:order-first" : ""}`}>
+            <h2 className="font-semibold text-white">Concepten</h2>
+            {netVerstuurd > 0 && (
+              <p role="status" className="text-sm text-goed">
+                {netVerstuurd === 1 ? "Je bericht is" : `${netVerstuurd} berichten zijn`} onderweg naar Discord.{" "}
+                <Link href="/berichten?tab=geplaatst" className="underline">Bekijk geplaatste berichten</Link>
+              </p>
+            )}
+            {openConcepten.map((c) => (
+              <BerichtConcept key={`${c.id}-${c.status}`} concept={c} invoer={c.invoer!} hangt={conceptHangt(c)} serverEmojis={serverEmojis} />
+            ))}
+            {!openConcepten.length && <LegeStaat>Nog geen concepten. Vul het formulier in en laat Gemini schrijven.</LegeStaat>}
+          </section>
+        </div>
+      )}
 
       {tab === "templates" && (
       <div className="grid gap-6 xl:grid-cols-[16rem_1fr]">
@@ -108,7 +155,18 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>
               <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>
               <td className="whitespace-nowrap text-tekst-2">{b.kanaal === "discord" ? "via /poll" : `#${b.kanaal}`}</td>
-              <td>{b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}</td>
+              <td>{b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}
+                {opnieuwKan(b) && (
+                  <ActieFormulier actie={verstuurOpnieuw} className="mt-2">
+                    <input type="hidden" name="id" value={b.id} />
+                    <Knop variant="secundair" klein bevestig={{
+                      vraag: `${b.titel} opnieuw versturen?`,
+                      uitleg: "Kijk eerst in Discord of het bericht er niet al staat. Anders staat het er straks dubbel.",
+                      ja: "Opnieuw versturen", nee: "Annuleren",
+                    }}>Opnieuw versturen</Knop>
+                  </ActieFormulier>
+                )}
+              </td>
               <td>
                 {b.reacties.length ? <Stemmen bericht={b} /> : <span className="text-tekst-3">—</span>}
                 <Winnaar bericht={b} />

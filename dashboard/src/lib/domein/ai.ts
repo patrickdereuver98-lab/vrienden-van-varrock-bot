@@ -1,3 +1,5 @@
+import type { ConceptInvoer } from "./bericht";
+
 // AI-concepten en AI-voorbeelden ("trainen" met eigen templates). Puur, zonder database.
 
 /** Wat Gemini doet en waarvoor staff voorbeelden of lessen kan geven. Gelijk aan de check in db/schema.sql. */
@@ -28,6 +30,8 @@ export type AiConcept = {
   id: string; event_id: string | null; wens: string | null; ai_tekst: string | null; tekst: string | null;
   status: "schrijven" | "klaar" | "plaatsen" | "geplaatst" | "weggegooid"; fout: string | null;
   aangevraagd_door: string | null; created_at: string; bijgewerkt_op: string;
+  /** Alleen bij soort 'bericht': wat staff invulde (zie domein/bericht.ts). */
+  invoer?: ConceptInvoer | null;
 };
 
 export const BRON_LABEL: Record<AiVoorbeeld["bron"], string> = {

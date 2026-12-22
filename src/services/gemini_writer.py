@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from src.services.ai_budget import AiBudget
-from src.services.ai_voorbeelden import Voorbeeld, blok_voor
+from src.services.ai_voorbeelden import Voorbeeld, blok_voor, kies, tekst_blok
 from src.services.event_engine import Stand, formatteer_getal
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
@@ -173,6 +173,51 @@ def herstel_emojis(tekst: str, server_emojis: Iterable[str]) -> str:
     return _EMOJI_NAAM.sub(lambda m: op_naam.get(m.group(1).lower(), m.group(0)), tekst)
 
 
+OPTIES_PLEK = "[[OPTIES]]"
+MAX_BERICHT = 1900      # grens van de kolom ai_concepten.tekst
+MAX_STEMBERICHT = 1800  # laat ruimte voor de uitslag die er later onder komt
+
+
+def met_opties(tekst: str, opties: str, maximum: int) -> str:
+    """Zet de stemopties op de plek die Gemini aanwees, of onderaan als hij die vergat.
+
+    De opties komen letterlijk uit het dashboard: elke optie hoort bij een reactie, dus die mag
+    Gemini niet aanpassen. Past het niet, dan wordt alleen de tekst van Gemini korter.
+    """
+    # Somde Gemini de opties toch zelf op, dan gaan die regels weg: anders staan ze er dubbel.
+    dubbel = {r.strip() for r in opties.splitlines() if r.strip()}
+    tekst = "\n".join(r for r in tekst.splitlines() if r.strip() not in dubbel)
+    voor, _, na = tekst.partition(OPTIES_PLEK)
+    voor, na = voor.strip(), na.replace(OPTIES_PLEK, "").strip()
+    opties = opties.strip()
+    if not opties:
+        return "\n\n".join(d for d in (voor, na) if d)[:maximum].rstrip()
+    ruimte = max(0, maximum - len(opties) - 4)
+    voor = voor[:ruimte].rstrip()
+    na = na[:ruimte - len(voor)].rstrip()
+    return "\n\n".join(d for d in (voor, opties, na) if d)[:maximum]
+
+
+def splits_opties(vorige: str, opties: str) -> tuple[str, str]:
+    """Haal de stemopties uit een eerdere versie: (tekst met OPTIES_PLEK, de opties zoals ze daar staan).
+
+    Zo houdt herschrijven wat staff bij een optie typte. Mist er een optie, dan komt de oude lijst terug.
+    """
+    kop_of_optie = [r.strip() for r in opties.splitlines() if r.strip()]
+    emoji = [r.split(" ", 1)[0] for r in kop_of_optie if not r.startswith("**")]
+    regels = vorige.splitlines()
+    plekken = [next((i for i, r in enumerate(regels) if r.strip().startswith(e)), None) for e in emoji]
+    gevonden = [i for i in plekken if i is not None]
+    if not gevonden:
+        return vorige, opties
+    begin, eind = min(gevonden), max(gevonden) + 1
+    if begin and regels[begin - 1].strip() in kop_of_optie:  # de groepskop hoort erbij
+        begin -= 1
+    blok = "\n".join(regels[begin:eind]).strip()
+    rest = "\n".join([*regels[:begin], OPTIES_PLEK, *regels[eind:]])
+    return rest, blok if len(gevonden) == len(emoji) else opties
+
+
 def _netjes(tekst: str) -> str:
     """Dubbele spaties en spaties aan regeleinden weg (blijven over als er iets is weggehaald)."""
     return re.sub(r"[ \t]+$", "", re.sub(r"(?<=\S) {2,}", " ", tekst), flags=re.M).strip()
@@ -305,10 +350,11 @@ class GeminiWriter:
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
                       moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None,
-                      event_type: str | None = None) -> str:
+                      event_type: str | None = None, voorbeelden: str | None = None) -> str:
         """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
 
-        Voorbeelden van staff voor deze soort (en dit event-type) gaan als few-shot mee.
+        Voorbeelden van staff voor deze soort (en dit event-type) gaan als few-shot mee;
+        met `voorbeelden` geeft de aanroeper zelf een blok mee.
 
         `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
         of een mention); ontbreekt er één, dan gaat de vaste tekst. Zo kan AI nooit
@@ -320,7 +366,7 @@ class GeminiWriter:
         opdracht = vul_in(tekst_of_standaard(f"ai_{soort}", dict(prompts)), dict(waarden), limiet=6000)
         if extra:
             opdracht += "\n" + extra
-        voorbeelden = blok_voor(self.voorbeelden, soort, event_type)
+        voorbeelden = voorbeelden or blok_voor(self.voorbeelden, soort, event_type)
         if voorbeelden:
             opdracht += "\n\n" + voorbeelden
             max_tokens = max(max_tokens, MAX_TOKENS_MET_VOORBEELDEN)  # de eigen stijl mag langer zijn
@@ -377,3 +423,34 @@ class GeminiWriter:
                  f"regels die hier niet staan): {f.wens[:300]}") if f.wens else None
         return await self.schrijf("aankondiging", waarden, fallback_aankondiging(f), ai=ai, prompts=prompts,
                                   max_tokens=300, extra=extra, event_type=f.type)
+
+    async def schrijf_bericht(self, invoer: Mapping[str, Any], prompts: Mapping[str, str] | None = None, *,
+                              templates: Iterable[Voorbeeld] = (), vorige: str | None = None) -> tuple[str, bool]:
+        """Los bericht of stembericht uit het dashboard (prompt `ai_bericht`), voor een concept.
+
+        `invoer` komt kant-en-klaar uit het dashboard (`domein/bericht.ts`): `feiten` voor Gemini,
+        `opties_tekst` die letterlijk in een poll komt en `vaste_tekst` als terugval.
+        Geeft ook terug of Gemini hem schreef.
+        """
+        opties = str(invoer.get("opties_tekst") or "")
+        maximum = MAX_STEMBERICHT if opties else MAX_BERICHT
+        vast = str(invoer.get("vaste_tekst") or "").removesuffix(opties)
+        aanpassing = str(invoer.get("aanpassing") or "").strip()
+        if aanpassing and vorige and opties:
+            vorige, opties = splits_opties(vorige, opties)
+        extra = []
+        if opties:
+            extra.append(f"Dit is een stembericht. Zet op een eigen regel precies {OPTIES_PLEK} waar de stemopties "
+                         "moeten komen; de bot vult ze in, dus som ze zelf niet op. Leg kort uit dat je stemt door op "
+                         f"het icoontje onder het bericht te klikken. Schrijf zelf hooguit "
+                         f"{max(300, min(1200, maximum - len(opties) - 50))} tekens.")
+        if aanpassing and vorige:
+            extra.append(f"Dit is de vorige versie:\n---\n{vorige}\n---\nHerschrijf die. Wat de staff anders wil "
+                         f"(verzin geen feiten erbij): {aanpassing[:500]}")
+        type_ = invoer.get("event_type") or None
+        lijst = [*kies(self.voorbeelden, "aankondiging", type_, alle_types=True), *templates]
+        tekst = await self.schrijf("bericht", {"feiten": invoer.get("feiten") or ""}, "", prompts=prompts,
+                                   max_tokens=1200, extra="\n\n".join(extra) or None, voorbeelden=tekst_blok(lijst))
+        if not tekst:
+            return met_opties(vast, opties, maximum), False
+        return met_opties(tekst, opties, maximum), True

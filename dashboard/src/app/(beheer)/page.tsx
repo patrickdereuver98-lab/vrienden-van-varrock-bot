@@ -117,7 +117,7 @@ export default async function OverzichtPagina() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Snelkoppeling href="/events?nieuw=1" icoon={CalendarPlus} titel="Nieuw event" uitleg="BOTW, SOTW of drop-event" />
             <Snelkoppeling href="/bingo" icoon={Grid3x3} titel="Nieuwe bingo" uitleg="Kaart en teams opzetten" />
-            <Snelkoppeling href="/berichten" icoon={Megaphone} titel="Bericht of poll" uitleg="Plaatsen in Discord" />
+            <Snelkoppeling href="/berichten" icoon={Megaphone} titel="Bericht of poll" uitleg="Laten schrijven en versturen" />
             <form action="/leden" role="search" className="flex min-h-16 items-center gap-2 rounded-xl border border-paneel-rand bg-paneel px-3 py-3">
               <label htmlFor="snel-zoek" className="sr-only">Lid zoeken</label>
               <input id="snel-zoek" name="q" placeholder="Zoek een lid" className="veld" />
