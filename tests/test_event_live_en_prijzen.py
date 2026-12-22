@@ -10,6 +10,7 @@ from src.services.event_engine import (
     live_top,
     prijzen_tekst,
     prijzenlijst,
+    doel_tekst,
     schone_prijzen,
     stand_verversen,
 )
@@ -58,3 +59,12 @@ def test_schone_prijzen():
     assert schone_prijzen(["10M", " 5M ", "", None]) == ["10M", "5M"]
     assert uit_rijen({"event_prijzen": ["1M"]}).event_prijzen == ["1M"]
     assert uit_rijen({}).event_prijzen == ["10M gp", "5M gp", "2M gp"]
+
+
+def test_doel_geeft_iedereen_die_het_haalt_de_prijs():
+    regels = [StandRegel(1, "Anna", 2_000_000), StandRegel(2, "Bo", 1_000_000), StandRegel(3, "Cas", 10)]
+    lijst = prijzenlijst(regels, ["5M"], 1_000_000)
+    assert [(w.rsn, w.prijs) for w in lijst] == [("Anna", "5M"), ("Bo", "5M")]
+    assert [w.rsn for w in prijzenlijst(regels, ["5M"], 1_000_000, 1)] == ["Anna"]
+    assert "Anna, Bo" in doel_tekst("SOTW", "fishing", 1_000_000, regels)
+    assert "Nog niemand" in doel_tekst("BOTW", "zulrah", 100, [])

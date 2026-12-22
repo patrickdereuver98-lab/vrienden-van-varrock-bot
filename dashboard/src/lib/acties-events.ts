@@ -116,3 +116,13 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
     return ok(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} gemarkeerd als uitgekeerd.`);
   });
 }
+
+/** Leaderboard opnieuw beginnen (of alles weer tonen). Wist niets: alleen de datum vanaf wanneer het telt. */
+export async function resetLeaderboard(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/winnaars", async (door) => {
+    const reset = tekst(fd, "actie") === "reset";
+    await schrijf(db().from("bot_settings").upsert({ key: "leaderboard_vanaf", value: reset ? new Date().toISOString() : "" }));
+    await log(reset ? "Leaderboard opnieuw begonnen" : "Leaderboard toont weer alles", door);
+    return ok(reset ? "Het leaderboard begint opnieuw." : "Alle winsten tellen weer mee.");
+  });
+}

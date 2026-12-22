@@ -1,17 +1,19 @@
 "use client";
 
 import { Sparkles, X } from "lucide-react";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer } from "@/components/EmojiKiezer";
+import { WikiZoeker } from "@/components/WikiZoeker";
 import { maakBericht } from "@/lib/acties-concept";
 import { EVENT_SOORTEN, metEigenEmoji, type BerichtInvoer } from "@/lib/domein/bericht";
+import { GROEP, kiesEmoji, type Onderwerp } from "@/lib/domein/onderwerp";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import { MAX_REACTIES } from "@/lib/domein/templates";
-import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
+import { normaliseer } from "@/lib/domein/zoek";
 
 const geenEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.preventDefault(); };
 const PIL = "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition";
@@ -25,15 +27,10 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
   const [soort, setSoort] = useState(begin.soort_event);
   const [gekozen, setGekozen] = useState<StemOptie[]>(begin.opties);
   const [stemmen, setStemmen] = useState(begin.stemmen);
-  const [zoek, setZoek] = useState("");
-
-  const heeft = (naam: string) => gekozen.some((g) => normaliseer(g.naam) === normaliseer(naam));
-  const woorden = normaliseer(zoek).split(" ").filter(Boolean);
-  const treffers = useMemo(() => (woorden.length ? catalogus.filter((o) => bevatAlles(woorden, [o.naam, o.groep, o.metric ?? ""])).slice(0, 24) : catalogus.slice(0, 12)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- woorden volgt uit zoek
-    [zoek, catalogus]);
-  const wissel = (o: StemOptie) => setGekozen((g) => (heeft(o.naam) ? g.filter((x) => normaliseer(x.naam) !== normaliseer(o.naam))
-    : g.length >= MAX_REACTIES ? g : [...g, { groep: o.groep, naam: o.naam, emoji: o.emoji, metric: o.metric ?? null }]));
+  
+  const wissel = (naam: string) => setGekozen((g) => g.filter((x) => x.naam !== naam));
+  const voegToe = (o: Onderwerp) => setGekozen((g) => (g.length >= MAX_REACTIES || g.some((x) => normaliseer(x.naam) === normaliseer(o.naam)) ? g
+    : [...g, { groep: GROEP[o.soort], naam: o.naam, emoji: kiesEmoji(o.naam, catalogus, serverEmojis, g.map((x) => x.emoji)), metric: o.metric }]));
   const metEmoji = metEigenEmoji(gekozen, serverEmojis);
 
   return (
@@ -56,7 +53,7 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
       </div>
 
       <div>
-        <label className="label" htmlFor={`${id}-zoek`}>Welke bosses, skills of activiteiten?</label>
+        <p className="label">Welke bosses, skills of activiteiten?</p>
         {gekozen.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Gekozen">
             {metEmoji.map((o, i) => (
@@ -68,28 +65,14 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
                   </EmojiKiezer>
                 )}
                 {o.naam}
-                <button type="button" aria-label={`${o.naam} weghalen`} onClick={() => wissel(o)} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5">
+                <button type="button" aria-label={`${o.naam} weghalen`} onClick={() => wissel(o.naam)} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5">
                   <X aria-hidden className="size-4" />
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <input id={`${id}-zoek`} type="search" name="zoek-onderwerp" className="veld mb-2" value={zoek} onChange={(e) => setZoek(e.target.value)}
-          onKeyDown={geenEnter} placeholder="Zoek, bv. zulrah, fishing of castle wars" autoComplete="off" />
-        <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
-          {treffers.filter((o) => !heeft(o.naam)).map((o) => (
-            <button key={`${o.groep}-${o.naam}`} type="button" onClick={() => wissel(o)} disabled={gekozen.length >= MAX_REACTIES} className={`${PIL} ${kleur(false)} disabled:opacity-40`}>
-              {o.emoji && <Emoji tekst={o.emoji} />} {o.naam}
-            </button>
-          ))}
-          {zoek.trim() && !heeft(zoek) && !catalogus.some((o) => normaliseer(o.naam) === normaliseer(zoek)) && (
-            <button type="button" className={`${PIL} border-dashed ${kleur(false)}`} disabled={gekozen.length >= MAX_REACTIES}
-              onClick={() => { wissel({ groep: "Overig", naam: zoek.trim().slice(0, 80), emoji: "", metric: null }); setZoek(""); }}>
-              + “{zoek.trim()}” toevoegen
-            </button>
-          )}
-        </div>
+        <WikiZoeker label="Welke bosses, skills of activiteiten?" onKies={voegToe} />
       </div>
 
       <fieldset>

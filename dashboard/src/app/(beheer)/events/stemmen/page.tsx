@@ -2,14 +2,10 @@ import type { Metadata } from "next";
 
 import Link from "next/link";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { Emoji } from "@/components/DiscordTekst";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
-import { verwijderStemOptie } from "@/lib/acties-berichten";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { groepeer } from "@/lib/domein/stemevent";
 import { toonTijd } from "@/lib/domein/tijd";
 
 export const metadata: Metadata = { title: "Stemmen" };
@@ -17,7 +13,7 @@ export const metadata: Metadata = { title: "Stemmen" };
 /** Leden laten kiezen wat het volgende event wordt: stembericht samenstellen, stemmen tellen, winnaar plannen. */
 export default async function StemmenPagina() {
   await vereisBeheerder();
-  const [verzonden, opties] = await Promise.all([data.verzondenBerichten(200), data.stemOpties()]);
+  const verzonden = await data.verzondenBerichten(200);
   const stemevents = verzonden.filter((b) => b.opties?.length).slice(0, 10);
 
   return (
@@ -42,36 +38,6 @@ export default async function StemmenPagina() {
       )}
 
       <Link href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</Link>
-
-      <Kaart titel="Optielijst beheren" className="mt-6">
-        <details>
-          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">
-            {opties.length} opties in {groepeer(opties).length} groepen. Opties die je niet meer gebruikt, kun je hier weghalen.
-          </summary>
-          <div className="mt-4 flex flex-col gap-4">
-            {groepeer(opties).map((g) => (
-              <div key={g.groep}>
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-tekst-2">{g.groep}</div>
-                <ul className="flex flex-wrap gap-1.5">
-                  {g.opties.map((o) => (
-                    <li key={o.id}>
-                      <ActieFormulier actie={verwijderStemOptie} className="inline-flex items-center gap-1.5 rounded-full border border-paneel-rand py-0.5 pl-3 pr-1 text-sm">
-                        <input type="hidden" name="id" value={o.id} />
-                        <Emoji tekst={o.emoji} /> {o.naam}
-                        <Knop variant="ghost" klein bevestig={{
-                          vraag: `${o.naam} uit de lijst halen?`,
-                          uitleg: "Berichten die al geplaatst zijn, blijven zoals ze zijn. Je kunt de optie later opnieuw toevoegen.",
-                          ja: "Weghalen", nee: "Laten staan",
-                        }}><span className="sr-only">{o.naam} weghalen</span><span aria-hidden>×</span></Knop>
-                      </ActieFormulier>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </details>
-      </Kaart>
     </>
   );
 }

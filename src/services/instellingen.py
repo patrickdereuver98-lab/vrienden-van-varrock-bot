@@ -62,6 +62,7 @@ class Instellingen:
     # Events: live top 10 en standaardprijzen.
     stand_interval_minuten: int = 60      # zo vaak haalt de bot per lopend event de stand op
     event_prijzen: list[str] = field(default_factory=lambda: ["10M gp", "5M gp", "2M gp"])
+    leaderboard_vanaf: str | None = None  # "opnieuw beginnen": winsten van vóór dit moment tellen niet in /top
 
     def aan(self, feature: str) -> bool:
         return self.features.get(feature, True)
@@ -125,6 +126,8 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
         i.ai_gebruik = rijen["ai_gebruik"]
     last = rijen.get("last_wom_sync")
     i.last_wom_sync = last if isinstance(last, str) else None
+    vanaf = rijen.get("leaderboard_vanaf")
+    i.leaderboard_vanaf = vanaf if isinstance(vanaf, str) and vanaf else None
     return i
 
 

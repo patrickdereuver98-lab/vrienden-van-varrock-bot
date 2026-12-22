@@ -178,16 +178,6 @@ export async function zetUitslag(_: ActieResultaat, fd: FormData): Promise<Actie
   });
 }
 
-export async function verwijderStemOptie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(STEM_PAD, async (door) => {
-    const rijen = await schrijf<{ naam: string }[]>(db().from("stem_opties").delete().eq("id", tekst(fd, "id")).select("naam"));
-    if (!rijen?.length) return fout("Deze optie bestaat al niet meer.");
-    await log(`Stemoptie verwijderd: ${rijen[0].naam}`, door);
-    return ok(`${rijen[0].naam} staat niet meer in de lijst.`);
-  });
-}
-
-/** Stemming afsluiten of heropenen. Alleen voor het dashboard: in Discord verandert er niets. */
 export async function zetStemAfgesloten(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(STEM_PAD, async (door) => {
     const id = tekst(fd, "id");

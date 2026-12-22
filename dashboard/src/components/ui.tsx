@@ -26,7 +26,7 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
         <KopTitel titel={titel} terug={terug} feiten={terug ? uitleg : undefined} soort={soort} />
         {tabs && (
           <nav aria-label={`Onderdelen van ${titel}`} className="min-w-0 max-w-full md:self-end md:pb-0.5">
-            <ul className="relative flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
+            <ul className="relative flex flex-wrap gap-1 rounded-xl bg-black/20 p-1">
               {tabs.map((t) => (
                 <li key={t.href} className="shrink-0">
                   <Link href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}

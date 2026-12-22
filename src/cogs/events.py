@@ -32,6 +32,9 @@ from src.services.event_engine import (
     TriggerSoort,
     bepaal_triggers,
     bereken_stand,
+    doel_tekst,
+    eenheid,
+    formatteer_getal,
     live_kop,
     live_top,
     lokale_tijd_tekst,
@@ -42,6 +45,7 @@ from src.services.event_engine import (
     prijzenlijst,
     stand_verversen,
     valideer_event,
+    wie_wint_bij_doel,
 )
 from src.services.gemini_writer import FeitenAankondiging, FeitenStand, fallback_aankondiging, stand_tekst
 from src.services.instellingen import Instellingen
@@ -277,6 +281,9 @@ class Events(commands.Cog):
         e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+        if ev.doel:
+            e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
+                        f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
         if ev.prijzen:
             e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
         if ev.metric:
@@ -442,6 +449,8 @@ class Events(commands.Cog):
         top = live_top([Deelnemer(r.rsn, r.gained) for r in stand.regels])
         feiten = FeitenStand(ev.type, ev.title, ev.metric, Stand(regels=top), eind)
         e = embed(live_kop(ev.type, ev.title, len(top), eind), stand_tekst(feiten))
+        if ev.doel:
+            e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, stand.regels)[:1024], inline=False)
         if ev.prijzen:
             e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
         tijd = nu.astimezone(ZoneInfo(inst.timezone))
@@ -588,7 +597,10 @@ class Events(commands.Cog):
             tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
             e = embed(f"🏆 Uitslag {ev.title}", tekst)
             e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)
-            gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen))
+            gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen), ev.doel, ev.doel_winnaars)
+            if ev.doel:
+                e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, feiten.stand.regels)[:1024],
+                            inline=False)
             if ev.prijzen:
                 e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen, ev.metric)[:1024],
                             inline=False)

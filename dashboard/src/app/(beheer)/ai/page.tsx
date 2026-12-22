@@ -1,12 +1,14 @@
 import { ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 
-import { ActieFormulier } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { AiTrainen } from "@/components/AiTrainen";
 import { GetalVeld } from "@/components/GetalVeld";
 import { TekstEditor } from "@/components/TekstEditor";
 import { Kaart, kiesTab, LegeStaat, PaginaKop, Schakelaar, Tabbladen, type Tab } from "@/components/ui";
 import { slaAiLimietenOp } from "@/lib/acties";
+import { leesKanaalVoorbeelden } from "@/lib/acties-eventbericht";
 import { vereisEigenaar } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { AI_FEATURE, FEATURES } from "@/lib/domein/instellingen";
@@ -37,8 +39,8 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
   await vereisEigenaar();
   const p = await searchParams;
   const tab = kiesTab(TABS, p.tab);
-  const [inst, opgeslagen, voorbeelden, serverEmojis] = await Promise.all([
-    data.instellingen(), data.teksten(), data.aiVoorbeelden(), data.serverEmojis(),
+  const [inst, opgeslagen, voorbeelden, serverEmojis, kanalen] = await Promise.all([
+    data.instellingen(), data.teksten(), data.aiVoorbeelden(), data.serverEmojis(), data.serverKanalen(),
   ]);
   const zoek = (p.q ?? "").trim().toLowerCase();
   const opdrachten = DEFINITIES.filter((d) => d.groep === "ai"
@@ -98,6 +100,17 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
             (tot 60, eerst die van hetzelfde soort event), en bij screenshots de lessen van de staff. Het model zelf verandert niet:
             zet je een voorbeeld uit, dan is het meteen weer weg. Aanpassingen op een AI-concept bij Events komen hier vanzelf bij.
           </p>
+          <Kaart titel="Uit een Discord-kanaal inlezen" className="mb-4 max-w-2xl"
+            uitleg="Kies het kanaal waar jullie aankondigingen staan. De bot bewaart de laatste 200 berichten (vanaf 120 tekens) als voorbeeld.">
+            <ActieFormulier actie={leesKanaalVoorbeelden} className="flex flex-wrap items-end gap-3">
+              <div className="min-w-60 flex-1">
+                <label className="label" htmlFor="kanaal_id">Kanaal</label>
+                <DiscordKiezer id="kanaal_id" naam="kanaal_id" soort="kanaal" waarde=""
+                  opties={kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }))} />
+              </div>
+              <Knop>Inlezen</Knop>
+            </ActieFormulier>
+          </Kaart>
           <AiTrainen voorbeelden={voorbeelden} serverEmojis={serverEmojis} />
         </>
       )}

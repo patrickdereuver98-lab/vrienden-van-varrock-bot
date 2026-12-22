@@ -114,3 +114,15 @@ def blok_voor(voorbeelden: Iterable[Voorbeeld], soort: str, event_type: str | No
         return herkenning_blok(kies(voorbeelden, soort, event_type, MAX_HERKENNING))
     return tekst_blok(kies(voorbeelden, soort, event_type, MAX_TEKST))
 
+
+
+def nieuwe_aankondigingen(teksten: Sequence[str], bestaand: Sequence[str], minimum: int = 120) -> list[str]:
+    """Uit een ingelezen kanaal: alleen echte berichten (niet te kort), zonder dubbele of al bewaarde."""
+    sleutel = lambda t: " ".join(t.lower().split())  # noqa: E731
+    gezien = {sleutel(t) for t in bestaand}
+    uit: list[str] = []
+    for t in (t.strip() for t in teksten):
+        if minimum <= len(t) <= 1900 and sleutel(t) not in gezien:
+            gezien.add(sleutel(t))
+            uit.append(t)
+    return uit

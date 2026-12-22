@@ -29,6 +29,8 @@ class EventInfo:
     ends_at: datetime
     status: str = "gepland"
     prijzen: tuple[str, ...] = ()       # prijs per plek: ("10M gp", "5M gp", ...)
+    doel: int | None = None             # XP of KC; wie het haalt krijgt de eerste prijs
+    doel_winnaars: int | None = None    # hoeveel winnaars bij een doel; leeg = iedereen
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
@@ -261,10 +263,17 @@ def schone_prijzen(prijzen: object) -> list[str]:
     return uit
 
 
-def prijzenlijst(regels: list[StandRegel], prijzen: list[str]) -> list[PrijsRegel]:
+def prijzenlijst(regels: list[StandRegel], prijzen: list[str], doel: int | None = None,
+                 aantal: int | None = None) -> list[PrijsRegel]:
     """Wie krijgt welke prijs? Prijs n hoort bij positie n; een gedeelde plek
     krijgt allebei de prijs van die plek (1, 2, 2 → de twee tweedes krijgen
     allebei prijs 2, plek 4 krijgt prijs 4)."""
+    if doel:  # wie het doel haalt krijgt de eerste prijs; met `aantal` alleen de hoogste scores
+        eerste = prijzen[0] if prijzen else ""
+        winnaars = [r for r in regels if eerste and r.gained >= doel]
+        if aantal:  # een gedeelde laatste plek telt allebei mee
+            winnaars = [r for r in winnaars if r.positie <= aantal]
+        return [PrijsRegel(r.positie, r.rsn, r.gained, eerste) for r in winnaars]
     uit: list[PrijsRegel] = []
     for r in regels:
         if r.positie <= len(prijzen) and prijzen[r.positie - 1]:
@@ -278,6 +287,16 @@ _MEDAILLES = {1: "🥇", 2: "🥈", 3: "🥉"}
 def eenheid(type_: str, metric: str = "") -> str:
     """SOTW telt XP, BOTW telt kc; bij een los event bepaalt de metric het."""
     return "kc" if type_ == "BOTW" or (type_ == "LOS" and is_boss(metric)) else "XP"
+
+
+def doel_tekst(type_: str, metric: str, doel: int, regels: list[StandRegel]) -> str:
+    """'1.000.000 XP' plus wie het al haalde."""
+    gehaald = [r.rsn for r in regels if r.gained >= doel]
+    kop = f"**{formatteer_getal(doel)} {eenheid(type_, metric)}**"
+    if not gehaald:
+        return f"{kop}\nNog niemand heeft het gehaald."
+    meer = f" en nog {len(gehaald) - 20}" if len(gehaald) > 20 else ""
+    return f"{kop}\n✅ Gehaald: {', '.join(gehaald[:20])}{meer}"
 
 
 def met_soort(type_: str, titel: str) -> str:
@@ -303,3 +322,10 @@ def prijzen_tekst(type_: str, prijzen: list[str], winnaars: list[PrijsRegel] | N
         return "\n".join(f"{_MEDAILLES.get(w.positie, f'{w.positie}.')} **{w.rsn}** krijgt {w.prijs} "
                          f"({formatteer_getal(w.gained)} {eenheid(type_, metric)})" for w in winnaars)
     return "\n".join(f"{_MEDAILLES.get(i, f'{i}.')} {p}" for i, p in enumerate(prijzen, start=1) if p)
+
+
+def wie_wint_bij_doel(aantal: int | None) -> str:
+    if not aantal:
+        return "iedereen die dit haalt, krijgt de prijs"
+    wie = "de hoogste score" if aantal == 1 else f"de {aantal} hoogste scores"
+    return f"{wie} boven dit doel {'wint' if aantal == 1 else 'winnen'} de prijs"

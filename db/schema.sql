@@ -779,6 +779,10 @@ alter table public.bingos add column if not exists uitslag jsonb;
 -- Bijwerken naar wat de live database al had (events: prijzen, live stand; voorstellen)
 -- ---------------------------------------------------------------------
 alter table public.events add column if not exists prijzen jsonb not null default '[]'::jsonb;
+-- XP- of KC-doel (leeg = wie het meeste haalt wint; anders krijgt iedereen die het haalt de eerste prijs).
+alter table public.events add column if not exists doel bigint;
+-- Aantal winnaars bij een doel (leeg = iedereen die het haalt); de hoogste scores winnen.
+alter table public.events add column if not exists doel_winnaars int;
 alter table public.events add column if not exists live_stand jsonb;
 alter table public.events add column if not exists stand_bijgewerkt_op timestamptz;
 alter table public.events add column if not exists stand_kanaal_id text;
@@ -985,7 +989,7 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen'));
+                     'bingo_kanalen', 'voorbeelden_lezen'));
 
 -- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)

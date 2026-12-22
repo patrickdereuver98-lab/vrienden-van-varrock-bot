@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
@@ -31,7 +34,7 @@ export function templatePeriode(t: EventTemplate | null): Periode {
  * Drop-event plannen (bv. Barrows). Kies bovenin een template; alle velden blijven aan te passen.
  * De bot plaatst op de starttijd het startbericht en het eisenbericht met de live stand.
  */
-export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis, titel, onTitel, periode, onPeriode, bewerk }: {
+export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis, titel, onTitel, periode, onPeriode, bewerk, items, standaardKanaal = "" }: {
   serverEmojis: string[];
   templates: EventTemplate[]; gekozen: EventTemplate | null; basisHref: string;
   /** Bij nieuw: wat al op de pagina is ingevuld; null = neem de template. */
@@ -39,7 +42,11 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
   periode?: Periode | null; onPeriode?: (periode: Periode) => void;
   /** Bestaand drop-event aanpassen; `gekozen` bevat dan de huidige waarden. */
   bewerk?: { id: string; actief: boolean };
+  /** "Haal dit item": de items die al gekozen zijn. */
+  items?: string[];
+  standaardKanaal?: string;
 }) {
+  const [nieuwWachtwoord] = useState(() => `vvv-${Math.random().toString(36).slice(2, 6)}`);
   const t = gekozen;
   const regels = regelsUit(t?.regels);
   const tijden = periode ?? templatePeriode(t);
@@ -78,10 +85,14 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <PeriodeVelden gestuurd={!!onPeriode} start={tijden.start} eind={tijden.eind} duren={DUUR_DROP} idVoorvoegsel="drop-"
             onWissel={onPeriode && ((start, eind) => onPeriode({ start, eind }))} />
         )}
+        <div>
+          <label className="label" htmlFor="items">Items die meetellen (één per regel)</label>
+          <textarea id="items" name="items" required rows={items ? 2 : 6} defaultValue={(items ?? regels.items).join("\n")} className="veld font-mono text-sm" />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="label" htmlFor="pot">Prijzenpot</label>
-            <input id="pot" name="pot" required defaultValue={regels.pot_gp ? gpTekst(regels.pot_gp) : ""} placeholder="bv. 20m" className="veld" />
+            <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>
+            <input id="pot" name="pot" defaultValue={regels.pot_gp ? gpTekst(regels.pot_gp) : ""} placeholder="bv. 20m" className="veld" />
           </div>
           <div>
             <label className="label" htmlFor="hoofdprijs">Hoofdprijs</label>
@@ -95,7 +106,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
-            <input id="wachtwoord" name="wachtwoord" required maxLength={40} defaultValue={t?.wachtwoord ?? ""} className="veld" autoComplete="off" />
+            <input id="wachtwoord" name="wachtwoord" required maxLength={40} defaultValue={t?.wachtwoord ?? nieuwWachtwoord} className="veld" autoComplete="off" />
           </div>
           <div>
             <label className="label" htmlFor="marge">Inleveren na einde (min)</label>
@@ -104,12 +115,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         </div>
         <div>
           <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
-          <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? ""} className="veld" />
+          <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? standaardKanaal} className="veld" />
           <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="items">Items die meetellen (één per regel)</label>
-          <textarea id="items" name="items" required rows={6} defaultValue={regels.items.join("\n")} className="veld font-mono text-sm" />
         </div>
         <div>
           <label className="label" htmlFor="tekst_start">Startbericht</label>
