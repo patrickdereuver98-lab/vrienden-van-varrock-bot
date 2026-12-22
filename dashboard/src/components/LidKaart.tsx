@@ -104,6 +104,10 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
             <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-goud" />
             Rank vastzetten (bot past niets meer aan)
           </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-tekst sm:col-span-2">
+            <input type="checkbox" name="rank_dm" defaultChecked className="accent-goud" />
+            Bij een hogere rank: stuur het lid een DM
+          </label>
           <div className="sm:col-span-2"><Knop>Opslaan</Knop></div>
         </ActieFormulier>
         <p className="mt-2 text-hulp text-tekst-3">

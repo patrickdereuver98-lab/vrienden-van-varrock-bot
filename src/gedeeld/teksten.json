@@ -70,6 +70,43 @@
       "groep": "bericht"
     },
     {
+      "key": "dm_rankup",
+      "titel": "DM: nieuwe rank",
+      "uitleg": "Persoonlijk berichtje zodra staff een rank-up heeft afgevinkt of zelf een hogere rank geeft. Meerdere versies? Zet er een regel met alleen --- tussen; elk lid krijgt er een van.",
+      "placeholders": [
+        "rsn",
+        "naar"
+      ],
+      "standaard": "Gz {rsn}, je bent nu **{naar}** bij Vrienden van Varrock! 🎉 Je rank staat ook in-game klaar. Leuk dat je erbij bent.\n---\nLevel up, {rsn}! Vanaf nu ben je **{naar}** in de clan. ⬆️ Log in en laat die nieuwe rank even zien in de clanchat.\n---\nHé {rsn}, goed nieuws: staff heeft je rank bijgewerkt en je bent nu **{naar}**. Dik verdiend, gz! 🥳",
+      "groep": "bericht"
+    },
+    {
+      "key": "dm_winst",
+      "titel": "DM: event gewonnen",
+      "uitleg": "Persoonlijk berichtje na de uitslag, aan de nummer 1 en iedereen met een prijs. Een regel met {prijs} valt weg als er geen prijs is. Meerdere versies scheid je met een regel ---.",
+      "placeholders": [
+        "rsn",
+        "event",
+        "plek",
+        "score",
+        "prijs"
+      ],
+      "standaard": "Gz {rsn}! 🏆 Je bent {plek}e geworden bij **{event}** met {score}.\n🎁 Je prijs: **{prijs}**. Staff geeft hem je in-game.\n---\nLekker gespeeld, {rsn}! Plek {plek} bij **{event}**, met {score}. 🏆\n🎁 Daar hoort **{prijs}** bij. Staff geeft hem je in-game.",
+      "groep": "bericht"
+    },
+    {
+      "key": "dm_winst_rank",
+      "titel": "DM: rank na eventwinst",
+      "uitleg": "Persoonlijk berichtje als staff een speciale rank geeft aan iemand die in de afgelopen 30 dagen een event won. Meerdere versies scheid je met een regel ---.",
+      "placeholders": [
+        "rsn",
+        "naar",
+        "event"
+      ],
+      "standaard": "Hé {rsn}, na je winst bij **{event}** is ook je nieuwe rank geregeld: je bent nu **{naar}**! 👑 Draag hem met trots.",
+      "groep": "bericht"
+    },
+    {
       "key": "ai_stijl",
       "titel": "AI: schrijfstijl (geldt voor alle AI-berichtjes)",
       "uitleg": "Algemene instructie voor Gemini: toon, taal en regels. Geldt voor elk AI-bericht.",
