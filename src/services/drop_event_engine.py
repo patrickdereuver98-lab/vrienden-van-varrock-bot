@@ -781,8 +781,10 @@ def einde_tekst(w: Mapping[str, str], marge_minuten: int) -> str:
 
 def agenda_omschrijving(w: Mapping[str, str], r: DropRegels) -> str:
     """Tekst voor het Discord-agenda-item (max. 1000 tekens)."""
-    prijs = f"Prijzenpot {w['pot']}"
+    prijzen = [f"Prijzenpot {w['pot']}"] if r.pot_gp else []
     if r.hoofdprijs_gp:
-        prijs += f", hoofdprijs {w['hoofdprijs']} voor de meeste items"
+        prijzen.append(f"hoofdprijs {w['hoofdprijs']} voor de meeste items")
+    prijs_tekst = ", ".join(prijzen)
+    prijs = f" {prijs_tekst[0].upper()}{prijs_tekst[1:]}." if prijzen else ""
     return (f"{w['datum']} van {w['start']} tot {w['einde']}. Pak zoveel mogelijk items en lever je screenshots in "
-            f"bij {w['kanaal']}. {prijs}. Gebruik de Clan Events-plugin; het wachtwoord komt bij de start.")[:1000]
+            f"bij {w['kanaal']}.{prijs} Gebruik de Clan Events-plugin; het wachtwoord komt bij de start.")[:1000]

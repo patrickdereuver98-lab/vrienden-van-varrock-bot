@@ -17,7 +17,8 @@ export default async function OpruimPagina() {
   const { regels } = await eventRegels();
   const rijen = [...regels].sort((a, b) => b.volgorde - a.volgorde).map((r) => ({
     waarde: `${r.soort === "BINGO" ? "bingo" : r.soort === "STEM" ? "stem" : "event"}:${r.sleutel}`,
-    titel: r.titel, soort: SOORT[r.soort] ?? r.soort, wanneer: r.wanneer,
+    titel: r.titel, soort: SOORT[r.soort] ?? r.soort, wanneer: r.wanneer, stand: r.stand ?? "",
+    prijzenOpen: r.groep === "wacht" && !!r.stand?.includes("uitkeren"),
   }));
 
   return (

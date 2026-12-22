@@ -46,24 +46,24 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
 }
 
 /**
- * Een blok op de pagina: de titel staat boven het witte vlak, niet erin.
- * `lijst`: rijen tot aan de rand; past het niet in een vaste hoogte, dan scrolt alleen het blok.
+ * Een blok op de pagina: wit vlak met rand en schaduw, de titel in een gekleurde strook bovenin.
+ * `lijst`: rijen tot aan de rand; past het niet in een vaste hoogte, dan scrolt alleen de inhoud.
  */
 export function Kaart({ titel, uitleg, children, className = "", actie, id, lijst = false }: {
   titel?: string; uitleg?: string; children: ReactNode; className?: string; actie?: ReactNode; id?: string; lijst?: boolean;
 }) {
   return (
-    <section id={id} className={`flex min-h-0 min-w-0 scroll-mt-20 flex-col ${className}`}>
+    <section id={id} className={`flex min-h-0 min-w-0 scroll-mt-20 flex-col rounded-2xl bg-paneel shadow-vlak ${className}`}>
       {(titel || actie) && (
-        <div className={`flex items-end ${lijst ? "mb-2 min-h-6" : "mb-3 min-h-8"} justify-between gap-3`}>
+        <div className="flex min-h-12 items-center justify-between gap-3 rounded-t-2xl border-b border-paneel-rand bg-kopstrook px-5 py-2.5">
           <div className="min-w-0">
             {titel && <h2 className="breed text-lg leading-6 text-tekst">{titel}</h2>}
-            {uitleg && <p className="mt-1 text-hulp text-tekst-3">{uitleg}</p>}
+            {uitleg && <p className="mt-0.5 text-hulp text-tekst-2">{uitleg}</p>}
           </div>
           {actie && <div className="shrink-0">{actie}</div>}
         </div>
       )}
-      <div className={`min-w-0 flex-1 rounded-2xl bg-paneel shadow-vlak ${lijst ? "min-h-0 overflow-y-auto" : "p-5 sm:p-6"}`}>{children}</div>
+      <div className={`min-w-0 flex-1 ${lijst ? "min-h-0 overflow-y-auto rounded-b-2xl" : "p-5 sm:p-6"}`}>{children}</div>
     </section>
   );
 }

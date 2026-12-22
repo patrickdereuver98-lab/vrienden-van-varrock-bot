@@ -103,6 +103,9 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           De pot wordt verdeeld naar het aantal items (naar beneden afgerond op 10k). De hoofdprijs gaat naar wie de meeste items heeft;
           bij gelijkspel wint de laagste totale GE-waarde.
         </p>
+        {!bewerk && !!standaardKanaal && !t?.inlever_kanaal_id && (
+          <p className="text-hulp text-tekst-2">Inleveren gaat in het eventkanaal: elke afbeelding daar telt tijdens het event als inzending. Een ander kanaal kies je bij Meer opties.</p>
+        )}
         <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en teksten</summary>
           <div className="space-y-4 pb-3 pt-2">

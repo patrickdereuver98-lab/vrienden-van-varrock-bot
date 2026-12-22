@@ -397,6 +397,9 @@ class Events(commands.Cog):
                     e.clear_fields()
                     e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
                     e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+                    if ev.doel:
+                        e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
+                                    f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
                     if ev.prijzen:
                         e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024],
                                     inline=False)
@@ -441,7 +444,7 @@ class Events(commands.Cog):
             self._standen[ev.id] = (nu, stand)
             await self._toon_live(ev, stand, inst, nu, eindstand)
         return FeitenStand(ev.type, ev.title, ev.metric, stand, eindstand,
-                           None if eindstand else _tijd_over(ev.ends_at, nu))
+                           None if eindstand else _tijd_over(ev.ends_at, nu), ev.doel, ev.doel_winnaars)
 
     # ------------------------------------------------------------------ live top 10
     def _live_embed(self, ev: EventInfo, stand: Stand, inst: Instellingen, nu: datetime,

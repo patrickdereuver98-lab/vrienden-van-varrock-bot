@@ -32,9 +32,13 @@ export function Onderwerpen({ items, actief, basis, children }: {
 export function Groep({ titel, uitleg, children }: { titel: string; uitleg?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-8 last-of-type:mb-0">
-      <h2 className="breed mb-2 text-lg text-tekst">{titel}</h2>
-      {uitleg && <p className="mb-3 text-hulp text-tekst-3">{uitleg}</p>}
-      <div className="divide-y divide-paneel-rand/60 rounded-2xl bg-paneel px-5 shadow-vlak">{children}</div>
+      <div className="rounded-2xl bg-paneel shadow-vlak">
+        <div className="rounded-t-2xl border-b border-paneel-rand bg-kopstrook px-5 py-2.5">
+          <h2 className="breed text-lg leading-6 text-tekst">{titel}</h2>
+          {uitleg && <p className="mt-0.5 text-hulp text-tekst-2">{uitleg}</p>}
+        </div>
+        <div className="divide-y divide-paneel-rand/60 px-5">{children}</div>
+      </div>
     </section>
   );
 }

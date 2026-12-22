@@ -12,6 +12,8 @@ aankondigingen leert. Het AI-budget telt aanroepen, dus meer voorbeelden kosten 
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -116,12 +118,15 @@ def blok_voor(voorbeelden: Iterable[Voorbeeld], soort: str, event_type: str | No
 
 
 
+_PING = re.compile(r"@(?:everyone|here)\b|<@[!&]?\d+>")
+
+
 def nieuwe_aankondigingen(teksten: Sequence[str], bestaand: Sequence[str], minimum: int = 120) -> list[str]:
     """Uit een ingelezen kanaal: alleen echte berichten (niet te kort), zonder dubbele of al bewaarde."""
     sleutel = lambda t: " ".join(t.lower().split())  # noqa: E731
     gezien = {sleutel(t) for t in bestaand}
     uit: list[str] = []
-    for t in (t.strip() for t in teksten):
+    for t in (_PING.sub("", t).strip() for t in teksten):
         if minimum <= len(t) <= 1900 and sleutel(t) not in gezien:
             gezien.add(sleutel(t))
             uit.append(t)

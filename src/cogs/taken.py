@@ -244,7 +244,7 @@ class Taken(commands.Cog):
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
             raise RuntimeError("de bot kan dit kanaal niet zien")
         try:
-            teksten = [m.content async for m in kanaal.history(limit=200)]
+            teksten = [m.content async for m in kanaal.history(limit=200) if not m.author.bot]
         except discord.Forbidden as fout:
             raise RuntimeError("de bot mag de geschiedenis van dit kanaal niet lezen") from fout
         nieuw = nieuwe_aankondigingen(teksten, await self.bot.repo.ai_voorbeeld_teksten())

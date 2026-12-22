@@ -1,12 +1,13 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { bingoWinnaars, type Bingo } from "@/lib/domein/bingo";
+import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
 import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { vereisEigenaar } from "@/lib/auth";
+import { laatsteKanalenTaak } from "@/lib/data";
 import { db } from "@/lib/supabase/admin";
 
 // Events aanpassen, prijzen en de eventinstellingen.
@@ -141,10 +142,39 @@ export async function wisEvents(_: ActieResultaat, fd: FormData): Promise<ActieR
     const [events, bingos, stemmingen] = [ids("event"), ids("bingo"), ids("stem")];
     const aantal = events.length + bingos.length + stemmingen.length;
     if (!aantal) return fout("Vink aan wat je wilt wissen.");
+    // Dezelfde sloten als bij gewoon verwijderen: eerst alles controleren, dan pas wissen.
+    const namen: string[] = [];
+    const bestanden: string[] = [];
+    if (events.length) {
+      const rijen = await schrijf<{ title: string; status: string; ends_at: string }[]>(db().from("events").select("title,status,starts_at,ends_at").in("id", events));
+      const lopend = (rijen ?? []).find((e) => e.status !== "geannuleerd" && e.status !== "afgelopen" && Date.parse(e.ends_at) > Date.now());
+      if (lopend) return fout(`${lopend.title} loopt nog of staat gepland. Annuleer het eerst.`);
+      namen.push(...(rijen ?? []).map((e) => e.title));
+      const foto = await schrijf<{ bestand: string | null }[]>(db().from("event_inzendingen").select("bestand").in("event_id", events));
+      bestanden.push(...(foto ?? []).flatMap((f) => (f.bestand ? [f.bestand] : [])));
+    }
+    if (bingos.length) {
+      const rijen = await schrijf<{ id: string; titel: string; status: string; achtergrond: string | null }[]>(db().from("bingos").select("id,titel,status,achtergrond").in("id", bingos));
+      const teams = await schrijf<(Pick<BingoTeam, "kanalen"> & { bingo_id: string })[]>(db().from("bingo_teams").select("bingo_id,kanalen").in("bingo_id", bingos));
+      for (const b of rijen ?? []) {
+        if (b.status === "actief") return fout(`Stop ${b.titel} eerst.`);
+        if ((teams ?? []).some((t) => t.bingo_id === b.id && heeftKanalen(t))) {
+          return fout(`${b.titel} heeft nog teamkanalen. Verwijder die eerst bij de stap Kanalen.`);
+        }
+        const taak = await laatsteKanalenTaak(b.id);
+        if (taak && ["wachtend", "bezig"].includes(taak.status)) return fout(`De bot is nog met de kanalen van ${b.titel} bezig.`);
+        namen.push(b.titel);
+        if (b.achtergrond) bestanden.push(b.achtergrond);
+      }
+      const foto = await schrijf<{ bestand: string | null }[]>(db().from("bingo_inzendingen").select("bestand").in("bingo_id", bingos));
+      bestanden.push(...(foto ?? []).flatMap((f) => (f.bestand ? [f.bestand] : [])));
+    }
     if (events.length) await schrijf(db().from("events").delete().in("id", events));
     if (bingos.length) await schrijf(db().from("bingos").delete().in("id", bingos));
     if (stemmingen.length) await schrijf(db().from("verzonden_berichten").delete().in("id", stemmingen));
-    await log(`${aantal} events definitief gewist`, door, "waarschuwing", { actie: "events.wissen", details: { events, bingos, stemmingen } });
+    if (bestanden.length) await db().storage.from("bingo").remove(bestanden);
+    await log(`${aantal} events definitief gewist`, door, "waarschuwing",
+      { actie: "events.wissen", details: { namen, events, bingos, stemmingen } });
     return ok(`${aantal} gewist.`);
   }, vereisEigenaar);
 }
