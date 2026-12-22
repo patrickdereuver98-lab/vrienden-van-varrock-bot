@@ -897,7 +897,8 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 -- ---------------------------------------------------------------------
 -- Nurses zijn alts: een nurse hangt aan het main-account van dezelfde speler
 -- ---------------------------------------------------------------------
--- Elke nurse blijft een eigen lid (eigen RSN, rank en join-datum). Verdwijnt de main, dan staat de nurse weer los.
+-- Elke nurse blijft een eigen lid (eigen RSN, rank en join-datum). Bij een vertrokken main (status verlaten)
+-- blijft de koppeling staan; alleen als de rij echt wordt verwijderd, staat de nurse weer los.
 alter table public.members add column if not exists main_member_id uuid;
 alter table public.members drop constraint if exists members_main_member_fk;
 alter table public.members add constraint members_main_member_fk

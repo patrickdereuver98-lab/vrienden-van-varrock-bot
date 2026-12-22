@@ -2,7 +2,7 @@
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import * as data from "@/lib/data";
-import { controleerMain } from "@/lib/domein/nurses";
+import { NURSE_RANK, controleerMain } from "@/lib/domein/nurses";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { db } from "@/lib/supabase/admin";
 
@@ -21,7 +21,9 @@ export async function koppelNurse(_: ActieResultaat, fd: FormData): Promise<Acti
     if (probleem || !main) return fout(probleem ?? "Lid niet gevonden.", "main");
     const vorigeId = koppelingen.get(id);
     if (vorigeId === main.id) return ok(`${nurse.rsn} hoort al bij ${main.rsn}.`);
-    await schrijf(db().from("members").update({ main_member_id: main.id }).eq("id", id));
+    const rijen = await schrijf<unknown[]>(db().from("members").update({ main_member_id: main.id })
+      .eq("id", id).eq("current_rank", NURSE_RANK).select("id"));
+    if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
     const vorige = vorigeId ? leden.find((l) => l.id === vorigeId)?.rsn ?? null : null;
     await log(`Nurse ${nurse.rsn} gekoppeld aan main ${main.rsn}`, door, "info",
       { actie: "lid.nurse", details: { member_id: id, main: { van: vorige, naar: main.rsn } } });

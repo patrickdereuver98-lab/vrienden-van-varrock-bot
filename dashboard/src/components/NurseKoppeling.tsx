@@ -15,7 +15,7 @@ export function KoppelNurse({ nurse, main }: { nurse: Nurse; main?: string | nul
     <ActieFormulier actie={koppelNurse} className="w-full max-w-sm text-left">
       <input type="hidden" name="id" value={nurse.id} />
       <div className="flex items-center gap-2">
-        <input name="main" list={LIJST_ID} defaultValue={main ?? ""} placeholder="RSN van de main" autoComplete="off"
+        <input key={main ?? ""} name="main" list={LIJST_ID} defaultValue={main ?? ""} placeholder="RSN van de main" autoComplete="off"
           aria-label={`Main van ${nurse.rsn}`} className="veld min-w-0 flex-1" />
         <Knop variant="secundair">{main ? "Wijzigen" : "Koppelen"}</Knop>
       </div>

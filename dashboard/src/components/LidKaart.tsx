@@ -36,10 +36,12 @@ function Blok({ titel, children }: { titel: string; children: ReactNode }) {
 }
 
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
-export function LidKaart({ kaart, tiers, niveau, leden, koppelingen }: {
+export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }: {
   kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
   /** Alle leden en nurse → main, voor het blok over nurses (null = database nog niet bijgewerkt). */
   leden: Lid[]; koppelingen: MainKoppelingen | null;
+  /** Link naar een andere ledenkaart, met behoud van tab en filters. */
+  kaartHref: (id: string) => string;
 }) {
   const { lid, ranks, namen, winsten, bingoTeam } = kaart;
   const rsn = lid.rsn ?? "Onbekend";
@@ -113,12 +115,12 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen }: {
       {koppelingen && (lid.current_rank === NURSE_RANK || main) && (
         <Blok titel="Main-account">
           <p className="mb-3 text-sm text-tekst-2">
-            {main ? <>Nurse van <Link href={`/leden?lid=${main.id}`} className="text-goud-licht underline">{main.rsn ?? "?"}</Link>
+            {main ? <>Nurse van <Link href={kaartHref(main.id)} scroll={false} className="text-goud-licht underline">{main.rsn ?? "?"}</Link>
               {main.status === "verlaten" ? " (vertrokken)" : main.current_rank ? ` (${main.current_rank})` : ""}.</>
               : "Een nurse is een alt. Bij welke main hoort dit account?"}
           </p>
           <div className="flex flex-wrap items-start gap-3">
-            {lid.current_rank === NURSE_RANK && <KoppelNurse key={main?.id ?? "geen"} nurse={{ id: lid.id, rsn }} main={main?.rsn} />}
+            {lid.current_rank === NURSE_RANK && <KoppelNurse nurse={{ id: lid.id, rsn }} main={main?.rsn} />}
             {main && <OntkoppelNurse nurse={{ id: lid.id, rsn }} main={main.rsn ?? ""} />}
           </div>
         </Blok>
@@ -128,7 +130,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen }: {
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {nurses.map((n) => (
               <li key={n.id}>
-                <Link href={`/leden?lid=${n.id}`} className="text-goud-licht underline">{n.rsn ?? "?"}</Link>
+                <Link href={kaartHref(n.id)} scroll={false} className="text-goud-licht underline">{n.rsn ?? "?"}</Link>
                 {n.status === "verlaten" && <span className="text-tekst-3"> (vertrokken)</span>}
               </li>
             ))}

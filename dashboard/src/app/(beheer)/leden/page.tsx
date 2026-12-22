@@ -12,7 +12,7 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { bevatAlles, eenVan, getalPast, jaNee, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
-import { mogelijkeMains, nurseRijen, type NurseRij } from "@/lib/domein/nurses";
+import { mainProbleem, mogelijkeMains, nurseRijen, type NurseRij } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { leesSortering, sorteerOp, volgendeSortering } from "@/lib/domein/sorteren";
 import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
@@ -117,7 +117,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {kaart && (
         <ZijPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref} breed>
           <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null}
-            leden={leden} koppelingen={mains} />
+            leden={leden} koppelingen={mains} kaartHref={kaartHref} />
         </ZijPaneel>
       )}
 
@@ -135,7 +135,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             { waarde: "91-365", label: "3 maanden tot 1 jaar" }, { waarde: ">365", label: "Langer dan 1 jaar" }] },
           { naam: "discord", label: "Discord", opties: [{ waarde: "ja", label: "Gekoppeld" }, { waarde: "nee", label: "Niet gekoppeld" }] },
           { naam: "vast", label: "Rank vast", opties: [{ waarde: "ja", label: "Vastgezet" }, { waarde: "nee", label: "Automatisch" }] },
-          { naam: "tehoog", label: "Rank te hoog", opties: [{ waarde: "ja", label: "Te hoog voor de dagen" }, { waarde: "nee", label: "Klopt" }] },
+          { naam: "tehoog", label: "Rank te hoog", opties: [{ waarde: "ja", label: "Te hoog voor de dagen" }] },
           { naam: "niveau", label: "Niveau", opties: NIVEAUS.map((n) => ({ waarde: n.niveau, label: n.label })) },
         ]} />
 
@@ -255,8 +255,8 @@ function Nurses({ rijen, klaar, kaartHref }: { rijen: NurseRij<data.Lid>[]; klaa
               <td>{main
                 ? <Link href={kaartHref(main.id)} scroll={false} className="text-goud-licht hover:underline">{main.rsn ?? "?"}</Link>
                 : <span className="text-tekst-3">nog geen main</span>}</td>
-              <td>{main ? (main.status === "verlaten" ? <Badge soort="waarschuwing">main vertrokken</Badge> : main.current_rank ?? "—") : "—"}</td>
-              <td>{klaar ? <KoppelNurse key={main?.id ?? "geen"} nurse={n} main={main?.rsn} /> : "—"}</td>
+              <td>{main ? (mainProbleem(main) ? <Badge soort="waarschuwing">{mainProbleem(main)}</Badge> : main.current_rank ?? "—") : "—"}</td>
+              <td>{klaar ? <KoppelNurse nurse={n} main={main?.rsn} /> : "—"}</td>
               <td>{main && <OntkoppelNurse nurse={n} main={main.rsn ?? ""} />}</td>
             </tr>
           );

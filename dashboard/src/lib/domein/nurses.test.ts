@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { controleerMain, mogelijkeMains, nurseRijen, type LidVoorNurse } from "./nurses";
+import { controleerMain, mainProbleem, mogelijkeMains, nurseRijen, type LidVoorNurse } from "./nurses";
 
 const lid = (id: string, rank = "Sentry", status = "actief"): LidVoorNurse => ({ id, rsn: `Speler ${id}`, current_rank: rank, status });
 const nurse = lid("n1", "Nurse");
@@ -18,7 +18,8 @@ describe("nurses", () => {
     expect(controleerMain(nurse, null, geen)).toContain("ledenlijst");
     expect(controleerMain(nurse, nurse, geen)).toContain("eigen main");
     expect(controleerMain(nurse, nurse2, geen)).toContain("zelf een nurse");
-    expect(controleerMain(nurse, main, new Map([["m1", "m2"]]))).toContain("zelf een nurse");
+    expect(controleerMain(nurse, main, new Map([["m1", "m2"]]))).toContain("nog aan een main");
+    expect(controleerMain(nurse, main, new Map([["n2", "n1"]]))).toContain("hangen zelf nurses");
     expect(controleerMain(nurse, lid("m1", "Sentry", "verlaten"), geen)).toContain("niet meer in de clan");
     expect(controleerMain(lid("x"), main, geen)).toContain("rank Nurse");
   });
@@ -32,5 +33,10 @@ describe("nurses", () => {
     const n3 = lid("n3", "Nurse");
     const rijen = nurseRijen([nurse, nurse2, n3, main, weg, lid("n4", "Nurse", "verlaten")], new Map([["n1", "m1"], ["n2", "m2"]]));
     expect(rijen.map((r) => [r.nurse.id, r.main?.id ?? null])).toEqual([["n3", null], ["n2", "m2"], ["n1", "m1"]]);
+  });
+
+  it("meldt een main die zelf nurse is geworden", () => {
+    expect(mainProbleem(nurse2)).toBe("main is nu nurse");
+    expect(mainProbleem(main)).toBeNull();
   });
 });
