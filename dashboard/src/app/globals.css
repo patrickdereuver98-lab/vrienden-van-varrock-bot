@@ -112,6 +112,11 @@ body {
   outline-offset: 2px;
 }
 
+/* Koppen die alleen via code de focus krijgen (bv. de ledenkaart) horen geen rand te tonen. */
+:where(h1, h2)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Op de wijnrode kop is een wijnrode focusrand onzichtbaar. */
 :where(.op-kop) :where(a, button, summary):focus-visible {
   outline-color: var(--color-goud);

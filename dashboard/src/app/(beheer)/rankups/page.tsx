@@ -18,7 +18,7 @@ import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 export const metadata: Metadata = { title: "Ranks" };
 
 function wanneer(dagen: number): string {
-  if (dagen <= 0) return "vandaag";
+  if (dagen <= 0) return "nu";
   if (dagen === 1) return "morgen";
   return `over ${dagen} d`;
 }
@@ -119,7 +119,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                       )}
                       <Link href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</Link>
                       <span className="w-56">{r.lid.current_rank} <span aria-hidden>↓</span><span className="sr-only">hoort</span> <strong>{r.hoort ?? "geen rank"}</strong></span>
-                      <span className="min-w-0 flex-1 text-tekst-3">
+                      <span className="min-w-full text-tekst-3 sm:min-w-0 sm:flex-1">
                         {r.dagen} van {r.nodig} dagen, {r.lid.current_rank} mag vanaf {toonTijd(`${r.datum}T12:00:00Z`, "datum")}
                         {r.lid.source === "wom" && " · join-datum geschat"}
                       </span>
@@ -186,8 +186,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
 
       {weergave === "komend" && (
         <Kaart titel="Komende rank-ups" uitleg="Op basis van diensttijd. Leden met een vaste rank staan er niet tussen.">
-          <Zoekbalk placeholder="Zoek op RSN of rank" waarden={waarden} aantal={komend.length} totaal={alleKomend.length}
-            eenheid="leden" filters={[
+          <Zoekbalk placeholder="Zoek op RSN of rank" waarden={waarden} aantal={komend.length} totaal={p.q || p.termijn || p.rank ? alleKomend.length : undefined}
+            eenheid={p.termijn || p.q || p.rank ? "leden" : "leden binnen 30 dagen"} filters={[
               { naam: "termijn", label: "Termijn", opties: [
                 { waarde: "7", label: "Binnen 7 dagen" }, { waarde: "14", label: "Binnen 14 dagen" },
                 { waarde: "30", label: "Binnen 30 dagen" }, { waarde: "90", label: "Binnen 90 dagen" },
