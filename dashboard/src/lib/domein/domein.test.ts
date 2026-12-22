@@ -4,7 +4,7 @@ import { valideerEvent } from "./events";
 import { geheelGetal, parseDiscordId, parseUurMinuut } from "./instellingen";
 import { hallOfFame, type Winnaar } from "./leaderboard";
 import { metricLabel, normaliseerRsn } from "./osrs";
-import { volgendeRankup, type RankTier } from "./ranks";
+import { teHogeRank, volgendeRankup, type RankTier } from "./ranks";
 import { DEFINITIES, maxLengte, onbekendePlaceholders, vulIn } from "./teksten";
 import { dagenTussen, lokaalNaarUtc, toonTijd } from "./tijd";
 
@@ -83,6 +83,23 @@ describe("ranks", () => {
     expect(volgendeRankup({ ...lid, manual_override: true }, tiers)).toBeNull();
     expect(volgendeRankup({ ...lid, current_rank: "Templar" }, tiers)).toBeNull();
     expect(volgendeRankup({ ...lid, joined_clan_at: null }, tiers)).toBeNull();
+  });
+  it("ziet een rank die te hoog is voor de diensttijd", () => {
+    const bulwark = { ...lid, current_rank: "Bulwark" };
+    expect(teHogeRank(bulwark, tiers, "2026-12-22")).toEqual({ hoort: "Protector", datum: "2026-12-31", tekort: 9 });
+    expect(teHogeRank(bulwark, tiers, "2026-12-30")?.tekort).toBe(1);
+    expect(teHogeRank(bulwark, tiers, "2026-12-31")).toBeNull();
+    expect(teHogeRank(lid, tiers, "2026-12-22")).toBeNull();
+    // Templar is een eindrank, maar heeft wel een dagengrens.
+    expect(teHogeRank({ ...lid, current_rank: "Templar" }, tiers, "2026-12-22")?.hoort).toBe("Protector");
+  });
+  it("noemt een rank niet te hoog bij speciaal, vastgezet, onbekend of vertrokken", () => {
+    const nurse: RankTier = { name: "Nurse", sort_order: 110, min_days: null, is_auto: false, is_endpoint: true, discord_role_id: null };
+    const bulwark = { ...lid, current_rank: "Bulwark" };
+    expect(teHogeRank({ ...lid, current_rank: "Nurse" }, [...tiers, nurse], "2026-12-22")).toBeNull();
+    expect(teHogeRank({ ...bulwark, manual_override: true }, tiers, "2026-12-22")).toBeNull();
+    expect(teHogeRank({ ...bulwark, joined_clan_at: null }, tiers, "2026-12-22")).toBeNull();
+    expect(teHogeRank({ ...bulwark, status: "verlaten" }, tiers, "2026-12-22")).toBeNull();
   });
 });
 
