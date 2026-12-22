@@ -4,7 +4,7 @@ import { Loader2, Search } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { zoekOnderwerp } from "@/lib/acties-wiki";
-import { SOORT_NAAM, zoekMetrics, type Onderwerp } from "@/lib/domein/onderwerp";
+import { aanvulling, SOORT_NAAM, zoekMetrics, type Onderwerp } from "@/lib/domein/onderwerp";
 
 /**
  * Zoekbalk over de OSRS Wiki: bosses, skills, minigames en items. Bosses en skills staan er meteen,
@@ -34,21 +34,31 @@ export function WikiZoeker({ onKies, label, plaatshouder = "Zoek een boss, skill
   const eigen: Onderwerp[] = q.length >= 2 && !treffers.some((t) => t.naam.toLowerCase() === q.toLowerCase())
     ? [{ naam: q.slice(0, 80), soort: "eigen", metric: null, icoon: null }] : [];
   const rijen = [...treffers, ...eigen];
+  const rest = aanvulling(zoek, treffers.map((t) => t.naam));
+  const vulAan = () => { setZoek(zoek + rest); setActief(0); };
   const kies = (o: Onderwerp) => { onKies(o); setZoek(""); setActief(0); };
 
   return (
     <div>
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tekst-3" />
+        {rest && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre border border-transparent pl-9 pr-16 text-[length:inherit]">
+            <span className="invisible">{zoek}</span><span className="text-tekst-3">{rest}</span>
+          </div>
+        )}
         <input type="search" name="zoek-onderwerp" aria-label={label} placeholder={plaatshouder} autoComplete="off" className="veld !pl-9"
           value={zoek} onChange={(e) => { setZoek(e.target.value); setActief(0); }}
           onKeyDown={(e) => {
+            const eind = e.currentTarget.selectionStart === null || e.currentTarget.selectionStart === zoek.length;
+            if (rest && !e.shiftKey && (e.key === "Tab" || (e.key === "ArrowRight" && eind))) { e.preventDefault(); vulAan(); }
             if (e.key === "ArrowDown") { e.preventDefault(); setActief((a) => Math.min(a + 1, rijen.length - 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setActief((a) => Math.max(a - 1, 0)); }
             if (e.key === "Enter") { e.preventDefault(); if (rijen[actief]) kies(rijen[actief]); }
           }} />
         {bezig && <Loader2 aria-hidden className="absolute right-9 top-1/2 size-4 -translate-y-1/2 animate-spin text-tekst-3" />}
       </div>
+      {rest && <p className="mt-1 text-hulp text-tekst-3">Tab vult aan.</p>}
       {rijen.length > 0 && (
         <ul className="mt-1 max-h-72 overflow-auto rounded-lg border border-paneel-rand p-1">
           {rijen.map((o, i) => (

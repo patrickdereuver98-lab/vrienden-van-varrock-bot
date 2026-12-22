@@ -16,19 +16,19 @@ describe("menu", () => {
     expect(actieveSectie(gewoon, "/").sleutel).toBe("overzicht");
   });
 
-  it("houdt Events op vier tabbladen", () => {
-    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Alle events", "Prijzen", "Leaderboard", "Instellingen"]);
+  it("houdt Events op vijf tabbladen", () => {
+    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Events", "Agenda", "Prijzen", "Leaderboard", "Instellingen"]);
   });
 
   it("kiest precies één tabblad", () => {
-    expect(actief("/events")).toEqual(["Alle events"]);
-    expect(actief("/events", "voorstellen")).toEqual(["Alle events"]); // oude link
-    expect(actief("/events/123e4567")).toEqual(["Alle events"]);
+    expect(actief("/events")).toEqual(["Events"]);
+    expect(actief("/events", "voorstellen")).toEqual(["Events"]); // oude link
+    expect(actief("/events/123e4567")).toEqual(["Events"]);
     expect(actief("/events/instellingen")).toEqual(["Instellingen"]);
-    expect(actief("/events/stemmen")).toEqual(["Alle events"]);
+    expect(actief("/events/stemmen")).toEqual(["Events"]);
     expect(actief("/winnaars")).toEqual(["Prijzen"]);
     expect(actief("/winnaars", "hall")).toEqual(["Leaderboard"]);
-    expect(actief("/bingo/abc")).toEqual(["Alle events"]);
+    expect(actief("/bingo/abc")).toEqual(["Events"]);
     expect(actief("/rank-ladder")).toEqual(["Rank-ladder"]);
     expect(actief("/berichten")).toEqual(["Plaatsen"]);
     expect(actief("/berichten", "templates")).toEqual(["Plaatsen"]); // oude link

@@ -6,6 +6,7 @@ import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
+import { vereisEigenaar } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 // Events aanpassen, prijzen en de eventinstellingen.
@@ -125,4 +126,25 @@ export async function resetLeaderboard(_: ActieResultaat, fd: FormData): Promise
     await log(reset ? "Leaderboard opnieuw begonnen" : "Leaderboard toont weer alles", door);
     return ok(reset ? "Het leaderboard begint opnieuw." : "Alle winsten tellen weer mee.");
   });
+}
+
+/**
+ * Events definitief wissen (testdata opruimen). Alleen de eigenaar. Uitslagen, inzendingen en teams
+ * gaan mee (cascade); wat al in Discord staat blijft staan.
+ */
+export async function wisEvents(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/events", async (door) => {
+    if (tekst(fd, "bevestiging").toUpperCase() !== "WIS") return fout("Typ WIS om te bevestigen.", "bevestiging");
+    const gekozen = fd.getAll("wis").map(String);
+    const ids = (soort: string) => gekozen.filter((k) => k.startsWith(`${soort}:`)).map((k) => k.slice(soort.length + 1))
+      .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    const [events, bingos, stemmingen] = [ids("event"), ids("bingo"), ids("stem")];
+    const aantal = events.length + bingos.length + stemmingen.length;
+    if (!aantal) return fout("Vink aan wat je wilt wissen.");
+    if (events.length) await schrijf(db().from("events").delete().in("id", events));
+    if (bingos.length) await schrijf(db().from("bingos").delete().in("id", bingos));
+    if (stemmingen.length) await schrijf(db().from("verzonden_berichten").delete().in("id", stemmingen));
+    await log(`${aantal} events definitief gewist`, door, "waarschuwing", { actie: "events.wissen", details: { events, bingos, stemmingen } });
+    return ok(`${aantal} gewist.`);
+  }, vereisEigenaar);
 }

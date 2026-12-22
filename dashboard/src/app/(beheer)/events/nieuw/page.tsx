@@ -8,7 +8,7 @@ import { prijzenUit } from "@/lib/domein/events";
 
 export const metadata: Metadata = { title: "Nieuw event" };
 
-type Zoek = { soort?: string; metric?: string; titel?: string; start?: string; template?: string };
+type Zoek = { soort?: string; metric?: string; titel?: string; start?: string; template?: string; item?: string };
 
 export default async function NieuwEventPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
@@ -24,7 +24,7 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">Eventmeldingen staan uit. Een nieuw event wordt pas aangekondigd als je ze weer aanzet.</Melding>
       )}
-      <NieuwEvent voorstel={{ type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start }}
+      <NieuwEvent voorstel={{ type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) }}
         anderen={events.filter((e) => e.status !== "geannuleerd" && e.status !== "annuleren")
           .map((e) => ({ titel: e.title, metric: e.metric, start: e.starts_at, eind: e.ends_at }))}
         standaardPrijzen={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"])}

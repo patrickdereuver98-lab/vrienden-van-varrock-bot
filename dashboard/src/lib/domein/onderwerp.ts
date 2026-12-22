@@ -14,14 +14,32 @@ export const GROEP: Record<OnderwerpSoort, string> = {
   boss: "Bosses", skill: "Skills", item: "Items", wiki: "Activiteiten", eigen: "Overig",
 };
 
-/** Bosses en skills die Wise Old Man bijhoudt en die bij de zoekterm passen; beginletters eerst. */
+/** Bijnamen die niet uit de beginletters volgen. */
+const BIJNAMEN: Record<string, string> = {
+  jad: "tztok_jad", zuk: "tzkal_zuk", inferno: "tzkal_zuk", cox: "chambers_of_xeric", raids: "chambers_of_xeric",
+  cg: "the_corrupted_gauntlet", kq: "kalphite_queen", bandos: "general_graardor", zammy: "kril_tsutsaroth",
+  sara: "commander_zilyana", arma: "kreearra", dks: "dagannoth_prime", vork: "vorkath", wt: "wintertodt",
+  rc: "runecrafting", wc: "woodcutting", fm: "firemaking", hp: "hitpoints", con: "construction", agi: "agility",
+};
+
+/** Beginletters, met en zonder lidwoorden: "tob" → Theatre of Blood, "kbd" → King Black Dragon, "gg" → Grotesque Guardians. */
+function afkortingen(metric: string): string[] {
+  const woorden = metric.split("_");
+  const zonder = woorden.filter((w) => w !== "the");
+  const letters = (w: string[]) => w.map((x) => x[0]).join("");
+  return zonder.length > 1 ? [letters(zonder), letters(zonder.filter((w) => w !== "of"))] : [];
+}
+
+/** Bosses en skills die Wise Old Man bijhoudt en die bij de zoekterm passen; afkorting en beginletters eerst. */
 export function zoekMetrics(zoek: string, max = 8): Onderwerp[] {
   const woorden = normaliseer(zoek).split(" ").filter(Boolean);
   if (!woorden.length) return [];
+  const kort = woorden.join("");
+  const afgekort = (m: string) => BIJNAMEN[kort] === m || (kort.length >= 2 && afkortingen(m).includes(kort));
   const uit = (metrics: readonly string[], soort: "boss" | "skill"): Onderwerp[] => metrics
-    .filter((m) => m !== "overall" && bevatAlles(woorden, [m, metricLabel(m)]))
+    .filter((m) => m !== "overall" && (afgekort(m) || bevatAlles(woorden, [m, metricLabel(m)])))
     .map((m) => ({ naam: metricLabel(m), soort, metric: m, icoon: null }));
-  const begint = (o: Onderwerp) => Number(!normaliseer(o.naam).startsWith(woorden[0]));
+  const begint = (o: Onderwerp) => (afgekort(o.metric!) ? 0 : normaliseer(o.naam).startsWith(woorden[0]) ? 1 : 2);
   return [...uit(SKILLS, "skill"), ...uit(BOSSES, "boss")]
     .sort((a, b) => begint(a) - begint(b) || a.naam.localeCompare(b.naam, "nl")).slice(0, max);
 }
@@ -50,4 +68,20 @@ export function kiesEmoji(naam: string, eerder: StemOptie[], serverEmojis: strin
   const bekend = eerder.find((o) => normaliseer(o.naam) === normaliseer(naam))?.emoji;
   const eigen = serverEmojis.find((e) => kort(/:([A-Za-z0-9_]+):/.exec(e)?.[1] ?? "") === kort(naam));
   return [bekend, eigen, ...RESERVE].find((e) => !!e && !bezet.has(emojiSleutel(e))) ?? "";
+}
+
+/** De rest van de naam die je aan het typen bent, voor het grijze aanvullen. */
+export function aanvulling(zoek: string, namen: string[]): string {
+  if (zoek.length < 2) return "";
+  const naam = namen.find((n) => n.length > zoek.length && n.toLowerCase().startsWith(zoek.toLowerCase()));
+  return naam ? naam.slice(zoek.length) : "";
+}
+
+/** Waar de keuze op de Events-pagina heen gaat. */
+export function nieuwEventHref(o: Onderwerp): string {
+  const q: Record<string, string> = o.soort === "boss" ? { soort: "BOTW", metric: o.metric! }
+    : o.soort === "skill" ? { soort: "SOTW", metric: o.metric! }
+      : o.soort === "item" ? { soort: "DROP", item: o.naam }
+        : { soort: "LOS", titel: o.naam };
+  return `/events/nieuw?${new URLSearchParams(q)}`;
 }

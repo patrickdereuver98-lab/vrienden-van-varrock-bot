@@ -23,7 +23,7 @@ export function plusZevenDagen(lokaal: string): string {
 }
 
 /** Waarden om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
-export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string };
+export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string; item?: string };
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
 export type AnderEvent = { titel: string; metric: string; start: string; eind: string };

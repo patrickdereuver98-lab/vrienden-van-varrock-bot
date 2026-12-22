@@ -36,7 +36,7 @@ export function NieuwEvent({ voorstel, standaardPrijzen, anderen, templates, tem
   }
   const soort = keuze?.soort;
 
-  const [titel, setTitel] = useState<string | null>(voorstel.titel ?? null);
+  const [titel, setTitel] = useState<string | null>(voorstel.titel ?? (voorstel.item ? `Haal de ${voorstel.item}` : null));
   // Een onleesbare ?start= uit een link telt niet.
   const [periode, setPeriode] = useState<Periode | null>(() => (voorstel.start && datumTekst(voorstel.start)
     ? { start: voorstel.start, eind: plusZevenDagen(voorstel.start) } : null));
@@ -161,6 +161,7 @@ const LOSSE_KEUZES: Keuze[] = [
 /** ?soort= en ?metric= uit een link (menu "Nieuw", winnaar van een stemming). Zonder soort: eerst zoeken. */
 function keuzeUitLink(v: EventVoorstel): Keuze | null {
   const soort = v.type as Keuze["soort"] | undefined;
+  if (soort === "DROP" && v.item) return { soort, metric: "", naam: v.item, item: v.item };
   if (soort === "BOTW" || soort === "SOTW") {
     const lijst = soort === "BOTW" ? BOSSES : SKILLS;
     return v.metric && lijst.includes(v.metric) ? { soort, metric: v.metric, naam: metricLabel(v.metric) } : null;
