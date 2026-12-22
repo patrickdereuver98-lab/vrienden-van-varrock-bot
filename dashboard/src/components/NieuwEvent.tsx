@@ -51,7 +51,6 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
   const [standaard] = useState<Periode>(() => ({ start: standaardTijd(1), eind: standaardTijd(8) }));
   // Een half leeggemaakt datumveld telt niet.
   const later = periode && datumTekst(periode.start) && datumTekst(periode.eind) && lokaalNaarUtc(periode.start) > new Date() ? periode : null;
-  const gemini = `/berichten?${new URLSearchParams({ stemmen: "ja", ...(titel ? { titel } : {}) })}`;
 
   // Van soort wisselen: de gekozen boss of skill blijft alleen staan als hij er ook bij hoort.
   const kiesSoort = (nieuw: EventKeuze) => setKeuze((oud) => ({
@@ -127,7 +126,6 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
             <Stap nummer={2} titel="Waar mogen de leden op stemmen?">
               <Kaart>
                 <p className="mb-5 text-sm text-tekst-2">
-                  Stel het stembericht hier samen, of <Link href={gemini} className="font-semibold text-merk underline">laat Gemini het schrijven</Link>.
                   De uitslag komt bij <Link href="/events/stemmen" className="text-merk underline">Stemmen</Link>.
                 </p>
                 <StemEventOpsteller catalogus={stemOpties} serverEmojis={serverEmojis}

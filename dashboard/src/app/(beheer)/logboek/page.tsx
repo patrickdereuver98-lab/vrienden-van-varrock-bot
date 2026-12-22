@@ -12,6 +12,7 @@ import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek
 export const metadata: Metadata = { title: "Logboek" };
 
 const FILTERS = ["niveau", "bron", "wie"];
+const INLOGREGEL = /^(Ingelogd|Uitgelogd)/;
 const STAP = 300;
 const MAX = 3000;
 /** Leesbare namen voor velden in de details (de rest: underscores worden spaties). */
@@ -20,14 +21,14 @@ const VELDEN: Record<string, string> = {
   event_staff_vanaf_rol: "staff-rol", member_id: "lid", main: "main",
 };
 
-type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string; regel?: string };
+type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string; regel?: string; inloggen?: string };
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
 export default async function LogboekPagina({ searchParams }: { searchParams: Promise<Params> }) {
   await vereisBeheerder();
   const p = await searchParams;
   // Oude links met ?niveau= en ?zoek= blijven werken.
-  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron, wie: p.wie, periode: p.periode })
+  const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron, wie: p.wie, periode: p.periode, inloggen: p.inloggen })
     .filter(([, v]) => v)) as Record<string, string>;
   const aantal = Math.min(MAX, Math.max(STAP, Math.round(Number(p.aantal) / STAP) * STAP || STAP));
   const zoek = parseZoek(zoekUitParams(waarden, FILTERS), FILTERS);
@@ -39,7 +40,10 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
   const opgehaald = await data.logboek(aantal, niveau, zoek.tekst.join(" ") || undefined, wie, periodeSinds(p.periode));
   const meer = opgehaald.length === aantal && aantal < MAX
     ? `/logboek?${new URLSearchParams({ ...waarden, aantal: String(aantal + STAP) })}` : null;
-  const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron) && eenVan(zoek.filters.wie, r.door ?? ""));
+  // In- en uitloggen is ruis; een link naar zo'n regel of het filter laat ze wel zien.
+  const toonInloggen = p.inloggen === "ja" || !!zoek.tekst.length;
+  const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron) && eenVan(zoek.filters.wie, r.door ?? "")
+    && (toonInloggen || String(r.id) === p.regel || !INLOGREGEL.test(r.bericht)));
   return (
     <>
       <PaginaKop titel="Logboek" uitleg="Wie wat deed in het dashboard (ook inloggen), wat de bot deed (syncs, meldingen) en wat er misging." />
@@ -50,6 +54,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
           { naam: "bron", label: "Bron", opties: bronnen.map((b) => ({ waarde: b, label: b })) },
           { naam: "wie", label: "Wie", opties: personen.map((p) => ({ waarde: p, label: p })) },
           { naam: "periode", label: "Periode", opties: Object.entries(LOG_PERIODES).map(([k, v]) => ({ waarde: k, label: v.label })) },
+          { naam: "inloggen", label: "Inloggen", opties: [{ waarde: "ja", label: "Ook in- en uitloggen" }] },
         ]} />
       <Kaart>
         <Tabel koppen={["Wanneer", "Wie", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}

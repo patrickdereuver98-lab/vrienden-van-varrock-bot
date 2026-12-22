@@ -23,7 +23,7 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
   return (
     <ul className="divide-y divide-paneel-rand">
       {punten.map((p) => (
-        <li key={p.id} className="flex flex-col gap-2 px-5 py-2 sm:flex-row sm:items-center sm:py-1">
+        <li key={p.id} className="flex items-center gap-3 px-5 py-2 sm:py-1">
           <div className="flex min-w-0 flex-1 gap-3 sm:items-center" title={p.uitleg}>
             <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full sm:mt-0 ${STIP[p.ernst]}`} />
             <div className="min-w-0">
@@ -32,7 +32,7 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
             </div>
           </div>
           {p.actie && (
-            <div className="compact shrink-0 pl-5 sm:pl-0">
+            <div className="compact shrink-0">
               {p.actie.soort === "link" ? (
                 <Link href={p.actie.href} className="knop-secundair">
                   {p.actie.label}

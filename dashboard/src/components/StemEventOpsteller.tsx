@@ -108,7 +108,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
           {/* 1. Kiezen */}
           <section aria-labelledby="stem-kies">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h3 id="stem-kies" className="font-semibold text-tekst">1. Kies de opties</h3>
+              <h3 id="stem-kies" className="font-semibold text-tekst">Kies de opties</h3>
               <span className="text-hulp text-tekst-3">{gekozen.length} / {MAX_REACTIES} gekozen</span>
             </div>
             <WikiZoeker label="Zoek een optie" onKies={voegToe} />
@@ -117,7 +117,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
           {/* 2. Volgorde, emoji en groepen */}
           {gekozen.length > 0 && (
             <section aria-labelledby="stem-volgorde">
-              <h3 id="stem-volgorde" className="mb-2 font-semibold text-tekst">2. In het bericht</h3>
+              <h3 id="stem-volgorde" className="mb-2 font-semibold text-tekst">In het bericht</h3>
               <ul className="flex flex-col gap-2">
                 {gekozen.map((k, i) => {
                   const fout = dubbel.has(emojiSleutel(normaliseerEmoji(k.emoji, serverEmojis))) || !isEmoji(normaliseerEmoji(k.emoji, serverEmojis));
@@ -145,7 +145,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
 
           {/* 3. Details */}
           <section aria-labelledby="stem-details" className="flex flex-col gap-3">
-            <h3 id="stem-details" className="font-semibold text-tekst">3. Wanneer en waar</h3>
+            <h3 id="stem-details" className="font-semibold text-tekst">Wanneer en waar</h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" onChange={zet("wanneer")} />
               <div>
@@ -191,7 +191,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
 
           {/* 4. Plaatsen */}
           <section aria-labelledby="stem-plaats" className="flex flex-col gap-3">
-            <h3 id="stem-plaats" className="font-semibold text-tekst">4. Plaatsen</h3>
+            <h3 id="stem-plaats" className="font-semibold text-tekst">Plaatsen</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="kanaal">Kanaal</label>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Onderwerpen } from "@/components/Onderwerpen";
 import { ActieFormulier } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
 import { Kaart, PaginaKop, Tabel } from "@/components/ui";
@@ -7,6 +8,7 @@ import { VernieuwLijsten } from "@/components/VernieuwLijsten";
 import { slaLadderOp } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { INSTELLING_TABS } from "@/lib/domein/instelling-tabs";
 import { ladderVeld } from "@/lib/domein/ranks";
 
 export const metadata: Metadata = { title: "Rank-ladder" };
@@ -17,10 +19,11 @@ export default async function RankLadderPagina() {
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   return (
     <>
-      <PaginaKop titel="Rank-ladder" terug={{ href: "/instellingen", label: "Instellingen" }} />
+      <PaginaKop titel="Instellingen" />
+      <Onderwerpen items={INSTELLING_TABS} actief="ranks" basis="/instellingen">
       <Kaart
         titel="Wie krijgt welke rank?"
-        uitleg="Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt een lid bij een automatische rank-up.">
+        uitleg="De rank in Wise Old Man is leidend; de bot neemt die over. Op diensttijd meldt hij alleen rank-ups voor automatische ranks, nooit voor eind- of speciale ranks. De Discord-rol krijgt een lid bij een automatische rank-up.">
         <ActieFormulier actie={slaLadderOp} balk>
           <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol"]}>
             {tiers.map((t) => (
@@ -43,6 +46,7 @@ export default async function RankLadderPagina() {
         </ActieFormulier>
         <div className="mt-5 border-t border-paneel-rand pt-4"><VernieuwLijsten gevuld={rollen.length > 0} /></div>
       </Kaart>
+      </Onderwerpen>
     </>
   );
 }

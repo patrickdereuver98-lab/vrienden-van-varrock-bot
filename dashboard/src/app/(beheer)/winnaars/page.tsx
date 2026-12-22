@@ -101,10 +101,10 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
           {vanaf && <span className="text-sm text-tekst-2">Telt vanaf {toonTijd(vanaf, "datum")}.</span>}
           {vanaf && <Knop variant="secundair" klein naam="actie" waarde="alles">Alles weer tonen</Knop>}
           <Knop variant="secundair" klein naam="actie" waarde="reset" bevestig={{
-            vraag: "Leaderboard opnieuw beginnen?",
+            vraag: "Leaderboard resetten?",
             uitleg: "Winsten van vóór nu tellen niet meer mee, hier en in /top. Er wordt niets gewist: met ‘Alles weer tonen’ komt alles terug.",
-            ja: "Opnieuw beginnen", nee: "Annuleren",
-          }}>Opnieuw beginnen</Knop>
+            ja: "Resetten", nee: "Annuleren",
+          }}>Leaderboard resetten</Knop>
         </ActieFormulier>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
         <Kaart titel="Hall of fame">

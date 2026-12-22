@@ -42,7 +42,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, serverEmojis, 
         <ChevronRight aria-hidden className="size-4 shrink-0 text-tekst-3 transition group-open:rotate-90" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-tekst">{definitie.titel}</span>
-          <span className="block truncate text-hulp text-tekst-3 group-open:hidden">{huidig.replace(/\s+/g, " ")}</span>
+          <span className="block truncate text-hulp text-tekst-3 group-open:hidden">{vulIn(huidig, VOORBEELD, limiet).replace(/\*\*|`|---/g, "").replace(/\s+/g, " ")}</span>
         </span>
         {aangepast ? <Badge soort="info">aangepast</Badge> : <span className="text-hulp text-tekst-3">standaard</span>}
       </summary>

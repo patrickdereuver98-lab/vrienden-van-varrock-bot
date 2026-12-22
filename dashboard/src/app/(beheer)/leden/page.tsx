@@ -173,7 +173,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                 <td>{l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : "—"}</td>
                 {!smal && (<>
                 <td className="whitespace-nowrap text-tekst-2">
-                  {volgende ? `${volgende.rank} op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}` : "—"}
+                  {volgende ? (volgende.datum <= vandaag ? `${volgende.rank} nu` : `${volgende.rank} op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}`) : "—"}
                 </td>
                 <td className="text-tekst-2">{l.discord_name ?? (l.discord_id ? "gekoppeld" : "—")}</td>
                 <td><Badge soort={STATUS[l.status]?.soort}>{STATUS[l.status]?.label ?? l.status}</Badge></td>
@@ -214,7 +214,10 @@ function Niveaus({ lijst, leden, kaartHref }: {
   const zonderWom = !lijst.some((k) => k.raids !== null);
   return (
     <div className="flex flex-col gap-6">
-      <Kaart titel="Waarop is het niveau gebaseerd?" uitleg="Vaste grenzen, zoals de OSRS-community early, mid en endgame indeelt. Het percentage per niveau maakt niet uit.">
+      <Kaart>
+        <details>
+        <summary className="cursor-pointer text-sm font-semibold">Waarop is het niveau gebaseerd?</summary>
+        <p className="mb-3 mt-2 text-hulp text-tekst-3">Vaste grenzen, zoals de OSRS-community early, mid en endgame indeelt. Het percentage per niveau maakt niet uit.</p>
         <ul className="grid gap-3 text-sm sm:grid-cols-3">
           <li className="rounded-lg border border-merk/40 bg-goud-zacht p-3">
             <NiveauBadge niveau="endgame" />
@@ -233,6 +236,7 @@ function Niveaus({ lijst, leden, kaartHref }: {
           Weet je het beter? Klik op een naam en kies op de ledenkaart een eigen niveau; dat wint altijd. Binnen een niveau verdeelt de bingo
           op speelsterkte (combat, totaal level, EHP, EHB en de KC op de bosses van de kaart).
         </p>
+        </details>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <WomVernieuwKnop />
           {zonderWom && <span className="text-hulp text-let-op">Raids-KC is nog niet opgehaald; tot dan telt alleen combat en EHB.</span>}
@@ -268,8 +272,8 @@ function Nurses({ rijen, klaar, kaartHref }: { rijen: NurseRij<data.Lid>[]; klaa
   const zonder = rijen.filter((r) => !r.main).length;
   return (
     <Kaart titel={`Nurses (${rijen.length})`}
-      uitleg={`Nurses zijn alts. Koppel ze aan de main van dezelfde speler, dan zie je op beide ledenkaarten bij wie ze horen. ${
-        zonder ? `Nog ${zonder} zonder main.` : "Ze hebben allemaal een main."}`}>
+      uitleg={`Nurses zijn alts. Koppel ze aan de main van dezelfde speler, dan zie je op beide ledenkaarten bij wie ze horen.${
+        !rijen.length ? "" : zonder ? ` Nog ${zonder} zonder main.` : " Ze hebben allemaal een main."}`}>
       {!klaar && <p className="mb-3 text-sm text-let-op">Koppelen kan zodra de database is bijgewerkt.</p>}
       <Tabel koppen={["Nurse", "Main", "Rank van de main", "Koppelen", ""]} leeg={!rijen.length} leegTekst="Er zijn geen leden met de rank Nurse.">
         {rijen.map(({ nurse, main }) => {

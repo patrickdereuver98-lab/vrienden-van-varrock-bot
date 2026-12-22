@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { } from "react";
 
 import { tabTeller } from "@/lib/domein/menu";
 import { useMenu } from "@/components/MenuContext";
@@ -16,14 +16,6 @@ export function KopTitel({ titel, terug, feiten, soort }: {
 }) {
   const { huidig, pad, tellers } = useMenu();
   const tab = useSearchParams().get("tab");
-  const rij = useRef<HTMLUListElement>(null);
-
-  // Op een telefoon past niet elk tabblad op het scherm: schuif het actieve tabblad in beeld.
-  useEffect(() => {
-    const actief = rij.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!rij.current || !actief) return;
-    rij.current.scrollLeft = actief.offsetLeft - (rij.current.clientWidth - actief.offsetWidth) / 2;
-  }, [pad, tab]);
 
   if (terug || huidig.items.length < 2) {
     return (
@@ -47,13 +39,13 @@ export function KopTitel({ titel, terug, feiten, soort }: {
         {huidig.label}{titel && titel !== huidig.label && <span className="sr-only">: {titel}</span>}
       </h1>
       <nav aria-label={`Onderdelen van ${huidig.label}`} className="min-w-0 max-w-full">
-        <ul ref={rij} className="relative flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
+        <ul className="relative flex flex-wrap gap-1 rounded-xl bg-black/20 p-1">
           {huidig.items.map((i) => {
             const actief = i.actief(pad, tab);
             return (
               <li key={i.href} className="shrink-0">
                 <Link href={i.href} aria-current={actief ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[0.5625rem] px-3 text-[0.9375rem] font-medium transition md:min-h-9 md:px-3.5 ${
+                  className={`flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[0.5625rem] px-2.5 text-sm font-medium transition sm:px-3 sm:text-[0.9375rem] md:min-h-9 md:px-3.5 ${
                     actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
                   {i.label}
                   <Teller aantal={tabTeller(i, tellers)} />
