@@ -7,7 +7,6 @@ from typing import Any
 
 from src.gedeeld import laad
 from src.services.ai_budget import STANDAARD_PER_DAG, STANDAARD_PER_MINUUT
-from src.services.event_engine import schone_prijzen
 
 _GEDEELD = laad("instellingen")
 KANAAL_SOORTEN: tuple[str, ...] = tuple(_GEDEELD["kanalen"])
@@ -61,7 +60,8 @@ class Instellingen:
     ai_gebruik: dict[str, Any] | None = None  # teller van vandaag, door de bot bijgehouden
     # Events: live top 10 en standaardprijzen.
     stand_interval_minuten: int = 60      # zo vaak haalt de bot per lopend event de stand op
-    event_prijzen: list[str] = field(default_factory=lambda: ["10M gp", "5M gp", "2M gp"])
+    event_prijzen: list[str] = field(default_factory=list)  # geen vaste prijzen; staff vult ze per event in
+    leaderboard_vanaf: str | None = None  # "opnieuw beginnen": winsten van vóór dit moment tellen niet in /top
 
     def aan(self, feature: str) -> bool:
         return self.features.get(feature, True)
@@ -119,12 +119,12 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     interval = _int_of_none(rijen.get("stand_interval_minuten"))
     if interval is not None:
         i.stand_interval_minuten = min(1440, max(15, interval))
-    if isinstance(rijen.get("event_prijzen"), list):
-        i.event_prijzen = schone_prijzen(rijen["event_prijzen"])
     if isinstance(rijen.get("ai_gebruik"), dict):
         i.ai_gebruik = rijen["ai_gebruik"]
     last = rijen.get("last_wom_sync")
     i.last_wom_sync = last if isinstance(last, str) else None
+    vanaf = rijen.get("leaderboard_vanaf")
+    i.leaderboard_vanaf = vanaf if isinstance(vanaf, str) and vanaf else None
     return i
 
 

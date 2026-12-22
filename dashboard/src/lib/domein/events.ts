@@ -1,3 +1,4 @@
+import { leesGp } from "./drop";
 import { BOSSES, SKILLS, metricLabel } from "./osrs";
 
 /** LOS = los event met een eigen naam; de boss of skill is daar optioneel (geen = geen stand en geen uitslag). */
@@ -98,4 +99,12 @@ export function liveStandUit(waarde: unknown): LiveStand | null {
 /** "Live top 4" groeit mee met het aantal leden met voortgang (max 10). */
 export function liveKop(aantal: number): string {
   return aantal ? `Live top ${aantal}` : "Live stand";
+}
+
+/** "1m", "250k", "1.000.000" of "100" → een getal. Leeg = geen doel, onleesbaar of 0 → null bij `fout`. */
+export function leesDoel(invoer: string): { doel: number | null; fout: boolean } {
+  const t = invoer.trim().replace(/(\d)\.(?=\d{3}(\D|$))/g, "$1").replace(/\s*(xp|kc)$/i, "");
+  if (!t) return { doel: null, fout: false };
+  const n = leesGp(t);
+  return n && n > 0 ? { doel: n, fout: false } : { doel: null, fout: true };
 }

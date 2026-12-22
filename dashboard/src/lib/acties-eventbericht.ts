@@ -154,3 +154,14 @@ export async function wijzigVoorbeeld(_: ActieResultaat, fd: FormData): Promise<
     return ok(actie === "aan" ? "Staat weer aan." : "Staat uit; de AI gebruikt het niet meer.");
   }, vereisEigenaar);
 }
+
+/** De bot leest een Discord-kanaal en bewaart de berichten als voorbeeld (alleen de eigenaar). */
+export async function leesKanaalVoorbeelden(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("/ai", async (door) => {
+    const kanaal = tekst(fd, "kanaal_id");
+    if (!/^\d{17,20}$/.test(kanaal)) return fout("Kies een kanaal.", "kanaal_id");
+    await schrijf(db().from("bot_opdrachten").insert({ soort: "voorbeelden_lezen", aangevraagd_door: door, payload: { kanaal_id: kanaal, door } }));
+    await log("Voorbeelden uit een Discord-kanaal laten inlezen", door, "info", { actie: "ai.voorbeeld" });
+    return ok("De bot leest de laatste 200 berichten. Ververs over een halve minuut.");
+  }, vereisEigenaar);
+}

@@ -5,6 +5,7 @@ import {
   MAPPING_URL, WIKI, bestandVoor, icoonUrl, leesDrops, leesMapping, rangschik, wikiPagina, zoekPatroon,
   type Drop,
 } from "@/lib/domein/wiki";
+import { voegSamen, zoekMetrics, type Onderwerp } from "@/lib/domein/onderwerp";
 import { db } from "@/lib/supabase/admin";
 
 // Zoeken in OSRS-items en droptabellen voor de bingo-editor. De wiki wordt zo min mogelijk
@@ -59,6 +60,32 @@ export async function zoekItems(zoek: string): Promise<{ items: ItemTreffer[]; f
   const items = rangschik((data ?? []) as { naam: string; icoon: string | null; bron: "ge" | "drop" }[], zoek, 15)
     .map((r) => ({ naam: r.naam, bron: r.bron, icoon: icoonUrl(r.icoon ?? bestandVoor(r.naam)) }));
   return { items, fout: items.length ? undefined : melding };
+}
+
+/** Wikipagina's (minigames, activiteiten, gebieden) op titel. Lukt het niet, dan zoeken we zonder. */
+async function zoekPaginas(zoek: string): Promise<Onderwerp[]> {
+  const url = new URL(`${WIKI}/api.php`);
+  for (const [k, v] of Object.entries({ action: "opensearch", search: zoek, limit: "6", namespace: "0", redirects: "resolve", format: "json" })) {
+    url.searchParams.set(k, v);
+  }
+  try {
+    const res = await fetch(url, { headers: wikiHeaders(), signal: AbortSignal.timeout(5_000), next: { revalidate: 86_400 } });
+    if (!res.ok) return [];
+    const [, titels] = (await res.json()) as [string, string[]];
+    return titels.filter((t) => !t.includes("/")).map((naam) => ({ naam: naam.slice(0, 80), soort: "wiki" as const, metric: null, icoon: null }));
+  } catch {
+    return [];
+  }
+}
+
+/** De ene zoekbalk voor events, stemmingen en berichten: bosses en skills, wikipagina's en items. */
+export async function zoekOnderwerp(zoek: string): Promise<Onderwerp[]> {
+  await vereisBeheerder();
+  const q = zoek.trim().slice(0, 60);
+  if (q.length < 2) return [];
+  const [paginas, items] = await Promise.all([zoekPaginas(q), zoekItems(q)]);
+  return voegSamen(zoekMetrics(q), paginas,
+    items.items.slice(0, 8).map((i) => ({ naam: i.naam, soort: "item" as const, metric: null, icoon: i.icoon })));
 }
 
 async function wikitext(pagina: string): Promise<string | null> {

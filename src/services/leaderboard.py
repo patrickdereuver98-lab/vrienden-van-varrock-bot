@@ -36,6 +36,14 @@ def podium(regels: list[StandRegel]) -> list[StandRegel]:
     return [r for r in regels if r.positie <= PODIUM]
 
 
+def sinds(winnaars: list[Winnaar], vanaf: str | None) -> list[Winnaar]:
+    """Alleen events die na `vanaf` (ISO) eindigden; er wordt niets gewist."""
+    if not vanaf:
+        return winnaars
+    grens = datetime.fromisoformat(vanaf.replace("Z", "+00:00"))
+    return [w for w in winnaars if w.geeindigd_op >= grens]
+
+
 def hall_of_fame(winnaars: list[Winnaar], top: int = 10) -> list[HofRegel]:
     """Rangschik spelers op aantal overwinningen, daarna podiumplekken.
 

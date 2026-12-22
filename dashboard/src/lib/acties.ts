@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
-import { metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
+import { leesDoel, metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";
@@ -34,13 +34,17 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const eind = lokaalNaarUtc(tekst(fd, "eind"));
     const probleem = valideerEvent(type, titel, metric, start, eind);
     if (probleem) return fout(probleem);
+    const { doel, fout: doelFout } = leesDoel(tekst(fd, "doel"));
+    if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
+    const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
+    if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
     const { count } = await db().from("events").select("id", { count: "exact", head: true })
       .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
-      prijzen: parsePrijzen(tekst(fd, "prijzen")),
+      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
@@ -117,7 +121,6 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       if (bijnaamFout) return fout(bijnaamFout, "bot_bijnaam");
       Object.assign(waarden, { bot_prefix: prefix, bot_bijnaam: bijnaam || null });
     }
-    if (onderdeel === "events") waarden.event_prijzen = parsePrijzen(tekst(fd, "event_prijzen"));
 
     let extra: Parameters<typeof log>[3];
     let regel = `Instellingen opgeslagen: ${naam}`;

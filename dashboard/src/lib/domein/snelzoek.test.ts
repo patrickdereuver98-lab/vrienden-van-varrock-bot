@@ -16,7 +16,7 @@ describe("snel zoeken", () => {
 
   it("vindt eventonderdelen onder Events", () => {
     expect(vasteTreffers("leaderboard")[0].href).toBe("/winnaars?tab=leaderboard");
-    expect(vasteTreffers("standaardprijzen")[0].href).toBe("/events/instellingen");
+    expect(vasteTreffers("eventmeldingen")[0].href).toBe("/instellingen?tab=events");
   });
 
   it("zet een titel die met de invoer begint bovenaan", () => {

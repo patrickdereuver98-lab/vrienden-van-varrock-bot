@@ -4,12 +4,11 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
-import { Stap } from "@/components/SoortKeuze";
+import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
-import { metSoort, parsePrijzen, type EventType } from "@/lib/domein/events";
-import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
+import { metSoort, parsePrijzen } from "@/lib/domein/events";
+import { SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
-import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 
 export function standaardTijd(dagenVooruit: number): string {
   const d = new Date(Date.now() + dagenVooruit * 86_400_000);
@@ -24,52 +23,28 @@ export function plusZevenDagen(lokaal: string): string {
 }
 
 /** Waarden om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
-export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string };
+export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string; item?: string };
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
 export type AnderEvent = { titel: string; metric: string; start: string; eind: string };
 
-/** De bosses en/of skills die bij de soort en de zoekterm passen. */
-function keuzesVoor(type: EventType, zoek: string) {
-  const woorden = normaliseer(zoek).split(" ").filter(Boolean);
-  const lijst = (metrics: readonly string[]) => metrics.filter((m) => bevatAlles(woorden, [m, metricLabel(m)]))
-    .sort((a, b) => metricLabel(a).localeCompare(metricLabel(b), "nl"));
-  return [
-    { label: "Bosses", opties: type === "SOTW" ? [] : lijst(BOSSES) },
-    { label: "Skills", opties: type === "BOTW" ? [] : lijst(SKILLS) },
-  ].filter((g) => g.opties.length);
-}
-
-/** Houd de keuze vast zolang hij in de lijst staat; anders de eerste treffer (los event zonder zoekterm: geen). */
-function kies(type: EventType, zoek: string, huidig: string): string {
-  const opties = keuzesVoor(type, zoek).flatMap((g) => g.opties);
-  return opties.includes(huidig) ? huidig : type === "LOS" && !zoek.trim() ? "" : opties[0] ?? "";
-}
-
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voorstel = {}, standaardPrijzen = [], anderen = [] }: {
-  type: "LOS" | "BOTW" | "SOTW";
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [] }: {
+  type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
   periode: Periode; onPeriode: (periode: Periode) => void;
-  voorstel?: EventVoorstel;
-  /** Uit Instellingen > Events; vooraf ingevuld, leeg te maken. */
-  standaardPrijzen?: string[];
   anderen?: AnderEvent[];
 }) {
-  const [zoek, setZoek] = useState("");
   const los = type === "LOS";
-  const groepen = keuzesVoor(type, zoek);
-  const opties = groepen.flatMap((g) => g.opties);
-  const [voorkeur, setMetric] = useState(voorstel.metric ?? "");
-  // Wat er echt gekozen is, hangt af van de soort en de zoekterm.
-  const metric = kies(type, zoek, voorkeur);
-  const [prijzen, setPrijzen] = useState(() => Array.from({ length: Math.max(3, standaardPrijzen.length) }, (_, i) => standaardPrijzen[i] ?? ""));
-  const wat = los ? "boss of skill" : type === "BOTW" ? "boss" : "skill";
+  const [prijzen, setPrijzen] = useState(["", "", ""]);
+  const [doel, setDoel] = useState("");
+  const [winnaars, setWinnaars] = useState("");
+  const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
   // De prijzen gaan als één regel naar de actie, net als voorheen.
-  const prijsRegel = prijzen.map((x) => x.trim()).filter(Boolean).join(", ");
+  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join(", ");
   const vorige = metric ? anderen.filter((a) => a.metric === metric).sort((a, b) => b.start.localeCompare(a.start))[0] : undefined;
   // Een leeg of half ingevuld datumveld geeft geen hint (en mag de pagina niet laten vallen).
   const heel = datumTekst(periode.start) && datumTekst(periode.eind);
@@ -81,36 +56,32 @@ export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voors
     <ActieFormulier actie={maakEvent} className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div>
         <input type="hidden" name="type" value={type} />
-        <Stap nummer={2} titel={los ? "Hoe heet het?" : `Hoe heet het, en welke ${wat}?`}>
+        <input type="hidden" name="metric" value={metric} />
+        <Stap nummer={2} titel="Hoe heet het?">
           <div className="grid items-start gap-3 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="titel">Titel</label>
-              <input id="titel" name="titel" required maxLength={90} placeholder={los ? "Verzin zelf een naam" : "bv. Zulrah-week"}
+              <input id="titel" name="titel" required maxLength={90} placeholder={los ? "Verzin zelf een naam" : `bv. ${metricLabel(metric)}-week`}
                 className="veld" value={titel} onChange={(e) => onTitel(e.target.value)} />
-            </div>
-            <div>
-              <label className="label" htmlFor="metric">{los ? "Boss of skill (optioneel)" : type === "BOTW" ? "Boss" : "Skill"}</label>
-              <input type="search" value={zoek} onChange={(e) => { setZoek(e.target.value); setMetric(kies(type, e.target.value, metric)); }} className="veld mb-2"
-                placeholder={type === "SOTW" ? "Zoek een skill" : `Zoek een ${wat}, bv. jad of nex`}
-                aria-label={`Zoek een ${wat}`} autoComplete="off" />
-              <select id="metric" name="metric" value={metric} onChange={(e) => setMetric(e.target.value)} required={!los || !!zoek.trim()} className="veld"
-                size={zoek && opties.length > 1 ? Math.min(opties.length, 6) : undefined}>
-                {los && !zoek.trim() && <option value="">Geen, alleen titel en tijd</option>}
-                {groepen.map((g) => (
-                  <optgroup key={g.label} label={g.label}>
-                    {g.opties.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-              {!opties.length && <p className="mt-1 text-xs text-let-op">Niets gevonden. Wise Old Man houdt alleen deze lijst bij.</p>}
               {vorige && <p className="mt-1 text-hulp text-tekst-3">{metricLabel(metric)} was voor het laatst een event op {toonTijd(vorige.start, "datum")}.</p>}
-              {los && (
-                <p className="mt-1 text-hulp text-tekst-3">
-                  Met een boss of skill houdt de bot de stand bij en plaatst hij de uitslag. Zonder: alleen de
-                  aankondiging, de Discord-agenda en een herinnering.
-                </p>
-              )}
             </div>
+            {metric && (
+              <div>
+                <label className="label" htmlFor="doel">Doel in {eenheidNaam} (optioneel)</label>
+                <input id="doel" name="doel" inputMode="numeric" maxLength={12} className="veld" value={doel}
+                  onChange={(e) => setDoel(e.target.value)} placeholder={eenheidNaam === "XP" ? "bv. 1m" : "bv. 100"} />
+                {doel.trim() ? (
+                  <>
+                    <label className="label mt-3" htmlFor="doel_winnaars">Aantal winnaars</label>
+                    <input id="doel_winnaars" name="doel_winnaars" type="number" min={1} max={50} className="veld" value={winnaars}
+                      onChange={(e) => setWinnaars(e.target.value)} placeholder="leeg = iedereen" />
+                    <p className="mt-1 text-hulp text-tekst-3">
+                      {winnaars ? "Halen meer mensen het doel, dan winnen de hoogste scores." : "Iedereen die het doel haalt, krijgt de prijs."}
+                    </p>
+                  </>
+                ) : <p className="mt-1 text-hulp text-tekst-3">Leeg = wie het meeste haalt, wint.</p>}
+              </div>
+            )}
           </div>
         </Stap>
         <Stap nummer={3} titel="Wanneer?">
@@ -119,18 +90,17 @@ export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voors
             <p className="mt-2 text-hulp text-let-op">Loopt dan ook: {tegelijk.slice(0, 3).map((a) => a.titel).join(", ")}.</p>
           )}
         </Stap>
-        <Stap nummer={4} titel="Welke prijzen?">
+        <Stap nummer={4} titel="Prijzen (optioneel)">
           <div className="grid gap-3 sm:grid-cols-3">
-            {prijzen.map((prijs, i) => (
+            {(doel.trim() ? prijzen.slice(0, 1) : prijzen).map((prijs, i) => (
               <div key={i}>
-                <label className="label" htmlFor={`prijs-${i}`}>{i + 1}e plek</label>
+                <label className="label" htmlFor={`prijs-${i}`}>{doel.trim() ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
                 <input id={`prijs-${i}`} maxLength={100} className="veld" value={prijs} placeholder={i === 0 ? "bv. 10M gp" : "optioneel"}
                   onChange={(e) => setPrijzen(prijzen.map((x, j) => (j === i ? e.target.value : x)))} />
               </div>
             ))}
           </div>
           <input type="hidden" name="prijzen" value={prijsRegel} />
-          {standaardPrijzen.length > 0 && <p className="mt-1 text-hulp text-tekst-3">Vooraf ingevuld met de standaardprijzen.</p>}
         </Stap>
       </div>
 
@@ -144,6 +114,7 @@ export function EventFormulier({ type, titel, onTitel, periode, onPeriode, voors
             <div><dt className="font-semibold text-white">Start</dt><dd>{datumTekst(periode.start) ?? "Kies een datum"}</dd></div>
             <div><dt className="font-semibold text-white">Einde</dt><dd>{datumTekst(periode.eind) ?? "Kies een datum"}</dd></div>
           </dl>
+          {doel.trim() && metric && <p className="mt-3">🎯 Doel: {doel.trim()} {eenheidNaam}</p>}
           {prijsRegel && (
             <div className="mt-3">
               <p className="font-semibold text-white">🎁 Prijzen</p>

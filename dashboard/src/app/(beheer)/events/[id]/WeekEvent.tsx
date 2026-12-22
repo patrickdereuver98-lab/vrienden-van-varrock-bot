@@ -92,6 +92,12 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                 {e.discord_event_id && <p className="mt-4 text-hulp text-tekst-3">Staat ook in de Discord-agenda.</p>}
               </Kaart>
             )}
+            {!!e.doel && (
+              <Kaart titel="Doel">
+                <p className="text-sm font-semibold">{formatteerGetal(e.doel)} {eenheid(e.type, e.metric)}</p>
+                <p className="text-hulp text-tekst-3">{e.doel_winnaars ? `Winnaars: de ${e.doel_winnaars} hoogste boven het doel` : "Iedereen die het haalt, wint"}</p>
+              </Kaart>
+            )}
             {prijzen.length > 0 && (
               <Kaart titel="Prijzen" lijst>
                 <ul className="divide-y divide-paneel-rand text-sm">

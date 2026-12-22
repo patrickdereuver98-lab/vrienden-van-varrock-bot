@@ -291,7 +291,8 @@ class DropEvents(commands.Cog):
         pot = f"{gp_tekst(regels.pot_gp)} over {totaal} item{'s' if totaal != 1 else ''}"
         if regels.hoofdprijs_gp:
             pot += f" · hoofdprijs {gp_tekst(regels.hoofdprijs_gp)}"
-        e.add_field(name="💰 Prijzenpot", value=pot, inline=False)
+        if regels.pot_gp or regels.hoofdprijs_gp:
+            e.add_field(name="💰 Prijzenpot", value=pot, inline=False)
         tot = inlever_einde(_tijd(event["ends_at"]), regels).astimezone(ZoneInfo(inst.timezone))
         if eind:
             voet = "Afgelopen. Bedankt voor het meedoen!"
@@ -553,7 +554,9 @@ class DropEvents(commands.Cog):
             waarden = {str(k): int(v) for k, v in (event.get("item_waarden") or {}).items()}
             e = embed(f"🏆 Uitslag {event['title']}", self._uitslag_intro(u))
             e.add_field(name="Eindstand", value=stand_regels(spelers)[:1024], inline=False)
-            e.add_field(name="💰 Prijzen", value=prijzen_regels(u, regels)[:1024], inline=False)
+            met_geld = bool(regels.pot_gp or regels.hoofdprijs_gp)
+            if met_geld:
+                e.add_field(name="💰 Prijzen", value=prijzen_regels(u, regels)[:1024], inline=False)
             if u.hoofdprijs is not None:
                 e.add_field(name="👑 Hoofdprijs", inline=False,
                             value=f"**{u.hoofdprijs.naam}**: {u.hoofdprijs_uitleg}"[:1024])
@@ -565,8 +568,11 @@ class DropEvents(commands.Cog):
             })
             await self.bot.repo.sla_drop_winnaars_op(str(event["id"]), [
                 {"event_id": str(event["id"]), "positie": i, "rsn": s.naam, "rsn_normalized": normaliseer_rsn(s.naam),
-                 "gained": s.items, "prijs": gp_tekst(u.prijs_van(s.sleutel, regels.hoofdprijs_gp))}
-                for i, s in enumerate(spelers, 1) if u.prijs_van(s.sleutel, regels.hoofdprijs_gp) > 0
+                 "gained": s.items,
+                 "prijs": gp_tekst(u.prijs_van(s.sleutel, regels.hoofdprijs_gp)) if met_geld else None}
+                for i, s in enumerate(spelers, 1)
+                # Zonder pot tellen de spelers met de meeste items als winnaar.
+                if (u.prijs_van(s.sleutel, regels.hoofdprijs_gp) > 0 if met_geld else s.items == spelers[0].items)
             ])
             await self._werk_stand_bij(event, inst, eind=True, uitslag=u)
             bericht = await self.bot.stuur("events", None, embed=e, instellingen=inst)

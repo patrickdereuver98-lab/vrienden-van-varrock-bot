@@ -84,7 +84,7 @@ export default async function BingoDetail({ params, searchParams }: {
       )}
       {bingo.status === "actief" && !inst.channel_bingo && (
         <Melding soort="waarschuwing">
-          Er is nog geen #bingo-kanaal ingesteld (<Link href="/events/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
+          Er is nog geen #bingo-kanaal ingesteld (<Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
         </Melding>
       )}
 

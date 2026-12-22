@@ -2,7 +2,7 @@
 
 /*
  * Designsysteem VvV-dashboard: licht thema met een wijnrode kop (kleuren van het schild in het logo).
- * - Oppervlakken: achtergrond (warm lichtgrijs) met witte vlakken; paneel-hoog = rustig vak binnen een vlak.
+ * - Oppervlakken: achtergrond (warm lichtgrijs) met witte blokken (rand, schaduw, wijnroze kopstrook); paneel-hoog = rustig vak binnen een vlak.
  * - Randen: rand (decoratief), rand-veld (>= 3:1, bedieningselementen).
  * - Tekst op wit: tekst 17:1, tekst-2 en tekst-3 >= 5,9:1 (ook op de achtergrond).
  * - Schild (wijnrood) = kop en de ene hoofdknop per scherm. Goud = "Nieuw", tellers en waar je bent.
@@ -22,10 +22,11 @@
   --color-merk: #7a2413;
   --color-reeks: #a5432b;
   --color-reeks-zacht: #ebe4e0;
-  --color-achtergrond: #f5f2f0;
+  --color-achtergrond: #e9e1dd;
   --color-paneel: #ffffff;
   --color-paneel-hoog: #f8f5f3;
-  --color-paneel-rand: #ebe4e0;
+  --color-paneel-rand: #e4d9d4;
+  --color-kopstrook: #f4e7e2;
   --color-rand-veld: #9b8780;
   --color-tekst: #21130f;
   --color-tekst-2: #5c4b45;
@@ -51,7 +52,8 @@
   --text-hulp: 0.8125rem;
   --text-hulp--line-height: 1.25rem;
 
-  --shadow-vlak: 0 1px 2px rgb(60 20 10 / 0.06), 0 4px 16px rgb(60 20 10 / 0.05);
+  /* Rand en schaduw samen, zodat elk wit vlak als een los blok op de achtergrond ligt. */
+  --shadow-vlak: 0 0 0 1px rgb(90 23 10 / 0.14), 0 2px 4px rgb(60 20 10 / 0.08), 0 10px 24px rgb(60 20 10 / 0.09);
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

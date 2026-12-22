@@ -7,7 +7,7 @@ from discord.ext import commands
 
 from src.bot.commando import keuze_waarde
 from src.bot.vvv_bot import VvvBot, embed
-from src.services.leaderboard import hall_of_fame, hof_tekst, recente_tekst, recente_winnaars
+from src.services.leaderboard import hall_of_fame, hof_tekst, recente_tekst, recente_winnaars, sinds
 
 SOORTEN = [
     app_commands.Choice(name="Alles", value="alles"),
@@ -32,7 +32,7 @@ class Leaderboard(commands.Cog):
     async def top_inhoud(self, filter_type: str | None = None) -> dict:
         """Hall of fame en laatste winnaars; ook voor het snelmenu /vvv."""
         inst = await self.bot.instellingen()
-        alle = await self.bot.repo.winnaars()
+        alle = sinds(await self.bot.repo.winnaars(), inst.leaderboard_vanaf)
         gefilterd = [w for w in alle if filter_type is None or w.event_type == filter_type]
 
         titel = f"🏆 Leaderboard {filter_type or 'BOTW & SOTW'}"

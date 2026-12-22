@@ -6,7 +6,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PrijzenVinklijst } from "@/components/PrijzenVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
-import { zetPrijsUitgekeerd } from "@/lib/acties-events";
+import { resetLeaderboard, zetPrijsUitgekeerd } from "@/lib/acties-events";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
@@ -27,8 +27,10 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && k !== "tab")) as Record<string, string>;
   const zoek = parseZoek(q, ["type", "doel", "plek"]);
   const f = zoek.filters;
-  const alle = await data.winnaars();
-  const winnaars = alle
+  const [alle, inst] = await Promise.all([data.winnaars(), data.instellingen()]);
+  const vanaf = typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : "";
+  const meetellend = vanaf ? alle.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(vanaf)) : alle;
+  const winnaars = meetellend
     .filter((w) => bevatAlles(zoek.tekst, [w.rsn, w.event_titel, w.metric, doelVan({ type: w.event_type, metric: w.metric })])
       && eenVan(f.type, w.event_type)
       && (!f.doel || f.doel.every((d) => bevatAlles([d], [w.metric, metricLabel(w.metric)])))
@@ -88,12 +90,22 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       ) : <LegeStaat>Nog geen prijzen. Zet prijzen per plek bij een event; na afloop komen de winnaars hier te staan.</LegeStaat>)}
       {tab === "leaderboard" && (
       <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={{ ...waarden, tab: "leaderboard" }} aantal={podium.length}
-        totaal={alle.filter((w) => w.positie <= 3).length} eenheid="podiumplekken" filters={[
+        totaal={meetellend.filter((w) => w.positie <= 3).length} eenheid="podiumplekken" filters={[
           { naam: "type", label: "Soort", opties: SOORT_OPTIES },
           { naam: "plek", label: "Plek", opties: [{ waarde: "1", label: "Alleen winnaars" }, { waarde: "<=3", label: "Top 3" }] },
         ]} />
       )}
       {tab === "leaderboard" && (
+        <>
+        <ActieFormulier actie={resetLeaderboard} stil className="mb-4 flex flex-wrap items-center gap-3">
+          {vanaf && <span className="text-sm text-tekst-2">Telt vanaf {toonTijd(vanaf, "datum")}.</span>}
+          {vanaf && <Knop variant="secundair" klein naam="actie" waarde="alles">Alles weer tonen</Knop>}
+          <Knop variant="secundair" klein naam="actie" waarde="reset" bevestig={{
+            vraag: "Leaderboard opnieuw beginnen?",
+            uitleg: "Winsten van vóór nu tellen niet meer mee, hier en in /top. Er wordt niets gewist: met ‘Alles weer tonen’ komt alles terug.",
+            ja: "Opnieuw beginnen", nee: "Annuleren",
+          }}>Opnieuw beginnen</Knop>
+        </ActieFormulier>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
         <Kaart titel="Hall of fame">
           <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
@@ -123,6 +135,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
           </Tabel>
         </Kaart>
         </div>
+        </>
       )}
     </>
   );

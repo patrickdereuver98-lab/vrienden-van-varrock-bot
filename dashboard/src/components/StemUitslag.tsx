@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Emoji } from "@/components/DiscordTekst";
-import { telStemmen, zetUitslag } from "@/lib/acties-berichten";
+import { telStemmen, zetStemAfgesloten, zetUitslag } from "@/lib/acties-berichten";
 import { BOSSES, SKILLS } from "@/lib/domein/osrs";
 import { eventSoort } from "@/lib/domein/stemevent";
 import { uitslag, type VerzondenBericht } from "@/lib/domein/templates";
@@ -47,16 +47,22 @@ export function Winnaar({ bericht }: { bericht: VerzondenBericht }) {
   );
 }
 
-/** Knoppen onder een geplaatst stembericht: stemmen tellen en de uitslag eronder zetten. */
+/** Knoppen onder een geplaatst stembericht: stemmen tellen, de uitslag eronder zetten en afsluiten. */
 export function StemKnoppen({ bericht: b }: { bericht: VerzondenBericht }) {
-  if (!b.message_id || !b.reacties.length) return null;
+  const stemevent = !!b.opties?.length;
+  const tellen = !!b.message_id && !!b.reacties.length && !b.afgesloten_op;
+  // Met een geplaatste uitslag is een stemming al klaar; dan valt er niets meer af te sluiten.
+  const sluiten = stemevent && !b.uitslag_op;
+  if (!tellen && !sluiten) return null;
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <ActieFormulier actie={telStemmen}>
-        <input type="hidden" name="id" value={b.id} />
-        <Knop variant="secundair" klein>Stemmen tellen</Knop>
-      </ActieFormulier>
-      {b.opties?.length ? (
+      {tellen && (
+        <ActieFormulier actie={telStemmen}>
+          <input type="hidden" name="id" value={b.id} />
+          <Knop variant="secundair" klein>Stemmen tellen</Knop>
+        </ActieFormulier>
+      )}
+      {tellen && stemevent && (
         <ActieFormulier actie={zetUitslag}>
           <input type="hidden" name="id" value={b.id} />
           <Knop variant="secundair" klein bevestig={{
@@ -65,7 +71,18 @@ export function StemKnoppen({ bericht: b }: { bericht: VerzondenBericht }) {
             ja: "Uitslag plaatsen", nee: "Nog niet",
           }}>{b.uitslag_op ? "Uitslag bijwerken" : "Uitslag plaatsen"}</Knop>
         </ActieFormulier>
-      ) : null}
+      )}
+      {sluiten && (
+        <ActieFormulier actie={zetStemAfgesloten}>
+          <input type="hidden" name="id" value={b.id} />
+          <input type="hidden" name="dicht" value={b.afgesloten_op ? "nee" : "ja"} />
+          <Knop variant="secundair" klein bevestig={b.afgesloten_op ? undefined : {
+            vraag: "Stemming afsluiten?",
+            uitleg: "Hij gaat naar Afgelopen. In Discord verandert er niets; je kunt hem hier weer heropenen.",
+            ja: "Afsluiten", nee: "Laten staan",
+          }}>{b.afgesloten_op ? "Heropenen" : "Afsluiten"}</Knop>
+        </ActieFormulier>
+      )}
     </div>
   );
 }

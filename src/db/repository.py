@@ -43,6 +43,8 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
         id=rij["id"], type=rij["type"], title=rij["title"], metric=rij["metric"],
         starts_at=_tijd(rij["starts_at"]), ends_at=_tijd(rij["ends_at"]), status=rij["status"],
         prijzen=tuple(schone_prijzen(rij.get("prijzen"))),
+        doel=rij.get("doel"),
+        doel_winnaars=rij.get("doel_winnaars"),
     )
 
 
@@ -345,6 +347,14 @@ class Repository:
         res = await (self.db.table("ai_voorbeelden").select("soort,event_type,situatie,tekst,oordeel,actief,created_at")
                      .eq("actief", True).order("created_at", desc=True).limit(1000).execute())
         return res.data or []
+
+    async def bewaar_aankondigingen(self, teksten: list[str], door: str | None) -> None:
+        await self.db.table("ai_voorbeelden").insert(
+            [{"soort": "aankondiging", "tekst": t, "bron": "handmatig", "door": door} for t in teksten]).execute()
+
+    async def ai_voorbeeld_teksten(self) -> list[str]:
+        res = await self.db.table("ai_voorbeelden").select("tekst").limit(2000).execute()
+        return [r["tekst"] for r in res.data or []]
 
     # ------------------------------------------------------------------ berichten en polls
     async def bericht_templates(self) -> list[dict[str, Any]]:

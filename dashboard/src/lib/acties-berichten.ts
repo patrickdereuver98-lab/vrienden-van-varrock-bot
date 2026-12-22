@@ -4,22 +4,15 @@ import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@
 import {
   bouwStemBericht, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
 } from "@/lib/domein/stemevent";
-import { KANAAL_KEUZES, parseReacties, variabelen, vulIn, type Template } from "@/lib/domein/templates";
+import { KANAAL_KEUZES } from "@/lib/domein/templates";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 import { serverEmojis } from "@/lib/data";
-import { metEmoji, metEmojis } from "@/lib/emoji-tekst";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
 
-const PAD = "/berichten";
 /** Stemevents staan onder Events, hun berichten ook onder Berichten > Geplaatst: beide verversen. */
 const STEM_PAD = "*";
 
-async function haalTemplate(id: string): Promise<Template | null> {
-  const { data } = await db().from("bericht_templates").select("*").eq("id", id).maybeSingle();
-  return (data as Template | null) ?? null;
-}
-
-/** Precies dit bericht net al klaargezet? Dan was het een tweede klik, geen tweede bericht. */
 async function netGeplaatst(kanaal: string, inhoud: string): Promise<boolean> {
   const { count } = await db().from("verzonden_berichten").select("id", { count: "exact", head: true })
     .eq("kanaal", kanaal).eq("inhoud", inhoud).gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString());
@@ -29,63 +22,6 @@ const AL_GEPLAATST = "Precies dit bericht is net al geplaatst. Kijk bij Berichte
 
 async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen" | "stem_uitslag", berichtId: string, door: string) {
   await schrijf(db().from("bot_opdrachten").insert({ soort, aangevraagd_door: door, payload: { bericht_id: berichtId } }));
-}
-
-export async function slaTemplateOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
-    const id = tekst(fd, "id");
-    const naam = tekst(fd, "naam").slice(0, 60);
-    const soort = tekst(fd, "soort") === "poll" ? "poll" : "bericht";
-    const [inhoud, ruweReacties] = await metEmojis([
-      String(fd.get("inhoud") ?? "").replace(/\r\n/g, "\n").trim(), tekst(fd, "reacties"),
-    ]);
-    if (!naam) return fout("Geef het template een naam.", "naam");
-    if (!inhoud) return fout("Het bericht is leeg.", "inhoud");
-    if (inhoud.length > 2000) return fout(`Het bericht is ${inhoud.length} tekens; Discord staat er 2000 toe.`, "inhoud");
-    const { reacties, fout: reactieFout } = parseReacties(ruweReacties);
-    if (reactieFout) return fout(reactieFout, "reacties");
-    if (soort === "poll" && reacties.length < 2) return fout("Een poll heeft minstens 2 reacties nodig om op te stemmen.", "reacties");
-    const rij = { naam, soort, inhoud, reacties, updated_at: new Date().toISOString() };
-    const res = id
-      ? await db().from("bericht_templates").update(rij).eq("id", id)
-      : await db().from("bericht_templates").insert(rij);
-    if (res.error?.code === "23505") return fout("Er is al een template met deze naam.");
-    await schrijf(Promise.resolve(res));
-    await log(`Template ${id ? "bijgewerkt" : "aangemaakt"}: ${naam}`, door);
-    return ok("Template opgeslagen.");
-  });
-}
-
-export async function verwijderTemplate(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
-    const t = await haalTemplate(tekst(fd, "id"));
-    if (!t) return fout("Template niet gevonden.");
-    await schrijf(db().from("bericht_templates").delete().eq("id", t.id));
-    await log(`Template verwijderd: ${t.naam}`, door);
-    return ok("Template verwijderd.");
-  });
-}
-
-export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd(PAD, async (door) => {
-    const t = await haalTemplate(tekst(fd, "template_id"));
-    if (!t) return fout("Kies een template.");
-    const kanaal = tekst(fd, "kanaal");
-    if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.");
-    const waarden = Object.fromEntries(variabelen(t.inhoud).map((v) => [v, tekst(fd, `var:${v}`)]));
-    const leeg = Object.entries(waarden).filter(([, w]) => !w).map(([v]) => `[${v}]`);
-    if (leeg.length) return fout(`Vul nog in: ${leeg.join(", ")}.`);
-    const inhoud = await metEmoji(vulIn(t.inhoud, waarden));
-    if (inhoud.length > 2000) return fout(`Het bericht wordt ${inhoud.length} tekens; Discord staat er 2000 toe.`);
-    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
-    const { data, error } = await db().from("verzonden_berichten").insert({
-      template_id: t.id, titel: t.naam, soort: t.soort, kanaal, inhoud, reacties: t.reacties, door,
-    }).select("id").single();
-    if (error || !data?.id) return fout("Opslaan mislukt. Probeer het opnieuw.");
-    await zetOpdracht("bericht_sturen", data.id, door);
-    await log(`Bericht klaargezet: ${t.naam} → #${kanaal}`, door);
-    return ok(`De bot plaatst het bericht binnen 30 seconden in #${kanaal}${t.reacties.length ? " en zet de reacties eronder" : ""}.`);
-  });
 }
 
 export async function telStemmen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
@@ -178,11 +114,14 @@ export async function zetUitslag(_: ActieResultaat, fd: FormData): Promise<Actie
   });
 }
 
-export async function verwijderStemOptie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+export async function zetStemAfgesloten(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(STEM_PAD, async (door) => {
-    const rijen = await schrijf<{ naam: string }[]>(db().from("stem_opties").delete().eq("id", tekst(fd, "id")).select("naam"));
-    if (!rijen?.length) return fout("Deze optie bestaat al niet meer.");
-    await log(`Stemoptie verwijderd: ${rijen[0].naam}`, door);
-    return ok(`${rijen[0].naam} staat niet meer in de lijst.`);
+    const id = tekst(fd, "id");
+    const dicht = tekst(fd, "dicht") === "ja";
+    const rijen = await schrijf<{ titel: string }[]>(db().from("verzonden_berichten")
+      .update({ afgesloten_op: dicht ? new Date().toISOString() : null }).eq("id", id).select("titel"));
+    if (!rijen?.length) return fout("Stembericht niet gevonden.");
+    await log(`Stemming ${dicht ? "afgesloten" : "heropend"}: ${rijen[0].titel}`, door);
+    return ok(dicht ? "Afgesloten. Hij staat nu bij Afgelopen." : "Heropend.");
   });
 }

@@ -35,6 +35,7 @@ export type EventRij = {
   /** Alleen bij drop-events (type DROP). */
   wachtwoord?: string | null; inlever_kanaal_id?: string | null; regels?: unknown; teksten?: unknown;
   uitslag?: unknown; item_waarden?: Record<string, number> | null;
+  doel?: number | null; doel_winnaars?: number | null;
 };
 
 export type LogRegel = {

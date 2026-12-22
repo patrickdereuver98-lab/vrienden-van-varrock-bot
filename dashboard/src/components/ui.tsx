@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { AlertTriangle, CheckCircle2, CircleHelp, Info, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
@@ -11,7 +11,7 @@ import { KopTitel } from "@/components/KopTitel";
  * Wijnrode kop over de volle breedte (zie `.pagina` in globals.css). Hoort als eerste op elke pagina.
  * - Gewone pagina: de naam van het onderdeel met zijn tabbladen; `titel` hoort je via de schermlezer en de browsertab.
  * - Met `terug` (één event, één bingo): de eigen titel, met een link terug in plaats van de tabbladen.
- * `uitleg` staat achter "Uitleg"; bij `terug` zijn het feiten (data, wachtwoord) en staan ze er gewoon.
+ * `uitleg` staat alleen in beeld bij `terug`: dat zijn feiten (data, wachtwoord).
  */
 export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
   titel: string; uitleg?: string; terug?: { href: string; label: string }; children?: ReactNode;
@@ -26,7 +26,7 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
         <KopTitel titel={titel} terug={terug} feiten={terug ? uitleg : undefined} soort={soort} />
         {tabs && (
           <nav aria-label={`Onderdelen van ${titel}`} className="min-w-0 max-w-full md:self-end md:pb-0.5">
-            <ul className="relative flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
+            <ul className="relative flex flex-wrap gap-1 rounded-xl bg-black/20 p-1">
               {tabs.map((t) => (
                 <li key={t.href} className="shrink-0">
                   <Link href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}
@@ -39,45 +39,31 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
             </ul>
           </nav>
         )}
-        {(children || (uitleg && !terug)) && (
-          <div className="flex flex-wrap items-center gap-3 md:ml-auto">
-            {children}
-            {uitleg && !terug && (
-              <details className="relative">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-sm text-kop-tekst hover:text-white [&::-webkit-details-marker]:hidden">
-                  <CircleHelp aria-hidden className="size-4" /> Uitleg
-                </summary>
-                <p className="absolute left-0 z-20 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl bg-paneel p-4 text-sm leading-relaxed text-tekst-2 shadow-xl md:left-auto md:right-0">
-                  {uitleg}
-                </p>
-              </details>
-            )}
-          </div>
-        )}
+        {children && <div className="flex flex-wrap items-center gap-3 md:ml-auto">{children}</div>}
       </div>
     </header>
   );
 }
 
 /**
- * Een blok op de pagina: de titel staat boven het witte vlak, niet erin.
- * `lijst`: rijen tot aan de rand; past het niet in een vaste hoogte, dan scrolt alleen het blok.
+ * Een blok op de pagina: wit vlak met rand en schaduw, de titel in een gekleurde strook bovenin.
+ * `lijst`: rijen tot aan de rand; past het niet in een vaste hoogte, dan scrolt alleen de inhoud.
  */
 export function Kaart({ titel, uitleg, children, className = "", actie, id, lijst = false }: {
   titel?: string; uitleg?: string; children: ReactNode; className?: string; actie?: ReactNode; id?: string; lijst?: boolean;
 }) {
   return (
-    <section id={id} className={`flex min-h-0 min-w-0 scroll-mt-20 flex-col ${className}`}>
+    <section id={id} className={`flex min-h-0 min-w-0 scroll-mt-20 flex-col rounded-2xl bg-paneel shadow-vlak ${className}`}>
       {(titel || actie) && (
-        <div className={`flex items-end ${lijst ? "mb-2 min-h-6" : "mb-3 min-h-8"} justify-between gap-3`}>
+        <div className="flex min-h-12 items-center justify-between gap-3 rounded-t-2xl border-b border-paneel-rand bg-kopstrook px-5 py-2.5">
           <div className="min-w-0">
             {titel && <h2 className="breed text-lg leading-6 text-tekst">{titel}</h2>}
-            {uitleg && <p className="mt-1 text-hulp text-tekst-3">{uitleg}</p>}
+            {uitleg && <p className="mt-0.5 text-hulp text-tekst-2">{uitleg}</p>}
           </div>
           {actie && <div className="shrink-0">{actie}</div>}
         </div>
       )}
-      <div className={`min-w-0 flex-1 rounded-2xl bg-paneel shadow-vlak ${lijst ? "min-h-0 overflow-y-auto" : "p-5 sm:p-6"}`}>{children}</div>
+      <div className={`min-w-0 flex-1 ${lijst ? "min-h-0 overflow-y-auto rounded-b-2xl" : "p-5 sm:p-6"}`}>{children}</div>
     </section>
   );
 }

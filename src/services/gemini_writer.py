@@ -63,6 +63,8 @@ class FeitenStand:
     stand: Stand
     eindstand: bool
     tijd_over: str | None = None  # bv. "nog 3 dagen"
+    doel: int | None = None
+    doel_winnaars: int | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,15 @@ def fallback_aankondiging(f: FeitenAankondiging) -> str:
 
 def fallback_stand(f: FeitenStand) -> str:
     doel = metric_label(f.metric)
+    if f.eindstand and f.doel:
+        gehaald = [r for r in f.stand.regels if r.gained >= f.doel]
+        if f.doel_winnaars:
+            gehaald = [r for r in gehaald if r.positie <= f.doel_winnaars]
+        wat = f"{formatteer_getal(f.doel)} {eenheid(f.type, f.metric)} op {doel}"
+        if not gehaald:
+            return f"{f.titel} zit erop. Niemand heeft het doel van {wat} gehaald. Volgende keer beter!"
+        namen = ", ".join(r.rsn for r in gehaald[:20])
+        return f"{f.titel} zit erop! Het doel van {wat} is gehaald door {namen}. Gz!"
     if f.eindstand:
         if f.stand.winnaars:
             namen = " en ".join(w.rsn for w in f.stand.winnaars)
@@ -412,7 +423,7 @@ class GeminiWriter:
             "koplopers": ", ".join(w.rsn for w in f.stand.winnaars) or "nog niemand",
             "stand": stand_tekst(f, top=5),
         }
-        if not f.eindstand:  # tussenstanden staan alleen in het live bericht, zonder AI-tekst
+        if not f.eindstand or f.doel:  # met een doel ligt vast wie wint; tussenstanden staan alleen in het live bericht, zonder AI-tekst
             return fallback_stand(f)
         return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400,
                                   event_type=f.type)

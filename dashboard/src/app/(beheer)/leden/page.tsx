@@ -146,15 +146,11 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
       <Zoekbalk placeholder="Zoek op RSN (ook oude namen) of Discord-naam" waarden={zonderAantal} aantal={gefilterd.length}
         totaal={leden.length} eenheid="leden" filters={[
-          { naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) },
           { naam: "rank", label: "Rank", opties: tiers.map((t) => ({ waarde: t.name, label: t.name })) },
           { naam: "dagen", label: "Diensttijd", opties: [
             { waarde: "<30", label: "Korter dan 30 dagen" }, { waarde: "30-90", label: "30 tot 90 dagen" },
             { waarde: "91-365", label: "3 maanden tot 1 jaar" }, { waarde: ">365", label: "Langer dan 1 jaar" }] },
           { naam: "discord", label: "Discord", opties: [{ waarde: "ja", label: "Gekoppeld" }, { waarde: "nee", label: "Niet gekoppeld" }] },
-          { naam: "vast", label: "Rank vast", opties: [{ waarde: "ja", label: "Vastgezet" }, { waarde: "nee", label: "Automatisch" }] },
-          { naam: "tehoog", label: "Rank te hoog", opties: [{ waarde: "ja", label: "Te hoog voor de dagen" }] },
-          { naam: "niveau", label: "Niveau", opties: NIVEAUS.map((n) => ({ waarde: n.niveau, label: n.label })) },
         ]} />
 
       <Kaart>

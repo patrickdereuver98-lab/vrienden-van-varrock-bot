@@ -15,7 +15,7 @@ from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
 from src.db.repository import event_uit_rij
-from src.services.ai_voorbeelden import Voorbeeld, voorbeeld_uit_rij
+from src.services.ai_voorbeelden import Voorbeeld, nieuwe_aankondigingen, voorbeeld_uit_rij
 
 log = logging.getLogger(__name__)
 
@@ -238,6 +238,20 @@ class Taken(commands.Cog):
             "status": "geplaatst", "bericht_id": str(bericht.id), "fout": None})
         return f"Geplaatst in #{getattr(bericht.channel, 'name', 'events')}."
 
+    async def _lees_voorbeelden(self, kanaal_id: str, door: str | None) -> str:
+        """De laatste berichten uit een gekozen kanaal als voorbeeld voor Gemini bewaren."""
+        kanaal = await self.bot._kanaal(int(kanaal_id)) if kanaal_id.isdigit() else None
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            raise RuntimeError("de bot kan dit kanaal niet zien")
+        try:
+            teksten = [m.content async for m in kanaal.history(limit=200) if not m.author.bot]
+        except discord.Forbidden as fout:
+            raise RuntimeError("de bot mag de geschiedenis van dit kanaal niet lezen") from fout
+        nieuw = nieuwe_aankondigingen(teksten, await self.bot.repo.ai_voorbeeld_teksten())
+        if nieuw:
+            await self.bot.repo.bewaar_aankondigingen(nieuw, door)
+        return f"{len(nieuw)} nieuwe voorbeelden uit #{kanaal.name} ({len(teksten)} berichten gelezen)."
+
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
@@ -256,6 +270,8 @@ class Taken(commands.Cog):
             return await progressie.rankcheck(inst)
         if soort == "commands_sync":
             return f"{await self.bot.sync_commands()} slash-commands geregistreerd."
+        if soort == "voorbeelden_lezen":
+            return await self._lees_voorbeelden(str(payload.get("kanaal_id") or ""), payload.get("door"))
         if soort == "test_bericht":
             bericht = await self.bot.stuur("bot_logs", "👋 Testbericht vanuit het dashboard: de bot werkt.",
                                            instellingen=inst)

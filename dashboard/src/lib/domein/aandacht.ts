@@ -158,7 +158,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       uitleg: "Zonder kanaal kan de bot die meldingen niet plaatsen.",
       // Alleen #events of #bingo nog leeg: die kies je bij Events.
       actie: { soort: "link", label: "Instellen",
-        href: i.kanalenZonderId.every((k) => k === "events" || k === "bingo") ? "/events/instellingen?tab=kanalen" : "/instellingen?tab=kanalen" },
+        href: i.kanalenZonderId.every((k) => k === "events" || k === "bingo") ? "/instellingen?tab=kanalen" : "/instellingen?tab=kanalen" },
     });
   }
   if (i.testmodus) {

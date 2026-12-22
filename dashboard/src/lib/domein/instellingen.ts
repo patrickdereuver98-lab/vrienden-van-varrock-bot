@@ -8,10 +8,6 @@ export const AI_FEATURE = "ai_teksten";
 export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms"] as const;
 export const FEATURES_EVENTS = ["events", "bingo"] as const;
 
-/** Kanalen en getallen staan op één van de twee instellingenpagina's: bij Bot of bij Events. */
-export const KANALEN_BOT = ["gz", "ranks", "welkom", "bot_logs", "test"] as const;
-export const KANALEN_EVENTS = ["events", "bingo"] as const;
-
 export type GetalInstelling = {
   sleutel: string; label: string; uitleg: string; naam: string; min: number; max: number; standaard?: number;
 };
@@ -29,11 +25,10 @@ export const EVENT_GETALLEN: GetalInstelling[] = [
 type Onderdeel = { naam: string; schakelaars?: readonly string[]; kanalen?: readonly string[]; getallen?: GetalInstelling[] };
 export const ONDERDELEN: Record<string, Onderdeel> = {
   algemeen: { naam: "algemeen", schakelaars: ["test_mode"] },
-  kanalen: { naam: "kanalen en tijden", kanalen: KANALEN_BOT, getallen: TIJDEN },
+  kanalen: { naam: "kanalen en tijden", kanalen: Object.keys(KANALEN), getallen: TIJDEN },
   leden: { naam: "berichten aan leden", schakelaars: FEATURES_LEDEN },
   server: { naam: "staff en server" },
   events: { naam: "events", schakelaars: FEATURES_EVENTS, getallen: EVENT_GETALLEN },
-  eventkanalen: { naam: "eventkanalen", kanalen: KANALEN_EVENTS },
 };
 export const isOnderdeel = (s: string): boolean => Object.hasOwn(ONDERDELEN, s);
 export const BOT = gedeeld.bot; // { prefix_standaard, prefix_max, bijnaam_max }

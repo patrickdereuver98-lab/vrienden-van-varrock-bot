@@ -7,7 +7,7 @@ import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 import { SOORT_LABELS, STATUS_LABELS, statusNu } from "@/lib/domein/events";
 import { db } from "@/lib/supabase/admin";
 
-// Snel zoeken (Ctrl+K) in leden (ook oude namen en Discord-naam), events, bingo's, templates en teksten.
+// Snel zoeken (Ctrl+K) in leden (ook oude namen en Discord-naam), events, bingo's en teksten.
 // Alleen lezen; wel eerst de toegang controleren, want de service-role key omzeilt RLS.
 
 const PER_SOORT = 6;
@@ -21,16 +21,15 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
   const q = invoer.replace(/\*/g, " ").trim().slice(0, 50);
   if (q.length < 2) return [];
   const patroon = `%${escape(q)}%`;
-  const [accounts, perDiscord, oud, events, bingos, templates] = await Promise.all([
+  const [accounts, perDiscord, oud, events, bingos] = await Promise.all([
     db().from("member_accounts").select("rsn,member_id,members(current_rank,status,discord_name)").ilike("rsn", patroon).limit(PER_SOORT),
     db().from("members").select("id,current_rank,status,discord_name,member_accounts(rsn,is_primary)").ilike("discord_name", patroon).limit(PER_SOORT),
     db().from("rsn_historie").select("member_id,oude_rsn,nieuwe_rsn").ilike("oude_rsn", patroon).limit(PER_SOORT),
     db().from("events").select("id,title,type,metric,status,starts_at,ends_at").ilike("title", patroon).order("starts_at", { ascending: false }).limit(PER_SOORT),
     db().from("bingos").select("id,titel,status").ilike("titel", patroon).order("created_at", { ascending: false }).limit(PER_SOORT),
-    db().from("bericht_templates").select("id,naam,soort").ilike("naam", patroon).limit(PER_SOORT),
   ]);
 
-  for (const res of [accounts, perDiscord, oud, events, bingos, templates]) {
+  for (const res of [accounts, perDiscord, oud, events, bingos]) {
     if (res.error) console.error("Zoeken mislukt:", res.error.message);
   }
 
@@ -58,9 +57,6 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
   }
   for (const b of (bingos.data ?? []) as { id: string; titel: string; status: string }[]) {
     treffers.push({ soort: "bingo", titel: b.titel, uitleg: `Bingo · ${b.status}`, href: `/bingo/${b.id}` });
-  }
-  for (const t of (templates.data ?? []) as { id: string; naam: string; soort: string }[]) {
-    treffers.push({ soort: "template", titel: t.naam, uitleg: `Template · ${t.soort}`, href: `/berichten?template=${t.id}` });
   }
   const woorden = normaliseer(q).split(" ");
   const eigenaar = await isEigenaar(); // AI-opdrachten alleen voor de eigenaar

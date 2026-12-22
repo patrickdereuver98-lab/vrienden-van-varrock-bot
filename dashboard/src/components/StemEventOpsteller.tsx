@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, SmilePlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, SmilePlus, X } from "lucide-react";
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -8,13 +8,14 @@ import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer, EmojiTekstveld } from "@/components/EmojiKiezer";
 import { verstuurStemEvent } from "@/lib/acties-berichten";
+import { WikiZoeker } from "@/components/WikiZoeker";
 import { KANALEN } from "@/lib/domein/instellingen";
+import { GROEP, kiesEmoji, type Onderwerp } from "@/lib/domein/onderwerp";
 import {
-  bouwStemBericht, controleerOpties, emojiSleutel, groepeer, MAX_STEMBERICHT, normaliseerEmoji, STANDAARD_TEKST,
+  bouwStemBericht, controleerOpties, emojiSleutel, MAX_STEMBERICHT, normaliseerEmoji, STANDAARD_TEKST,
   zoekServerEmoji, type StemOptie,
 } from "@/lib/domein/stemevent";
 import { isEmoji, KANAAL_KEUZES, MAX_REACTIES } from "@/lib/domein/templates";
-import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 
 type Keuze = StemOptie & { sleutel: string };
 
@@ -64,7 +65,6 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
 }) {
   const lijstId = useId();
   const [gekozen, setGekozen] = useState<Keuze[]>([]);
-  const [zoek, setZoek] = useState("");
   const [velden, setVelden] = useState({ wanneer: beginWanneer, world: "", locatie: "", ...STANDAARD_TEKST });
   // Verzet je de tijd bij een andere soort, dan loopt "wanneer" mee.
   const [vorigeWanneer, setVorigeWanneer] = useState(beginWanneer);
@@ -72,13 +72,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
     setVorigeWanneer(beginWanneer);
     setVelden((v) => ({ ...v, wanneer: beginWanneer }));
   }
-  const [eigen, setEigen] = useState({ naam: "", emoji: "", groep: "" });
-  const [eigenFout, setEigenFout] = useState<string | null>(null);
-
-  const groepen = useMemo(() => [...new Set([...catalogus.map((o) => o.groep), ...gekozen.map((o) => o.groep)])], [catalogus, gekozen]);
-  const woorden = normaliseer(zoek).split(" ").filter(Boolean);
-  const zichtbaar = groepeer(catalogus.filter((o) => bevatAlles(woorden, [o.naam, o.groep, o.metric ?? ""])));
-  const isGekozen = (o: StemOptie) => gekozen.some((k) => k.id === o.id);
+  const groepen = useMemo(() => [...new Set(gekozen.map((o) => o.groep))], [gekozen]);
 
   // Wat er echt in het bericht komt: emoji omgezet naar de vorm die Discord kent.
   const definitief = gekozen.map((k) => ({ ...k, emoji: normaliseerEmoji(k.emoji, serverEmojis) }));
@@ -86,15 +80,13 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
   const tekst = bouwStemBericht({ ...velden, opties: definitief });
   const dubbel = new Set(definitief.map((o) => emojiSleutel(o.emoji)).filter((s, i, a) => a.indexOf(s) !== i));
 
-  const wissel = (o: StemOptie) => setGekozen((g) => isGekozen(o)
-    ? g.filter((k) => k.id !== o.id)
-    : g.length >= MAX_REACTIES ? g : [...g, { ...o, sleutel: o.id ?? crypto.randomUUID() }]);
-  const wisselGroep = (opties: StemOptie[]) => setGekozen((g) => {
-    const alles = opties.every((o) => g.some((k) => k.id === o.id));
-    if (alles) return g.filter((k) => !opties.some((o) => o.id === k.id));
-    const erbij = opties.filter((o) => !g.some((k) => k.id === o.id)).map((o) => ({ ...o, sleutel: o.id! }));
-    return [...g, ...erbij].slice(0, MAX_REACTIES);
-  });
+  function voegToe(o: Onderwerp) {
+    setGekozen((g) => {
+      if (g.length >= MAX_REACTIES || g.some((k) => k.naam.toLowerCase() === o.naam.toLowerCase())) return g;
+      const emoji = kiesEmoji(o.naam, catalogus, serverEmojis, g.map((k) => k.emoji));
+      return [...g, { groep: GROEP[o.soort], naam: o.naam, emoji, metric: o.metric, sleutel: crypto.randomUUID() }];
+    });
+  }
   const pas = (sleutel: string, wijziging: Partial<StemOptie>) =>
     setGekozen((g) => g.map((k) => (k.sleutel === sleutel ? { ...k, ...wijziging } : k)));
   const schuif = (i: number, richting: -1 | 1) => setGekozen((g) => {
@@ -104,16 +96,6 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
     [kopie[i], kopie[j]] = [kopie[j], kopie[i]];
     return kopie;
   });
-  function voegEigenToe() {
-    const naam = eigen.naam.trim();
-    const emoji = normaliseerEmoji(eigen.emoji, serverEmojis);
-    if (!naam) return setEigenFout("Geef de optie een naam.");
-    if (!isEmoji(emoji)) return setEigenFout("Kies een emoji: een gewone (⚔️) of een eigen emoji uit de suggesties.");
-    if (gekozen.length >= MAX_REACTIES) return setEigenFout(`Er staan al ${MAX_REACTIES} opties in het bericht.`);
-    setGekozen((g) => [...g, { naam, emoji, groep: eigen.groep.trim() || "Overig", metric: null, sleutel: crypto.randomUUID() }]);
-    setEigen((e) => ({ ...e, naam: "", emoji: "" }));
-    setEigenFout(null);
-  }
   const zet = (veld: keyof typeof velden) => (w: string) => setVelden((v) => ({ ...v, [veld]: w }));
 
   return (
@@ -128,51 +110,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
               <h3 id="stem-kies" className="font-semibold text-tekst">1. Kies de opties</h3>
               <span className="text-hulp text-tekst-3">{gekozen.length} / {MAX_REACTIES} gekozen</span>
             </div>
-            <input type="search" name="zoek-optie" className="veld mb-3" value={zoek} onChange={(e) => setZoek(e.target.value)}
-              onKeyDown={(e) => geenEnter(e)} placeholder="Zoek een boss, minigame of activiteit" aria-label="Zoek een optie" autoComplete="off" />
-            <div className="flex max-h-80 flex-col gap-3 overflow-y-auto pr-1">
-              {zichtbaar.map((g) => (
-                <div key={g.groep}>
-                  <button type="button" onClick={() => wisselGroep(g.opties)}
-                    className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-tekst-2 hover:text-merk"
-                    title="Klik om de hele groep te kiezen of weg te halen">
-                    {g.groep}
-                  </button>
-                  <div className="flex flex-wrap gap-1.5">
-                    {g.opties.map((o) => {
-                      const aan = isGekozen(o);
-                      return (
-                        <button key={o.id} type="button" aria-pressed={aan} onClick={() => wissel(o)}
-                          disabled={!aan && gekozen.length >= MAX_REACTIES}
-                          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition disabled:opacity-40 ${
-                            aan ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:border-merk/40 hover:text-tekst"}`}>
-                          <Emoji tekst={o.emoji} /> {o.naam}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              {!zichtbaar.length && <p className="text-sm text-tekst-3">Niets gevonden. Voeg hieronder een eigen optie toe.</p>}
-            </div>
-
-            <details className="mt-4 rounded-lg border border-dashed border-paneel-rand p-3" open={!catalogus.length}>
-              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Eigen optie toevoegen</summary>
-              <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_11rem_1fr_auto] sm:items-start">
-                <input aria-label="Naam van de optie" className="veld" placeholder="bv. Pest Control" maxLength={80}
-                  value={eigen.naam} onChange={(e) => setEigen({ ...eigen, naam: e.target.value })} onKeyDown={(e) => geenEnter(e, voegEigenToe)} />
-                <EmojiVeld label="Emoji van de optie" waarde={eigen.emoji} serverEmojis={serverEmojis}
-                  onChange={(w) => setEigen((e) => ({ ...e, emoji: w }))} />
-                <input aria-label="Groep" className="veld" placeholder="Groep, bv. Minigames" maxLength={60} list={lijstId}
-                  value={eigen.groep} onChange={(e) => setEigen({ ...eigen, groep: e.target.value })} onKeyDown={(e) => geenEnter(e, voegEigenToe)} />
-                <button type="button" className="knop-secundair" onClick={voegEigenToe}><Plus aria-hidden className="size-4" /> Toevoegen</button>
-              </div>
-              {eigenFout && <p className="mt-2 text-sm text-fout" role="alert">{eigenFout}</p>}
-              <p className="mt-2 text-hulp text-tekst-3">
-                Een nieuwe groepsnaam maakt een eigen groep. Klik op het vakje voor alle emoji, of typ een deel van de naam van een eigen emoji
-                {serverEmojis.length ? "" : " (de bot vult die lijst binnen 6 uur na de volgende start; tot dan kun je <:naam:id> plakken)"}.
-              </p>
-            </details>
+            <WikiZoeker label="Zoek een optie" onKies={voegToe} />
           </section>
 
           {/* 2. Volgorde, emoji en groepen */}
@@ -257,10 +195,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
                   {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
                 </select>
               </div>
-              <label className="flex items-start gap-2 text-sm text-tekst sm:mt-7">
-                <input type="checkbox" name="bewaren" defaultChecked className="mt-1" />
-                Nieuwe en aangepaste opties bewaren voor de volgende keer
-              </label>
+              <input type="hidden" name="bewaren" value="on" />
             </div>
             {probleem && gekozen.length > 0 && <p className="text-sm text-let-op">{probleem}</p>}
             <div><Knop uit={!!probleem || tekst.length > MAX_STEMBERICHT} bevestig={{
