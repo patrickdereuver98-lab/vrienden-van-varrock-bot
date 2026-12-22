@@ -10,6 +10,8 @@ import { ZijPaneel } from "@/components/ZijPaneel";
 import { beoordeelDrop } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { annuleerEvent } from "@/lib/acties";
+import { openConcept } from "@/lib/domein/ai";
 import {
   dropStandUit, dropUitslagUit, gpTekst, itemsTekst, regelsUit, type Controle, type DropInzending,
 } from "@/lib/domein/drop";
@@ -106,7 +108,7 @@ function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; 
   );
 }
 
-type Params = { q?: string; status?: string; herzie?: string };
+type Params = { q?: string; status?: string; herzie?: string; tab?: string };
 
 export default async function EventDetail({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Params>;
@@ -116,9 +118,13 @@ export default async function EventDetail({ params, searchParams }: {
   const type = await data.eventType(id);
   if (!type) notFound();
   if (type !== "DROP") {
-    const [week, inst] = await Promise.all([data.weekEventDetail(id), data.instellingen()]);
+    const [week, inst, concepten, serverEmojis] = await Promise.all([
+      data.weekEventDetail(id), data.instellingen(), data.aiConcepten([id]), data.serverEmojis(),
+    ]);
     if (!week) notFound();
-    return <WeekEvent detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)} />;
+    return <WeekEvent detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
+      tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
+      concept={openConcept(concepten, id)} serverEmojis={serverEmojis} />;
   }
   const detail = await data.dropEventDetail(id);
   if (!detail) notFound();
@@ -138,8 +144,19 @@ export default async function EventDetail({ params, searchParams }: {
 
   return (
     <>
-      <PaginaKop titel={event.title} terug={{ href: "/events?tab=planning", label: "Alle events" }}
-        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`} />
+      <PaginaKop titel={event.title} soort="DROP" terug={{ href: "/events", label: "Alle events" }}
+        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`}>
+        {(event.status === "gepland" || event.status === "actief") && (
+          <ActieFormulier actie={annuleerEvent}>
+            <input type="hidden" name="id" value={event.id} />
+            <Knop variant="gevaar" bevestig={{
+              vraag: `${event.title} annuleren?`,
+              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+              ja: "Event annuleren", nee: "Laten staan",
+            }}>Event annuleren</Knop>
+          </ActieFormulier>
+        )}
+      </PaginaKop>
       <div className="mb-6 flex flex-wrap gap-2">
         <Badge>{STATUS_LABELS[event.status] ?? event.status}</Badge>
         <Badge soort="goud">pot {gpTekst(regels.pot_gp)}</Badge>

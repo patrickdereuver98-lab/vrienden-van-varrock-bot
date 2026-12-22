@@ -13,13 +13,30 @@ import { KopTitel } from "@/components/KopTitel";
  * - Met `terug` (één event, één bingo): de eigen titel, met een link terug in plaats van de tabbladen.
  * `uitleg` staat achter "Uitleg"; bij `terug` zijn het feiten (data, wachtwoord) en staan ze er gewoon.
  */
-export function PaginaKop({ titel, uitleg, terug, children }: {
+export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
   titel: string; uitleg?: string; terug?: { href: string; label: string }; children?: ReactNode;
+  /** Eventsoort: icoon voor de titel. */
+  soort?: string;
+  /** Weergaven van één ding (event of bingo), als links naast de titel. */
+  tabs?: { href: string; label: string; actief: boolean }[];
 }) {
   return (
     <header className="kopband op-kop mb-7 border-t border-white/10 bg-schild-donker text-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-7 gap-y-3 px-4 py-3 sm:px-6 md:min-h-20 md:py-4 lg:px-10">
-        <KopTitel titel={titel} terug={terug} feiten={terug ? uitleg : undefined} />
+        <KopTitel titel={titel} terug={terug} feiten={terug ? uitleg : undefined} soort={soort} />
+        {tabs && (
+          <nav aria-label={`Onderdelen van ${titel}`} className="max-w-full self-end md:pb-0.5">
+            <ul className="flex gap-1 overflow-x-auto rounded-xl bg-black/20 p-1 [scrollbar-width:none]">
+              {tabs.map((t) => (
+                <li key={t.href} className="shrink-0">
+                  <Link href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}
+                    className={`flex min-h-10 items-center rounded-[0.5625rem] px-3.5 text-[0.9375rem] font-medium transition md:min-h-9 ${
+                      t.actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>{t.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         {(children || (uitleg && !terug)) && (
           <div className="flex flex-wrap items-center gap-3 md:ml-auto">
             {children}

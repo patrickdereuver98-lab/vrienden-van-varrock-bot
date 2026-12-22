@@ -582,6 +582,15 @@ export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string
   return [...per.values()];
 }
 
+/** Aantal twijfel-screenshots per bingo, voor de eventlijst. */
+export async function bingoTwijfelPerBingo(): Promise<Map<string, number>> {
+  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(1000);
+  const per = new Map<string, number>();
+  if (error || !data) return per;
+  for (const r of data as { bingo_id: string }[]) per.set(r.bingo_id, (per.get(r.bingo_id) ?? 0) + 1);
+  return per;
+}
+
 /** De bingo met twijfel-screenshots, als het er precies één is (meestal de lopende). */
 export async function bingoMetTwijfel(): Promise<string | null> {
   const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(500);

@@ -55,7 +55,7 @@ export default async function BingoDetail({ params, searchParams }: {
 
   return (
     <>
-      <PaginaKop titel={bingo.titel} terug={{ href: "/bingo", label: "Alle bingo's" }}
+      <PaginaKop titel={bingo.titel} soort="BINGO" terug={{ href: "/bingo", label: "Alle bingo's" }}
         uitleg={bingo.status === "concept"
           ? "Loop de stappen van links naar rechts door. Je kunt altijd terug om iets te veranderen."
           : `Screenshots in ${metKanalen ? "de inleverkanalen" : "#bingo"} worden automatisch gelezen. Bij Kaart en stand vink je een vakje met de hand aan of uit.`}>

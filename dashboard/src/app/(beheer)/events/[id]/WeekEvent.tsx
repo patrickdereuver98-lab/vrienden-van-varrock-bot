@@ -2,72 +2,114 @@ import { CalendarPlus } from "lucide-react";
 import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { AiBericht } from "@/components/AiBericht";
+import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
-import { Badge, Kaart, LegeStaat, PaginaKop, Plek, Tabel, type BadgeSoort } from "@/components/ui";
+import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
 import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
+import { conceptHangt, type AiConcept } from "@/lib/domein/ai";
 import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, prijzenUit, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
+import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
 
-const STATUS_KLEUR: Record<string, BadgeSoort> = {
-  gepland: "info", actief: "goed", uitslag: "waarschuwing", afgelopen: "goud", annuleren: "waarschuwing", geannuleerd: "fout",
-};
+export type EventTab = "stand" | "berichten" | "aanpassen";
 
-/** Detail van een BOTW, SOTW of los event: stand of uitslag, aanpassen zolang het loopt, en nog eens plannen. */
-export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; standInterval: number }) {
+/** Detail van een BOTW, SOTW of los event: stand of uitslag, wat de bot plaatst, berichten en aanpassen. */
+export function WeekEvent({ detail, tab, standInterval, herinnering, concept, serverEmojis }: {
+  detail: WeekEventDetail; tab: EventTab; standInterval: number; herinnering: number;
+  concept: AiConcept | null; serverEmojis: string[];
+}) {
   const { event: e, winnaars } = detail;
   const nu = statusNu(e); // op basis van de tijden; e.status loopt achter
   const open = ["gepland", "actief", "uitslag"].includes(nu);
   const begonnen = nu === "actief" || nu === "uitslag";
   const prijzen = prijzenUit(e.prijzen);
-  const opnieuw = `/events?${new URLSearchParams({ nieuw: "1", soort: e.type, metric: e.metric, titel: e.title })}`;
+  const opnieuw = `/events/nieuw?${new URLSearchParams({ soort: e.type, metric: e.metric, titel: e.title })}`;
+  const actief = open ? tab : "stand";
+  const basis = `/events/${e.id}`;
+  const moment = eventMoment(nu, e.starts_at, e.ends_at, STATUS_LABELS[nu] ?? e.status);
+  const gestopt = nu === "geannuleerd" || nu === "annuleren";
+  const stappen = botStappen({
+    status: nu, start: e.starts_at, eind: e.ends_at, metric: e.metric, aangekondigd: !!e.announce_message_id,
+    herinnering, standInterval,
+  });
 
   return (
     <>
-      <PaginaKop titel={e.title} terug={{ href: "/events?tab=planning", label: "Alle events" }}
-        uitleg={`${SOORT_LABELS[e.type] ?? e.type}${e.metric ? ` · ${metricLabel(e.metric)}` : ""} · ${toonTijd(e.starts_at, "kort")} t/m ${toonTijd(e.ends_at, "kort")}`}>
+      <PaginaKop titel={e.title} soort={e.type} terug={{ href: "/events", label: "Alle events" }}
+        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), moment].filter(Boolean).join(" · ")}
+        tabs={open ? [
+          { href: basis, label: "Stand", actief: actief === "stand" },
+          { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
+          { href: `${basis}?tab=aanpassen`, label: "Aanpassen", actief: actief === "aanpassen" },
+        ] : undefined}>
         <Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
       </PaginaKop>
-      <div className="mb-6 flex flex-wrap gap-2">
-        <Badge soort={STATUS_KLEUR[nu]}>{STATUS_LABELS[nu] ?? e.status}</Badge>
-        {e.announce_message_id ? <Badge soort="goed">aangekondigd</Badge> : open && <Badge>nog niet aangekondigd</Badge>}
-        {e.discord_event_id && <Badge>in de Discord-agenda</Badge>}
-      </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {!e.metric ? (
-          <Kaart titel="Over dit event">
-            <p className="text-sm text-tekst-2">Er hoort geen boss of skill bij, dus er is geen stand en geen uitslag.</p>
-            {prijzen.length > 0 && <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>}
-          </Kaart>
-        ) : e.status === "afgelopen" ? (
-          <Kaart titel="Uitslag">
-            <Tabel koppen={["Plek", "RSN", "Score", "Prijs"]} leeg={!winnaars.length} leegTekst="De bot heeft (nog) geen uitslag opgeslagen.">
-              {winnaars.map((w) => (
-                <tr key={w.rsn}>
-                  <td><Plek positie={w.positie} /></td>
-                  <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
-                  <td>{formatteerGetal(w.gained)} {eenheid(e.type, e.metric)}</td>
-                  <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
-                </tr>
-              ))}
-            </Tabel>
-            {winnaars.some((w) => w.prijs && !w.prijs_uitgekeerd) && (
-              <div className="mt-4"><Link href="/winnaars?tab=prijzen" className="knop-secundair">Prijzen uitkeren</Link></div>
+      {actief === "stand" && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          {!e.metric ? (
+            <Kaart titel="Over dit event">
+              <p className="text-sm text-tekst-2">Er hoort geen boss of skill bij, dus er is geen stand en geen uitslag.</p>
+              <p className="mt-3 text-hulp text-tekst-3">Van {toonTijd(e.starts_at, "kort")} tot {toonTijd(e.ends_at, "kort")}.</p>
+            </Kaart>
+          ) : e.status === "afgelopen" ? (
+            <Kaart titel="Uitslag">
+              <Tabel koppen={["Plek", "RSN", "Score", "Prijs"]} leeg={!winnaars.length} leegTekst="De bot heeft (nog) geen uitslag opgeslagen.">
+                {winnaars.map((w) => (
+                  <tr key={w.rsn}>
+                    <td><Plek positie={w.positie} /></td>
+                    <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
+                    <td>{formatteerGetal(w.gained)} {eenheid(e.type, e.metric)}</td>
+                    <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
+                  </tr>
+                ))}
+              </Tabel>
+              {winnaars.some((w) => w.prijs && !w.prijs_uitgekeerd) && (
+                <div className="mt-4"><Link href="/winnaars?tab=prijzen" className="knop-secundair">Prijzen uitkeren</Link></div>
+              )}
+            </Kaart>
+          ) : (
+            <Kaart titel="Stand" uitleg={nu === "uitslag" ? "Voorbij; de bot plaatst zo de uitslag." : `Van ${toonTijd(e.starts_at, "kort")} tot ${toonTijd(e.ends_at, "kort")}.`}>
+              {begonnen ? <LiveTop type={e.type} metric={e.metric} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
+                : <LegeStaat>{nu === "gepland" ? `Begint ${toonTijd(e.starts_at, "kort")}.` : "Dit event loopt niet meer."}</LegeStaat>}
+            </Kaart>
+          )}
+          <div className="space-y-6">
+            {!gestopt && (
+              <Kaart titel="Wat de bot plaatst">
+                <BotTijdlijn stappen={stappen} />
+                {e.discord_event_id && <p className="mt-4 text-hulp text-tekst-3">Staat ook in de Discord-agenda.</p>}
+              </Kaart>
             )}
-          </Kaart>
-        ) : (
-          <Kaart titel="Stand" uitleg={nu === "uitslag" ? "Voorbij; de bot plaatst zo de uitslag." : nu === "actief" ? `In Discord elk ${standInterval} min bijgewerkt.` : "De stand begint bij de start."}>
-            {begonnen ? <LiveTop type={e.type} metric={e.metric} stand={liveStandUit(e.live_stand)} bijgewerkt={e.stand_bijgewerkt_op} />
-              : <LegeStaat>{nu === "gepland" ? `Begint ${toonTijd(e.starts_at, "kort")}.` : "Dit event loopt niet meer."}</LegeStaat>}
-            {prijzen.length > 0 && <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>}
-          </Kaart>
-        )}
+            {prijzen.length > 0 && (
+              <Kaart titel="Prijzen" lijst>
+                <ul className="divide-y divide-paneel-rand text-sm">
+                  {prijzen.map((p, i) => (
+                    <li key={i} className="flex justify-between gap-4 px-5 py-3"><span className="text-tekst-3">{i + 1}e</span><span className="font-semibold">{p}</span></li>
+                  ))}
+                </ul>
+              </Kaart>
+            )}
+          </div>
+        </div>
+      )}
 
-        {open ? (
+      {actief === "berichten" && (
+        <Kaart titel="Extra bericht" uitleg="De bot kondigt het event zelf aan. Hier laat je er een extra bericht bij schrijven." className="max-w-3xl">
+          <AiBericht open serverEmojis={serverEmojis} eventId={e.id} concept={concept} hangt={conceptHangt(concept)} />
+          <p className="mt-4 text-sm">
+            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht of poll over dit event maken</Link>
+          </p>
+        </Kaart>
+      )}
+
+      {actief === "aanpassen" && (
+        <div className="max-w-2xl">
           <Kaart titel="Aanpassen"
             uitleg={e.status === "actief"
               ? "Het event loopt: de start staat vast, het einde, de titel en de prijzen kun je nog aanpassen."
@@ -93,9 +135,6 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
               </div>
               <Knop>Opslaan</Knop>
             </ActieFormulier>
-            <p className="mt-5 text-sm text-tekst-2">
-              <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Extra bericht of poll over dit event schrijven</Link>
-            </p>
             <div className="mt-5 border-t border-paneel-rand pt-4">
               <ActieFormulier actie={annuleerEvent}>
                 <input type="hidden" name="id" value={e.id} />
@@ -107,13 +146,8 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
               </ActieFormulier>
             </div>
           </Kaart>
-        ) : (
-          <Kaart titel="Nog eens?">
-            <p className="text-sm text-tekst-2">Plan hetzelfde event opnieuw; de titel, de soort en de boss of skill staan dan al ingevuld.</p>
-            <div className="mt-4"><Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link></div>
-          </Kaart>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
