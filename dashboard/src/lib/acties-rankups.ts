@@ -32,10 +32,11 @@ export async function rankKloptZo(_: ActieResultaat, fd: FormData): Promise<Acti
     const id = tekst(fd, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
     // Alleen de rank die staff zag: is hij intussen veranderd, dan niet vastzetten.
-    const rijen = await schrijf<{ rsn: string | null; current_rank: string | null }[]>(db().from("members")
-      .update({ manual_override: true }).eq("id", id).eq("manual_override", false).eq("current_rank", tekst(fd, "rank")).select("rsn,current_rank"));
+    const rijen = await schrijf<{ current_rank: string | null; member_accounts: { rsn: string; is_primary: boolean }[] }[]>(db().from("members")
+      .update({ manual_override: true }).eq("id", id).eq("manual_override", false).eq("current_rank", tekst(fd, "rank")).select("current_rank,member_accounts(rsn,is_primary)"));
     if (!rijen?.length) return fout("Deze rank stond al vast of is net gewijzigd. Laad de pagina opnieuw.");
-    await log(`Rank van ${rijen[0].rsn ?? id} vastgezet op ${rijen[0].current_rank ?? "?"}`, door, "info",
+    const rsn = rijen[0].member_accounts.find((a) => a.is_primary)?.rsn ?? rijen[0].member_accounts[0]?.rsn;
+    await log(`Rank van ${rsn ?? id} vastgezet op ${rijen[0].current_rank ?? "?"}`, door, "info",
       { actie: "lid.bijwerken", details: { member_id: id, manual_override: { van: false, naar: true } } });
     return ok("Vastgezet. De bot geeft dit lid geen rank-ups meer tot je dat uitzet op de ledenkaart.");
   });

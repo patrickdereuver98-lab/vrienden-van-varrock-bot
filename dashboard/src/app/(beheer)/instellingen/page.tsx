@@ -57,6 +57,9 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
                   defaultValue={s("bot_prefix") || BOT.prefix_standaard} className="veld font-mono" />
               </Rij>
             </Groep>
+            <Groep titel="Hoe vaak?">
+              {TIJDEN.map((g) => <GetalRij key={g.sleutel} instelling={g} waarde={inst[g.sleutel]} />)}
+            </Groep>
           </ActieFormulier>
         )}
 
@@ -84,9 +87,6 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
                     <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" waarde={s(`channel_${k}`)} opties={kanaalOpties} />
                   </Rij>
                 ))}
-              </Groep>
-              <Groep titel="Hoe vaak?">
-                {TIJDEN.map((g) => <GetalRij key={g.sleutel} instelling={g} waarde={inst[g.sleutel]} />)}
               </Groep>
             </ActieFormulier>
           </>

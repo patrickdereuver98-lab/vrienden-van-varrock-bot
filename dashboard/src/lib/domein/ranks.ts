@@ -119,5 +119,18 @@ export function leesLadder(
     }
     if (anders) wijzigingen.push(w);
   }
+  // Een hogere rank mag niet eerder komen dan een lagere, anders kloppen rank-ups en "te hoog" niet meer.
+  let vorige: { naam: string; dagen: number } | null = null;
+  for (const t of [...tiers].filter((t) => t.is_auto).sort((a, b) => a.sort_order - b.sort_order)) {
+    const nieuw = wijzigingen.find((w) => w.naam === t.name);
+    const dagen = nieuw?.min_days ?? t.min_days;
+    if (dagen === null) continue;
+    if (vorige && dagen < vorige.dagen) {
+      // Wijs naar het veld dat is aangepast: deze rank, of anders de lagere erboven in de lijst.
+      const veld = ladderVeld.dagen(nieuw && nieuw.min_days !== t.min_days ? t.name : vorige.naam);
+      return { fout: { veld, bericht: `${t.name} (${dagen} dagen) kan niet minder dagen vragen dan ${vorige.naam} (${vorige.dagen}).` } };
+    }
+    vorige = { naam: t.name, dagen };
+  }
   return { wijzigingen };
 }

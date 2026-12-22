@@ -39,7 +39,7 @@ function StappenBalk({ stappen, actief, basis }: { stappen: Stap[]; actief: Stap
                 className={`relative flex h-full min-h-14 flex-col items-center gap-1.5 rounded-xl border px-1 py-2 text-center transition md:flex-row md:gap-3 md:px-3 md:text-left ${
                   nu ? "border-merk bg-goud-zacht" : "border-paneel-rand bg-paneel hover:border-tekst-3"}`}>
                 <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                  s.klaar ? "border-schild bg-schild text-tekst" : nu ? "border-merk text-merk" : "border-paneel-rand text-tekst-3"}`}>
+                  s.klaar ? "border-schild bg-schild text-white" : nu ? "border-merk text-merk" : "border-paneel-rand text-tekst-3"}`}>
                   {s.klaar ? <><Check aria-hidden className="size-4" /><span className="sr-only">Klaar:</span></> : i + 1}
                 </span>
                 <span className="min-w-0 max-w-full">

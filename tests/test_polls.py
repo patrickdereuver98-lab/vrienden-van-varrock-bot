@@ -1,5 +1,10 @@
+import asyncio
+from types import SimpleNamespace
+
+import discord
 import pytest
 
+from src.cogs.polls import Polls
 from src.services.polls import (
     CIJFERS,
     UITSLAG_KOP,
@@ -107,3 +112,24 @@ def test_gewone_emoji_ook_cijfers_en_samengestelde():
         assert is_emoji(e), e
     for e in ["1", "!!!", "—", "...", "", "ja"]:
         assert not is_emoji(e), e
+
+
+def test_verwijderd_stembericht_wordt_afgesloten():
+    opslag: dict = {}
+
+    class Repo:
+        async def verzonden_bericht(self, _id):
+            return {"channel_id": "1", "message_id": "2", "reacties": ["1️⃣"]}
+
+        async def werk_verzonden_bericht_bij(self, _id, velden):
+            opslag.update(velden)
+
+    class Kanaal:
+        async def fetch_message(self, _id):
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "weg")
+
+    cog = Polls.__new__(Polls)
+    cog.bot = SimpleNamespace(repo=Repo(), get_channel=lambda _id: Kanaal())
+    with pytest.raises(RuntimeError, match="afgesloten"):
+        asyncio.run(cog.tel("x"))
+    assert opslag["afgesloten_op"]

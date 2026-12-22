@@ -31,7 +31,7 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
           <Link href={later} scroll={false} className="knop-secundair">Later</Link>
         </div>
       }>
-      <div className="overflow-x-auto" tabIndex={0} role="group" aria-label="Agenda, scrol opzij op een klein scherm">
+      <div className="relative overflow-x-auto" tabIndex={0} role="group" aria-label="Agenda, scrol opzij op een klein scherm">
         <div className="min-w-[44rem]">
           <div aria-hidden className="grid text-center" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))` }}>
             {dagen.map((d, i) => (

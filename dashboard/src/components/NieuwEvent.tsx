@@ -63,10 +63,10 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
     <>
       <Stap nummer={1} titel="Wat gaan we doen?">
         <Kaart className="max-w-3xl">
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {EVENT_KEUZES.map((k) => (
               <button key={k.soort} type="button" aria-pressed={soort === k.soort} onClick={() => kiesSoort(k.soort)}
-                className={`knop-secundair !justify-start !py-3 ${soort === k.soort ? "!border-merk !bg-goud-zacht" : ""}`}>
+                className={`knop-secundair !justify-start !py-3 text-left max-sm:!gap-2 max-sm:!px-2.5 ${soort === k.soort ? "!border-merk !bg-goud-zacht" : ""}`}>
                 <SoortIcoon soort={k.soort} />{k.naam}
               </button>
             ))}

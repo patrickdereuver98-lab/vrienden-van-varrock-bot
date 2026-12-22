@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AiConcept, AiVoorbeeld } from "@/lib/domein/ai";
+import type { AiVoorbeeld } from "@/lib/domein/ai";
 import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
@@ -53,6 +53,7 @@ export type Opdracht = {
 
 export type BotStatus = {
   laatst_gezien: string; gestart_op: string | null; latency_ms: number | null; guild_naam: string | null;
+  ontbrekende_rechten?: string[] | null;
   gemini_actief: boolean | null; wom_api_key: boolean | null; aantal_commands: number | null;
   /** Discord-id's als tekst; leeg tot de bot met deze versie draait. */
   application_id?: string | null; guild_id?: string | null; servers?: { id: string; naam: string }[] | null;
@@ -155,16 +156,6 @@ export async function rankTiers(): Promise<RankTier[]> {
 
 export async function events(limiet = 100): Promise<EventRij[]> {
   return check<EventRij[]>(await db().from("events").select("*").order("starts_at", { ascending: false }).limit(limiet));
-}
-
-/** AI-concepten van deze events (laatste 2 dagen, niet weggegooid). Lege lijst als de tabel nog ontbreekt. */
-export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
-  if (!eventIds.length) return [];
-  const { data, error } = await db().from("ai_concepten").select("*").in("event_id", eventIds)
-    .in("status", ["schrijven", "klaar", "plaatsen", "geplaatst"])
-    .gte("bijgewerkt_op", new Date(Date.now() - 2 * 86_400_000).toISOString())
-    .order("created_at", { ascending: false }).limit(50);
-  return error ? [] : (data as AiConcept[]);
 }
 
 /** Alle voorbeelden en lessen voor de AI, nieuwste eerst. */

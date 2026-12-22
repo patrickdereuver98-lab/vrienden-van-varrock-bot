@@ -2,6 +2,9 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from src.cogs.events import Events
 from src.services.event_engine import EventInfo, TriggerSoort, bepaal_triggers
@@ -63,3 +66,20 @@ def test_eigen_herinnering_valt_niet_weg_bij_de_aankondiging():
     met = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7), teksten={"herinnering_start": "Kom!"})
     assert bepaal_triggers(zonder, kort_voor, set())[0].dekt
     assert not bepaal_triggers(met, kort_voor, set())[0].dekt
+
+
+@pytest.mark.parametrize(("tekst", "staff", "bewaard"), [
+    ("Kom gezellig!", "", True), ("x" * 1900, "", True), ("x" * 1901, "", False), ("Bot", "Van staff", False),
+])
+def test_geplaatste_aankondiging_wordt_alleen_bewaard_als_hij_past(tekst, staff, bewaard):
+    opslag: list[str] = []
+
+    class Repo:
+        async def bewaar_aankondiging(self, _id, t):
+            opslag.append(t)
+
+    cog = Events.__new__(Events)
+    cog.bot = SimpleNamespace(repo=Repo())
+    ev = SimpleNamespace(id="e", title="T", aankondiging=staff)
+    asyncio.run(cog._bewaar_aankondiging(ev, tekst))
+    assert opslag == ([tekst] if bewaard else [])

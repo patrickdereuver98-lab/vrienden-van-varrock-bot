@@ -5,7 +5,7 @@ import { CalendarPlus } from "lucide-react";
 import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { AiBericht } from "@/components/AiBericht";
+import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
@@ -13,8 +13,8 @@ import { Kaart, LegeStaat, PaginaKop, Plek, Tabel, Melding } from "@/components/
 import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
-import { conceptHangt, type AiConcept } from "@/lib/domein/ai";
-import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, prijzenUit, statusNu } from "@/lib/domein/events";
+import { invoerVanEvent, onderwerpen } from "@/lib/domein/bericht";
+import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, MAX_PRIJZEN, prijzenUit, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
@@ -22,11 +22,11 @@ import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
 export type EventTab = "stand" | "berichten" | "aanpassen";
 
 /** Detail van een BOTW, SOTW of los event: stand of uitslag, wat de bot plaatst, berichten en aanpassen. */
-export function WeekEvent({ net, detail, tab, standInterval, herinnering, concept, serverEmojis }: {
+export function WeekEvent({ net, detail, tab, standInterval, herinnering, serverEmojis }: {
   /** Net aangemaakt: zeg wat er nu gebeurt. */
   net?: boolean;
   detail: WeekEventDetail; tab: EventTab; standInterval: number; herinnering: number;
-  concept: AiConcept | null; serverEmojis: string[];
+  serverEmojis: string[];
 }) {
   const { event: e, winnaars } = detail;
   const nu = statusNu(e); // op basis van de tijden; e.status loopt achter
@@ -43,6 +43,10 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
     soort_event: e.type === "BOTW" ? "Boss of the Week" : e.type === "SOTW" ? "Skill of the Week" : "Clan-event",
     titel: e.title, onderwerp: e.metric ? metricLabel(e.metric) : "", wanneer: utcNaarLokaalVeld(e.starts_at),
     einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", "),
+  };
+  const van = invoerVanEvent(e, onderwerpen([]));
+  const berichtBasis = {
+    soort_event: van.soort_event, titel: van.titel, onderwerp: van.opties[0]?.naam, wanneer: van.wanneer, einde: van.einde, prijzen: van.prijzen,
   };
   const stappen = botStappen({
     status: nu, start: e.starts_at, eind: e.ends_at, metric: e.metric, aangekondigd: !!e.announce_message_id,
@@ -131,11 +135,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
       )}
 
       {actief === "berichten" && (
-        <Kaart titel="Extra bericht" uitleg="De bot kondigt het event zelf aan. Hier laat je er een extra bericht bij schrijven." className="max-w-3xl">
-          <AiBericht open serverEmojis={serverEmojis} eventId={e.id} concept={concept} hangt={conceptHangt(concept)} />
-          <p className="mt-4 text-sm">
-            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht over dit event maken</Link>
-          </p>
+        <Kaart titel="Extra bericht" uitleg="De bot kondigt het event zelf al aan. Gemini kent de datum en prijzen." className="max-w-3xl">
+          <BerichtOpsteller basis={berichtBasis} serverEmojis={serverEmojis} />
         </Kaart>
       )}
 
@@ -158,11 +159,19 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                   <DatumTijdVeld id="bewerk-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={utcNaarLokaalVeld(e.ends_at)} />
                 </div>
               )}
-              <div>
-                <label className="label" htmlFor="bewerk-prijzen">Prijzen per plek</label>
-                <input id="bewerk-prijzen" name="prijzen" maxLength={600} defaultValue={prijzen.join(", ")}
-                  placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
-              </div>
+              <fieldset>
+                <legend className="label">Prijzen (optioneel)</legend>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {/* Met een doel krijgt elke winnaar dezelfde prijs; anders altijd een vak over, tot de grens van 10. */}
+                  {Array.from({ length: e.doel ? 1 : Math.min(MAX_PRIJZEN, Math.max(3, prijzen.length + 1)) }, (_, i) => (
+                    <div key={i}>
+                      <label className="text-hulp text-tekst-3" htmlFor={`bewerk-prijs-${i}`}>{e.doel ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
+                      <input id={`bewerk-prijs-${i}`} name="prijs" maxLength={60} defaultValue={prijzen[i] ?? ""}
+                        placeholder={i === 0 ? "bv. 10M gp" : "optioneel"} className="veld" />
+                    </div>
+                  ))}
+                </div>
+              </fieldset>
               <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
                 begin={e.aankondiging ?? ""} rows={8}
                 hulp={e.aankondiging ? "Precies deze tekst staat in Discord." : "Leeg laten houdt de tekst die de bot plaatste."}

@@ -131,7 +131,7 @@ export default async function OverzichtPagina() {
           <AandachtLijst punten={nodig} botOnline={online} />
         </Kaart>
 
-        <Kaart lijst titel="Laatst gewijzigd" actie={<KaartLink href="/logboek">Logboek</KaartLink>}>
+        <Kaart lijst titel="Laatst gewijzigd" className="max-lg:order-last" actie={<KaartLink href="/logboek">Logboek</KaartLink>}>
           {wijzigingen?.length ? (
             <ul className={LIJST}>
               {wijzigingen.map((w) => (

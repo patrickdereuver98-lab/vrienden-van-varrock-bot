@@ -1008,3 +1008,6 @@ alter table public.events add column if not exists aankondiging text
   check (char_length(aankondiging) <= 1900);
 alter table public.bingos add column if not exists aankondiging text
   check (char_length(aankondiging) <= 1900);
+
+-- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
+alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';

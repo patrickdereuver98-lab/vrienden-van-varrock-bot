@@ -16,6 +16,7 @@ from discord.ext import commands, tasks
 from src.bot.vvv_bot import VvvBot
 from src.db.repository import event_uit_rij
 from src.services.ai_voorbeelden import Voorbeeld, nieuwe_aankondigingen, voorbeeld_uit_rij
+from src.services.bot_rechten import ontbrekend
 
 log = logging.getLogger(__name__)
 
@@ -91,10 +92,13 @@ class Taken(commands.Cog):
 
     async def _hartslag(self) -> None:
         guild = self.bot.guild()
+        ik = getattr(guild, "me", None)  # kan ontbreken zolang de server nog niet helemaal geladen is
         await self.bot.repo.hartslag({
             "gestart_op": self.bot.gestart_op.isoformat(),
             "latency_ms": round(self.bot.latency * 1000) if math.isfinite(self.bot.latency) else None,
             "guild_naam": guild.name if guild else None,
+            "ontbrekende_rechten": (ontbrekend(lambda v: getattr(ik.guild_permissions, v, False))
+                                    if ik else []),
             "guild_id": str(guild.id) if guild else None,
             "application_id": str(self.bot.application_id) if self.bot.application_id else None,
             "servers": [{"id": str(g.id), "naam": g.name} for g in self.bot.guilds],

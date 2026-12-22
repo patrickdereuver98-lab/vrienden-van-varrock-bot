@@ -61,20 +61,3 @@ export function isCorrectie(aiTekst: string | null | undefined, tekst: string | 
   const schoon = (t: string | null | undefined) => (t ?? "").split(/\s+/).filter(Boolean).join(" ");
   return !!schoon(aiTekst) && !!schoon(tekst) && schoon(aiTekst) !== schoon(tekst);
 }
-
-/** Staat een concept al 5 minuten op schrijven of plaatsen? Dan hangt het (bot uit of herstart). */
-export function conceptHangt(c: AiConcept | null, nu = Date.now()): boolean {
-  return !!c && ["schrijven", "plaatsen"].includes(c.status) && nu - Date.parse(c.bijgewerkt_op) >= 5 * 60_000;
-}
-
-/**
- * Het concept dat bij een event in beeld hoort: het nieuwste dat nog loopt, of een net geplaatst
- * concept (10 minuten, zodat staff ziet dat het gelukt is). Anders niets.
- */
-export function openConcept(concepten: AiConcept[], eventId: string, nu = Date.now()): AiConcept | null {
-  const recent = (c: AiConcept) => nu - Date.parse(c.bijgewerkt_op) < 10 * 60_000;
-  return concepten
-    .filter((c) => c.event_id === eventId
-      && (["schrijven", "klaar", "plaatsen"].includes(c.status) || (c.status === "geplaatst" && recent(c))))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
-}

@@ -9,6 +9,30 @@ export type Filter = {
   opties: { waarde: string; label: string }[];
 };
 
+/** Eén filter als ronde knop; overal in het dashboard dezelfde. `leeg` is de tekst zonder keuze. */
+export function FilterPil({ label, opties, waarde, onKies, leeg }: {
+  label: string; opties: Filter["opties"]; waarde: string; onKies: (waarde: string) => void; leeg?: string;
+}) {
+  const gekozen = opties.find((o) => o.waarde === waarde);
+  return (
+    <label className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-merk ${
+      gekozen ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand bg-achtergrond text-tekst hover:border-tekst-3 hover:text-tekst"}`}>
+      <span className="whitespace-nowrap">
+        {gekozen ? <><span className="opacity-70">{label}:</span> {gekozen.label}</> : leeg ?? label}
+      </span>
+      <svg aria-hidden viewBox="0 0 20 20" className="size-4 opacity-70">
+        <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      </svg>
+      {/* Het echte menu ligt onzichtbaar over de knop: zo krijg je op telefoon de native keuzelijst. */}
+      <select value={waarde} onChange={(e) => onKies(e.target.value)} aria-label={label}
+        className="absolute inset-0 cursor-pointer appearance-none opacity-0">
+        <option value="">{leeg ?? "Alle"}</option>
+        {opties.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /**
  * Filterbalk: zoekveld dat filtert terwijl je typt, plus een keuzemenu per filter.
  * Alles staat in de URL (?q=…&status=…), zodat een gefilterde lijst te delen en te bookmarken is.
@@ -71,26 +95,9 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
 
         {filters.length > 0 && (
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:p-0">
-            {filters.map((f) => {
-              const gekozen = f.opties.find((o) => o.waarde === waarden[f.naam]);
-              return (
-                <label key={f.naam} className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-merk ${
-                  gekozen ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand bg-achtergrond text-tekst hover:border-tekst-3 hover:text-tekst"}`}>
-                  <span className="whitespace-nowrap">
-                    {gekozen ? <><span className="opacity-70">{f.label}:</span> {gekozen.label}</> : f.label}
-                  </span>
-                  <svg aria-hidden viewBox="0 0 20 20" className="size-4 opacity-70">
-                    <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-                  </svg>
-                  {/* Het echte menu ligt onzichtbaar over de knop: zo krijg je op telefoon de native keuzelijst. */}
-                  <select value={waarden[f.naam] ?? ""} onChange={(e) => ga({ [f.naam]: e.target.value })} aria-label={f.label}
-                    className="absolute inset-0 cursor-pointer appearance-none opacity-0">
-                    <option value="">Alle</option>
-                    {f.opties.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
-                  </select>
-                </label>
-              );
-            })}
+            {filters.map((f) => (
+              <FilterPil key={f.naam} label={f.label} opties={f.opties} waarde={waarden[f.naam] ?? ""} onKies={(v) => ga({ [f.naam]: v })} />
+            ))}
           </div>
         )}
       </div>

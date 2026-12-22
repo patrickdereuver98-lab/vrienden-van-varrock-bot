@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { KoppelNurse, MainsLijst } from "@/components/NurseKoppeling";
 import { RankupVinklijst } from "@/components/RankupVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Tabel } from "@/components/ui";
@@ -10,7 +10,6 @@ import { SelecteerAlles } from "@/components/SelecteerAlles";
 import { rankKloptZo, rankVerlaagd, teHogeRanks } from "@/lib/acties-rankups";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { mogelijkeMains, nurseRijen } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { dagenTussen, geleden, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
@@ -18,7 +17,7 @@ import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 export const metadata: Metadata = { title: "Ranks" };
 
 function wanneer(dagen: number): string {
-  if (dagen <= 0) return "vandaag";
+  if (dagen <= 0) return "nu";
   if (dagen === 1) return "morgen";
   return `over ${dagen} d`;
 }
@@ -28,13 +27,15 @@ type Zoek = { q?: string; termijn?: string; rank?: string; weergave?: string };
 export default async function RanksPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
+  // Nurses staan bij Leden.
+  if (p.weergave === "nurses") redirect("/leden?tab=nurses");
   // Een zoekopdracht of filter hoort bij "Komend", ook zonder ?weergave (oude links).
-  const weergave = p.weergave === "gedaan" || p.weergave === "te-hoog" || p.weergave === "nurses" ? p.weergave
+  const weergave = p.weergave === "gedaan" || p.weergave === "te-hoog" ? p.weergave
     : p.weergave === "komend" || p.q || p.termijn || p.rank ? "komend" : "doen";
   const waarden = Object.fromEntries(Object.entries({ ...p, weergave }).filter(([, v]) => v)) as Record<string, string>;
   const termijn = Number(p.termijn ?? 30) || 30;
-  const [meldingen, leden, tiers, mains] = await Promise.all([
-    data.rankupMeldingen(), data.leden(), data.rankTiers(), data.mainKoppelingen(),
+  const [meldingen, leden, tiers] = await Promise.all([
+    data.rankupMeldingen(), data.leden(), data.rankTiers(),
   ]);
 
   const vandaag = vandaagLokaal();
@@ -56,12 +57,10 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
     })
     .filter((r): r is NonNullable<typeof r> => !!r)
     .sort((a, b) => b.tekort - a.tekort);
-  const zonderMain = mains ? nurseRijen(leden, mains).filter((r) => !r.main) : [];
   const datums = Object.fromEntries(meldingen.open.map((m) => [m.id, geleden(m.geplaatst)]));
   const WEERGAVEN = [
     ["doen", `Rank-up geven ${meldingen.open.length}`, "/rankups"],
     ["te-hoog", `Te hoog ${teHoog.length}`, "/rankups?weergave=te-hoog"],
-    ["nurses", `Nurse zonder main ${zonderMain.length}`, "/rankups?weergave=nurses"],
     ["komend", `Komend ${alleKomend.filter((r) => r.over <= 30).length}`, "/rankups?weergave=komend"],
     ["gedaan", "Gedaan", "/rankups?weergave=gedaan"],
   ] as const;
@@ -119,7 +118,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                       )}
                       <Link href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</Link>
                       <span className="w-56">{r.lid.current_rank} <span aria-hidden>↓</span><span className="sr-only">hoort</span> <strong>{r.hoort ?? "geen rank"}</strong></span>
-                      <span className="min-w-0 flex-1 text-tekst-3">
+                      <span className="min-w-full text-tekst-3 sm:min-w-0 sm:flex-1">
                         {r.dagen} van {r.nodig} dagen, {r.lid.current_rank} mag vanaf {toonTijd(`${r.datum}T12:00:00Z`, "datum")}
                         {r.lid.source === "wom" && " · join-datum geschat"}
                       </span>
@@ -152,22 +151,6 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
           </Kaart>
       )}
 
-      {weergave === "nurses" && mains && (
-            <Kaart titel={`Nurse zonder main (${zonderMain.length})`} lijst uitleg="Een nurse is een alt. Van wie is dit account?">
-              <MainsLijst namen={mogelijkeMains(leden, mains).map((l) => l.rsn!)} />
-              {zonderMain.length ? (
-                <ul className="divide-y divide-paneel-rand">
-                  {zonderMain.map(({ nurse }) => (
-                    <li key={nurse.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
-                      <Link href={`/leden?lid=${nurse.id}`} className="font-semibold hover:text-merk hover:underline">{nurse.rsn ?? "Onbekend"}</Link>
-                      <KoppelNurse nurse={{ id: nurse.id, rsn: nurse.rsn ?? "Onbekend" }} />
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="px-5 py-4 text-sm text-tekst-3">Alle nurses hebben een main.</p>}
-            </Kaart>
-      )}
-
       {weergave === "gedaan" && (
         <Kaart titel="Afgevinkt" uitleg="Laatste 14 dagen.">
           <Tabel koppen={["RSN", "Rank", "Door", "Wanneer"]} leeg={!meldingen.afgevinkt.length} leegTekst="Nog niets afgevinkt.">
@@ -186,8 +169,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
 
       {weergave === "komend" && (
         <Kaart titel="Komende rank-ups" uitleg="Op basis van diensttijd. Leden met een vaste rank staan er niet tussen.">
-          <Zoekbalk placeholder="Zoek op RSN of rank" waarden={waarden} aantal={komend.length} totaal={alleKomend.length}
-            eenheid="leden" filters={[
+          <Zoekbalk placeholder="Zoek op RSN of rank" waarden={waarden} aantal={komend.length} totaal={p.q || p.termijn || p.rank ? alleKomend.length : undefined}
+            eenheid={p.termijn || p.q || p.rank ? "leden" : "leden binnen 30 dagen"} filters={[
               { naam: "termijn", label: "Termijn", opties: [
                 { waarde: "7", label: "Binnen 7 dagen" }, { waarde: "14", label: "Binnen 14 dagen" },
                 { waarde: "30", label: "Binnen 30 dagen" }, { waarde: "90", label: "Binnen 90 dagen" },

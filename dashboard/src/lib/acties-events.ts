@@ -4,7 +4,7 @@ import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
-import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
+import { metSoort, prijzenUit, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -38,6 +38,10 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     const eind = zelfde(lokaalNaarUtc(tekst(fd, "eind")), e.ends_at);
     if (Number.isNaN(start.getTime())) return fout("Kies een starttijd.", "start");
     if (Number.isNaN(eind.getTime())) return fout("Kies een eindtijd.", "eind");
+    const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
+    if (prijsVelden.some((p, i) => !p && prijsVelden.slice(i + 1).some(Boolean))) {
+      return fout("Er zit een lege plek tussen de prijzen. Vul hem in of schuif de prijzen zelf op.", "prijs");
+    }
     const probleem = valideerEvent(e.type, titel, e.metric, start, eind);
     if (probleem) return fout(probleem);
     if (e.status === "gepland" && start.getTime() !== Date.parse(e.starts_at) && start <= new Date()) {
@@ -57,7 +61,7 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     }
     // Vergelijken per veld: de database geeft de sleutels niet altijd in dezelfde volgorde terug.
     const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
-    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
+    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(prijsVelden) };
     const veranderd = wijzigingen(
       { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
       nieuw);

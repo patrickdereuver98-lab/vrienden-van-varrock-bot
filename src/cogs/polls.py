@@ -133,7 +133,10 @@ class Polls(commands.Cog):
         try:
             bericht = await kanaal.fetch_message(int(rij["message_id"]))
         except discord.NotFound as fout:
-            raise RuntimeError("het bericht is verwijderd in Discord") from fout
+            # Zonder bericht valt er niets meer te tellen: sluiten, anders blijft hij openstaan.
+            await self.bot.repo.werk_verzonden_bericht_bij(
+                bericht_id, {"afgesloten_op": datetime.now(timezone.utc).isoformat()})
+            raise RuntimeError("het bericht is verwijderd in Discord; de stemming is nu afgesloten") from fout
         reacties = rij.get("reacties") or []
         sleutels = {emoji_sleutel(r): r for r in reacties}
         tellingen: dict[str, int] = {}
