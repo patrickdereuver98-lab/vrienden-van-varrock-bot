@@ -6,7 +6,7 @@ export const KANALEN: Record<string, string> = gedeeld.kanalen;
 export const AI_FEATURE = "ai_teksten";
 /** Schakelaars per plek in het dashboard: bot-algemeen en events. */
 export const FEATURES_ALGEMEEN = ["welkom", "felicitaties", "rankups", "dms"] as const;
-export const FEATURES_EVENTS = ["events", "event_concepten", "bingo"] as const;
+export const FEATURES_EVENTS = ["events", "bingo"] as const;
 export const BOT = gedeeld.bot; // { prefix_standaard, prefix_max, bijnaam_max }
 
 /** Zelfde regels als controleer_prefix in de bot. Foutmelding of null. */
@@ -29,12 +29,6 @@ export function parseDiscordId(tekst: string | null | undefined): string | null 
   if (!schoon) return null;
   if (!/^\d{17,20}$/.test(schoon)) throw new Error(`'${tekst}' is geen geldige Discord-ID (17 tot 20 cijfers).`);
   return schoon;
-}
-
-export function parseUurMinuut(tekst: string): string {
-  const m = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(tekst ?? "");
-  if (!m || +m[1] > 23 || +m[2] > 59) throw new Error(`Ongeldige tijd '${tekst}'. Gebruik UU:MM, bijvoorbeeld 10:00.`);
-  return `${m[1].padStart(2, "0")}:${m[2]}`;
 }
 
 export function geheelGetal(tekst: FormDataEntryValue | null, min: number, max: number, naam: string): number {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { eenheid, liveKop, liveStandUit, parsePrijzen, prijzenUit } from "./events";
+import { doelVan, eenheid, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijzenUit, statusNu } from "./events";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "./tijd";
 
 describe("prijzen", () => {
@@ -28,6 +28,41 @@ describe("live stand", () => {
     expect(liveKop(0)).toBe("Live stand");
     expect(eenheid("BOTW")).toBe("kc");
     expect(eenheid("SOTW")).toBe("XP");
+    expect(eenheid("LOS", "zulrah")).toBe("kc");
+    expect(eenheid("LOS", "fishing")).toBe("XP");
+  });
+});
+
+describe("los event", () => {
+  it("heet precies zoals staff het noemt", () => {
+    expect(metSoort("LOS", "Verstoppertje")).toBe("Verstoppertje");
+    expect(metSoort("BOTW", "Zulrah-week")).toBe("[BOTW] Zulrah-week");
+    expect(doelVan({ type: "LOS", metric: "" })).toBe("Los event");
+    expect(doelVan({ type: "LOS", metric: "zulrah" })).toBe("Zulrah");
+  });
+});
+
+describe("wat loopt er nu", () => {
+  const nu = new Date("2026-12-22T12:00:00Z");
+  const ev = (naam: string, status: string, start: string, eind: string, type = "BOTW", metric = "zulrah") =>
+    ({ naam, type, metric, status, starts_at: `2026-12-${start}:00Z`, ends_at: `2026-12-${eind}:00Z` });
+
+  it("kijkt naar de tijden, ook als de bot de status nog niet heeft bijgewerkt", () => {
+    expect(statusNu(ev("a", "gepland", "22T11:00", "23T11:00"), nu)).toBe("actief");
+    expect(statusNu(ev("a", "gepland", "22T13:00", "23T11:00"), nu)).toBe("gepland");
+    expect(statusNu(ev("a", "actief", "21T11:00", "22T11:00"), nu)).toBe("uitslag");
+    expect(statusNu(ev("a", "actief", "21T11:00", "22T11:00", "LOS", ""), nu)).toBe("afgelopen");
+    expect(statusNu(ev("a", "geannuleerd", "22T11:00", "23T11:00"), nu)).toBe("geannuleerd");
+  });
+
+  it("splitst in lopend (eerst wat het eerst eindigt) en binnenkort", () => {
+    const { loopt, komt } = looptEnKomt([
+      ev("later", "gepland", "26T11:00", "27T11:00"), ev("straks", "gepland", "23T11:00", "24T11:00"),
+      ev("lang", "actief", "20T11:00", "30T11:00"), ev("net begonnen", "gepland", "22T11:59", "23T11:00"),
+      ev("weg", "annuleren", "22T11:00", "23T11:00"), ev("wacht", "actief", "20T11:00", "22T11:30"),
+    ], nu);
+    expect(loopt.map((e) => e.naam)).toEqual(["wacht", "net begonnen", "lang"]);
+    expect(komt.map((e) => e.naam)).toEqual(["straks", "later"]);
   });
 });
 

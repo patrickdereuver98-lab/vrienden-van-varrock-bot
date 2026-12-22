@@ -3,7 +3,7 @@
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
-import { parsePrijzen, valideerEvent } from "@/lib/domein/events";
+import { metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
 } from "@/lib/domein/instellingen";
@@ -35,7 +35,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
       prijzen: parsePrijzen(tekst(fd, "prijzen")),
     }));
-    await log(`Event aangemaakt: [${type}] ${titel} (${metricLabel(metric)})`, door);
+    await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
     return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);
   });
 }
@@ -45,7 +45,7 @@ export async function annuleerEvent(_: ActieResultaat, fd: FormData): Promise<Ac
     const rijen = await schrijf<{ title: string; type: string }[]>(db().from("events").update({ status: "annuleren" })
       .eq("id", tekst(fd, "id")).in("status", ["gepland", "actief"]).select("title,type"));
     if (!rijen?.length) return fout("Dit event is al afgelopen of geannuleerd.");
-    await log(`Event geannuleerd: [${rijen[0].type}] ${rijen[0].title}`, door);
+    await log(`Event geannuleerd: ${metSoort(rijen[0].type, rijen[0].title)}`, door);
     return ok("Annulering doorgegeven. De bot haalt het event binnen een minuut uit Discord.");
   });
 }

@@ -57,7 +57,7 @@ class RankWijziging:
 @dataclass(frozen=True)
 class Winst:
     event_id: str
-    event_type: str  # BOTW / SOTW / DROP
+    event_type: str  # BOTW / SOTW / LOS / DROP
     titel: str
     lid: DmLid
     rsn: str
@@ -65,6 +65,7 @@ class Winst:
     score: int
     prijs: str | None
     op: datetime
+    metric: str = ""  # bepaalt bij een los event of de score kc of XP is
 
     @property
     def gewonnen(self) -> bool:
@@ -121,7 +122,8 @@ def winst_dms(winsten: Iterable[Winst]) -> list[Dm]:
     for w in sorted(winsten, key=lambda w: w.positie):
         if not w.gewonnen or not w.lid.bereikbaar:
             continue
-        eenheid = ("item" if w.score == 1 else "items") if w.event_type == "DROP" else event_eenheid(w.event_type)
+        eenheid = (("item" if w.score == 1 else "items") if w.event_type == "DROP"
+                   else event_eenheid(w.event_type, w.metric))
         dm = Dm(f"dm:winst:{w.event_id}:{w.lid.member_id}", w.lid, "dm_winst", {
             "rsn": w.rsn, "event": w.titel, "plek": w.positie,
             "score": f"{formatteer_getal(w.score)} {eenheid}", "prijs": w.prijs or "",
