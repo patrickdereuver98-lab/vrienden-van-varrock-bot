@@ -207,9 +207,16 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
     }).eq("id", id));
     if (rank !== huidig.current_rank) {
-      await schrijf(db().from("rank_history").insert({
+      const historie = await schrijf<{ id: number }>(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
-      }));
+      }).select("id").single());
+      // Geen DM gewenst: leg dat vast (zelfde sleutel als stil_sleutel in dm_engine). De bot wacht
+      // een minuut voordat hij een rank-DM stuurt, dus dit is altijd op tijd.
+      if (fd.get("rank_dm") !== "on") {
+        await schrijf(db().from("announcements_log").insert({
+          kind: "dm", dedupe_key: `dm:stil:${historie.id}`, member_id: id, posted: false,
+        }));
+      }
       // De bot zet binnen een minuut ook de Discord-rol om.
       await schrijf(db().from("bot_opdrachten").insert({
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },

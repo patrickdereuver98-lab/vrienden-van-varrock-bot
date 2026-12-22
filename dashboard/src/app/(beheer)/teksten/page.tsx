@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Teksten" };
 const GROEPEN = [
   {
     groep: "bericht", titel: "Vaste teksten",
-    uitleg: "Welkom, regels, felicitaties en rank-ups. Deze gaan altijd mee, of dienen als terugval als de AI uit staat of niet reageert.",
+    uitleg: "Welkom, regels, felicitaties, rank-ups en DM's. Deze gaan altijd mee, of dienen als terugval als de AI uit staat of niet reageert.",
   },
 ] as const;
 // De AI-opdrachten staan op /ai: alleen de eigenaar mag ze zien en wijzigen.
