@@ -63,7 +63,7 @@ function Herzien({ inz, url }: { inz: DropInzending; url?: string }) {
   );
 }
 
-type Params = { q?: string; status?: string; herzie?: string; tab?: string };
+type Params = { q?: string; status?: string; herzie?: string; tab?: string; nieuw?: string };
 
 export default async function EventDetail({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Params>;
@@ -77,7 +77,7 @@ export default async function EventDetail({ params, searchParams }: {
       data.weekEventDetail(id), data.instellingen(), data.aiConcepten([id]), data.serverEmojis(),
     ]);
     if (!week) notFound();
-    return <WeekEvent detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
+    return <WeekEvent net={p.nieuw === "1"} detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
       tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
       concept={openConcept(concepten, id)} serverEmojis={serverEmojis} />;
   }
@@ -112,11 +112,14 @@ export default async function EventDetail({ params, searchParams }: {
           </ActieFormulier>
         )}
       </PaginaKop>
+      {p.nieuw === "1" && (
+        <Melding soort="info">Gepland. Op de starttijd plaatst de bot het startbericht en het eisenbericht.</Melding>
+      )}
       <div className="mb-6 flex flex-wrap gap-2">
         <Badge>{STATUS_LABELS[event.status] ?? event.status}</Badge>
         <Badge soort="goud">pot {gpTekst(regels.pot_gp)}</Badge>
         {regels.hoofdprijs_gp > 0 && <Badge soort="goud">hoofdprijs {gpTekst(regels.hoofdprijs_gp)}</Badge>}
-        <Badge>{regels.items.length} items tellen mee</Badge>
+        <Badge>{regels.items.length === 1 ? "1 item telt mee" : `${regels.items.length} items tellen mee`}</Badge>
         {!regels.automatisch && <Badge soort="waarschuwing">staff keurt alles goed</Badge>}
         {!regels.tijd_controleren && <Badge soort="waarschuwing">tijd wordt niet gecontroleerd (test)</Badge>}
       </div>

@@ -255,7 +255,10 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
               </label>
             </div>
             {probleem && gekozen.length > 0 && <p className="text-sm text-let-op">{probleem}</p>}
-            <div><Knop uit={!!probleem || tekst.length > MAX_STEMBERICHT}>Plaatsen in Discord</Knop></div>
+            <div><Knop uit={!!probleem || tekst.length > MAX_STEMBERICHT} bevestig={{
+              vraag: "Stembericht plaatsen?", uitleg: "Het staat binnen 30 seconden in Discord, met de reacties eronder.",
+              ja: "Plaatsen", nee: "Nog niet",
+            }}>Plaatsen in Discord</Knop></div>
             <p className="text-hulp text-tekst-3">
               De bot zet onder het bericht één reactie per optie, in deze volgorde. Na afloop zet je met één klik de uitslag onder hetzelfde bericht.
             </p>

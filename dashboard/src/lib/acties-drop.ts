@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { revalidatePath } from "next/cache";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropEvent } from "@/lib/domein/drop";
@@ -23,7 +25,8 @@ function veldTijd(fd: FormData, naam: string): Date {
 
 /** Nieuw drop-event. Met "opslaan als template" worden de instellingen ook de nieuwe standaard. */
 export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events", async (door) => {
+  let nieuwId = "";
+  const resultaat = await beveiligd("/events", async (door) => {
     const titel = tekst(fd, "titel");
     const start = veldTijd(fd, "start");
     const eind = veldTijd(fd, "eind");
@@ -47,11 +50,15 @@ export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<Ac
     if (startTekst.length > 1900) return fout(`Het startbericht is ${startTekst.length} tekens, maximaal 1900.`, "tekst_start");
     if (eisen.length > 1500) return fout(`Het eisenbericht is ${eisen.length} tekens, maximaal 1500.`, "tekst_eisen");
     const teksten = { start: startTekst, eisen };
+    const { count } = await db().from("events").select("id", { count: "exact", head: true })
+      .eq("type", "DROP").eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
+    if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type: "DROP", title: titel, metric: "", starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
       wachtwoord, inlever_kanaal_id: kanaal, regels, teksten,
     }).select("id").single());
+    nieuwId = event.id;
 
     const templateNaam = tekst(fd, "template_naam");
     if (fd.get("als_template") === "on" && templateNaam) {
@@ -66,6 +73,8 @@ export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<Ac
       "info", { actie: "drop.aanmaken", details: { event_id: event.id } });
     return ok(`${titel} staat klaar. Op de starttijd plaatst de bot het startbericht met het wachtwoord en het eisenbericht.`);
   });
+  if (resultaat?.ok && nieuwId) redirect(`/events/${nieuwId}?nieuw=1`);
+  return resultaat;
 }
 
 /** Staff kijkt een screenshot na: goedkeuren (met de juiste items) of afkeuren met reden. */

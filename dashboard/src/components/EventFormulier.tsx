@@ -158,7 +158,11 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], anderen =
         </div>
         <div className="mt-4 rounded-2xl bg-paneel p-5 shadow-vlak">
           <p className="mb-3 text-sm text-tekst-2">De bot plaatst dit binnen een minuut en zet het in de Discord-agenda.</p>
-          <Knop>Event aanmaken</Knop>
+          <Knop bevestig={{
+            vraag: `${titel.trim() || "Dit event"} aanmaken?`,
+            uitleg: `Start ${datumTekst(periode.start) ?? "?"}, einde ${datumTekst(periode.eind) ?? "?"}. De bot kondigt het binnen een minuut aan in Discord.`,
+            ja: "Aanmaken", nee: "Nog niet",
+          }}>Event aanmaken</Knop>
         </div>
       </div>
     </ActieFormulier>

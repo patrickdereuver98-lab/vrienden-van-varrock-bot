@@ -64,7 +64,10 @@ export default async function BingoDetail({ params, searchParams }: {
           {bingo.status === "actief" && (
             <ActieFormulier actie={bingoActie} className="flex gap-2">
               <input type="hidden" name="id" value={bingo.id} />
-              <Knop naam="actie" waarde="kaarten" variant="secundair">Kaarten in Discord plaatsen</Knop>
+              <Knop naam="actie" waarde="kaarten" variant="secundair" bevestig={{
+                vraag: "Kaarten opnieuw in Discord plaatsen?", uitleg: "De bot plaatst binnen een minuut de kaarten in Discord.",
+                ja: "Plaatsen", nee: "Niet doen",
+              }}>Kaarten in Discord plaatsen</Knop>
               <Knop naam="actie" waarde="stop" variant="gevaar" bevestig={{
                 vraag: `${bingo.titel} stoppen?`,
                 uitleg: "De bot verwerkt daarna geen nieuwe screenshots meer. Een gestopte bingo kun je niet opnieuw starten.",
@@ -96,7 +99,7 @@ export default async function BingoDetail({ params, searchParams }: {
 
       {tab === "kaart" && (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <Kaart titel={team ? `Kaart van team ${team.naam}` : "Kaart"}
+        <Kaart titel={team ? `Kaart van ${/^team\b/i.test(team.naam) ? "" : "team "}${team.naam}` : "Kaart"}
           uitleg={team ? voortgangTekst(stand.find((s) => s.team.id === team.id)!.voortgang) : undefined}>
           {teams.length > 1 && (
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">

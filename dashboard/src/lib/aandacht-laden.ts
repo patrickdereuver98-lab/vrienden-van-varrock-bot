@@ -3,7 +3,7 @@ import "server-only";
 import * as data from "@/lib/data";
 import { aandachtspunten, type Aandachtspunt } from "@/lib/domein/aandacht";
 import { statusNu } from "@/lib/domein/events";
-import { volgendeRankup } from "@/lib/domein/ranks";
+import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { vandaagLokaal } from "@/lib/domein/tijd";
 import { botOnline, syncAchter } from "@/lib/status";
 
@@ -42,6 +42,7 @@ export async function laadAandacht(admin: boolean) {
     dropTeBeoordelen: drops,
     rankupsAfvinken: afvinken,
     prijzenOpen: prijzen,
+    teHoog: leden.filter((l) => teHogeRank(l, tiers, vandaag)).length,
   });
   const komendeEvents = events
     .map((e) => ({ ...e, loopt: statusNu(e, nu) === "actief" }))

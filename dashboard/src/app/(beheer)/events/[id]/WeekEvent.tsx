@@ -6,7 +6,7 @@ import { AiBericht } from "@/components/AiBericht";
 import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
-import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
+import { Kaart, LegeStaat, PaginaKop, Plek, Tabel, Melding } from "@/components/ui";
 import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
@@ -19,7 +19,9 @@ import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
 export type EventTab = "stand" | "berichten" | "aanpassen";
 
 /** Detail van een BOTW, SOTW of los event: stand of uitslag, wat de bot plaatst, berichten en aanpassen. */
-export function WeekEvent({ detail, tab, standInterval, herinnering, concept, serverEmojis }: {
+export function WeekEvent({ net, detail, tab, standInterval, herinnering, concept, serverEmojis }: {
+  /** Net aangemaakt: zeg wat er nu gebeurt. */
+  net?: boolean;
   detail: WeekEventDetail; tab: EventTab; standInterval: number; herinnering: number;
   concept: AiConcept | null; serverEmojis: string[];
 }) {
@@ -49,6 +51,10 @@ export function WeekEvent({ detail, tab, standInterval, herinnering, concept, se
         ] : undefined}>
         <Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
       </PaginaKop>
+
+      {net && (
+        <Melding soort="info">Aangemaakt. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.</Melding>
+      )}
 
       {actief === "stand" && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

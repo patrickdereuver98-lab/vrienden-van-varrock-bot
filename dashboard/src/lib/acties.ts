@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
@@ -23,7 +25,8 @@ import { db } from "@/lib/supabase/admin";
 
 // ------------------------------------------------------------------ events
 export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events", async (door) => {
+  let nieuwId = "";
+  const resultaat = await beveiligd("/events", async (door) => {
     const type = tekst(fd, "type");
     const titel = tekst(fd, "titel");
     const metric = tekst(fd, "metric");
@@ -31,14 +34,21 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const eind = lokaalNaarUtc(tekst(fd, "eind"));
     const probleem = valideerEvent(type, titel, metric, start, eind);
     if (probleem) return fout(probleem);
-    await schrijf(db().from("events").insert({
+    const { count } = await db().from("events").select("id", { count: "exact", head: true })
+      .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
+    if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
+    const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
       prijzen: parsePrijzen(tekst(fd, "prijzen")),
-    }));
+    }).select("id").single());
+    nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
     return ok(`${titel} staat klaar. De bot kondigt het binnen een minuut aan en zet het in de Discord-agenda.`);
   });
+  // Door naar de eventpagina: het formulier blijft niet staan voor een tweede klik. Buiten `beveiligd`: redirect gooit bewust.
+  if (resultaat?.ok && nieuwId) redirect(`/events/${nieuwId}?nieuw=1`);
+  return resultaat;
 }
 
 export async function annuleerEvent(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {

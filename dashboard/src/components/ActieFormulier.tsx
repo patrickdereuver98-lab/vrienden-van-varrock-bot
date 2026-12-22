@@ -45,7 +45,11 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
   return (
     <>
       <button type="button" disabled={pending || uit} className={stijl} aria-haspopup="dialog"
-        onClick={() => dialoog.current?.showModal()}>
+        onClick={(e) => {
+          // Eerst de verplichte velden: achter een open venster kan de browser ze niet aanwijzen.
+          if (e.currentTarget.form && !e.currentTarget.form.reportValidity()) return;
+          dialoog.current?.showModal();
+        }}>
         {children}
       </button>
       <dialog ref={dialoog} aria-labelledby={titelId} aria-describedby={bevestig.uitleg ? uitlegId : undefined}
@@ -180,6 +184,13 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     e.preventDefault();
     if (bezig) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    // Enter in een tekstveld "klikt" de eerste verzendknop, ook die in een gesloten bevestigingsvenster.
+    // Dan eerst vragen in plaats van meteen doen.
+    const venster = submitter?.closest("dialog");
+    if (venster && !venster.open) {
+      venster.showModal();
+      return;
+    }
     const fd = new FormData(e.currentTarget, submitter);
     // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
     setAantal(0);

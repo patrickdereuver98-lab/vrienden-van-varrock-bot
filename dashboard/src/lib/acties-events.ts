@@ -81,8 +81,8 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
       for (const r of rijen ?? []) namen.push(`${r.prijs ?? "?"} aan ${r.rsn}`);
     }
     if (!namen.length) return fout("Deze prijzen waren al uitgekeerd.");
-    await log(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} uitgekeerd: ${namen.join(", ")}`, door, "info",
+    await log(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} uitgekeerd: ${namen.join(", ")}`, door, "info",
       { actie: "prijzen.uitgekeerd" });
-    return ok(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} gemarkeerd als uitgekeerd.`);
+    return ok(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} gemarkeerd als uitgekeerd.`);
   });
 }

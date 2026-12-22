@@ -11,6 +11,7 @@ import { KANAAL_KEUZES, variabelen, vulIn, type Template } from "@/lib/domein/te
 export function BerichtOpsteller({ template }: { template: Template }) {
   const vars = variabelen(template.inhoud);
   const [waarden, setWaarden] = useState<Record<string, string>>({});
+  const [kanaal, setKanaal] = useState("events");
   const tekst = vulIn(template.inhoud, waarden);
 
   return (
@@ -33,7 +34,7 @@ export function BerichtOpsteller({ template }: { template: Template }) {
           )}
           <div>
             <label className="label" htmlFor="kanaal">Kanaal</label>
-            <select id="kanaal" name="kanaal" className="veld" defaultValue="events">
+            <select id="kanaal" name="kanaal" className="veld" value={kanaal} onChange={(e) => setKanaal(e.target.value)}>
               {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
             </select>
           </div>
@@ -42,7 +43,10 @@ export function BerichtOpsteller({ template }: { template: Template }) {
               ? `De bot zet ${template.reacties.length} reactie(s) onder het bericht, in deze volgorde.`
               : "Er komen geen reacties onder dit bericht."}
           </p>
-          <div><Knop>Plaatsen in Discord</Knop></div>
+          <div><Knop bevestig={{
+            vraag: `Plaatsen in ${KANALEN[kanaal] ?? kanaal}?`, uitleg: "Het bericht staat binnen 30 seconden in Discord.",
+            ja: "Plaatsen", nee: "Nog niet",
+          }}>Plaatsen in Discord</Knop></div>
         </div>
         <div>
           <div className="label">Voorbeeld</div>

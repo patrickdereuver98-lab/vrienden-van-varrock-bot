@@ -112,7 +112,11 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <label className="label" htmlFor="template_naam">Naam van de template</label>
           <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
         </div>
-        <Knop>Drop-event plannen</Knop>
+        <Knop bevestig={{
+          vraag: "Drop-event plannen?",
+          uitleg: "Op de starttijd plaatst de bot het startbericht met het wachtwoord en het eisenbericht.",
+          ja: "Plannen", nee: "Nog niet",
+        }}>Drop-event plannen</Knop>
       </ActieFormulier>
     </div>
   );

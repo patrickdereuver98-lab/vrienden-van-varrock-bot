@@ -30,6 +30,7 @@ export function BerichtConcept({ concept, invoer, hangt, serverEmojis }: {
   concept: AiConcept; invoer: ConceptInvoer; hangt: boolean; serverEmojis: string[];
 }) {
   const [tekst, setTekst] = useState(concept.tekst ?? invoer.vaste_tekst);
+  const [kanaal, setKanaal] = useState("events");
   // Bewaard of herschreven: neem de tekst van de server over (bv. :tada: is dan 🎉).
   const [vorige, setVorige] = useState(concept.tekst);
   if (concept.tekst !== vorige) {
@@ -80,11 +81,14 @@ export function BerichtConcept({ concept, invoer, hangt, serverEmojis }: {
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-40 flex-1">
             <label className="label" htmlFor={`kanaal-${concept.id}`}>Kanaal</label>
-            <select id={`kanaal-${concept.id}`} name="kanaal" className="veld" defaultValue="events">
+            <select id={`kanaal-${concept.id}`} name="kanaal" className="veld" value={kanaal} onChange={(e) => setKanaal(e.target.value)}>
               {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
             </select>
           </div>
-          <Knop naam="actie" waarde="versturen" uit={!tekst.trim() || lengte(tekst) > maximum}>Versturen naar Discord</Knop>
+          <Knop naam="actie" waarde="versturen" uit={!tekst.trim() || lengte(tekst) > maximum} bevestig={{
+            vraag: `Versturen naar ${KANALEN[kanaal] ?? kanaal}?`, uitleg: "Het bericht staat binnen 30 seconden in Discord.",
+            ja: "Versturen", nee: "Nog niet",
+          }}>Versturen naar Discord</Knop>
           <Knop variant="secundair" naam="actie" waarde="bewaren">Bewaren</Knop>
         </div>
       </ActieFormulier>

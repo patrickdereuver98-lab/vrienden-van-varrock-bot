@@ -59,7 +59,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       {tab === "prijzen" && (prijzen.length ? (
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"
-            uitleg={openPrijzen ? `${openPrijzen} prijs${openPrijzen === 1 ? "" : "zen"} nog uit te keren. Vink aan wat je hebt gegeven.` : "Alle prijzen zijn uitgekeerd."}>
+            uitleg={openPrijzen ? `${openPrijzen} ${openPrijzen === 1 ? "prijs" : "prijzen"} nog uit te keren. Vink aan wat je hebt gegeven.` : "Alle prijzen zijn uitgekeerd."}>
             {open.length ? <PrijzenVinklijst prijzen={open} /> : <LegeStaat>Niets meer uit te keren.</LegeStaat>}
           </Kaart>
           {uitgekeerd.length > 0 && (

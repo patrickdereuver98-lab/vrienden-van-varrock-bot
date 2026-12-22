@@ -292,7 +292,11 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
           {problemen.length > 0 && <p className="mb-3 text-sm text-let-op">{problemen.join(" ")}</p>}
           <ActieFormulier actie={bingoActie}>
             <input type="hidden" name="id" value={bingo.id} />
-            <Knop naam="actie" waarde="start" uit={problemen.length > 0}>Bingo starten</Knop>
+            <Knop naam="actie" waarde="start" uit={problemen.length > 0} bevestig={{
+              vraag: `${bingo.titel} starten?`,
+              uitleg: "De bot plaatst meteen de kaarten en het scorebord in Discord. Starten kun je niet terugdraaien, en de grootte staat daarna vast.",
+              ja: "Bingo starten", nee: "Nog niet",
+            }}>Bingo starten</Knop>
           </ActieFormulier>
         </Kaart>
       )}
