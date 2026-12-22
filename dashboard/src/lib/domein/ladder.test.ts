@@ -27,4 +27,15 @@ describe("leesLadder", () => {
     const w: Record<string, string> = { "dagen:Bulwark": "30", "rol:Owner": "abc" };
     expect(leesLadder(tiers, (k) => w[k] ?? null, parseDiscordId)).toMatchObject({ fout: { veld: "rol:Owner" } });
   });
+
+  it("weigert een hogere rank met minder dagen dan een lagere", () => {
+    const ladder: RankTier[] = [
+      tiers[0],
+      { name: "Justiciar", sort_order: 30, min_days: 90, is_auto: true, is_endpoint: false, discord_role_id: null },
+    ];
+    const hoog: Record<string, string> = { "dagen:Bulwark": "30", "dagen:Justiciar": "10" };
+    expect(leesLadder(ladder, (k) => hoog[k] ?? null, parseDiscordId)).toMatchObject({ fout: { veld: "dagen:Justiciar" } });
+    const laag: Record<string, string> = { "dagen:Bulwark": "120", "dagen:Justiciar": "90" };
+    expect(leesLadder(ladder, (k) => laag[k] ?? null, parseDiscordId)).toMatchObject({ fout: { veld: "dagen:Bulwark" } });
+  });
 });

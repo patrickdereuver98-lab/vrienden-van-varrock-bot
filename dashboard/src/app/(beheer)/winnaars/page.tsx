@@ -100,7 +100,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
         <Kaart titel="Hall of fame">
           <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
-            leegTekst="Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier.">
+            leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier."}>
             {hallOfFame(winnaars).map((r) => (
               <tr key={r.rsn}>
                 <td><Plek positie={r.positie} /></td>
@@ -112,7 +112,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
         </Kaart>
         <Kaart titel="Top 3 per event">
           <Tabel koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!podium.length}
-            leegTekst="Geen winnaars gevonden. Na het eerste afgelopen event staat de top 3 hier.">
+            leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Geen winnaars gevonden. Na het eerste afgelopen event staat de top 3 hier."}>
             {podium.map((w, i) => (
               <tr key={i}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>

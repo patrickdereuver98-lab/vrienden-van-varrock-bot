@@ -80,13 +80,15 @@ const DAG_MAAND = new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "nume
  * Waarde van een datetime-local-veld ("2026-12-19T20:00") als "zaterdag 19 december om 20:00".
  * De waarde is al NL-tijd, dus er wordt niet omgerekend. Geen geldige waarde: null.
  */
-export function datumTekst(waarde: string): string | null {
+export function datumTekst(waarde: string, nu: Date = new Date()): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(waarde);
   if (!m) return null;
   const [j, mnd, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const datum = new Date(Date.UTC(j, mnd - 1, d));
   if (datum.getUTCMonth() !== mnd - 1) return null;
-  return `${DAG_MAAND.format(datum)} om ${m[4]}:${m[5]}`;
+  // Een ander jaar erbij zeggen, anders leest een verkeerd jaartal als een datum dit jaar.
+  const jaar = j === nu.getFullYear() ? "" : ` ${j}`;
+  return `${DAG_MAAND.format(datum)}${jaar} om ${m[4]}:${m[5]}`;
 }
 
 const VELD = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
