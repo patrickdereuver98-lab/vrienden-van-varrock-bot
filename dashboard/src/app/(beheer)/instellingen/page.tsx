@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
 import { VernieuwLijsten } from "@/components/VernieuwLijsten";
-import { GetalVeld } from "@/components/GetalVeld";
-import { Kaart, kiesTab, PaginaKop, Schakelaar, Tabbladen, type Tab } from "@/components/ui";
-import {
-  slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaServerOp, slaStaffRolOp,
-} from "@/lib/acties";
+import { GetalRij, Groep, Onderwerpen, Rij } from "@/components/Onderwerpen";
+import { Kaart, kiesTab, PaginaKop, Schakelaar, type Tab } from "@/components/ui";
+import { slaInstellingenOp, slaServerOp } from "@/lib/acties";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { BOT, FEATURES, FEATURES_ALGEMEEN, KANALEN } from "@/lib/domein/instellingen";
+import { BOT, FEATURES, FEATURES_LEDEN, KANALEN, KANALEN_BOT, TIJDEN } from "@/lib/domein/instellingen";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
 export const metadata: Metadata = { title: "Instellingen" };
 
 const TABS: Tab[] = [
   { sleutel: "algemeen", label: "Algemeen" },
-  { sleutel: "kanalen", label: "Kanalen en tijden" },
+  { sleutel: "kanalen", label: "Kanalen" },
+  { sleutel: "leden", label: "Berichten aan leden" },
+  { sleutel: "server", label: "Staff en server" },
 ];
 
 /** Oude links naar tabbladen die verhuisd zijn. */
@@ -41,97 +42,95 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
 
   return (
     <>
-      <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server. Eventinstellingen staan bij Events. Wijzigingen gelden direct." />
-      <Tabbladen tabs={TABS} actief={tab} basis="/instellingen" label="Onderdelen van de instellingen" />
-
-      {tab === "algemeen" && (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Kaart titel="Functies" uitleg="Zet onderdelen van de bot aan of uit. Events en bingo zet je aan of uit bij Events > Instellingen.">
-            <ActieFormulier actie={slaFunctiesOp} bewaak>
-              <input type="hidden" name="functie" value="test_mode" />
-              {FEATURES_ALGEMEEN.map((k) => <input key={k} type="hidden" name="functie" value={k} />)}
-              <div className="divide-y divide-paneel-rand/60">
+      <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server. Instellingen voor events en bingo staan bij Events." />
+      <Onderwerpen items={TABS} actief={tab} basis="/instellingen">
+        {tab === "algemeen" && (
+          <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+            <input type="hidden" name="onderdeel" value="algemeen" />
+            <Groep titel="Testen">
+              <div className="py-1">
                 <Schakelaar naam="test_mode" label="Testmodus" aan={inst.test_mode !== false}
                   uitleg="Alles naar het testkanaal, geen DM's aan leden, geen rolwijzigingen." />
-                {FEATURES_ALGEMEEN.map((k) => (
-                  <Schakelaar key={k} naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} />
-                ))}
               </div>
-              <div className="mt-4"><Knop>Functies opslaan</Knop></div>
-            </ActieFormulier>
-          </Kaart>
-
-          <ServerKaart status={status} admin={admin} />
-
-          <Kaart titel="Naam en prefix" uitleg="Hoe de bot heet in de server en waar commando's mee beginnen.">
-            <ActieFormulier actie={slaBotIdentiteitOp} className="space-y-4" bewaak>
-              <div>
-                <label className="label" htmlFor="bot_bijnaam">Bijnaam in de server</label>
+            </Groep>
+            <Groep titel="Naam en commando's">
+              <Rij label="Bijnaam in de server" voor="bot_bijnaam" uitleg="Leeg = de gewone botnaam">
                 <input id="bot_bijnaam" name="bot_bijnaam" maxLength={BOT.bijnaam_max} defaultValue={s("bot_bijnaam")}
-                  placeholder="Leeg = gewone botnaam" className="veld" />
-              </div>
-              <div>
-                <label className="label" htmlFor="bot_prefix">Prefix voor commando&apos;s</label>
-                <input id="bot_prefix" name="bot_prefix" required maxLength={BOT.prefix_max} aria-describedby="prefix-uitleg"
-                  defaultValue={s("bot_prefix") || BOT.prefix_standaard} className="veld max-w-24 font-mono" />
-                <p id="prefix-uitleg" className="mt-1 text-hulp text-tekst-3">
-                  Bijvoorbeeld <code>{s("bot_prefix") || BOT.prefix_standaard}status</code>. Slash-commando&apos;s blijven ook werken.
-                </p>
-              </div>
-              <Knop>Naam en prefix opslaan</Knop>
-            </ActieFormulier>
-          </Kaart>
-
-          <Kaart titel="Staff-rol"
-            uitleg="Wie deze rol of een hogere heeft, telt als staff: staff-commando's in Discord gebruiken en met ✅ of ❌ beslissen over een drop-screenshot. Bij 🔎 tagt de bot deze rol. Wie de server of berichten mag beheren, telt altijd mee.">
-            <ActieFormulier actie={slaStaffRolOp} className="flex flex-wrap items-end gap-3">
-              <div className="min-w-60 flex-1">
-                <label className="label" htmlFor="staff-rol">Staff vanaf rol</label>
-                <DiscordKiezer id="staff-rol" naam="rol" soort="rol" opties={rolOpties}
-                  waarde={typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : ""}
-                  leeg="Standaard: Captain en hoger" />
-              </div>
-              <Knop>Opslaan</Knop>
-            </ActieFormulier>
-            <div className="mt-4">{vernieuwLijsten}</div>
-          </Kaart>
-        </div>
-      )}
-
-      {tab === "kanalen" && (
-        <Kaart titel="Kanalen en tijden"
-          uitleg={kanalen.length
-            ? "Kies per onderdeel het kanaal waar de bot post."
-            : "Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’."}>
-          <div className="mb-5">{vernieuwLijsten}</div>
-          {verborgen > 0 && (
-            <p className="mb-5 text-sm text-let-op">
-              {verborgen} kanalen kan de bot niet zien, dus die staan niet in de lijst en daar kan hij ook niet posten.
-              Geef de rol van de bot in Discord het recht Kanalen bekijken op die kanalen (of hun categorie) en klik daarna op Lijst vernieuwen.
-            </p>
-          )}
-          <ActieFormulier actie={slaKanalenOp} bewaak>
-            <h3 className="mb-3 text-sm font-semibold text-tekst">Kanalen</h3>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {Object.entries(KANALEN).map(([k, label]) => (
-                <div key={k}>
-                  <label className="label" htmlFor={`channel_${k}`}>{label}</label>
-                  <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" waarde={s(`channel_${k}`)}
-                    opties={kanaalOpties} />
-                </div>
-              ))}
-            </div>
-            <h3 className="mb-3 mt-8 text-sm font-semibold text-tekst">Tijden en ritme</h3>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              <GetalVeld naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
-              <GetalVeld naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
-              <GetalVeld naam="rank_check_interval_minutes" label="Rank-check elke … minuten" waarde={inst.rank_check_interval_minutes} min={30} max={10080} />
-              <GetalVeld naam="wom_group_id" label="Wise Old Man groep-ID" waarde={inst.wom_group_id} min={1} max={10_000_000} />
-            </div>
-            <div className="mt-6"><Knop>Kanalen en tijden opslaan</Knop></div>
+                  aria-describedby="bot_bijnaam-uitleg" className="veld" />
+              </Rij>
+              <Rij label="Prefix voor commando's" voor="bot_prefix"
+                uitleg={<>Bijvoorbeeld <code>{s("bot_prefix") || BOT.prefix_standaard}status</code>. Slash-commando&apos;s blijven werken.</>}>
+                <input id="bot_prefix" name="bot_prefix" required maxLength={BOT.prefix_max} aria-describedby="bot_prefix-uitleg"
+                  defaultValue={s("bot_prefix") || BOT.prefix_standaard} className="veld font-mono" />
+              </Rij>
+            </Groep>
           </ActieFormulier>
-        </Kaart>
-      )}
+        )}
+
+        {tab === "kanalen" && (
+          <>
+            <div>
+              {vernieuwLijsten}
+              {!kanalen.length && (
+                <p className="mt-2 text-hulp text-tekst-3">
+                  Kanaal-ID kopiëren: zet in Discord de ontwikkelaarsmodus aan, klik met rechts op het kanaal en kies ‘ID kopiëren’.
+                </p>
+              )}
+              {verborgen > 0 && (
+                <p className="mt-2 text-sm text-let-op">
+                  {verborgen} kanalen kan de bot niet zien, dus die staan niet in de lijst en daar kan hij ook niet posten.
+                  Geef de rol van de bot in Discord het recht Kanalen bekijken op die kanalen en klik op Lijst vernieuwen.
+                </p>
+              )}
+            </div>
+            <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+              <input type="hidden" name="onderdeel" value="kanalen" />
+              <Groep titel="Waar plaatst de bot wat?"
+                uitleg={<>#events en #bingo kies je bij <Link href="/events/instellingen?tab=kanalen" className="underline">Events &gt; Instellingen</Link>.</>}>
+                {KANALEN_BOT.map((k) => (
+                  <Rij key={k} label={KANALEN[k]} voor={`channel_${k}`}>
+                    <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" waarde={s(`channel_${k}`)} opties={kanaalOpties} />
+                  </Rij>
+                ))}
+              </Groep>
+              <Groep titel="Hoe vaak?">
+                {TIJDEN.map((g) => <GetalRij key={g.sleutel} instelling={g} waarde={inst[g.sleutel]} />)}
+              </Groep>
+            </ActieFormulier>
+          </>
+        )}
+
+        {tab === "leden" && (
+          <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+            <input type="hidden" name="onderdeel" value="leden" />
+            <Groep titel="Wat krijgen leden vanzelf?" uitleg="De teksten zelf pas je aan bij Berichten.">
+              {FEATURES_LEDEN.map((k) => (
+                <div key={k} className="py-1"><Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} /></div>
+              ))}
+            </Groep>
+          </ActieFormulier>
+        )}
+
+        {tab === "server" && (
+          <>
+            <div>
+              <div className="mb-3">{vernieuwLijsten}</div>
+              <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+                <input type="hidden" name="onderdeel" value="server" />
+                <Groep titel="Staff">
+                  <Rij label="Staff vanaf rol" voor="rol"
+                    uitleg="Deze rol en hoger mag staff-commando's gebruiken en met ✅ of ❌ beslissen over een drop-screenshot. Wie de server of berichten mag beheren, telt altijd mee.">
+                    <DiscordKiezer id="rol" naam="rol" soort="rol" opties={rolOpties}
+                      waarde={typeof inst.event_staff_vanaf_rol === "string" ? inst.event_staff_vanaf_rol : ""}
+                      leeg="Standaard: Captain en hoger" />
+                  </Rij>
+                </Groep>
+              </ActieFormulier>
+            </div>
+            <ServerKaart status={status} admin={admin} />
+          </>
+        )}
+      </Onderwerpen>
     </>
   );
 }
@@ -159,7 +158,7 @@ function ServerKaart({ status, admin }: { status: data.BotStatus | null; admin: 
           </div>
           <Knop bevestig={{
             vraag: "Bot naar deze server verplaatsen?",
-            uitleg: "De bot werkt dan alleen nog in de gekozen server. Controleer daarna onder Kanalen en tijden of elk kanaal goed staat.",
+            uitleg: "De bot werkt dan alleen nog in de gekozen server. Controleer daarna onder Kanalen of elk kanaal goed staat.",
             ja: "Server wisselen",
           }}>Opslaan</Knop>
         </ActieFormulier>

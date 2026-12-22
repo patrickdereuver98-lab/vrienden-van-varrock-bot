@@ -3,7 +3,6 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
-import { geheelGetal } from "@/lib/domein/instellingen";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
@@ -85,17 +84,5 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
     await log(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} uitgekeerd: ${namen.join(", ")}`, door, "info",
       { actie: "prijzen.uitgekeerd" });
     return ok(`${namen.length} prijs${namen.length === 1 ? "" : "zen"} gemarkeerd als uitgekeerd.`);
-  });
-}
-
-export async function slaEventInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/events/instellingen", async (door) => {
-    const waarden = {
-      stand_interval_minuten: geheelGetal(fd.get("stand_interval_minuten"), 15, 1440, "Live stand"),
-      event_prijzen: parsePrijzen(tekst(fd, "event_prijzen")),
-    };
-    await schrijf(db().from("bot_settings").upsert(Object.entries(waarden).map(([key, value]) => ({ key, value }))));
-    await log(`Eventinstellingen opgeslagen: live stand elke ${waarden.stand_interval_minuten} min`, door);
-    return ok("Opgeslagen. Een nieuw event begint met deze prijzen.");
   });
 }

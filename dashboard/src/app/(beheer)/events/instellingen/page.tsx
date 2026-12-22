@@ -1,61 +1,72 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { GetalVeld } from "@/components/GetalVeld";
-import { Kaart, PaginaKop, Schakelaar } from "@/components/ui";
-import { slaFunctiesOp } from "@/lib/acties";
-import { slaEventInstellingenOp } from "@/lib/acties-events";
+import { ActieFormulier } from "@/components/ActieFormulier";
+import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
+import { GetalRij, Groep, Onderwerpen, Rij } from "@/components/Onderwerpen";
+import { kiesTab, PaginaKop, Schakelaar, type Tab } from "@/components/ui";
+import { VernieuwLijsten } from "@/components/VernieuwLijsten";
+import { slaInstellingenOp } from "@/lib/acties";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { prijzenUit } from "@/lib/domein/events";
-import { FEATURES, FEATURES_EVENTS } from "@/lib/domein/instellingen";
+import { EVENT_GETALLEN, FEATURES, FEATURES_EVENTS, KANALEN, KANALEN_EVENTS } from "@/lib/domein/instellingen";
 
 export const metadata: Metadata = { title: "Eventinstellingen" };
 
-export default async function EventInstellingen() {
+const TABS: Tab[] = [
+  { sleutel: "algemeen", label: "Algemeen" },
+  { sleutel: "kanalen", label: "Kanalen" },
+];
+
+export default async function EventInstellingen({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await vereisBeheerder();
-  const inst = await data.instellingen();
+  const tab = kiesTab(TABS, (await searchParams).tab);
+  const [inst, kanalen] = await Promise.all([data.instellingen(), data.serverKanalen()]);
+  const kanaalOpties: DiscordOptie[] = kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }));
 
   return (
     <>
-      <PaginaKop titel="Eventinstellingen" uitleg="Alles wat geldt voor events en de bingo. Wijzigingen gelden direct." />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Kaart titel="Events"
-          uitleg="Live top 10: de bot vraagt per lopend event alleen de gains van die ene skill of boss op bij Wise Old Man (één verzoek).">
-          <ActieFormulier actie={slaEventInstellingenOp} className="space-y-4" bewaak>
-            <GetalVeld naam="stand_interval_minuten" label="Live top 10 bijwerken elke … minuten" waarde={inst.stand_interval_minuten}
-              standaard={60} min={15} max={1440} />
-            <div>
-              <label className="label" htmlFor="event_prijzen">Standaardprijzen</label>
-              <input id="event_prijzen" name="event_prijzen" maxLength={600} className="veld" aria-describedby="prijzen-uitleg"
-                defaultValue={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"]).join(", ")}
-                placeholder="bv. 10M gp, 5M gp, 2M gp" />
-              <p id="prijzen-uitleg" className="mt-1 text-hulp text-tekst-3">Per plek, gescheiden door komma&apos;s. Staan vooraf ingevuld bij een nieuw event. Leeg = geen prijzen.</p>
-            </div>
-            <Knop>Eventinstellingen opslaan</Knop>
-          </ActieFormulier>
-        </Kaart>
-
-        <Kaart titel="Aan of uit" uitleg="Zet event-onderdelen van de bot aan of uit.">
-          <ActieFormulier actie={slaFunctiesOp} bewaak>
-            <input type="hidden" name="pad" value="/events/instellingen" />
-            <div className="divide-y divide-paneel-rand/60">
+      <PaginaKop titel="Eventinstellingen" uitleg="Alles wat geldt voor events en de bingo." />
+      <Onderwerpen items={TABS} actief={tab} basis="/events/instellingen">
+        {tab === "algemeen" && (
+          <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+            <input type="hidden" name="onderdeel" value="events" />
+            <Groep titel="Aan of uit">
               {FEATURES_EVENTS.map((k) => (
-                <div key={k}>
-                  <input type="hidden" name="functie" value={k} />
-                  <Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} />
-                </div>
+                <div key={k} className="py-1"><Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} /></div>
               ))}
-            </div>
-            <div className="mt-4"><Knop>Opslaan</Knop></div>
+            </Groep>
+            <Groep titel="Bij elk event">
+              {EVENT_GETALLEN.map((g) => <GetalRij key={g.sleutel} instelling={g} waarde={inst[g.sleutel]} />)}
+              <Rij label="Standaardprijzen" voor="event_prijzen"
+                uitleg="Per plek, gescheiden door komma's. Staan vooraf ingevuld bij een nieuw event. Leeg = geen prijzen.">
+                <input id="event_prijzen" name="event_prijzen" maxLength={600} className="veld" aria-describedby="event_prijzen-uitleg"
+                  defaultValue={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"]).join(", ")}
+                  placeholder="bv. 10M gp, 5M gp, 2M gp" />
+              </Rij>
+            </Groep>
           </ActieFormulier>
-          <p className="mt-5 border-t border-paneel-rand pt-4 text-hulp text-tekst-3">
-            De kanalen #events en #bingo kies je bij <Link href="/instellingen?tab=kanalen" className="underline">Bot &gt; Instellingen &gt; Kanalen</Link>.
-            Wie drop-screenshots mag goedkeuren, staat bij de <Link href="/instellingen" className="underline">staff-rol</Link>.
-          </p>
-        </Kaart>
-      </div>
+        )}
+
+        {tab === "kanalen" && (
+          <>
+            <VernieuwLijsten gevuld={!!kanalen.length} />
+            <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+              <input type="hidden" name="onderdeel" value="eventkanalen" />
+              <Groep titel="Waar plaatst de bot wat?"
+                uitleg={<>De overige kanalen en de staff-rol staan bij <Link href="/instellingen?tab=kanalen" className="underline">Bot &gt; Instellingen</Link>.</>}>
+                {KANALEN_EVENTS.map((k) => (
+                  <Rij key={k} label={KANALEN[k]} voor={`channel_${k}`}>
+                    <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" opties={kanaalOpties}
+                      waarde={inst[`channel_${k}`] == null ? "" : String(inst[`channel_${k}`])} />
+                  </Rij>
+                ))}
+              </Groep>
+            </ActieFormulier>
+          </>
+        )}
+      </Onderwerpen>
     </>
   );
 }

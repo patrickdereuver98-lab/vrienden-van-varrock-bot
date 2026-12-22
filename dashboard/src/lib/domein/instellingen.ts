@@ -4,9 +4,38 @@ export const FEATURES: Record<string, string> = gedeeld.features;
 export const KANALEN: Record<string, string> = gedeeld.kanalen;
 /** De AI-schakelaar hoort bij de AI-instellingen (alleen de eigenaar), niet bij de gewone functies. */
 export const AI_FEATURE = "ai_teksten";
-/** Schakelaars per plek in het dashboard: bot-algemeen en events. */
-export const FEATURES_ALGEMEEN = ["welkom", "felicitaties", "rankups", "dms"] as const;
+/** Schakelaars per plek in het dashboard: berichten aan leden en events. */
+export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms"] as const;
 export const FEATURES_EVENTS = ["events", "bingo"] as const;
+
+/** Kanalen en getallen staan op één van de twee instellingenpagina's: bij Bot of bij Events. */
+export const KANALEN_BOT = ["gz", "ranks", "welkom", "bot_logs", "test"] as const;
+export const KANALEN_EVENTS = ["events", "bingo"] as const;
+
+export type GetalInstelling = {
+  sleutel: string; label: string; uitleg: string; naam: string; min: number; max: number; standaard?: number;
+};
+export const TIJDEN: GetalInstelling[] = [
+  { sleutel: "sync_interval_minutes", label: "Leden ophalen", uitleg: "Van Wise Old Man, elke … minuten", naam: "WOM-sync", min: 15, max: 1440 },
+  { sleutel: "rank_check_interval_minutes", label: "Ranks controleren", uitleg: "Elke … minuten", naam: "Rank-check", min: 30, max: 10080 },
+  { sleutel: "reminder_minutes", label: "Herinnering", uitleg: "Zoveel minuten vóór start en einde van een event", naam: "Herinnering", min: 5, max: 1440 },
+  { sleutel: "wom_group_id", label: "Wise Old Man-groep", uitleg: "Het groep-ID van de clan", naam: "WOM-groep", min: 1, max: 10_000_000 },
+];
+export const EVENT_GETALLEN: GetalInstelling[] = [
+  { sleutel: "stand_interval_minuten", label: "Live top 10 bijwerken", uitleg: "Elke … minuten", naam: "Live stand", min: 15, max: 1440, standaard: 60 },
+];
+
+/** Onderwerpen met één bewaarknop. `naam` staat in het logboek. */
+type Onderdeel = { naam: string; schakelaars?: readonly string[]; kanalen?: readonly string[]; getallen?: GetalInstelling[] };
+export const ONDERDELEN: Record<string, Onderdeel> = {
+  algemeen: { naam: "algemeen", schakelaars: ["test_mode"] },
+  kanalen: { naam: "kanalen en tijden", kanalen: KANALEN_BOT, getallen: TIJDEN },
+  leden: { naam: "berichten aan leden", schakelaars: FEATURES_LEDEN },
+  server: { naam: "staff en server" },
+  events: { naam: "events", schakelaars: FEATURES_EVENTS, getallen: EVENT_GETALLEN },
+  eventkanalen: { naam: "eventkanalen", kanalen: KANALEN_EVENTS },
+};
+export const isOnderdeel = (s: string): boolean => Object.hasOwn(ONDERDELEN, s);
 export const BOT = gedeeld.bot; // { prefix_standaard, prefix_max, bijnaam_max }
 
 /** Zelfde regels als controleer_prefix in de bot. Foutmelding of null. */

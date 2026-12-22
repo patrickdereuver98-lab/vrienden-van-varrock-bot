@@ -24,7 +24,7 @@ export default async function BingoPagina() {
         uitleg="Kies een grid, zet er items op en verdeel de clan in teams. Leden plaatsen een screenshot van hun drop; de bot vinkt het vakje af. Twijfelt de AI, dan beoordeel je het hier." />
       {!inst.channel_bingo && (
         <Melding soort="waarschuwing">
-          Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
+          Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/events/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
           in Discord met <code>/config kanaal bingo</code>. In testmodus luistert de bot in #test.
         </Melding>
       )}
