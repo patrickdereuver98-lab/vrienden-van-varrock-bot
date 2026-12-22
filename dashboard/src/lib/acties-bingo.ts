@@ -96,22 +96,6 @@ export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<Actie
   }));
 }
 
-/** Stap Starten: het startbericht dat de bot bij de start plaatst. */
-export async function slaStartberichtOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const id = tekst(fd, "id");
-  return beveiligd(pad(id), async (door) => {
-    const bingo = await haalBingo(id);
-    if (!bingo) return fout("Bingo niet gevonden.");
-    if (bingo.status !== "concept") return fout("Deze bingo is al gestart.");
-    const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
-    if (!aankondiging) return fout("Schrijf het startbericht.", "aankondiging");
-    if (lengte(aankondiging) > MAX_CONCEPT) return fout(`Het startbericht is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
-    await schrijf(db().from("bingos").update({ aankondiging, updated_at: new Date().toISOString() }).eq("id", id));
-    await log(`Startbericht van de bingo bewaard: ${bingo.titel}`, door);
-    return ok("Bewaard. Er is nog niets geplaatst.");
-  });
-}
-
 /** Stap Starten: hoe streng de herkenning is. */
 export async function slaHerkenningOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const id = tekst(fd, "id");
@@ -319,13 +303,18 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
     const bingo = await haalBingo(id);
     if (!bingo) return fout("Bingo niet gevonden.");
     const actie = tekst(fd, "actie");
-    if (actie === "start") {
+    if (actie === "start" || actie === "tekst") {
       if (bingo.status !== "concept") return fout("Deze bingo is al gestart.");
+      const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
+      if (!aankondiging) return fout("Schrijf het startbericht.", "aankondiging");
+      if (lengte(aankondiging) > MAX_CONCEPT) return fout(`Het startbericht is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+      await schrijf(db().from("bingos").update({ aankondiging, updated_at: new Date().toISOString() }).eq("id", id));
+      if (actie === "tekst") return ok("Bewaard. Er is nog niets geplaatst.");
       const [{ data: vakjes }, { data: teams }] = await Promise.all([
         db().from("bingo_vakjes").select("id").eq("bingo_id", id),
         db().from("bingo_teams").select("naam,leden,rol_id").eq("bingo_id", id),
       ]);
-      const problemen = startProblemen(bingo, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
+      const problemen = startProblemen({ ...bingo, aankondiging }, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
       if (problemen.length) return fout(problemen.join(" "));
       const nu = new Date().toISOString();
       const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu }).eq("id", id);

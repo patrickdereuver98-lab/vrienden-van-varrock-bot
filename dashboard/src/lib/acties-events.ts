@@ -55,7 +55,8 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (inDiscord) {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
-    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${wijzigingTekst(veranderd, { aankondiging: "aankondiging", title: "titel", starts_at: "start", ends_at: "einde" })}`,
+    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${[veranderd.aankondiging ? "aankondiging aangepast" : "", wijzigingTekst(
+        Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde" })].filter(Boolean).join(", ")}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
   });

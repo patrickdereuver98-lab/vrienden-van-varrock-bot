@@ -19,12 +19,12 @@ export async function vraagVeldtekst(vraag: VeldVraag): Promise<{ id: string } |
     const probleem = controleerInvoer(invoer);
     if (probleem) return { fout: probleem[1] };
     const klaar = maakConceptInvoer(invoer, await serverEmojis());
-    const feiten = [klaar.feiten, ...(vraag.feiten ?? []).map((f) => `- ${knip(f, 200)}`)].join("\n");
+    const feiten = [klaar.feiten, ...(vraag.feiten ?? []).slice(0, 10).map((f) => `- ${knip(f, 1500)}`)].join("\n");
     const huidig = knip((vraag.huidig ?? "").trim(), MAX_CONCEPT);
     const aanpassing = huidig && invoer.wens ? knip(invoer.wens, 500) : undefined;
     const rij = await schrijf<{ id: string }>(db().from("ai_concepten").insert({
       soort: "bericht", wens: knip(invoer.wens, 300) || null, tekst: huidig || null, aangevraagd_door: door,
-      invoer: { ...klaar, feiten, aanpassing, voor_veld: true },
+      invoer: { ...klaar, feiten, aanpassing, voor_veld: true, behoud: (vraag.behoud ?? []).filter((p) => /^\{\w+\}$/.test(p)) },
     }).select("id").single());
     try {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "ai_concept", aangevraagd_door: door, payload: { concept_id: rij.id } }));
@@ -41,14 +41,17 @@ export async function vraagVeldtekst(vraag: VeldVraag): Promise<{ id: string } |
 }
 
 async function gooiWeg(id: string) {
-  await db().from("ai_concepten").update({ status: "weggegooid", bijgewerkt_op: nu() }).eq("id", id).eq("soort", "bericht");
+  await db().from("ai_concepten").update({ status: "weggegooid", bijgewerkt_op: nu() })
+    .eq("id", id).eq("soort", "bericht").eq("invoer->>voor_veld", "true");
 }
 
 /** null = Gemini is nog bezig. `opgeven` ruimt het concept op als het te lang duurt. */
 export async function haalVeldtekst(id: string, opgeven = false): Promise<{ tekst: string; melding: string | null } | null> {
   await vereisBeheerder();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { tekst: "", melding: "Deze aanvraag bestaat niet meer." };
-  const { data } = await db().from("ai_concepten").select("status,tekst,fout").eq("id", id).eq("soort", "bericht").maybeSingle();
+  const { data, error } = await db().from("ai_concepten").select("status,tekst,fout")
+    .eq("id", id).eq("soort", "bericht").eq("invoer->>voor_veld", "true").maybeSingle();
+  if (error && !opgeven) return null; // even niet bereikbaar: straks opnieuw kijken
   const c = data as { status: string; tekst: string | null; fout: string | null } | null;
   if (c?.status === "schrijven" && !opgeven) return null;
   await gooiWeg(id);

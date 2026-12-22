@@ -274,10 +274,10 @@ class Events(commands.Cog):
             ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
         )
 
-    def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str) -> discord.Embed:
+    def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str,
+                            eigen: bool = False) -> discord.Embed:
         """Aankondiging als embed: de tekst, tijden en prijzen. `eigen` = tekst van staff: daar komt
         geen zin van de bot bij; anders horen de wiki-link en de WOM-tip erbij."""
-        eigen = bool(ev.aankondiging) and tekst == ev.aankondiging
         if ev.metric and not eigen:
             tekst += f"\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})"
         e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
@@ -296,7 +296,7 @@ class Events(commands.Cog):
                             ai: bool | None = None) -> discord.Embed:
         """Aankondiging als embed: de tekst uit het dashboard, anders schrijft Gemini hem (als AI aan staat)."""
         if ev.aankondiging and not wens:
-            return self._aankondiging_embed(ev, inst, ev.aankondiging)
+            return self._aankondiging_embed(ev, inst, ev.aankondiging, eigen=True)
         return self._aankondiging_embed(ev, inst, await self._aankondigingstekst(ev, inst, wens, ai))
 
     async def schrijf_concept(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> tuple[str, bool]:
@@ -311,9 +311,10 @@ class Events(commands.Cog):
                              tekst: str | None = None) -> discord.Message | None:
         """Extra eventbericht in #events. Met `tekst` (concept dat staff heeft nagekeken) gaat
         precies die tekst mee; zonder schrijft Gemini hem nu (bv. vanuit Discord)."""
+        eigen = tekst is not None
         if tekst is None:
             tekst = await self._aankondigingstekst(ev, inst, wens=wens, ai=True)
-        return await self.bot.stuur("events", None, embed=self._aankondiging_embed(ev, inst, tekst),
+        return await self.bot.stuur("events", None, embed=self._aankondiging_embed(ev, inst, tekst, eigen=eigen),
                                     instellingen=inst)
 
     async def _maak_discord_event(self, ev: EventInfo, inst: Instellingen) -> int | None:

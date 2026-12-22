@@ -166,7 +166,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
             </div>
             <Schrijfveld id="intro" name="intro" label="Jouw tekst" serverEmojis={serverEmojis} rows={4} max={600}
               waarde={velden.intro} onWaarde={zet("intro")} hulp="Het hele bericht zie je in het voorbeeld; precies dat wordt geplaatst."
-              stijl="Schrijf alleen een korte inleiding van 1 tot 3 zinnen, zonder aanhef, datum, opsomming van keuzes of afsluiting."
+              stijl="Schrijf alleen een korte inleiding van 1 tot 3 zinnen, zonder aanhef, datum, opsomming van keuzes of afsluiting. Hooguit 500 tekens."
               vraag={() => ({
                 soort_event: "Stemming over het volgende event", titel: "Stemming", wanneer: velden.wanneer,
                 world: velden.world, locatie: velden.locatie,

@@ -381,9 +381,9 @@ class Bingo(commands.Cog):
         met_kanaal = [] if inst.test_mode else [
             t for t in teams if t.kanalen.get("info") and t.kanalen.get("inleveren")]
         eigen = str(bingo.get("aankondiging") or "").strip() if payload.get("start") else ""
-        if eigen:  # precies de tekst van staff, in #bingo; de kaarten volgen
-            if await self.bot.stuur("bingo", eigen, instellingen=inst) is None:
-                raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
+        tekst_mislukt = False
+        if eigen:  # precies de tekst van staff, in #bingo; de kaarten volgen ook als dit mislukt
+            tekst_mislukt = await self.bot.stuur("bingo", eigen, instellingen=inst) is None
         if met_kanaal:
             # Kaart in het eigen infokanaal van het team; opnieuw tekenen, ook als er niets veranderde.
             for team in met_kanaal:
@@ -403,6 +403,8 @@ class Bingo(commands.Cog):
                 raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
         if payload.get("start"):
             await self.werk_scorebord_bij(staat, inst)
+            if tekst_mislukt:
+                raise RuntimeError("de bingo is gestart, maar je startbericht kwam niet in #bingo: plaats het zelf")
             if fout_kanalen:
                 raise RuntimeError(f"de bingo is gestart, maar niet alle teamkanalen zijn klaar: {fout_kanalen}")
             return f"{aantal} kaart(en) en het live scorebord geplaatst."

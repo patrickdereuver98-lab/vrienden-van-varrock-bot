@@ -12,6 +12,8 @@ export type VeldVraag = {
   huidig?: string;
   /** Extra regels voor Gemini. */
   feiten?: string[];
+  /** Invulwoorden die letterlijk in de tekst moeten blijven, bv. `{wachtwoord}`. */
+  behoud?: string[];
 };
 
 /** Startbericht van een drop-event; woorden tussen accolades vult de bot in. */

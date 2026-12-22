@@ -27,22 +27,29 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
   const [melding, setMelding] = useState<string | null>(null);
   const [vorige, setVorige] = useState<string | null>(null);
 
+  /** Vullen door een knop telt ook als wijziging: het formulier luistert naar `input`. */
+  function vul(nieuw: string) {
+    zet(nieuw);
+    requestAnimationFrame(() => document.getElementById(id)?.dispatchEvent(new Event("input", { bubbles: true })));
+  }
+
   async function schrijf() {
     setBezig(true);
     setMelding(null);
     try {
       const gevraagd = await vraagVeldtekst({ ...vraag(), huidig: tekst, wens: [stijl, wens.trim()].filter(Boolean).join(" ") });
       if ("fout" in gevraagd) return setMelding(gevraagd.fout);
-      // De bot kijkt elke paar seconden; na ongeveer anderhalve minuut geven we op.
+      // De bot kijkt elke halve minuut; na ongeveer anderhalve minuut geven we op.
       for (let poging = 1; poging <= 45; poging++) {
         await wacht(2000);
         const klaar = await haalVeldtekst(gevraagd.id, poging === 45);
         if (!klaar) continue;
         if (klaar.tekst) {
           setVorige(tekst.trim() && tekst !== klaar.tekst ? tekst : null);
-          zet([...klaar.tekst].slice(0, max).join(""));
+          vul([...klaar.tekst].slice(0, max).join(""));
         }
-        return setMelding(klaar.melding);
+        const afgekapt = [...klaar.tekst].length > max ? `De tekst is afgekapt op ${max} tekens; controleer het einde.` : null;
+        return setMelding([klaar.melding, afgekapt].filter(Boolean).join(" ") || null);
       }
     } catch {
       setMelding("Dat ging mis. Probeer het opnieuw of typ de tekst zelf.");
@@ -55,7 +62,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
     <div>
       <label className="label" htmlFor={id}>{label}</label>
       <EmojiTekstveld serverEmojis={serverEmojis} id={id} name={name} rows={rows} maxLength={max} required={required}
-        placeholder={placeholder} className="veld text-sm" value={tekst} onChange={(e) => zet(e.target.value)} />
+        placeholder={placeholder} className="veld text-sm" readOnly={bezig} value={tekst} onChange={(e) => zet(e.target.value)} />
       {hulp && <p className="mt-1 text-hulp text-tekst-3">{hulp}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <input aria-label={`Wens voor Gemini bij ${label}`} className="veld min-w-0 flex-1 basis-56" maxLength={300} value={wens}
@@ -65,7 +72,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
           {bezig ? "Gemini schrijft…" : "Laat Gemini schrijven"}
         </button>
         {vorige !== null && !bezig && (
-          <button type="button" className="knop-ghost" onClick={() => { zet(vorige); setVorige(null); }}>Vorige tekst terug</button>
+          <button type="button" className="knop-ghost" onClick={() => { vul(vorige); setVorige(null); }}>Vorige tekst terug</button>
         )}
       </div>
       <p role="status" className="mt-1 text-hulp text-let-op">{melding}</p>

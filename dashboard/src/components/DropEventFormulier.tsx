@@ -111,6 +111,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
             prijzen: (document.getElementById("pot") as HTMLInputElement | null)?.value ?? "",
             feiten: [`Items die meetellen: ${lijst.split("\n").filter(Boolean).join(", ")}`,
               "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
+            behoud: ["{wachtwoord}", "{kanaal}"],
           })} />
         <div className="grid grid-cols-2 gap-3">
           <div>
