@@ -3,11 +3,12 @@
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { Emoji } from "@/components/DiscordTekst";
+import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
+import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { slaTemplateOp } from "@/lib/acties-berichten";
 import { parseReacties, stelReactiesVoor, variabelen, type Template } from "@/lib/domein/templates";
 
-export function TemplateEditor({ template }: { template?: Template }) {
+export function TemplateEditor({ template, serverEmojis }: { template?: Template; serverEmojis: string[] }) {
   const [inhoud, setInhoud] = useState(template?.inhoud ?? "");
   const [reacties, setReacties] = useState((template?.reacties ?? []).join("\n"));
   const lezing = parseReacties(reacties);
@@ -30,13 +31,19 @@ export function TemplateEditor({ template }: { template?: Template }) {
         </div>
       </div>
       <div>
-        <label className="label" htmlFor="inhoud">Bericht</label>
-        <textarea id="inhoud" name="inhoud" rows={14} maxLength={2000} className="veld font-mono"
+        <label className="label" htmlFor="template-inhoud">Bericht</label>
+        <EmojiTekstveld serverEmojis={serverEmojis} id="template-inhoud" name="inhoud" rows={14} maxLength={2000} className="veld font-mono"
           value={inhoud} onChange={(e) => setInhoud(e.target.value)} />
         <div className="mt-1 flex justify-between gap-2 text-hulp text-tekst-3">
-          <span>Zet invulvelden tussen blokhaken, bv. [Dag] of [World]. Eigen emoji: {"<:naam:id>"}.</span>
-          <span>{inhoud.length} / 2000</span>
+          <span>Zet invulvelden tussen blokhaken, bv. [Dag] of [World]. Emoji mag je ook typen als :tada: of :naam:; bij het opslaan wordt dat de echte emoji.</span>
+          <span className="shrink-0">{inhoud.length} / 2000</span>
         </div>
+        {inhoud.trim() && (
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer text-tekst-2 hover:text-white">Zo ziet het eruit in Discord</summary>
+            <div className="mt-2"><DiscordTekst tekst={inhoud} reacties={lezing.fout ? [] : lezing.reacties} /></div>
+          </details>
+        )}
         {vars.length > 0 && <p className="mt-1 text-hulp text-tekst-2">Invulvelden: {vars.map((v) => `[${v}]`).join(" ")}</p>}
       </div>
       <div>
@@ -47,7 +54,7 @@ export function TemplateEditor({ template }: { template?: Template }) {
             Haal uit de optieregels
           </button>
         </div>
-        <textarea id="reacties" name="reacties" rows={4} className="veld font-mono"
+        <EmojiTekstveld serverEmojis={serverEmojis} perRegel id="reacties" name="reacties" rows={4} className="veld font-mono"
           value={reacties} onChange={(e) => setReacties(e.target.value)} />
         {lezing.fout
           ? <p className="mt-1 text-sm text-fout">{lezing.fout}</p>

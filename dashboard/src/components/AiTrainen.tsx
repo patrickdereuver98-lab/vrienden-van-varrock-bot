@@ -1,16 +1,23 @@
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { AiImport } from "@/components/AiImport";
+import { EmojiTekstveld } from "@/components/EmojiKiezer";
+import { DiscordTekst } from "@/components/DiscordTekst";
 import { Badge, Kaart, LegeStaat } from "@/components/ui";
 import { voegVoorbeeldToe, wijzigVoorbeeld } from "@/lib/acties-eventbericht";
-import { AI_SOORTEN, BRON_LABEL, EVENT_TYPES, isHerkenning, soortLabel, type AiVoorbeeld } from "@/lib/domein/ai";
+import { AI_SOORTEN, BRON_LABEL, EVENT_TYPES, isHerkenning, soortLabel, TYPE_LABEL, type AiVoorbeeld } from "@/lib/domein/ai";
 import { toonTijd } from "@/lib/domein/tijd";
 
-const TYPE_LABEL: Record<string, string> = { BOTW: "Boss of the Week", SOTW: "Skill of the Week", DROP: "Drop-event" };
-
 /** Tabblad "AI trainen": eigen voorbeelden en lessen die als voorbeeld in de opdracht aan Gemini gaan. */
-export function AiTrainen({ voorbeelden }: { voorbeelden: AiVoorbeeld[] }) {
+export function AiTrainen({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbeeld[]; serverEmojis: string[] }) {
+  const aan = voorbeelden.filter((v) => v.actief && !isHerkenning(v.soort)).length;
   return (
+    <div className="grid gap-6">
+    <Kaart titel="Veel berichten in één keer toevoegen"
+      uitleg="Heb je oude aankondigingen? Plak ze allemaal tegelijk. Je ziet ze eerst los onder elkaar voordat er iets wordt bewaard.">
+      <AiImport voorbeelden={voorbeelden} serverEmojis={serverEmojis} />
+    </Kaart>
     <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
-      <Kaart titel="Voorbeeld of les toevoegen"
+      <Kaart titel="Eén voorbeeld of les toevoegen"
         uitleg="Berichten: plak een bericht zoals jullie het zelf zouden schrijven. Screenshots: schrijf op wat wel of niet goed is.">
         <ActieFormulier actie={voegVoorbeeldToe} className="grid gap-3">
           <div>
@@ -38,7 +45,7 @@ export function AiTrainen({ voorbeelden }: { voorbeelden: AiVoorbeeld[] }) {
           </div>
           <div>
             <label className="label" htmlFor="ai-tekst">Voorbeeldbericht of les</label>
-            <textarea id="ai-tekst" name="tekst" rows={6} maxLength={1900} className="veld text-sm" />
+            <EmojiTekstveld serverEmojis={serverEmojis} id="ai-tekst" name="tekst" rows={6} maxLength={1900} className="veld text-sm" />
           </div>
           <fieldset>
             <legend className="label">Alleen bij screenshots: is dit goed?</legend>
@@ -51,7 +58,8 @@ export function AiTrainen({ voorbeelden }: { voorbeelden: AiVoorbeeld[] }) {
         </ActieFormulier>
       </Kaart>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3">
+        {aan > 0 && <p className="text-sm text-tekst-2">{aan} {aan === 1 ? "berichtvoorbeeld staat" : "berichtvoorbeelden staan"} aan.</p>}
         {voorbeelden.length ? voorbeelden.map((v) => (
           <div key={v.id} className={`rounded-xl border border-paneel-rand bg-paneel p-4 ${v.actief ? "" : "opacity-60"}`}>
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
@@ -62,7 +70,14 @@ export function AiTrainen({ voorbeelden }: { voorbeelden: AiVoorbeeld[] }) {
               <span className="text-hulp text-tekst-3">{BRON_LABEL[v.bron]} · {v.door ?? "onbekend"} · {toonTijd(v.created_at, "kort")}</span>
             </div>
             {v.situatie && <p className="mb-1 text-hulp text-tekst-3">Situatie: {v.situatie}</p>}
-            <p className="whitespace-pre-wrap text-sm text-tekst">{v.tekst}</p>
+            {v.tekst.length > 200 ? (
+              <details>
+                <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">
+                  {v.tekst.replace(/<a?(:\w+:)\d+>/g, "$1").replace(/\s+/g, " ").slice(0, 140)}…
+                </summary>
+                <div className="mt-2"><DiscordTekst tekst={v.tekst} /></div>
+              </details>
+            ) : <DiscordTekst tekst={v.tekst} />}
             <ActieFormulier actie={wijzigVoorbeeld} stil className="mt-3 flex flex-wrap gap-2">
               <input type="hidden" name="id" value={v.id} />
               <Knop variant="secundair" klein naam="actie" waarde={v.actief ? "uit" : "aan"}>{v.actief ? "Uitzetten" : "Aanzetten"}</Knop>
@@ -76,6 +91,7 @@ export function AiTrainen({ voorbeelden }: { voorbeelden: AiVoorbeeld[] }) {
           <LegeStaat>Nog geen voorbeelden. Voeg er links een toe, of pas een AI-concept bij een event aan: die aanpassing wordt vanzelf een voorbeeld.</LegeStaat>
         )}
       </div>
+    </div>
     </div>
   );
 }

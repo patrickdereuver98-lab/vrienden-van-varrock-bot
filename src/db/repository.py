@@ -266,9 +266,9 @@ class Repository:
         }).in_("status", ["schrijven", "plaatsen"]).execute()
 
     async def ai_voorbeelden(self) -> list[dict[str, Any]]:
-        """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 300)."""
+        """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 1000)."""
         res = await (self.db.table("ai_voorbeelden").select("soort,event_type,situatie,tekst,oordeel,actief,created_at")
-                     .eq("actief", True).order("created_at", desc=True).limit(300).execute())
+                     .eq("actief", True).order("created_at", desc=True).limit(1000).execute())
         return res.data or []
 
     # ------------------------------------------------------------------ berichten en polls

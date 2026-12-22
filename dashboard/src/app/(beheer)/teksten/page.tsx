@@ -20,8 +20,8 @@ const GROEPEN = [
 ] as const;
 // De AI-opdrachten staan op /ai: alleen de eigenaar mag ze zien en wijzigen.
 
-function Editors({ lijst, opgeslagen, openAlles }: {
-  lijst: TekstDefinitie[]; opgeslagen: Record<string, OpgeslagenTekst>; openAlles: boolean;
+function Editors({ lijst, opgeslagen, openAlles, serverEmojis }: {
+  lijst: TekstDefinitie[]; opgeslagen: Record<string, OpgeslagenTekst>; openAlles: boolean; serverEmojis: string[];
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -29,7 +29,7 @@ function Editors({ lijst, opgeslagen, openAlles }: {
         const rij = opgeslagen[d.key];
         return (
           <TekstEditor
-            key={d.key} definitie={d} huidig={rij?.inhoud ?? d.standaard} aangepast={!!rij} open={openAlles}
+            serverEmojis={serverEmojis} key={d.key} definitie={d} huidig={rij?.inhoud ?? d.standaard} aangepast={!!rij} open={openAlles}
             info={rij ? `Aangepast ${toonTijd(rij.updated_at)} door ${rij.updated_by ?? "onbekend"}` : "Standaardtekst"}
           />
         );
@@ -42,7 +42,8 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   await vereisBeheerder();
   const ruw = await searchParams;
   if (ruw.tab === "ai") redirect(`/ai?${new URLSearchParams({ tab: "opdrachten", ...(ruw.q ? { q: ruw.q } : {}) })}`);
-  const [p, opgeslagen] = [ruw, await data.teksten()];
+  const p = ruw;
+  const [opgeslagen, serverEmojis] = await Promise.all([data.teksten(), data.serverEmojis()]);
   const zoek = (p.q ?? "").trim().toLowerCase();
   const alleenAangepast = p.aangepast === "1";
   const past = (d: TekstDefinitie) => (!alleenAangepast || !!opgeslagen[d.key])
@@ -59,7 +60,7 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
         filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />
       <p className="mb-4 max-w-3xl text-sm text-tekst-2">{groep.uitleg}</p>
       {lijst.length
-        ? <Editors lijst={lijst} opgeslagen={opgeslagen} openAlles={lijst.length === 1} />
+        ? <Editors lijst={lijst} opgeslagen={opgeslagen} openAlles={lijst.length === 1} serverEmojis={serverEmojis} />
         : <LegeStaat>Geen teksten gevonden. Pas je zoekopdracht aan of zet het filter uit.</LegeStaat>}
     </>
   );

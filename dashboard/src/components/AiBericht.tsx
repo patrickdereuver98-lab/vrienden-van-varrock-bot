@@ -1,6 +1,7 @@
 import { Loader2, Sparkles } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { VerversTerwijl } from "@/components/VerversTerwijl";
 import { gooiConceptWeg, plaatsConcept, vraagConcept } from "@/lib/acties-eventbericht";
 import type { AiConcept } from "@/lib/domein/ai";
@@ -9,8 +10,8 @@ import type { AiConcept } from "@/lib/domein/ai";
  * Extra eventbericht met AI: eerst een concept dat staff kan aanpassen, pas daarna naar #events.
  * Een aangepaste tekst wordt (als het vinkje aan staat) een voorbeeld waar de AI van leert.
  */
-export function AiBericht({ eventId, concept, hangt }: {
-  eventId: string; concept: AiConcept | null;
+export function AiBericht({ eventId, concept, hangt, serverEmojis }: {
+  eventId: string; serverEmojis: string[]; concept: AiConcept | null;
   /** Het concept staat al minstens 5 minuten op schrijven/plaatsen: laat staff het weggooien. */
   hangt: boolean;
 }) {
@@ -56,7 +57,7 @@ export function AiBericht({ eventId, concept, hangt }: {
             <input type="hidden" name="id" value={concept.id} />
             <div>
               <label className="label" htmlFor={`ai-tekst-${concept.id}`}>Concept (pas aan wat je wilt)</label>
-              <textarea id={`ai-tekst-${concept.id}`} name="tekst" rows={7} maxLength={1900}
+              <EmojiTekstveld serverEmojis={serverEmojis} id={`ai-tekst-${concept.id}`} name="tekst" rows={7} maxLength={1900}
                 defaultValue={concept.tekst ?? ""} className="veld text-sm leading-relaxed" />
               <p className="mt-1 text-hulp text-tekst-3">Onder de tekst zet de bot zelf de wiki-link, start, einde en prijzen.</p>
             </div>

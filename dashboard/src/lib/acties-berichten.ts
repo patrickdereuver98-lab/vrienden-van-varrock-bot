@@ -6,6 +6,8 @@ import {
 } from "@/lib/domein/stemevent";
 import { KANAAL_KEUZES, parseReacties, variabelen, vulIn, type Template } from "@/lib/domein/templates";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
+import { serverEmojis } from "@/lib/data";
+import { metEmoji, metEmojis } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
 
 const PAD = "/berichten";
@@ -26,11 +28,13 @@ export async function slaTemplateOp(_: ActieResultaat, fd: FormData): Promise<Ac
     const id = tekst(fd, "id");
     const naam = tekst(fd, "naam").slice(0, 60);
     const soort = tekst(fd, "soort") === "poll" ? "poll" : "bericht";
-    const inhoud = String(fd.get("inhoud") ?? "").replace(/\r\n/g, "\n").trim();
+    const [inhoud, ruweReacties] = await metEmojis([
+      String(fd.get("inhoud") ?? "").replace(/\r\n/g, "\n").trim(), tekst(fd, "reacties"),
+    ]);
     if (!naam) return fout("Geef het template een naam.", "naam");
     if (!inhoud) return fout("Het bericht is leeg.", "inhoud");
     if (inhoud.length > 2000) return fout(`Het bericht is ${inhoud.length} tekens; Discord staat er 2000 toe.`, "inhoud");
-    const { reacties, fout: reactieFout } = parseReacties(tekst(fd, "reacties"));
+    const { reacties, fout: reactieFout } = parseReacties(ruweReacties);
     if (reactieFout) return fout(reactieFout, "reacties");
     if (soort === "poll" && reacties.length < 2) return fout("Een poll heeft minstens 2 reacties nodig om op te stemmen.", "reacties");
     const rij = { naam, soort, inhoud, reacties, updated_at: new Date().toISOString() };
@@ -63,7 +67,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
     const waarden = Object.fromEntries(variabelen(t.inhoud).map((v) => [v, tekst(fd, `var:${v}`)]));
     const leeg = Object.entries(waarden).filter(([, w]) => !w).map(([v]) => `[${v}]`);
     if (leeg.length) return fout(`Vul nog in: ${leeg.join(", ")}.`);
-    const inhoud = vulIn(t.inhoud, waarden);
+    const inhoud = await metEmoji(vulIn(t.inhoud, waarden));
     if (inhoud.length > 2000) return fout(`Het bericht wordt ${inhoud.length} tekens; Discord staat er 2000 toe.`);
     const { data, error } = await db().from("verzonden_berichten").insert({
       template_id: t.id, titel: t.naam, soort: t.soort, kanaal, inhoud, reacties: t.reacties, door,
@@ -87,12 +91,6 @@ export async function telStemmen(_: ActieResultaat, fd: FormData): Promise<Actie
 }
 
 // ------------------------------------------------------------------ stemevents
-
-async function serverEmojis(): Promise<string[]> {
-  const { data } = await db().from("bot_settings").select("value").eq("key", "server_emojis").maybeSingle();
-  const waarde = (data as { value?: unknown } | null)?.value;
-  return Array.isArray(waarde) ? waarde.filter((e): e is string => typeof e === "string") : [];
-}
 
 /** Gekozen opties uit het formulier (JSON), opgeschoond. */
 function leesOpties(fd: FormData, emojis: string[]): StemOptie[] {
@@ -137,10 +135,10 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
     const wanneer = tekst(fd, "wanneer");
     if (wanneer && !datumTekst(wanneer)) return fout("Deze datum klopt niet.", "wanneer");
-    const inhoud = bouwStemBericht({
+    const inhoud = await metEmoji(bouwStemBericht({
       aanhef: tekst(fd, "aanhef"), intro: tekst(fd, "intro"), wanneer, world: tekst(fd, "world"),
       locatie: tekst(fd, "locatie"), extra: tekst(fd, "extra"), slot: tekst(fd, "slot"), opties,
-    });
+    }));
     if (inhoud.length > MAX_STEMBERICHT) {
       return fout(`Het bericht wordt ${inhoud.length} tekens. Houd het onder ${MAX_STEMBERICHT}, dan past de uitslag er later nog onder.`);
     }

@@ -39,9 +39,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   await vereisBeheerder();
   const p = await searchParams;
   const q = zoekUitParams(p, SLEUTELS);
-  const [events, inst, concepten, templates, dropTwijfel] = await Promise.all([
+  const [events, inst, concepten, templates, dropTwijfel, serverEmojis] = await Promise.all([
     data.events(100), data.instellingen(), data.concepten(), p.drop ? data.eventTemplates() : Promise.resolve([]),
-    data.dropTwijfelPerEvent(),
+    data.dropTwijfelPerEvent(), data.serverEmojis(),
   ]);
   const nakijken = new Map(dropTwijfel.map((d) => [d.id, d.aantal]));
   const lopend = events.filter((e) => e.status === "actief").sort((a, b) => a.ends_at.localeCompare(b.ends_at));
@@ -114,7 +114,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
                 <Link href={`/events/${e.id}`} className="mt-3 text-sm text-goud-licht underline">Details en aanpassen</Link>
-                <AiBericht eventId={e.id} concept={openConcept(aiConcepten, e.id)}
+                <AiBericht serverEmojis={serverEmojis} eventId={e.id} concept={openConcept(aiConcepten, e.id)}
                   hangt={conceptHangt(openConcept(aiConcepten, e.id))} />
               </Kaart>
             );
@@ -186,7 +186,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
       {p.drop && (
         <ZijPaneel titel="Nieuw drop-event" sluitHref={hier}>
-          <DropEventFormulier templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
+          <DropEventFormulier serverEmojis={serverEmojis} templates={templates} gekozen={gekozenTemplate} basisHref={dropHref} />
         </ZijPaneel>
       )}
 

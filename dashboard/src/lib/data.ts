@@ -162,7 +162,7 @@ export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
 
 /** Alle voorbeelden en lessen voor de AI, nieuwste eerst. */
 export async function aiVoorbeelden(): Promise<AiVoorbeeld[]> {
-  const { data, error } = await db().from("ai_voorbeelden").select("*").order("created_at", { ascending: false }).limit(500);
+  const { data, error } = await db().from("ai_voorbeelden").select("*").order("created_at", { ascending: false }).limit(1000);
   return error ? [] : (data as AiVoorbeeld[]);
 }
 

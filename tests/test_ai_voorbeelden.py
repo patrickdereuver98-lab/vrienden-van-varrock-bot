@@ -11,7 +11,7 @@ from src.services.ai_voorbeelden import (
     tekst_blok,
     voorbeeld_uit_rij,
 )
-from src.services.gemini_writer import FeitenAankondiging, GeminiWriter
+from src.services.gemini_writer import FeitenAankondiging, GeminiWriter, herstel_emojis, zonder_groepspings
 
 
 def v(soort="aankondiging", tekst="t", event_type=None, created_at="2026-12-01", **kw):
@@ -46,13 +46,16 @@ def test_blokken():
 
 
 class NepGemini:
-    def __init__(self):
+    def __init__(self, tekst="Tekst"):
+        self.tekst = tekst
         self.inhoud: list = []
+        self.config: list = []
         self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._gen))
 
     async def _gen(self, model, contents, config):
         self.inhoud.append(contents)
-        return SimpleNamespace(text="Tekst")
+        self.config.append(config)
+        return SimpleNamespace(text=self.tekst)
 
 
 def test_writer_zet_voorbeelden_en_lessen_in_de_opdracht():
@@ -66,3 +69,39 @@ def test_writer_zet_voorbeelden_en_lessen_in_de_opdracht():
     assert "Kist-iconen tellen" in nep.inhoud[1][1]
     asyncio.run(w.lees_afbeelding("bingo_kaart", b"x", "image/png", "Lees dit."))
     assert nep.inhoud[2][1] == "Lees dit."
+
+
+VVV = "<:VVV:1081190829416263740>"
+
+
+def test_hele_stapel_aankondigingen_gaat_onverkort_mee():
+    nep = NepGemini()
+    w = GeminiWriter(api_key=None, client=nep)
+    w.voorbeelden = [v(tekst=f"Aankondiging nr{i}. " + "x" * 900 + f" slot{i}.") for i in range(45)]
+    asyncio.run(w.schrijf_aankondiging(FeitenAankondiging("BOTW", "Zulrah", "zulrah")))
+    assert all(f"nr{i}." in nep.inhoud[0] and f"slot{i}." in nep.inhoud[0] for i in range(45))
+    assert nep.config[0].max_output_tokens == 900
+
+
+def test_voorbeelden_samen_blijven_onder_de_grens():
+    blok = tekst_blok([v(tekst=f"nr{i} " + "x" * 1800) for i in range(60)])
+    assert len(blok) < 55_000 and "nr0 " in blok and "nr59 " not in blok
+
+
+def test_server_emoji_kloppend_maken():
+    lijst = [VVV, "<a:dans:1081190829416263741>"]
+    assert herstel_emojis("Hoi <:VVV:999999999999999999>", lijst) == f"Hoi {VVV}"
+    assert herstel_emojis("Hoi :vvv: 🎉 om 20:30:00", lijst) == f"Hoi {VVV} 🎉 om 20:30:00"
+    assert herstel_emojis("<:dans:1081190829416263741>", lijst) == "<a:dans:1081190829416263741>"
+    assert herstel_emojis(":VVV::VVV:", lijst) == VVV + VVV
+    assert herstel_emojis("Weg <:onbekend:123456789012345678>", lijst) == "Weg "
+    assert herstel_emojis("<:VVV:1>", []) == "<:VVV:1>"
+
+
+def test_ai_pingt_nooit_iedereen_ook_al_staat_het_in_de_voorbeelden():
+    assert zonder_groepspings("@everyone hoi <@&123> <@5>") == " hoi  <@5>"
+    nep = NepGemini("@everyone Hoi Vrienden <:VVV:12> 🎉\n\nPak  je gear @here")
+    w = GeminiWriter(api_key=None, client=nep)
+    w.server_emojis = [VVV]
+    tekst = asyncio.run(w.schrijf_aankondiging(FeitenAankondiging("BOTW", "Zulrah", "zulrah")))
+    assert tekst == f"Hoi Vrienden {VVV} 🎉\n\nPak je gear"

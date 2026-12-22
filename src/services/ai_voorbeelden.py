@@ -6,6 +6,8 @@ few-shot onder de opdracht. Correcties van staff op een AI-concept worden vanzel
 
 Keuze: eerst voorbeelden voor precies dit event-type, dan algemene; binnen een groep de nieuwste.
 Een correctie of staffbesluit weegt even zwaar als een handmatig voorbeeld.
+Bij teksten gaan ze allemaal mee (tot de grenzen hieronder), zodat Gemini van een hele stapel oude
+aankondigingen leert. Het AI-budget telt aanroepen, dus meer voorbeelden kosten geen extra budget.
 """
 
 from __future__ import annotations
@@ -14,9 +16,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-MAX_TEKST = 5        # voorbeelden per tekstopdracht (houdt de prompt kort)
+MAX_TEKST = 60       # voorbeelden per tekstopdracht
+MAX_TEKENS_TEKST = 1900    # per voorbeeldbericht (= de grens in de database)
+MAX_TEKENS_TOTAAL = 50_000  # alle voorbeelden samen, ruim 12.000 tokens
 MAX_HERKENNING = 8   # lessen per screenshot
-MAX_TEKENS_PER = 900
+MAX_TEKENS_PER = 900  # situatie en lessen
 HERKENNING = frozenset({"bingo", "drop_event"})
 
 
@@ -52,20 +56,30 @@ def kies(voorbeelden: Iterable[Voorbeeld], soort: str, event_type: str | None = 
     return passend[:maximum]
 
 
-def _kort(tekst: str) -> str:
+def _kort(tekst: str, maximum: int = MAX_TEKENS_PER) -> str:
     tekst = tekst.strip()
-    return tekst if len(tekst) <= MAX_TEKENS_PER else tekst[:MAX_TEKENS_PER].rstrip() + "…"
+    return tekst if len(tekst) <= maximum else tekst[:maximum].rstrip() + "…"
 
 
 def tekst_blok(voorbeelden: Sequence[Voorbeeld]) -> str | None:
     """Few-shot voor een tekstopdracht. None als er geen voorbeelden zijn."""
     if not voorbeelden:
         return None
-    delen = ["Zo schrijven wij zulke berichten. Neem de toon, lengte en opbouw over, maar kopieer ze niet "
-             "letterlijk en neem geen namen, getallen of prijzen uit de voorbeelden over:"]
+    delen = ["Zo schrijven wij zulke berichten. Schrijf het nieuwe bericht in dezelfde stijl: neem de toon, "
+             "aanhef, opbouw, lengte en het gebruik van emoji over. Voor die punten gaan de voorbeelden vóór "
+             "de algemene stijlregels en het gevraagde aantal zinnen (maximaal 1500 tekens).\n"
+             "Kopieer ze niet letterlijk en neem geen namen, getallen, datums of prijzen uit de voorbeelden "
+             "over: feiten komen alleen uit de opdracht. Weet je iets niet, laat dat onderdeel dan weg.\n"
+             "Gewone emoji mag je vrij gebruiken. Server-emoji (<:naam:cijfers>) alleen als ze in een "
+             "voorbeeld staan, en dan letterlijk overgenomen:"]
+    totaal = 0
     for i, v in enumerate(voorbeelden, 1):
+        tekst = _kort(v.tekst, MAX_TEKENS_TEKST)
+        totaal += len(tekst)
+        if totaal > MAX_TEKENS_TOTAAL:
+            break
         kop = f"Voorbeeld {i}" + (f" (wens: {_kort(v.situatie)[:200]})" if v.situatie else "")
-        delen.append(f"--- {kop} ---\n{_kort(v.tekst)}")
+        delen.append(f"--- {kop} ---\n{tekst}")
     delen.append("--- einde voorbeelden ---")
     return "\n".join(delen)
 

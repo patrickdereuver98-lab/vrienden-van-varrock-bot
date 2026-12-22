@@ -14,6 +14,7 @@ import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { controleerServer } from "@/lib/domein/uitnodiging";
 import { vereisAdmin } from "@/lib/auth";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
 
 // Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
@@ -62,7 +63,7 @@ export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<Actie
       await log(`Tekst teruggezet naar standaard: ${d.titel}`, door);
       return ok(`${d.titel} staat weer op de standaardtekst.`);
     }
-    const inhoud = tekst(fd, "inhoud");
+    const inhoud = await metEmoji(tekst(fd, "inhoud"));
     if (!inhoud) return fout("De tekst mag niet leeg zijn. Gebruik 'Standaardtekst terugzetten' om te herstellen.");
     if (inhoud.length > maxLengte(key)) return fout(`De tekst mag maximaal ${maxLengte(key)} tekens zijn.`);
     await schrijf(db().from("bot_texts").upsert({ key, inhoud, updated_by: door }));
