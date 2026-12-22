@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { DROP_STARTTEKST } from "@/lib/domein/veldtekst";
 import { X } from "lucide-react";
@@ -103,9 +104,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         {bewerk?.actief ? (
           <div>
             <input type="hidden" name="start" value={tijden.start} />
-            <label className="label" htmlFor="drop-eind">Einde (NL-tijd)</label>
-            <input id="drop-eind" name="eind" type="datetime-local" required defaultValue={tijden.eind} className="veld"
-              onChange={(e) => setLokaal({ start: tijden.start, eind: e.target.value })} />
+            <DatumTijdVeld id="drop-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={tijden.eind}
+              onChange={(eind) => setLokaal({ start: tijden.start, eind })} />
           </div>
         ) : (
           <PeriodeVelden gestuurd start={tijden.start} eind={tijden.eind} duren={DUUR_DROP} idVoorvoegsel="drop-"

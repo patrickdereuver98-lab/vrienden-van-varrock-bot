@@ -1,3 +1,4 @@
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
@@ -154,8 +155,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                 <PeriodeVelden start={utcNaarLokaalVeld(e.starts_at)} eind={utcNaarLokaalVeld(e.ends_at)} idVoorvoegsel="bewerk-" />
               ) : (
                 <div>
-                  <label className="label" htmlFor="bewerk-eind">Einde (NL-tijd)</label>
-                  <input id="bewerk-eind" name="eind" type="datetime-local" required defaultValue={utcNaarLokaalVeld(e.ends_at)} className="veld" />
+                  <DatumTijdVeld id="bewerk-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={utcNaarLokaalVeld(e.ends_at)} />
                 </div>
               )}
               <div>
