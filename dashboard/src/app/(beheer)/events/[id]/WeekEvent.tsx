@@ -14,7 +14,7 @@ import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
 import { invoerVanEvent, onderwerpen } from "@/lib/domein/bericht";
-import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, prijzenUit, statusNu } from "@/lib/domein/events";
+import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, MAX_PRIJZEN, prijzenUit, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
@@ -162,7 +162,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
               <fieldset>
                 <legend className="label">Prijzen (optioneel)</legend>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  {Array.from({ length: Math.max(3, prijzen.length) }, (_, i) => (
+                  {/* Met een doel krijgt elke winnaar dezelfde prijs; anders altijd een vak over, tot de grens van 10. */}
+                  {Array.from({ length: e.doel ? 1 : Math.min(MAX_PRIJZEN, Math.max(3, prijzen.length + 1)) }, (_, i) => (
                     <div key={i}>
                       <label className="text-hulp text-tekst-3" htmlFor={`bewerk-prijs-${i}`}>{e.doel ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
                       <input id={`bewerk-prijs-${i}`} name="prijs" maxLength={60} defaultValue={prijzen[i] ?? ""}

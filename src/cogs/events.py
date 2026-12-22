@@ -54,6 +54,7 @@ from src.services.osrs import BOSSES, SKILLS, metric_label, wiki_url
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
+MAX_AANKONDIGING = 1900  # grens van de kolom events.aankondiging
 
 # Eén WOM-verzoek per event: de top 50 is ruim genoeg voor de live top 10 en de uitslag.
 WOM_TOP = 50
@@ -353,13 +354,22 @@ class Events(commands.Cog):
         aankondiging = await self._aankondiging(ev, inst)
         bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst)
         if bericht:
-            velden = {"announce_message_id": str(bericht.id)}
-            if not ev.aankondiging and aankondiging.description:
-                # Bewaren wat er in Discord staat, zodat staff het in het dashboard ziet en kan aanpassen.
-                velden["aankondiging"] = aankondiging.description
-            await self.bot.repo.werk_event_bij(ev.id, velden)
+            await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
+            await self._bewaar_aankondiging(ev, aankondiging.description)
             await self.bot.repo.log(f"📣 Event aangekondigd: {met_soort(ev.type, ev.title)}")
         return bericht
+
+    async def _bewaar_aankondiging(self, ev: EventInfo, tekst: str | None) -> None:
+        """Bewaar wat er in Discord staat, zodat staff het in het dashboard ziet en kan aanpassen.
+
+        Los van het bericht-ID en zonder afkappen: past het niet in de kolom, dan blijft die leeg.
+        """
+        if ev.aankondiging or not tekst or len(tekst) > MAX_AANKONDIGING:
+            return
+        try:
+            await self.bot.repo.bewaar_aankondiging(ev.id, tekst)
+        except Exception as fout:  # het bericht staat er al; dit mag de eventronde niet stoppen
+            log.warning("Aankondiging van %s niet bewaard: %s", ev.title, type(fout).__name__)
 
     async def _annuleer(self, rij: dict, inst: Instellingen) -> None:
         """Annuleer een event: status, Discord-agenda-item weg en de aankondiging (en een

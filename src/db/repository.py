@@ -305,6 +305,10 @@ class Repository:
         res = await self.db.table("events").insert(velden).execute()
         return res.data[0]
 
+    async def bewaar_aankondiging(self, event_id: str, tekst: str) -> None:
+        """Alleen invullen als staff er intussen niet zelf een tekst heeft neergezet."""
+        await self.db.table("events").update({"aankondiging": tekst}).eq("id", event_id).is_("aankondiging", "null").execute()
+
     async def werk_event_bij(self, event_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("events").update(velden).eq("id", event_id).execute()
 

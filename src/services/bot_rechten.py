@@ -12,8 +12,9 @@ NODIG: dict[str, tuple[str, ...]] = {
     "Bestanden bijvoegen": ("attach_files",),
     "Berichtgeschiedenis lezen": ("read_message_history",),
     "Reacties toevoegen": ("add_reactions",),
-    "Berichten vastzetten": ("pin_messages", "manage_messages"),
+    "Berichten vastzetten": ("pin_messages",),
     "Rollen beheren": ("manage_roles",),
+    "Kanalen beheren": ("manage_channels",),
     "Evenementen maken": ("create_events", "manage_events"),
 }
 
