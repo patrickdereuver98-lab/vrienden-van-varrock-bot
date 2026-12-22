@@ -6,7 +6,7 @@ import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat }
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
-import { leesEventTeksten, MAX_EVENTTEKST } from "@/lib/domein/eventteksten";
+import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
 import { leesDoel, metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
@@ -42,6 +42,8 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (lengte(aankondiging) > MAX_CONCEPT) return fout(`De aankondiging is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
     const teksten = leesEventTeksten(metric, (s) => String(fd.get(`tekst_${s}`) ?? ""));
     for (const [s, t] of Object.entries(teksten)) {
+      const vreemd = onbekendWoord(s as EventTekstSleutel, String(t));
+      if (vreemd) return fout(`${vreemd} vult de bot hier niet in. Haal het weg.`, `tekst_${s}`);
       const met = await metEmoji(String(t));
       if (lengte(met) > MAX_EVENTTEKST) return fout(`Een van de latere berichten is te lang (maximaal ${MAX_EVENTTEKST} tekens).`, `tekst_${s}`);
       teksten[s] = met;

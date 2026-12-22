@@ -29,3 +29,9 @@ export function leesEventTeksten(metric: string, waarde: (sleutel: EventTekstSle
   }
   return uit;
 }
+
+/** Het eerste invulwoord dat de bot bij dit bericht niet invult, of null. */
+export function onbekendWoord(sleutel: EventTekstSleutel, tekst: string): string | null {
+  const code: string = EVENT_TEKSTEN.find((t) => t.sleutel === sleutel)?.code ?? "";
+  return (tekst.match(/\{\w+\}/g) ?? []).find((w) => w !== code) ?? null;
+}

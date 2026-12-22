@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from src.cogs.events import Events
-from src.services.event_engine import EventInfo, TriggerSoort
+from src.services.event_engine import EventInfo, TriggerSoort, bepaal_triggers
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import uit_rijen
 
@@ -55,3 +55,11 @@ def test_eigen_herinnering_gaat_er_precies_zo_uit():
         ev = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7), teksten={sleutel: "Nog even!"})
         asyncio.run(Events._post_trigger(Cog(), ev, soort, uit_rijen({}), NU))  # type: ignore[arg-type]
     assert verstuurd == [("events", "Nog even!"), ("events", "Nog even!")]
+
+
+def test_eigen_herinnering_valt_niet_weg_bij_de_aankondiging():
+    kort_voor = NU - timedelta(minutes=10)
+    zonder = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7))
+    met = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7), teksten={"herinnering_start": "Kom!"})
+    assert bepaal_triggers(zonder, kort_voor, set())[0].dekt
+    assert not bepaal_triggers(met, kort_voor, set())[0].dekt

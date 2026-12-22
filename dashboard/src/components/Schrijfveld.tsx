@@ -4,13 +4,13 @@ import { useState } from "react";
 
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { haalVeldtekst, vraagVeldtekst } from "@/lib/acties-veldtekst";
-import type { VeldVraag } from "@/lib/domein/veldtekst";
+import { leesVeldBron, type VeldBron } from "@/lib/domein/veldtekst";
 
 const wacht = (ms: number) => new Promise((klaar) => setTimeout(klaar, ms));
 
 type Props = {
   id: string; name: string; label: string; serverEmojis: string[];
-  vraag: () => Omit<VeldVraag, "wens" | "huidig">;
+  vraag: VeldBron;
   /** Vaste aanwijzing voor Gemini, naast wat staff typt. */
   stijl?: string;
   rows?: number; max?: number; required?: boolean; placeholder?: string; hulp?: string;
@@ -37,7 +37,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
     setBezig(true);
     setMelding(null);
     try {
-      const gevraagd = await vraagVeldtekst({ ...vraag(), huidig: tekst, wens: [stijl, wens.trim()].filter(Boolean).join(" ") });
+      const gevraagd = await vraagVeldtekst({ ...leesVeldBron(vraag), huidig: tekst, wens: [stijl, wens.trim()].filter(Boolean).join(" ") });
       if ("fout" in gevraagd) return setMelding(gevraagd.fout);
       // De bot kijkt elke halve minuut; na ongeveer anderhalve minuut geven we op.
       for (let poging = 1; poging <= 45; poging++) {

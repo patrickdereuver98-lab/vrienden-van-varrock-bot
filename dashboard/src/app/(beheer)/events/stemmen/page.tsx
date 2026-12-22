@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Stemmen" };
 export default async function StemmenPagina() {
   await vereisBeheerder();
   const verzonden = await data.verzondenBerichten(200);
-  const stemevents = verzonden.filter((b) => b.opties?.length).slice(0, 50);
+  const stemevents = verzonden.filter((b) => b.opties?.length);
 
   return (
     <>

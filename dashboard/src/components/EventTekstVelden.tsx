@@ -2,12 +2,12 @@
 
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { MAX_EVENTTEKST, tekstenVoor } from "@/lib/domein/eventteksten";
-import type { VeldVraag } from "@/lib/domein/veldtekst";
+import { leesVeldBron, type VeldBron } from "@/lib/domein/veldtekst";
 
 /** De latere berichten van een event zelf schrijven. Leeg laten = de bot doet het. */
 export function EventTekstVelden({ metric, begin = {}, serverEmojis, vraag }: {
   metric: string; begin?: Record<string, unknown>; serverEmojis: string[];
-  vraag: () => Omit<VeldVraag, "wens" | "huidig">;
+  vraag: VeldBron;
 }) {
   const ingevuld = Object.values(begin).some(Boolean);
   return (
@@ -21,7 +21,7 @@ export function EventTekstVelden({ metric, begin = {}, serverEmojis, vraag }: {
           <Schrijfveld key={t.sleutel} id={`tekst-${t.sleutel}`} name={`tekst_${t.sleutel}`} label={t.label} rows={3} max={MAX_EVENTTEKST}
             serverEmojis={serverEmojis} begin={String(begin[t.sleutel] ?? "")} hulp={t.hulp}
             stijl={`Schrijf alleen dit bericht (${t.label.toLowerCase()}), kort.${t.code ? ` Gebruik ${t.code} letterlijk als je die naam noemt.` : ""}`}
-            vraag={() => ({ ...vraag(), ...(t.code ? { behoud: [t.code] } : {}) })} />
+            vraag={() => ({ ...leesVeldBron(vraag), ...(t.code ? { toegestaan: [t.code] } : {}) })} />
         ))}
       </div>
     </details>

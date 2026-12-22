@@ -37,11 +37,12 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
   const basis = `/events/${e.id}`;
   const moment = eventMoment(nu, e.starts_at, e.ends_at, STATUS_LABELS[nu] ?? e.status);
   const gestopt = nu === "geannuleerd" || nu === "annuleren";
-  const vraag = () => ({
+  // Gegevens, geen functie: dit is een servercomponent.
+  const vraag = {
     soort_event: e.type === "BOTW" ? "Boss of the Week" : e.type === "SOTW" ? "Skill of the Week" : "Clan-event",
     titel: e.title, onderwerp: e.metric ? metricLabel(e.metric) : "", wanneer: utcNaarLokaalVeld(e.starts_at),
     einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", "),
-  });
+  };
   const stappen = botStappen({
     status: nu, start: e.starts_at, eind: e.ends_at, metric: e.metric, aangekondigd: !!e.announce_message_id,
     herinnering, standInterval,

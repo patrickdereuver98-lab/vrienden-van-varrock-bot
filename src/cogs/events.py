@@ -85,6 +85,12 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
     return f"nog {uren} uur"
 
 
+def namen(regels) -> str:
+    """"A", "A en B" of "A, B en C"."""
+    lijst = [x.rsn for x in regels]
+    return lijst[0] if len(lijst) == 1 else f"{', '.join(lijst[:-1])} en {lijst[-1]}" if lijst else ""
+
+
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
@@ -580,7 +586,7 @@ class Events(commands.Cog):
             if "{leider}" in eigen:
                 feiten = await self._feiten(ev, inst, eindstand=False)
                 winnaars = feiten.stand.winnaars
-                eigen = eigen.replace("{leider}", winnaars[0].rsn if winnaars else "nog niemand")
+                eigen = eigen.replace("{leider}", namen([w for w in winnaars if w.positie == 1]) or "nog niemand")
             return await self.bot.stuur("events", eigen, instellingen=inst)
         if soort == TriggerSoort.HERINNERING_START and not ev.metric:
             return await self.bot.stuur(
@@ -614,10 +620,15 @@ class Events(commands.Cog):
             # naar de eindstand (bewerken, geen nieuw bericht).
             feiten = await self._feiten(ev, inst, eindstand=True)
             tekst = ev.teksten.get("uitslag", "")
-            if tekst:
-                winnaars = feiten.stand.winnaars
-                tekst = tekst.replace("{winnaar}", winnaars[0].rsn if winnaars else "niemand")
-            else:
+            if "{winnaar}" in tekst:
+                # Bij een doel wint wie het haalde; anders de eerste plek (ook bij gelijke stand samen).
+                if ev.doel:
+                    wie = [x for x in feiten.stand.regels if x.gained >= ev.doel][:ev.doel_winnaars or None]
+                else:
+                    wie = [x for x in feiten.stand.winnaars if x.positie == 1]
+                # Niemand gewonnen: dan schrijft de bot zelf, in plaats van iemand te feliciteren.
+                tekst = tekst.replace("{winnaar}", namen(wie)) if wie else ""
+            if not tekst:
                 tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
             e = embed(f"🏆 Uitslag {ev.title}", tekst)
             e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)

@@ -24,7 +24,8 @@ export async function vraagVeldtekst(vraag: VeldVraag): Promise<{ id: string } |
     const aanpassing = huidig && invoer.wens ? knip(invoer.wens, 500) : undefined;
     const rij = await schrijf<{ id: string }>(db().from("ai_concepten").insert({
       soort: "bericht", wens: knip(invoer.wens, 300) || null, tekst: huidig || null, aangevraagd_door: door,
-      invoer: { ...klaar, feiten, aanpassing, voor_veld: true, behoud: (vraag.behoud ?? []).filter((p) => /^\{\w+\}$/.test(p)) },
+      invoer: { ...klaar, feiten, aanpassing, voor_veld: true, behoud: (vraag.behoud ?? []).filter((p) => /^\{\w+\}$/.test(p)),
+        toegestaan: (vraag.toegestaan ?? []).filter((p) => /^\{\w+\}$/.test(p)) },
     }).select("id").single());
     try {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "ai_concept", aangevraagd_door: door, payload: { concept_id: rij.id } }));

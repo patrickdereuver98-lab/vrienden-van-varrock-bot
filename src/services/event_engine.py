@@ -164,7 +164,8 @@ def bepaal_triggers(
     # binnen een herinneringsvenster, dan vervangt ze die herinnering (geen twee berichten).
     aankondiging = nodig(TriggerSoort.AANKONDIGING) if nu < event.ends_at else None
     if aankondiging:
-        gedekt = tuple(k for k in (nodig(s) for s in herinneringen) if k)
+        # Een herinnering die staff zelf schreef gaat altijd de deur uit, ook vlak na de aankondiging.
+        gedekt = tuple(k for k in (nodig(s) for s in herinneringen if s.value not in event.teksten) if k)
         return [Trigger(TriggerSoort.AANKONDIGING, aankondiging, gedekt)]
 
     for soort in herinneringen:

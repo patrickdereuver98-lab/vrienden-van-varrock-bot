@@ -479,7 +479,8 @@ class GeminiWriter:
         lijst = [*kies(self.voorbeelden, "aankondiging", type_, alle_types=True), *templates]
         tekst = await self.schrijf("bericht", {"feiten": invoer.get("feiten") or ""}, "", prompts=prompts,
                                    max_tokens=1200, extra="\n\n".join(extra) or None, voorbeelden=tekst_blok(lijst),
-                                   moet_bevatten=behoud, toegestaan=behoud)
+                                   moet_bevatten=behoud,
+                                   toegestaan=behoud | frozenset(str(p) for p in invoer.get("toegestaan") or ()))
         if not tekst:
             return met_opties(vast, opties, maximum), False
         return met_opties(tekst, opties, maximum), True

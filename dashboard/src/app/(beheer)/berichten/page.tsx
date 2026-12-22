@@ -17,7 +17,7 @@ import { opnieuwKan } from "@/lib/domein/opnieuw";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
-export const metadata: Metadata = { title: "Berichten & polls" };
+export const metadata: Metadata = { title: "Berichten" };
 
 type Params = { titel?: string; event?: string; stemmen?: string; tab?: string; q?: string; soort?: string; status?: string };
 
@@ -50,7 +50,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PaginaKop titel="Berichten & polls"
+      <PaginaKop titel="Berichten"
         uitleg="Vul in wat je wilt. Gemini schrijft het in jullie stijl, jij past het aan en verstuurt het.">
         {geplaatstTab && openConcepten.length > 0 && (
           <Link href="/berichten" className="rounded-full">

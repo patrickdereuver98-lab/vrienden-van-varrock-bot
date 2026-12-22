@@ -9,7 +9,7 @@ import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { vereisEigenaar } from "@/lib/auth";
-import { leesEventTeksten, MAX_EVENTTEKST, tekstenVoor } from "@/lib/domein/eventteksten";
+import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, tekstenVoor } from "@/lib/domein/eventteksten";
 import { laatsteKanalenTaak } from "@/lib/data";
 import { db } from "@/lib/supabase/admin";
 
@@ -49,6 +49,8 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     const teksten = leesEventTeksten(e.metric, (s) => String(fd.get(`tekst_${s}`) ?? ""), e.teksten ?? {});
     for (const { sleutel } of tekstenVoor(e.metric)) {
       if (!teksten[sleutel]) continue;
+      const vreemd = onbekendWoord(sleutel, String(teksten[sleutel]));
+      if (vreemd) return fout(`${vreemd} vult de bot hier niet in. Haal het weg.`, `tekst_${sleutel}`);
       const met = await metEmoji(String(teksten[sleutel]));
       if (lengte(met) > MAX_EVENTTEKST) return fout(`Een van de latere berichten is te lang (maximaal ${MAX_EVENTTEKST} tekens).`, `tekst_${sleutel}`);
       teksten[sleutel] = met;
