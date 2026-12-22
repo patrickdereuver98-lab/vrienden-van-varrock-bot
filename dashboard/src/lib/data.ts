@@ -36,6 +36,7 @@ export type EventRij = {
   wachtwoord?: string | null; inlever_kanaal_id?: string | null; regels?: unknown; teksten?: unknown;
   uitslag?: unknown; item_waarden?: Record<string, number> | null;
   doel?: number | null; doel_winnaars?: number | null;
+  aankondiging?: string | null;
 };
 
 export type LogRegel = {
@@ -167,7 +168,7 @@ export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
 /** Losse berichten en polls van Gemini die nog open staan of net verstuurd zijn, nieuwste eerst. */
 export async function berichtConcepten(): Promise<AiConcept[]> {
   const kort = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data, error } = await db().from("ai_concepten").select("*").eq("soort", "bericht")
+  const { data, error } = await db().from("ai_concepten").select("*").eq("soort", "bericht").is("invoer->>voor_veld", null)
     .or(`status.in.(schrijven,klaar),and(status.eq.geplaatst,bijgewerkt_op.gt.${kort})`)
     .order("created_at", { ascending: false }).limit(20);
   return error ? [] : (data as AiConcept[]);

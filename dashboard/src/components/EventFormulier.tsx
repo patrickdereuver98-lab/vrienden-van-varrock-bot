@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
+import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
 import { metSoort, parsePrijzen } from "@/lib/domein/events";
@@ -31,7 +32,8 @@ export type AnderEvent = { titel: string; metric: string; start: string; eind: s
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [] }: {
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis }: {
+  serverEmojis: string[];
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
   periode: Periode; onPeriode: (periode: Periode) => void;
@@ -41,6 +43,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
   const [prijzen, setPrijzen] = useState(["", "", ""]);
   const [doel, setDoel] = useState("");
   const [winnaars, setWinnaars] = useState("");
+  const [aankondiging, setAankondiging] = useState("");
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
   // De prijzen gaan als één regel naar de actie, net als voorheen.
@@ -102,14 +105,26 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
           </div>
           <input type="hidden" name="prijzen" value={prijsRegel} />
         </Stap>
+        <Stap nummer={5} titel="Aankondiging">
+          <Schrijfveld id="aankondiging" name="aankondiging" label="Jouw tekst" required rows={9} serverEmojis={serverEmojis}
+            waarde={aankondiging} onWaarde={setAankondiging} placeholder="Typ hier je aankondiging, of laat Gemini een voorstel doen."
+            hulp="Precies deze tekst komt in Discord. De titel, tijden en prijzen staan er als los blokje onder."
+            stijl="Zet de start, het einde en de prijzen niet als lijst in de tekst: die staan al onder het bericht."
+            vraag={() => ({
+              soort_event: los ? "Clan-event" : type === "BOTW" ? "Boss of the Week" : "Skill of the Week",
+              titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel,
+              feiten: doel.trim() ? [`Doel: ${doel.trim()} ${eenheidNaam}`] : [],
+            })} />
+        </Stap>
       </div>
 
       <div className="lg:sticky lg:top-4 lg:self-start">
         <h2 className="breed mb-3 text-lg">Zo komt het in #events</h2>
         <div className="rounded-2xl bg-[#313338] p-5 text-sm text-[#dbdee1]">
           <p className="text-base font-bold text-white">📣 {metSoort(type, titel.trim() || "Titel van je event")}</p>
-          <p className="mt-2 italic text-[#b5bac1]">Hier komt de tekst die de bot bij het plaatsen schrijft.</p>
-          {metric && <p className="mt-2 text-[#8ab4f8]">📖 {metricLabel(metric)} op de OSRS Wiki</p>}
+          {aankondiging.trim()
+            ? <p className="mt-2 whitespace-pre-wrap break-words">{aankondiging}</p>
+            : <p className="mt-2 italic text-[#b5bac1]">Hier komt jouw tekst.</p>}
           <dl className="mt-3 grid grid-cols-2 gap-3">
             <div><dt className="font-semibold text-white">Start</dt><dd>{datumTekst(periode.start) ?? "Kies een datum"}</dd></div>
             <div><dt className="font-semibold text-white">Einde</dt><dd>{datumTekst(periode.eind) ?? "Kies een datum"}</dd></div>
@@ -121,7 +136,6 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
               <ol>{parsePrijzen(prijsRegel).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
             </div>
           )}
-          {metric && <p className="mt-3 text-xs text-[#b5bac1]">Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.</p>}
         </div>
         <div className="mt-4 rounded-2xl bg-paneel p-5 shadow-vlak">
           <p className="mb-3 text-sm text-tekst-2">De bot plaatst dit binnen een minuut en zet het in de Discord-agenda.</p>

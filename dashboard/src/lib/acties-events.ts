@@ -1,5 +1,7 @@
 "use server";
 
+import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
 import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
@@ -21,9 +23,9 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
   return beveiligd(`/events/${id}`, async (door) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
     type Rij = { type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
-      prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null };
+      prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null; aankondiging: string | null };
     const e = await schrijf<Rij | null>(db().from("events")
-      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id").eq("id", id).maybeSingle());
+      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging").eq("id", id).maybeSingle());
     if (!e || e.type === "DROP") return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const titel = tekst(fd, "titel");
@@ -39,9 +41,12 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (e.status === "gepland" && start.getTime() !== Date.parse(e.starts_at) && start <= new Date()) {
       return fout("Kies een starttijd in de toekomst, of laat hem staan.", "start");
     }
-    const nieuw = { title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
+    const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
+    if (!aankondiging && e.aankondiging) return fout("De aankondiging is leeg.", "aankondiging");
+    if (lengte(aankondiging) > MAX_CONCEPT) return fout(`De aankondiging is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
     const veranderd = wijzigingen(
-      { title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
+      { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
       nieuw);
     if (!Object.keys(veranderd).length) return ok("Er was niets veranderd.");
     const rijen = await schrijf<unknown[]>(db().from("events").update(nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
@@ -50,7 +55,7 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (inDiscord) {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
-    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${wijzigingTekst(veranderd, { title: "titel", starts_at: "start", ends_at: "einde" })}`,
+    await log(`Event aangepast: ${metSoort(e.type, titel)}: ${wijzigingTekst(veranderd, { aankondiging: "aankondiging", title: "titel", starts_at: "start", ends_at: "einde" })}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
   });

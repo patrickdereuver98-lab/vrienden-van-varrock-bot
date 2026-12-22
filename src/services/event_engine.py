@@ -31,6 +31,7 @@ class EventInfo:
     prijzen: tuple[str, ...] = ()       # prijs per plek: ("10M gp", "5M gp", ...)
     doel: int | None = None             # XP of KC; wie het haalt krijgt de eerste prijs
     doel_winnaars: int | None = None    # hoeveel winnaars bij een doel; leeg = iedereen
+    aankondiging: str = ""              # eigen tekst uit het dashboard; leeg = de bot schrijft zelf
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")

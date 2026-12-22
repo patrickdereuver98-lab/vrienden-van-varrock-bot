@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { Schrijfveld } from "@/components/Schrijfveld";
+import { DROP_STARTTEKST } from "@/lib/domein/veldtekst";
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -98,6 +100,18 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
               onKies={(o) => { if (!lijst.split("\n").includes(o.naam)) zetLijst([lijst.trim(), o.naam].filter(Boolean).join("\n")); }} />
           </div>
         </div>
+        <Schrijfveld id="tekst_start" name="tekst_start" label="Startbericht" required rows={7} serverEmojis={serverEmojis}
+          begin={t?.teksten?.start || DROP_STARTTEKST}
+          hulp="Precies deze tekst komt op de starttijd in Discord. {wachtwoord}, {kanaal}, {start} en {einde} vult de bot in."
+          stijl="Neem woorden tussen accolades, zoals {wachtwoord} en {kanaal}, letterlijk over en verzin er geen nieuwe bij."
+          vraag={() => ({
+            soort_event: "Drop-event",
+            titel: (document.getElementById("drop-titel") as HTMLInputElement | null)?.value ?? "",
+            wanneer: tijden.start, einde: tijden.eind,
+            prijzen: (document.getElementById("pot") as HTMLInputElement | null)?.value ?? "",
+            feiten: [`Items die meetellen: ${lijst.split("\n").filter(Boolean).join(", ")}`,
+              "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
+          })} />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>
@@ -116,7 +130,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <p className="text-hulp text-tekst-2">Inleveren gaat in het eventkanaal: elke afbeelding daar telt tijdens het event als inzending. Een ander kanaal kies je bij Meer opties.</p>
         )}
         <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en teksten</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en eisenbericht</summary>
           <div className="space-y-4 pb-3 pt-2">
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -132,10 +146,6 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
           <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? standaardKanaal} className="veld" />
           <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="tekst_start">Startbericht</label>
-          <EmojiTekstveld serverEmojis={serverEmojis} id="tekst_start" name="tekst_start" rows={8} maxLength={1900} defaultValue={t?.teksten?.start ?? ""} className="veld text-sm" />
         </div>
         <div>
           <label className="label" htmlFor="tekst_eisen">Eisenbericht (met de live stand eronder)</label>
@@ -163,7 +173,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         {bewerk ? <Knop>Opslaan</Knop> : (
           <Knop bevestig={{
             vraag: "Drop-event plannen?",
-            uitleg: "Op de starttijd plaatst de bot het startbericht met het wachtwoord en het eisenbericht.",
+            uitleg: "Op de starttijd plaatst de bot jouw startbericht en het eisenbericht.",
             ja: "Plannen", nee: "Nog niet",
           }}>Drop-event plannen</Knop>
         )}

@@ -6,12 +6,14 @@ import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { ItemZoeker } from "@/components/ItemZoeker";
+import { BingoStartbericht } from "@/components/BingoStartbericht";
 import { TeamIndeler } from "@/components/TeamIndeler";
 import { Badge, Kaart, Melding, Schakelaar } from "@/components/ui";
 import {
-  bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaHerkenningOp, slaKanaalKeuzeOp, slaVakjesOp, teamKanalenActie,
+  bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaHerkenningOp, slaKanaalKeuzeOp, slaStartberichtOp, slaVakjesOp, teamKanalenActie,
   verwijderBingo, wisVoorstel,
 } from "@/lib/acties-bingo";
+import { utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import * as data from "@/lib/data";
 import {
   TEAM_KANALEN, heeftKanalen, kanalenCompleet, heleClan, itemsVan, opzetStappen, startProblemen, vakjesAlsTekst, volgendeStap,
@@ -269,13 +271,24 @@ async function StapKanalen({ detail: { bingo, teams } }: { detail: Detail }) {
   );
 }
 
-function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaal }: {
+async function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaal }: {
   detail: Detail; stappen: Stap[]; feature: boolean; kanaal: boolean;
 }) {
   const problemen = startProblemen(bingo, vakjes, teams);
   const concept = bingo.status === "concept";
+  const serverEmojis = concept ? await data.serverEmojis() : [];
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      {concept && (
+        <Kaart titel="Startbericht" className="xl:self-start" uitleg="Bij de start plaatst de bot precies deze tekst in #bingo, met daarna de kaarten.">
+          <ActieFormulier actie={slaStartberichtOp} className="space-y-3" bewaak>
+            <input type="hidden" name="id" value={bingo.id} />
+            <BingoStartbericht titel={bingo.titel} begin={bingo.aankondiging ?? ""} serverEmojis={serverEmojis}
+              einde={bingo.eind_op ? utcNaarLokaalVeld(bingo.eind_op) : ""} prijzen={(bingo.prijzen ?? []).join(", ")} />
+            <Knop>Tekst bewaren</Knop>
+          </ActieFormulier>
+        </Kaart>
+      )}
       {concept && (
         <Kaart titel="Klaar om te starten?" className="xl:self-start"
           uitleg="Na de start plaatst de bot de kaarten en het live scorebord in Discord en leest hij screenshots.">

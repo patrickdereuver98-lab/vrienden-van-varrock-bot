@@ -90,7 +90,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
             <EventFormulier key={`${soort}-${keuze.metric}`} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
-              periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} />
+              periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">

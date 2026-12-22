@@ -1,3 +1,4 @@
+import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
 import Link from "next/link";
 
@@ -145,6 +146,12 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                 <input id="bewerk-prijzen" name="prijzen" maxLength={600} defaultValue={prijzen.join(", ")}
                   placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
               </div>
+              <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
+                begin={e.aankondiging ?? ""} rows={8}
+                hulp={e.aankondiging ? "Precies deze tekst staat in Discord." : "Leeg laten houdt de tekst die de bot plaatste."}
+                vraag={() => ({ soort_event: e.type === "BOTW" ? "Boss of the Week" : e.type === "SOTW" ? "Skill of the Week" : "Clan-event",
+                  titel: e.title, onderwerp: e.metric ? metricLabel(e.metric) : "", wanneer: utcNaarLokaalVeld(e.starts_at),
+                  einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", ") })} />
               <Knop>Opslaan</Knop>
             </ActieFormulier>
             <div className="mt-5 border-t border-paneel-rand pt-4">

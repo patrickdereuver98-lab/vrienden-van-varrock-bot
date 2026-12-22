@@ -275,8 +275,10 @@ class Events(commands.Cog):
         )
 
     def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str) -> discord.Embed:
-        """Aankondiging als embed: de (AI- of staff)tekst met vaste wiki-link, tijden en prijzen."""
-        if ev.metric:
+        """Aankondiging als embed: de tekst, tijden en prijzen. `eigen` = tekst van staff: daar komt
+        geen zin van de bot bij; anders horen de wiki-link en de WOM-tip erbij."""
+        eigen = bool(ev.aankondiging) and tekst == ev.aankondiging
+        if ev.metric and not eigen:
             tekst += f"\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})"
         e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
@@ -286,13 +288,15 @@ class Events(commands.Cog):
                         f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
         if ev.prijzen:
             e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
-        if ev.metric:
+        if ev.metric and not eigen:
             e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
 
     async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
                             ai: bool | None = None) -> discord.Embed:
-        """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
+        """Aankondiging als embed: de tekst uit het dashboard, anders schrijft Gemini hem (als AI aan staat)."""
+        if ev.aankondiging and not wens:
+            return self._aankondiging_embed(ev, inst, ev.aankondiging)
         return self._aankondiging_embed(ev, inst, await self._aankondigingstekst(ev, inst, wens, ai))
 
     async def schrijf_concept(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> tuple[str, bool]:
@@ -394,6 +398,9 @@ class Events(commands.Cog):
                     bericht = await kanaal.fetch_message(int(rij["announce_message_id"]))
                     e = bericht.embeds[0] if bericht.embeds else embed("")
                     e.title = f"📣 {met_soort(ev.type, ev.title)}"
+                    if ev.aankondiging:
+                        e.description = ev.aankondiging
+                        e.remove_footer()
                     e.clear_fields()
                     e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
                     e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))

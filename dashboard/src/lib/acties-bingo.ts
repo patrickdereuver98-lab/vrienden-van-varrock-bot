@@ -1,5 +1,7 @@
 "use server";
 
+import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -92,6 +94,22 @@ export async function slaBingoOp(_: ActieResultaat, fd: FormData): Promise<Actie
     await log(`Bingo bijgewerkt: ${titel}`, door);
     return ok("Opgeslagen.");
   }));
+}
+
+/** Stap Starten: het startbericht dat de bot bij de start plaatst. */
+export async function slaStartberichtOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(pad(id), async (door) => {
+    const bingo = await haalBingo(id);
+    if (!bingo) return fout("Bingo niet gevonden.");
+    if (bingo.status !== "concept") return fout("Deze bingo is al gestart.");
+    const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
+    if (!aankondiging) return fout("Schrijf het startbericht.", "aankondiging");
+    if (lengte(aankondiging) > MAX_CONCEPT) return fout(`Het startbericht is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+    await schrijf(db().from("bingos").update({ aankondiging, updated_at: new Date().toISOString() }).eq("id", id));
+    await log(`Startbericht van de bingo bewaard: ${bingo.titel}`, door);
+    return ok("Bewaard. Er is nog niets geplaatst.");
+  });
 }
 
 /** Stap Starten: hoe streng de herkenning is. */

@@ -104,10 +104,11 @@ describe("standen en ranglijst", () => {
   });
   it("startProblemen", () => {
     const t = (naam: string, leden: string[] = []) => ({ naam, leden, rol_id: null });
-    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [t("Clan")])).toEqual([]);
-    expect(startProblemen({ grootte: 2 }, [1], [])).toHaveLength(2);
-    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [t("Rood", ["1"]), t("Blauw")])).toEqual(["Blauw heeft nog geen leden."]);
-    expect(startProblemen({ grootte: 2, eind_op: "2026-01-01T00:00:00Z" }, [1, 2, 3, 4], [t("Clan")])).toEqual(["De einddatum is al voorbij."]);
+    expect(startProblemen({ grootte: 2, aankondiging: "We beginnen!" }, [1, 2, 3, 4], [t("Clan")])).toEqual([]);
+    expect(startProblemen({ grootte: 2, aankondiging: "We beginnen!" }, [1], [])).toHaveLength(2);
+    expect(startProblemen({ grootte: 2, aankondiging: "We beginnen!" }, [1, 2, 3, 4], [t("Rood", ["1"]), t("Blauw")])).toEqual(["Blauw heeft nog geen leden."]);
+    expect(startProblemen({ grootte: 2, aankondiging: "We beginnen!", eind_op: "2026-01-01T00:00:00Z" }, [1, 2, 3, 4], [t("Clan")])).toEqual(["De einddatum is al voorbij."]);
+    expect(startProblemen({ grootte: 2 }, [1, 2, 3, 4], [t("Clan")])).toEqual(["Er is nog geen startbericht."]);
   });
 });
 

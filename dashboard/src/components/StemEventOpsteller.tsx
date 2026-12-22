@@ -8,6 +8,7 @@ import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer, EmojiTekstveld } from "@/components/EmojiKiezer";
 import { verstuurStemEvent } from "@/lib/acties-berichten";
+import { Schrijfveld } from "@/components/Schrijfveld";
 import { WikiZoeker } from "@/components/WikiZoeker";
 import { KANALEN } from "@/lib/domein/instellingen";
 import { GROEP, kiesEmoji, type Onderwerp } from "@/lib/domein/onderwerp";
@@ -163,18 +164,21 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
               <EmojiTekstveld serverEmojis={serverEmojis} id="extra" name="extra" rows={2} maxLength={500} className="veld" value={velden.extra}
                 onChange={(e) => zet("extra")(e.target.value)} placeholder="bv. Neem een stamina potion mee." />
             </div>
+            <Schrijfveld id="intro" name="intro" label="Jouw tekst" serverEmojis={serverEmojis} rows={4} max={600}
+              waarde={velden.intro} onWaarde={zet("intro")} hulp="Het hele bericht zie je in het voorbeeld; precies dat wordt geplaatst."
+              stijl="Schrijf alleen een korte inleiding van 1 tot 3 zinnen, zonder aanhef, datum, opsomming van keuzes of afsluiting."
+              vraag={() => ({
+                soort_event: "Stemming over het volgende event", titel: "Stemming", wanneer: velden.wanneer,
+                world: velden.world, locatie: velden.locatie,
+                feiten: gekozen.length ? [`Keuzes (niet opsommen): ${gekozen.map((k) => k.naam).join(", ")}`] : [],
+              })} />
             <details>
-              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Begin- en eindtekst aanpassen</summary>
+              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Aanhef en slot aanpassen</summary>
               <div className="mt-3 flex flex-col gap-3">
                 <div>
                   <label className="label" htmlFor="aanhef">Aanhef</label>
                   <input id="aanhef" name="aanhef" className="veld font-mono" maxLength={200} value={velden.aanhef}
                     onChange={(e) => zet("aanhef")(e.target.value)} onKeyDown={(e) => geenEnter(e)} />
-                </div>
-                <div>
-                  <label className="label" htmlFor="intro">Intro</label>
-                  <EmojiTekstveld serverEmojis={serverEmojis} id="intro" name="intro" rows={3} maxLength={600} className="veld" value={velden.intro}
-                    onChange={(e) => zet("intro")(e.target.value)} />
                 </div>
                 <div>
                   <label className="label" htmlFor="slot">Slot</label>

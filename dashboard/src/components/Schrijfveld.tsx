@@ -1,0 +1,74 @@
+"use client";
+
+import { useState } from "react";
+
+import { EmojiTekstveld } from "@/components/EmojiKiezer";
+import { haalVeldtekst, vraagVeldtekst } from "@/lib/acties-veldtekst";
+import type { VeldVraag } from "@/lib/domein/veldtekst";
+
+const wacht = (ms: number) => new Promise((klaar) => setTimeout(klaar, ms));
+
+type Props = {
+  id: string; name: string; label: string; serverEmojis: string[];
+  vraag: () => Omit<VeldVraag, "wens" | "huidig">;
+  /** Vaste aanwijzing voor Gemini, naast wat staff typt. */
+  stijl?: string;
+  rows?: number; max?: number; required?: boolean; placeholder?: string; hulp?: string;
+} & ({ waarde: string; onWaarde: (w: string) => void; begin?: never } | { begin?: string; waarde?: never; onWaarde?: never });
+
+/** Een tekstveld dat van staff is: zelf typen, of door Gemini laten vullen en daarna aanpassen. */
+export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows = 6, max = 1900, required, placeholder, hulp,
+  waarde, onWaarde, begin = "" }: Props) {
+  const [eigen, setEigen] = useState(begin);
+  const tekst = waarde ?? eigen;
+  const zet = onWaarde ?? setEigen;
+  const [wens, setWens] = useState("");
+  const [bezig, setBezig] = useState(false);
+  const [melding, setMelding] = useState<string | null>(null);
+  const [vorige, setVorige] = useState<string | null>(null);
+
+  async function schrijf() {
+    setBezig(true);
+    setMelding(null);
+    try {
+      const gevraagd = await vraagVeldtekst({ ...vraag(), huidig: tekst, wens: [stijl, wens.trim()].filter(Boolean).join(" ") });
+      if ("fout" in gevraagd) return setMelding(gevraagd.fout);
+      // De bot kijkt elke paar seconden; na ongeveer anderhalve minuut geven we op.
+      for (let poging = 1; poging <= 45; poging++) {
+        await wacht(2000);
+        const klaar = await haalVeldtekst(gevraagd.id, poging === 45);
+        if (!klaar) continue;
+        if (klaar.tekst) {
+          setVorige(tekst.trim() && tekst !== klaar.tekst ? tekst : null);
+          zet([...klaar.tekst].slice(0, max).join(""));
+        }
+        return setMelding(klaar.melding);
+      }
+    } catch {
+      setMelding("Dat ging mis. Probeer het opnieuw of typ de tekst zelf.");
+    } finally {
+      setBezig(false);
+    }
+  }
+
+  return (
+    <div>
+      <label className="label" htmlFor={id}>{label}</label>
+      <EmojiTekstveld serverEmojis={serverEmojis} id={id} name={name} rows={rows} maxLength={max} required={required}
+        placeholder={placeholder} className="veld text-sm" value={tekst} onChange={(e) => zet(e.target.value)} />
+      {hulp && <p className="mt-1 text-hulp text-tekst-3">{hulp}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <input aria-label={`Wens voor Gemini bij ${label}`} className="veld min-w-0 flex-1 basis-56" maxLength={300} value={wens}
+          onChange={(e) => setWens(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+          placeholder={tekst.trim() ? "Wat moet er anders? (optioneel)" : "Wat moet erin? (optioneel)"} />
+        <button type="button" className="knop-secundair" disabled={bezig} onClick={schrijf}>
+          {bezig ? "Gemini schrijft…" : "Laat Gemini schrijven"}
+        </button>
+        {vorige !== null && !bezig && (
+          <button type="button" className="knop-ghost" onClick={() => { zet(vorige); setVorige(null); }}>Vorige tekst terug</button>
+        )}
+      </div>
+      <p role="status" className="mt-1 text-hulp text-let-op">{melding}</p>
+    </div>
+  );
+}
