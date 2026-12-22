@@ -37,13 +37,13 @@ export function GrootteKiezer({ waarde, uit = false }: { waarde: number; uit?: b
       <legend className="label">Grid</legend>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
         {groottes.map((g) => (
-          <label key={g} className={`flex flex-col items-center gap-2 rounded-lg border border-paneel-rand bg-paneel-hoog px-2 py-3 text-center text-tekst-3 transition has-checked:border-goud has-checked:bg-goud/10 has-checked:text-goud has-focus-visible:outline-2 has-focus-visible:outline-goud ${
+          <label key={g} className={`flex flex-col items-center gap-2 rounded-lg border border-paneel-rand bg-paneel-hoog px-2 py-3 text-center text-tekst-3 transition has-checked:border-merk has-checked:bg-goud-zacht has-checked:text-merk has-focus-visible:outline-2 has-focus-visible:outline-merk ${
             uit ? "opacity-60" : "cursor-pointer hover:border-tekst-3"}`}>
             <input type="radio" name="grootte" value={g} defaultChecked={g === waarde} className="sr-only" />
             <span aria-hidden className="grid size-12 gap-0.5" style={{ gridTemplateColumns: `repeat(${g}, minmax(0, 1fr))` }}>
               {Array.from({ length: g * g }, (_, i) => <span key={i} className="rounded-[1px] bg-current" />)}
             </span>
-            <span className="text-sm font-medium text-white">{g} × {g}</span>
+            <span className="text-sm font-medium text-tekst">{g} × {g}</span>
             <span className="text-hulp text-tekst-3">{g * g} tegels</span>
           </label>
         ))}
@@ -84,13 +84,13 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
         const af = !!stand?.af;
         const plaatje = achtergrond ? uitsnede(achtergrond.url, grootte, achtergrond.kop, positie) : undefined;
         const klasse = `relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
-          af ? "border-goed/70 bg-goed/15 text-white" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
+          af ? "border-goed/60 bg-goed-zacht text-tekst" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
         const titel = vakje ? `${vakje.naam}${eisOmschrijving(vakje) ? ` (${eisOmschrijving(vakje)})` : ""}` : "";
         const inhoud = (
           <>
             {plaatje && <span aria-hidden className={`absolute inset-0 ${af ? "opacity-60" : ""}`} style={plaatje} />}
             {af && plaatje && <span aria-hidden className="absolute inset-0 bg-goed/30" />}
-            <span className={`absolute left-1.5 top-1 hidden text-[0.65rem] sm:block ${plaatje ? "rounded bg-black/60 px-1 text-white" : "text-tekst-3"}`}>{positie + 1}</span>
+            <span className={`absolute left-1.5 top-1 hidden text-[0.65rem] sm:block ${plaatje ? "rounded bg-black/70 px-1 text-white" : "text-tekst-3"}`}>{positie + 1}</span>
             {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-goed p-0.5 text-white" />}
             {plaatje
               ? <span className="sr-only">{titel}</span>
@@ -105,12 +105,12 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
                 </>
               )}
             {stand && !af && stand.nodig > 1 && (
-              <span className={`absolute bottom-1 right-1 rounded-full border px-1.5 text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-black/70 text-goud-licht" : "border-paneel-rand bg-black/50 text-tekst-2"}`}>
+              <span className={`absolute bottom-1 right-1 rounded-full border px-1.5 text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-goud-zacht text-goud-diep" : "border-paneel-rand bg-paneel text-tekst-2"}`}>
                 {stand.gehaald}/{stand.nodig}
               </span>
             )}
             {af && stand?.door.length ? (
-              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-emerald-950/80 px-1 text-goed" : "text-goed/80"}`}>
+              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-goed-zacht px-1 text-goed" : "text-goed"}`}>
                 {stand.door.join(", ")}
               </span>
             ) : null}
@@ -124,7 +124,7 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
                 <input type="hidden" name="team_id" value={teamId} />
                 <input type="hidden" name="vakje_id" value={vakje.id} />
                 <input type="hidden" name="naar" value={af ? "uit" : "aan"} />
-                <button type="submit" className={`${klasse} hover:border-goud`}
+                <button type="submit" className={`${klasse} hover:border-merk`}
                   title={af ? `${titel}: klik om uit te vinken` : `${titel}: klik om de hele tegel met de hand af te vinken`}>
                   {inhoud}
                   <span className="sr-only">{af ? "uitvinken" : "afvinken"}</span>

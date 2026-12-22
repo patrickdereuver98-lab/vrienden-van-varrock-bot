@@ -2,7 +2,8 @@
 // Puur (geen React), zodat de indeling en "wat is actief" testbaar zijn.
 //
 // Volgorde = hoe vaak staff er komt: Overzicht, Events (het meeste werk), Leden, Berichten, Bot.
-// Alles van één onderwerp staat bij elkaar: eventinstellingen, prijzen en leaderboard horen bij Events.
+// Alles van één onderwerp staat bij elkaar: eventinstellingen, prijzen en leaderboard horen bij Events,
+// de rank-ladder bij Leden en alle teksten van de bot bij Berichten. Bot opent met "werkt alles?".
 
 export type Teller = "drops" | "bingo" | "prijzen" | "rankups" | "gebruikers";
 
@@ -53,21 +54,29 @@ export const SECTIES: Sectie[] = [
     ],
   },
   {
-    sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups"],
+    sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups", "/rank-ladder"],
     items: [
       { href: "/leden", label: "Leden", actief: precies("/leden") },
       { href: "/rankups", label: "Rank-ups", teller: "rankups", actief: precies("/rankups") },
+      { href: "/rank-ladder", label: "Rank-ladder", actief: precies("/rank-ladder") },
     ],
   },
-  { sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten"], items: [] },
   {
-    sleutel: "bot", label: "Bot", href: "/instellingen",
-    paden: ["/instellingen", "/teksten", "/ai", "/verbindingen", "/logboek", "/gebruikers"],
+    sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten", "/teksten"],
     items: [
-      { href: "/instellingen", label: "Instellingen", actief: precies("/instellingen") },
-      { href: "/teksten", label: "Teksten", actief: precies("/teksten") },
-      { href: "/ai", label: "AI", alleenEigenaar: true, actief: precies("/ai") },
+      { href: "/berichten", label: "Schrijven", actief: (p, t) => onder(p, "/berichten") && t !== "templates" && t !== "geplaatst" },
+      { href: "/berichten?tab=templates", label: "Templates", actief: (p, t) => onder(p, "/berichten") && t === "templates" },
+      { href: "/berichten?tab=geplaatst", label: "Geplaatst", actief: (p, t) => onder(p, "/berichten") && t === "geplaatst" },
+      { href: "/teksten", label: "Vaste teksten", actief: precies("/teksten") },
+    ],
+  },
+  {
+    sleutel: "bot", label: "Bot", href: "/verbindingen",
+    paden: ["/instellingen", "/ai", "/verbindingen", "/logboek", "/gebruikers"],
+    items: [
       { href: "/verbindingen", label: "Status", actief: precies("/verbindingen") },
+      { href: "/instellingen", label: "Instellingen", actief: precies("/instellingen") },
+      { href: "/ai", label: "AI", alleenEigenaar: true, actief: precies("/ai") },
       { href: "/logboek", label: "Logboek", actief: precies("/logboek") },
       { href: "/gebruikers", label: "Gebruikers", teller: "gebruikers", alleenAdmin: true, actief: precies("/gebruikers") },
     ],

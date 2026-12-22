@@ -44,7 +44,7 @@ export default async function LoginPagina({ searchParams }: { searchParams: Prom
       <div className="mt-6 border-t border-paneel-rand pt-5 text-center">
         <p className="mb-3 text-sm text-tekst-2">Nog geen account?</p>
         <Link href="/aanmelden"
-          className="flex min-h-11 w-full items-center justify-center rounded-lg border border-goud/60 px-4 sm:min-h-10 py-2 text-sm font-medium text-goud-licht transition hover:border-goud hover:bg-goud/10">
+          className="knop-secundair w-full">
           Account aanmaken
         </Link>
         <p className="mt-2 text-hulp text-tekst-3">Een admin keurt je aanvraag goed voordat je erin kunt.</p>

@@ -65,7 +65,7 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="knop-primair" onClick={splits}>Berichten splitsen</button>
-        <label className="knop-secundair cursor-pointer focus-within:ring-2 focus-within:ring-goud">
+        <label className="knop-secundair cursor-pointer focus-within:ring-2 focus-within:ring-merk">
           <Upload aria-hidden className="size-4" /> Tekstbestand kiezen
           <input type="file" accept=".txt,.md,text/plain" multiple className="sr-only"
             onChange={(e) => { const el = e.target; void leesBestanden(el.files).then(() => { el.value = ""; }); }} />
@@ -78,7 +78,7 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
           <input type="hidden" name="berichten" value={JSON.stringify(mee.map(({ soort, event_type, tekst }) => ({ soort, event_type, tekst })))} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p role="status" className="text-sm text-tekst">
-              <strong className="text-white">{rijen.length} {rijen.length === 1 ? "bericht" : "berichten"} gevonden</strong>, {mee.length} aangevinkt.
+              <strong className="text-tekst">{rijen.length} {rijen.length === 1 ? "bericht" : "berichten"} gevonden</strong>, {mee.length} aangevinkt.
               Kijk na of ze goed gesplitst zijn.
             </p>
             <label className="text-sm text-tekst-2">Alles instellen op{" "}
@@ -97,9 +97,9 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
             {rijen.map((r, i) => (
               <li key={r.sleutel} className={`rounded-xl border border-paneel-rand p-3 ${r.aan && !dubbel(r) ? "" : "opacity-60"}`}>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-white">
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-tekst">
                     <input type="checkbox" checked={r.aan && !dubbel(r)} disabled={dubbel(r)} onChange={(e) => pas(r.sleutel, { aan: e.target.checked })}
-                      className="size-4 accent-[var(--color-goud)]" />
+                      className="size-4 accent-schild" />
                     Bericht {i + 1}
                   </label>
                   <select aria-label={`Soort van bericht ${i + 1}`} className="veld sm:w-auto" value={r.soort} onChange={(e) => pas(r.sleutel, { soort: e.target.value })}>
@@ -119,7 +119,7 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
                 {r.kop && <p className="mb-1 text-hulp text-tekst-3">Weggehaald: {r.kop}</p>}
                 <DiscordTekst tekst={r.tekst} />
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Tekst aanpassen</summary>
+                  <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Tekst aanpassen</summary>
                   <div className="mt-2">
                     <EmojiTekstveld serverEmojis={serverEmojis} aria-label={`Tekst van bericht ${i + 1}`} rows={8} className="veld text-sm"
                       value={r.tekst} onChange={(e) => pas(r.sleutel, { tekst: e.target.value })} />

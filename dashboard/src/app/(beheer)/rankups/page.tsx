@@ -63,7 +63,7 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
             {meldingen.afgevinkt.slice(0, 30).map((m) => (
               <tr key={m.id}>
                 <td className="font-medium">{m.member_id && m.rsn
-                  ? <Link href={`/leden?lid=${m.member_id}`} className="text-goud-licht hover:underline">{m.rsn}</Link> : m.rsn ?? "—"}</td>
+                  ? <Link href={`/leden?lid=${m.member_id}`} className="text-merk hover:underline">{m.rsn}</Link> : m.rsn ?? "—"}</td>
                 <td>{m.naar ?? "—"}</td>
                 <td className="text-tekst-3">{(m.afgevinkt_door ?? "—").replace(/^(dashboard|discord):/, "")}</td>
                 <td className="text-tekst-3">{toonTijd(m.afgevinkt_op, "kort")}</td>
@@ -80,7 +80,7 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
             {teHoog.map((r) => (
               <tr key={r.lid.id}>
                 <td className="font-medium">
-                  <Link href={`/leden?lid=${r.lid.id}`} className="text-goud-licht hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
+                  <Link href={`/leden?lid=${r.lid.id}`} className="text-merk hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
                 </td>
                 <td><Badge soort="waarschuwing">{r.lid.current_rank}</Badge></td>
                 <td>{r.hoort ?? "nog geen rank"}</td>
@@ -109,10 +109,10 @@ export default async function RankupsPagina({ searchParams }: { searchParams: Pr
             {komend.slice(0, 200).map((r) => (
               <tr key={r.lid.id}>
                 <td className="font-medium">
-                  <Link href={`/leden?lid=${r.lid.id}`} className="text-goud-licht hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
+                  <Link href={`/leden?lid=${r.lid.id}`} className="text-merk hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
                 </td>
                 <td>{r.lid.current_rank ?? "—"}</td>
-                <td className="text-goud">{r.rank}</td>
+                <td className="text-goud-diep">{r.rank}</td>
                 <td>{toonTijd(`${r.datum}T12:00:00Z`, "datum")}</td>
                 <td className="text-tekst-3">{wanneer(r.over)}</td>
               </tr>

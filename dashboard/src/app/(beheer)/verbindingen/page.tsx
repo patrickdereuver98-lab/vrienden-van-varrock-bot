@@ -99,12 +99,12 @@ export default async function VerbindingenPagina() {
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>
         </Kaart>
 
-        <Kaart titel="Taken starten" uitleg="Wat er nu aandacht nodig heeft, staat onder Nu nodig op het overzicht.">
+        <Kaart titel="Taken starten" uitleg="Wat er nu aandacht nodig heeft, staat onder Te doen op het Overzicht.">
           <div className="grid gap-4 sm:grid-cols-2">
             {TAKEN.map((t) => (
               <ActieFormulier key={t.soort} actie={startOpdracht} className="flex flex-col rounded-lg border border-paneel-rand p-4">
                 <input type="hidden" name="soort" value={t.soort} />
-                <div className="font-medium text-white">{t.titel}</div>
+                <div className="font-medium text-tekst">{t.titel}</div>
                 <p className="mb-3 mt-1 flex-1 text-sm text-tekst-2">{t.uitleg}</p>
                 <div><Knop variant="secundair" uit={!online}>Starten</Knop></div>
               </ActieFormulier>

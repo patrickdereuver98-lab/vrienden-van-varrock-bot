@@ -61,7 +61,7 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
             className="veld pl-9 [&::-webkit-search-cancel-button]:hidden" />
           {tekst && (
             <button type="button" onClick={() => setTekst("")} aria-label="Zoekveld leegmaken"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-tekst-3 hover:text-white">
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-tekst-3 hover:text-tekst">
               <svg aria-hidden viewBox="0 0 20 20" className="size-4" stroke="currentColor" strokeWidth="2">
                 <path d="m5 5 10 10M15 5 5 15" strokeLinecap="round" />
               </svg>
@@ -74,8 +74,8 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
             {filters.map((f) => {
               const gekozen = f.opties.find((o) => o.waarde === waarden[f.naam]);
               return (
-                <label key={f.naam} className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-goud ${
-                  gekozen ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand bg-achtergrond text-tekst hover:border-tekst-3 hover:text-white"}`}>
+                <label key={f.naam} className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pl-3.5 pr-2.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-merk ${
+                  gekozen ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand bg-achtergrond text-tekst hover:border-tekst-3 hover:text-tekst"}`}>
                   <span className="whitespace-nowrap">
                     {gekozen ? <><span className="opacity-70">{f.label}:</span> {gekozen.label}</> : f.label}
                   </span>
@@ -98,12 +98,12 @@ export function Zoekbalk({ placeholder, filters = [], waarden, aantal, totaal, e
       <div className="flex items-center gap-3 text-sm text-tekst-2" aria-live="polite">
         <span className={bezig ? "opacity-60" : undefined}>
           {ietsActief && totaal != null
-            ? <><span className="font-medium text-white">{aantal}</span> van {totaal} {eenheid}</>
+            ? <><span className="font-medium text-tekst">{aantal}</span> van {totaal} {eenheid}</>
             : <>{totaal ?? aantal} {eenheid}</>}
         </span>
         {ietsActief && (
           <button type="button" onClick={() => { if (tekst) overslaan.current = true; setTekst(""); ga(Object.fromEntries([["q", ""], ...filters.map((f) => [f.naam, ""])])); }}
-            className="text-goud-licht hover:underline">
+            className="text-merk hover:underline">
             Filters wissen
           </button>
         )}

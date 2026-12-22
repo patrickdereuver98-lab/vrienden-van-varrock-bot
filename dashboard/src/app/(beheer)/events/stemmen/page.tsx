@@ -45,14 +45,14 @@ export default async function StemmenPagina() {
       <Kaart titel="Nieuwe poll" uitleg="Kies de opties, Gemini schrijft het bericht en jij past het aan voordat het verstuurd wordt.">
         <Link href="/berichten?stemmen=ja" className="knop-primair">Poll laten schrijven</Link>
         <details className="mt-5 border-t border-paneel-rand pt-4">
-          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Zelf samenstellen, zonder Gemini</summary>
+          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Zelf samenstellen, zonder Gemini</summary>
           <div className="mt-4"><StemEventOpsteller catalogus={opties} serverEmojis={emojis} /></div>
         </details>
       </Kaart>
 
       <Kaart titel="Optielijst beheren" className="mt-6">
         <details>
-          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">
+          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">
             {opties.length} opties in {groepeer(opties).length} groepen. Opties die je niet meer gebruikt, kun je hier weghalen.
           </summary>
           <div className="mt-4 flex flex-col gap-4">

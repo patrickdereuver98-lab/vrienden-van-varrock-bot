@@ -55,8 +55,7 @@ export default async function BingoDetail({ params, searchParams }: {
 
   return (
     <>
-      <div className="mb-2 text-sm"><Link href="/bingo" className="text-tekst-3 hover:text-white">← Alle bingo&apos;s</Link></div>
-      <PaginaKop titel={bingo.titel}
+      <PaginaKop titel={bingo.titel} terug={{ href: "/bingo", label: "Alle bingo's" }}
         uitleg={bingo.status === "concept"
           ? "Loop de stappen van links naar rechts door. Je kunt altijd terug om iets te veranderen."
           : `Screenshots in ${metKanalen ? "de inleverkanalen" : "#bingo"} worden automatisch gelezen. Bij Kaart en stand vink je een vakje met de hand aan of uit.`}>
@@ -100,7 +99,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">
               {teams.map((t) => (
                 <Link key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
-                  className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst hover:text-white"}`}>
+                  className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:text-tekst"}`}>
                   {t.naam}
                 </Link>
               ))}
@@ -120,7 +119,7 @@ export default async function BingoDetail({ params, searchParams }: {
               {bingo.uitslag.map((r) => (
                 <li key={r.team} className="text-sm">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-medium text-white">{MEDAILLE[r.plek] ?? `${r.plek}.`} {r.team}</span>
+                    <span className="font-medium text-tekst">{MEDAILLE[r.plek] ?? `${r.plek}.`} {r.team}</span>
                     <span className="text-right text-tekst-2">{r.vakjes}/{r.totaal} vakjes · {r.lijnen === 1 ? "1 lijn" : `${r.lijnen} lijnen`}</span>
                   </div>
                   {r.topper && <div className="text-hulp text-tekst-3">Meeste drops: {r.topper} ({r.drops} in totaal)</div>}
@@ -135,7 +134,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <ol className="flex flex-col gap-3">
               {stand.map(({ team: t, voortgang }, i) => (
                 <li key={t.id} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-medium text-white">{i + 1}. {t.naam}</span>
+                  <span className="font-medium text-tekst">{i + 1}. {t.naam}</span>
                   <span className="text-right text-tekst-2">{voortgangTekst(voortgang)}</span>
                 </li>
               ))}
@@ -174,7 +173,7 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="text-right">
                 {screenshots[i.id] ? (
-                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
+                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                     Screenshot <ExternalLink aria-hidden className="size-3.5" />
                   </a>
                 ) : null}

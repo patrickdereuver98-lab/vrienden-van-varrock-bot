@@ -67,18 +67,18 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], dropHref,
         <legend className="sr-only">Soort event</legend>
         {SOORTEN.map((t) => (
           <label key={t} className={`${KEUZE} ${t === "LOS" ? "col-span-2" : ""} ${
-            type === t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst"}`}>
+            type === t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst"}`}>
             <input type="radio" name="type" value={t} checked={type === t} onChange={() => { setType(t); setZoek(""); setMetric(kies(t, "", metric)); }} className="sr-only" />
             {SOORT_LABELS[t]}
           </label>
         ))}
         {dropHref && (
-          <Link href={dropHref} scroll={false} replace className={`${KEUZE} border-paneel-rand text-tekst hover:border-goud/50`}>
+          <Link href={dropHref} scroll={false} replace className={`${KEUZE} border-paneel-rand text-tekst hover:border-merk/40`}>
             {SOORT_LABELS.DROP}
           </Link>
         )}
         {bingoHref && (
-          <Link href={bingoHref} className={`${KEUZE} border-paneel-rand text-tekst hover:border-goud/50`}>Bingo</Link>
+          <Link href={bingoHref} className={`${KEUZE} border-paneel-rand text-tekst hover:border-merk/40`}>Bingo</Link>
         )}
       </fieldset>
       <div>

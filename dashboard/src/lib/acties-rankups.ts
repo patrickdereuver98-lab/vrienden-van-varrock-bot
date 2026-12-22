@@ -4,9 +4,9 @@ import { beveiligd, fout, log, ok, schrijf, type ActieResultaat } from "@/lib/ac
 import { db } from "@/lib/supabase/admin";
 
 /** Vinkt een of meer rank-ups af (in-game gegeven). De bot zet ✅ onder een dagbericht in Discord
- *  zodra alle rank-ups in dat bericht zijn afgevinkt. */
+ *  zodra alle rank-ups in dat bericht zijn afgevinkt. Kan vanaf Rank-ups en Overzicht, dus alles verversen. */
 export async function vinkRankupsAf(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/rankups", async (door) => {
+  return beveiligd("*", async (door) => {
     const ids = [...new Set(fd.getAll("ids").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
     if (!ids.length) return fout("Vink eerst minstens één rank-up aan.");
     const rijen = await schrijf<{ id: number }[]>(db().from("announcements_log")

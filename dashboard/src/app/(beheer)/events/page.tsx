@@ -79,7 +79,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
               <p className="text-sm text-tekst-2">
                 {bingo.koploper ? `${bingo.koploper} staat voor met ${bingo.vakjes} van de ${bingo.totaal} vakjes.` : "Nog geen vakjes af."}
               </p>
-              <Link href={`/bingo/${bingo.id}`} className="mt-4 text-sm text-goud-licht underline">Naar de bingo</Link>
+              <Link href={`/bingo/${bingo.id}`} className="mt-4 text-sm text-merk underline">Naar de bingo</Link>
             </Kaart>
           )}
           {loopt.map((e) => {
@@ -96,13 +96,13 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                     <ol className="space-y-1 text-sm">
                       {stand.slice(0, 10).map((s) => (
                         <li key={s.positie} className="flex justify-between gap-3">
-                          <span className="text-white">{s.positie}. {s.rsn}</span>
+                          <span className="text-tekst">{s.positie}. {s.rsn}</span>
                           <span className="text-tekst-2">{s.items} item{s.items === 1 ? "" : "s"} · {gpTekst(s.waarde)}</span>
                         </li>
                       ))}
                     </ol>
                   ) : <p className="text-sm text-tekst-2">Nog geen goedgekeurde drops.</p>}
-                  <Link href={`/events/${e.id}`} className={open ? "knop-primair mt-4 self-start" : "mt-4 text-sm text-goud-licht underline"}>
+                  <Link href={`/events/${e.id}`} className={open ? "knop-primair mt-4 self-start" : "mt-4 text-sm text-merk underline"}>
                     {open ? `${open} screenshot${open === 1 ? "" : "s"} nakijken` : "Inzendingen en nakijken"}
                   </Link>
                 </Kaart>
@@ -121,7 +121,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 {prijzen.length > 0 && (
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
-                <Link href={`/events/${e.id}`} className="mt-3 text-sm text-goud-licht underline">Details en aanpassen</Link>
+                <Link href={`/events/${e.id}`} className="mt-3 text-sm text-merk underline">Details en aanpassen</Link>
                 <AiBericht serverEmojis={serverEmojis} eventId={e.id} concept={openConcept(aiConcepten, e.id)}
                   hangt={conceptHangt(openConcept(aiConcepten, e.id))} />
               </Kaart>
@@ -140,7 +140,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 <Link href={`/events/${e.id}`} className="group flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <span className="flex min-w-0 items-center gap-2">
                     <Badge>{soortKort(e.type)}</Badge>
-                    <span className="truncate font-medium text-white group-hover:text-goud-licht">{e.title}</span>
+                    <span className="truncate font-medium text-tekst group-hover:text-merk">{e.title}</span>
                   </span>
                   <span className="text-sm text-tekst-2">{toonTijd(e.starts_at, "kort")} t/m {toonTijd(e.ends_at, "kort")}</span>
                 </Link>
@@ -162,7 +162,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             {gefilterd.map((e) => (
               <tr key={e.id}>
                 <td><span className="flex items-center gap-2"><Badge>{soortKort(e.type)}</Badge>
-                  <Link href={`/events/${e.id}`} className="font-medium text-white underline">{e.title}</Link></span></td>
+                  <Link href={`/events/${e.id}`} className="font-medium text-tekst underline">{e.title}</Link></span></td>
                 <td>{doelVan(e)}</td>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-hulp text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
                 <td><Badge soort={STATUS_KLEUR[statusNu(e)]}>{STATUS_LABELS[statusNu(e)] ?? e.status}</Badge></td>

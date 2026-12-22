@@ -20,7 +20,7 @@ const VELDEN: Record<string, string> = {
   event_staff_vanaf_rol: "staff-rol", member_id: "lid", main: "main",
 };
 
-type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string };
+type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string; regel?: string };
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
 export default async function LogboekPagina({ searchParams }: { searchParams: Promise<Params> }) {
@@ -55,7 +55,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
         <Tabel koppen={["Wanneer", "Wie", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}
           leegTekst="Geen logregels gevonden. Pas je zoekopdracht aan; de bot schrijft hier fouten en belangrijke acties.">
           {regels.map((r) => (
-            <tr key={r.id}>
+            <tr key={r.id} id={`regel-${r.id}`} className={`scroll-mt-28 ${String(r.id) === p.regel ? "bg-goud-zacht" : ""}`}>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(r.created_at, "seconden")}</td>
               <td className="whitespace-nowrap">{r.door ?? <span className="text-tekst-3">{r.bron === "bot" ? "bot" : "—"}</span>}</td>
               <td><Badge soort={NIVEAUS[r.niveau]}>{r.niveau}</Badge></td>
@@ -63,8 +63,8 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
               <td className="whitespace-pre-wrap">
                 {r.bericht}
                 {r.details && Object.keys(r.details).length > 0 && (
-                  <details className="mt-1 text-hulp text-tekst-3">
-                    <summary className="cursor-pointer hover:text-white">Details</summary>
+                  <details open={String(r.id) === p.regel} className="mt-1 text-hulp text-tekst-3">
+                    <summary className="cursor-pointer hover:text-tekst">Details</summary>
                     <ul className="mt-1 space-y-0.5">{detailRegels(r.details, VELDEN).map((d, i) => <li key={i}>{d}</li>)}</ul>
                   </details>
                 )}

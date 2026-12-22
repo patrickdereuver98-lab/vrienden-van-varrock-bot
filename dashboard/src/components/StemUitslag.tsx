@@ -17,7 +17,7 @@ export function Stemmen({ bericht }: { bericht: VerzondenBericht }) {
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {top.map((r) => (
-        <span key={r.emoji} className={`inline-flex items-center gap-1 ${r.stemmen === u.max && u.max > 0 ? "font-semibold text-white" : "text-tekst"}`}>
+        <span key={r.emoji} className={`inline-flex items-center gap-1 ${r.stemmen === u.max && u.max > 0 ? "font-semibold text-tekst" : "text-tekst"}`}>
           <Emoji tekst={r.emoji} /> {r.stemmen}
         </span>
       ))}
@@ -42,7 +42,7 @@ export function Winnaar({ bericht }: { bericht: VerzondenBericht }) {
       <span className="text-tekst-2">
         {w ? <>Winnaar: <Emoji tekst={w.emoji} /> {w.naam}</> : `Gelijkspel: ${winnaars.map((o) => o.naam).join(", ")}`}
       </span>
-      {plan && <Link href={`/events?${plan}`} className="text-goud-licht hover:underline">Plan als {soort}-event</Link>}
+      {plan && <Link href={`/events?${plan}`} className="text-merk hover:underline">Plan als {soort}-event</Link>}
     </div>
   );
 }

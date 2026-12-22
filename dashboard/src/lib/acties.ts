@@ -169,7 +169,7 @@ export async function slaStaffRolOp(_: ActieResultaat, fd: FormData): Promise<Ac
 
 /** De hele rank-ladder in één keer; alleen ranks die echt veranderen worden geschreven. */
 export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
+  return beveiligd("/rank-ladder", async (door) => {
     const tiers = await rankTiers();
     const uitkomst = leesLadder(tiers, (veld) => (fd.has(veld) ? String(fd.get(veld)) : null), parseDiscordId);
     if ("fout" in uitkomst) return fout(uitkomst.fout.bericht, uitkomst.fout.veld);

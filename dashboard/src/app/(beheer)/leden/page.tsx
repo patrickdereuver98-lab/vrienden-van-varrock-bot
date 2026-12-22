@@ -150,9 +150,9 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
           {gesorteerd.slice(0, MAX_RIJEN).map((l) => {
             const volgende = volgendeRankup(l, tiers);
             return (
-              <tr key={l.id} className={l.id === gekozenId ? "bg-goud/5" : undefined}>
+              <tr key={l.id} className={l.id === gekozenId ? "bg-goud-zacht" : undefined}>
                 <td>
-                  <Link href={kaartHref(l.id)} scroll={false} className="font-medium text-goud-licht hover:underline">{l.rsn ?? "?"}</Link>
+                  <Link href={kaartHref(l.id)} scroll={false} className="font-medium text-merk hover:underline">{l.rsn ?? "?"}</Link>
                   {oudeNamen.get(l.id)?.length ? (
                     <div className="text-hulp text-tekst-3">was {oudeNamen.get(l.id)![0].oude_rsn}</div>
                   ) : null}
@@ -191,7 +191,7 @@ function Niveaus({ lijst, leden, kaartHref }: {
     <div className="flex flex-col gap-6">
       <Kaart titel="Waarop is het niveau gebaseerd?" uitleg="Vaste grenzen, zoals de OSRS-community early, mid en endgame indeelt. Het percentage per niveau maakt niet uit.">
         <ul className="grid gap-3 text-sm sm:grid-cols-3">
-          <li className="rounded-lg border border-goud/30 bg-goud/5 p-3">
+          <li className="rounded-lg border border-merk/40 bg-goud-zacht p-3">
             <NiveauBadge niveau="endgame" />
             <p className="mt-2 text-tekst-2">Combat {g.endgame.combat}+ (base 90+) én {g.endgame.raids}+ raids (CoX, ToB, ToA samen) of {g.endgame.ehb}+ EHB. Of {g.endgame.ehbAltijd}+ EHB, wat het combat level ook is.</p>
           </li>
@@ -221,7 +221,7 @@ function Niveaus({ lijst, leden, kaartHref }: {
             const l = perLid.get(k.member_id);
             return (
               <tr key={k.member_id}>
-                <td><Link href={kaartHref(k.member_id)} scroll={false} className="font-medium text-goud-licht hover:underline">{l?.rsn ?? k.naam}</Link></td>
+                <td><Link href={kaartHref(k.member_id)} scroll={false} className="font-medium text-merk hover:underline">{l?.rsn ?? k.naam}</Link></td>
                 <td><NiveauBadge niveau={k.niveau} eigen={!!k.eigen} /></td>
                 <td className="max-w-xs text-hulp text-tekst-3">{k.eigen ? `eigen keuze (berekend: ${k.berekend})` : k.reden}</td>
                 <td className="tabular-nums">{k.combat}</td>
@@ -251,9 +251,9 @@ function Nurses({ rijen, klaar, kaartHref }: { rijen: NurseRij<data.Lid>[]; klaa
           const n = { id: nurse.id, rsn: nurse.rsn ?? "Onbekend" };
           return (
             <tr key={nurse.id}>
-              <td><Link href={kaartHref(nurse.id)} scroll={false} className="font-medium text-goud-licht hover:underline">{n.rsn}</Link></td>
+              <td><Link href={kaartHref(nurse.id)} scroll={false} className="font-medium text-merk hover:underline">{n.rsn}</Link></td>
               <td>{main
-                ? <Link href={kaartHref(main.id)} scroll={false} className="text-goud-licht hover:underline">{main.rsn ?? "?"}</Link>
+                ? <Link href={kaartHref(main.id)} scroll={false} className="text-merk hover:underline">{main.rsn ?? "?"}</Link>
                 : <span className="text-tekst-3">nog geen main</span>}</td>
               <td>{main ? (mainProbleem(main) ? <Badge soort="waarschuwing">{mainProbleem(main)}</Badge> : main.current_rank ?? "—") : "—"}</td>
               <td>{klaar ? <KoppelNurse nurse={n} main={main?.rsn} /> : "—"}</td>
@@ -282,9 +282,9 @@ function Namen({ namen, leden, kaartHref }: {
           <tr key={n.id}>
             <td className="whitespace-nowrap text-tekst-2">{toonTijd(n.gewijzigd_op, "kort")}</td>
             <td className="text-tekst-2">{n.oude_rsn}</td>
-            <td className="font-medium text-white">{n.nieuwe_rsn}</td>
+            <td className="font-medium text-tekst">{n.nieuwe_rsn}</td>
             <td>{huidig.get(n.member_id)
-              ? <Link href={kaartHref(n.member_id)} scroll={false} className="text-goud-licht hover:underline">{huidig.get(n.member_id)}</Link>
+              ? <Link href={kaartHref(n.member_id)} scroll={false} className="text-merk hover:underline">{huidig.get(n.member_id)}</Link>
               : "—"}</td>
             <td className="text-hulp text-tekst-3">{NAAM_BRON[n.bron] ?? n.bron}</td>
           </tr>

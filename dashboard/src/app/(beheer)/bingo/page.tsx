@@ -44,9 +44,9 @@ export default async function BingoPagina() {
             <ul className="divide-y divide-paneel-rand/70">
               {lopend.map((b) => (
                 <li key={b.id}>
-                  <Link href={`/bingo/${b.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-white">
+                  <Link href={`/bingo/${b.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-tekst">
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-white">{b.titel}</span>
+                      <span className="block truncate font-medium text-tekst">{b.titel}</span>
                       <span className="text-hulp text-tekst-3">{b.grootte} × {b.grootte} · aangemaakt {toonTijd(b.created_at, "kort")}</span>
                     </span>
                     <BingoStatus status={b.status} />
@@ -63,9 +63,9 @@ export default async function BingoPagina() {
           <ul className="divide-y divide-paneel-rand/70">
             {afgelopen.map((b) => (
               <li key={b.id}>
-                <Link href={`/bingo/${b.id}?tab=kaart`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-white">
+                <Link href={`/bingo/${b.id}?tab=kaart`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-tekst">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium text-white">{b.titel}</span>
+                    <span className="block truncate font-medium text-tekst">{b.titel}</span>
                     <span className="text-hulp text-tekst-3">
                       {b.gestart_op ? `${toonTijd(b.gestart_op, "kort")} tot ` : ""}{toonTijd(b.geeindigd_op ?? b.created_at, "kort")}
                     </span>

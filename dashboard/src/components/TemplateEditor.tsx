@@ -40,7 +40,7 @@ export function TemplateEditor({ template, serverEmojis }: { template?: Template
         </div>
         {inhoud.trim() && (
           <details className="mt-2 text-sm">
-            <summary className="cursor-pointer text-tekst-2 hover:text-white">Zo ziet het eruit in Discord</summary>
+            <summary className="cursor-pointer text-tekst-2 hover:text-tekst">Zo ziet het eruit in Discord</summary>
             <div className="mt-2"><DiscordTekst tekst={inhoud} reacties={lezing.fout ? [] : lezing.reacties} /></div>
           </details>
         )}
@@ -49,7 +49,7 @@ export function TemplateEditor({ template, serverEmojis }: { template?: Template
       <div>
         <div className="flex items-end justify-between gap-2">
           <label className="label" htmlFor="reacties">Reacties (één per regel, in volgorde)</label>
-          <button type="button" className="mb-1 text-xs text-goud-licht hover:underline"
+          <button type="button" className="mb-1 text-xs text-merk hover:underline"
             onClick={() => setReacties(stelReactiesVoor(inhoud).join("\n"))}>
             Haal uit de optieregels
           </button>

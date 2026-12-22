@@ -51,7 +51,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
       <dialog ref={dialoog} aria-labelledby={titelId} aria-describedby={bevestig.uitleg ? uitlegId : undefined}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-paneel-rand bg-paneel-hoog p-6 text-left text-tekst shadow-2xl backdrop:bg-black/60"
         onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-        <h2 id={titelId} className="text-base font-semibold text-white">{bevestig.vraag}</h2>
+        <h2 id={titelId} className="text-base font-semibold text-tekst">{bevestig.vraag}</h2>
         {bevestig.uitleg && <p id={uitlegId} className="mt-2 text-sm leading-relaxed text-tekst-2">{bevestig.uitleg}</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <button type="button" autoFocus className="knop-secundair" onClick={() => dialoog.current?.close()}>

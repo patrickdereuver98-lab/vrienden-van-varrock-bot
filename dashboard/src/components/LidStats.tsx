@@ -11,9 +11,9 @@ const getal = (n: number) => new Intl.NumberFormat("nl-NL").format(n);
 
 function Tegel({ label, waarde }: { label: string; waarde: ReactNode }) {
   return (
-    <div className="rounded-lg border border-paneel-rand bg-black/20 px-3 py-2">
+    <div className="rounded-lg border border-paneel-rand bg-paneel-hoog px-3 py-2">
       <div className="text-hulp text-tekst-3">{label}</div>
-      <div className="text-lg font-semibold tabular-nums text-white">{waarde}</div>
+      <div className="text-lg font-semibold tabular-nums text-tekst">{waarde}</div>
     </div>
   );
 }
@@ -58,11 +58,11 @@ export function LidStats({ rsn, bekend }: { rsn: string; bekend: BekendeStats | 
       {stats && (
         <div className="grid gap-4">
           <section aria-label="Skills">
-            <h4 className="mb-2 text-sm font-medium text-white">Skills</h4>
+            <h4 className="mb-2 text-sm font-medium text-tekst">Skills</h4>
             <ul className="grid grid-cols-4 gap-1">
               {stats.skills.map((s) => (
                 <li key={s.skill} title={s.label}
-                  className={`flex items-center justify-between gap-1 rounded-md border px-2 py-1 text-sm tabular-nums ${s.level >= 99 ? "border-goud/50 bg-goud/10 text-goud-licht" : "border-paneel-rand bg-black/20 text-tekst"}`}>
+                  className={`flex items-center justify-between gap-1 rounded-md border px-2 py-1 text-sm tabular-nums ${s.level >= 99 ? "border-merk/40 bg-goud-zacht text-merk" : "border-paneel-rand bg-paneel-hoog text-tekst"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- klein wiki-icoon */}
                   <img src={icoonUrl(`${s.label} icon.png`) ?? undefined} alt={s.label} loading="lazy" className="size-4 object-contain" />
                   <span>{s.level}</span>
@@ -71,13 +71,13 @@ export function LidStats({ rsn, bekend }: { rsn: string; bekend: BekendeStats | 
             </ul>
           </section>
           <section aria-label="Top 5 bosses">
-            <h4 className="mb-2 text-sm font-medium text-white">Top 5 bosses</h4>
+            <h4 className="mb-2 text-sm font-medium text-tekst">Top 5 bosses</h4>
             {stats.topBosses.length ? (
               <ol className="flex flex-col gap-1">
                 {stats.topBosses.map((b, i) => (
-                  <li key={b.boss} className="flex items-baseline justify-between gap-2 rounded-md bg-black/20 px-2 py-1 text-sm">
+                  <li key={b.boss} className="flex items-baseline justify-between gap-2 rounded-md bg-paneel-hoog px-2 py-1 text-sm">
                     <span className="truncate"><span className="text-tekst-3">{i + 1}.</span> {b.label}</span>
-                    <span className="tabular-nums text-white">{getal(b.kc)}</span>
+                    <span className="tabular-nums text-tekst">{getal(b.kc)}</span>
                   </li>
                 ))}
               </ol>

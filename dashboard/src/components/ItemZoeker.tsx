@@ -10,7 +10,7 @@ type Gekozen = { naam: string; icoon: string | null };
 
 function Icoon({ url, naam }: { url: string | null; naam: string }) {
   const [kapot, setKapot] = useState(false);
-  if (!url || kapot) return <span aria-hidden className="size-7 shrink-0 rounded bg-black/30" />;
+  if (!url || kapot) return <span aria-hidden className="size-7 shrink-0 rounded bg-paneel-hoog" />;
   // eslint-disable-next-line @next/next/no-img-element -- klein wiki-icoon, geen optimalisatie nodig
   return <img src={url} alt="" title={naam} loading="lazy" onError={() => setKapot(true)}
     className="size-7 shrink-0 object-contain [image-rendering:pixelated]" />;
@@ -95,11 +95,11 @@ export function ItemZoeker({ tekstvakId, grootte, bosses }: {
   const lijstId = `${id}-lijst`;
 
   return (
-    <div className="mb-4 rounded-lg border border-paneel-rand bg-black/15 p-3">
+    <div className="mb-4 rounded-lg border border-paneel-rand bg-paneel-hoog p-3">
       <div role="tablist" aria-label="Items kiezen" className="mb-3 flex gap-1 text-sm">
         {([["zoek", "Item zoeken"], ["boss", "Droptabel van een boss"]] as const).map(([m, label]) => (
           <button key={m} type="button" role="tab" aria-selected={modus === m} onClick={() => setModus(m)}
-            className={`rounded-full px-3 py-1 ${modus === m ? "bg-goud/15 text-goud-licht" : "text-tekst-2 hover:text-white"}`}>
+            className={`rounded-full px-3 py-1 ${modus === m ? "bg-goud-zacht text-merk" : "text-tekst-2 hover:text-tekst"}`}>
             {label}
           </button>
         ))}
@@ -131,7 +131,7 @@ export function ItemZoeker({ tekstvakId, grootte, bosses }: {
                 return (
                   <li key={t.naam} id={`${id}-optie-${i}`} role="option" aria-selected={i === actief}
                     onMouseDown={(e) => { e.preventDefault(); kies(t); }} onMouseEnter={() => setActief(i)}
-                    className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm ${i === actief ? "bg-white/5 text-white" : "text-tekst"}`}>
+                    className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm ${i === actief ? "bg-tekst/5 text-tekst" : "text-tekst"}`}>
                     <Icoon url={t.icoon} naam={t.naam} />
                     <span className="flex-1">{t.naam}</span>
                     {t.bron === "drop" && <span className="text-hulp text-tekst-3">drop</span>}
@@ -164,7 +164,7 @@ export function ItemZoeker({ tekstvakId, grootte, bosses }: {
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-hulp text-tekst-3">
                 <span>{drops.pagina}: {drops.lijst.filter((d) => d.uniek).length} uniques (1/100 of zeldzamer, en pets) staan al aangevinkt.</span>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={alleDrops} onChange={(e) => setAlleDrops(e.target.checked)} className="size-4 accent-[var(--color-goud)]" />
+                  <input type="checkbox" checked={alleDrops} onChange={(e) => setAlleDrops(e.target.checked)} className="size-4 accent-schild" />
                   Ook gewone drops
                 </label>
               </div>
@@ -173,8 +173,8 @@ export function ItemZoeker({ tekstvakId, grootte, bosses }: {
                   const al = gekozen.some((g) => g.naam === d.naam);
                   return (
                     <li key={d.naam}>
-                      <label className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm ${al ? "bg-goud/10 text-white" : "text-tekst hover:bg-white/5"}`}>
-                        <input type="checkbox" checked={al} onChange={() => kies(d)} className="size-4 accent-[var(--color-goud)]" />
+                      <label className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm ${al ? "bg-goud-zacht text-tekst" : "text-tekst hover:bg-tekst/5"}`}>
+                        <input type="checkbox" checked={al} onChange={() => kies(d)} className="size-4 accent-schild" />
                         <Icoon url={d.icoon} naam={d.naam} />
                         <span className="flex-1">{d.naam}</span>
                         <span className="text-hulp tabular-nums text-tekst-3">{d.zeldzaamheid}</span>
@@ -191,15 +191,15 @@ export function ItemZoeker({ tekstvakId, grootte, bosses }: {
       {gekozen.length > 0 && (
         <div className="mt-3 border-t border-paneel-rand pt-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-white">Gekozen ({gekozen.length})</span>
-            <button type="button" onClick={() => setGekozen([])} className="text-hulp text-tekst-3 hover:text-white">Alles weghalen</button>
+            <span className="text-sm font-medium text-tekst">Gekozen ({gekozen.length})</span>
+            <button type="button" onClick={() => setGekozen([])} className="text-hulp text-tekst-3 hover:text-tekst">Alles weghalen</button>
           </div>
           <ul className="mb-3 flex flex-wrap gap-1.5">
             {gekozen.map((g) => (
               <li key={g.naam} className="flex items-center gap-1.5 rounded-full border border-paneel-rand bg-paneel-hoog py-0.5 pl-1 pr-2 text-sm">
                 <Icoon url={g.icoon} naam={g.naam} />
                 {g.naam}
-                <button type="button" onClick={() => kies(g)} aria-label={`${g.naam} weghalen`} className="text-tekst-3 hover:text-white">
+                <button type="button" onClick={() => kies(g)} aria-label={`${g.naam} weghalen`} className="text-tekst-3 hover:text-tekst">
                   <X aria-hidden className="size-3.5" />
                 </button>
               </li>

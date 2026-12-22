@@ -36,7 +36,7 @@ function EmojiVeld({ waarde, onChange, serverEmojis, label, id }: {
     <div className="relative">
       <div className="flex items-center gap-2">
         <EmojiKiezer serverEmojis={serverEmojis} onKies={onChange} label={`${label} kiezen`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-paneel-rand bg-black/20 hover:border-goud">
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-paneel-rand bg-paneel-hoog hover:border-merk">
           {isEmoji(echt) ? <Emoji tekst={echt} /> : <SmilePlus aria-hidden className="size-4 text-tekst-3" />}
         </EmojiKiezer>
         <input id={id} aria-label={label} className="veld min-w-0" value={waarde} placeholder="⚔️ of :naam:" autoComplete="off"
@@ -47,7 +47,7 @@ function EmojiVeld({ waarde, onChange, serverEmojis, label, id }: {
         <ul className="absolute left-11 right-0 z-20 mt-1 max-h-56 overflow-auto rounded-lg border border-paneel-rand bg-paneel-hoog p-1 shadow-lg">
           {suggesties.map((s) => (
             <li key={s}>
-              <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-white/5"
+              <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-tekst/5"
                 onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(s); setOpen(false); }}>
                 <Emoji tekst={s} /> {/:([A-Za-z0-9_]+):/.exec(s)?.[1]}
               </button>
@@ -117,7 +117,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
           {/* 1. Kiezen */}
           <section aria-labelledby="stem-kies">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h3 id="stem-kies" className="font-semibold text-white">1. Kies de opties</h3>
+              <h3 id="stem-kies" className="font-semibold text-tekst">1. Kies de opties</h3>
               <span className="text-hulp text-tekst-3">{gekozen.length} / {MAX_REACTIES} gekozen</span>
             </div>
             <input type="search" name="zoek-optie" className="veld mb-3" value={zoek} onChange={(e) => setZoek(e.target.value)}
@@ -126,7 +126,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
               {zichtbaar.map((g) => (
                 <div key={g.groep}>
                   <button type="button" onClick={() => wisselGroep(g.opties)}
-                    className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-tekst-2 hover:text-goud-licht"
+                    className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-tekst-2 hover:text-merk"
                     title="Klik om de hele groep te kiezen of weg te halen">
                     {g.groep}
                   </button>
@@ -137,7 +137,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
                         <button key={o.id} type="button" aria-pressed={aan} onClick={() => wissel(o)}
                           disabled={!aan && gekozen.length >= MAX_REACTIES}
                           className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition disabled:opacity-40 ${
-                            aan ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand text-tekst hover:border-goud/60 hover:text-white"}`}>
+                            aan ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:border-merk/40 hover:text-tekst"}`}>
                           <Emoji tekst={o.emoji} /> {o.naam}
                         </button>
                       );
@@ -149,7 +149,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
             </div>
 
             <details className="mt-4 rounded-lg border border-dashed border-paneel-rand p-3" open={!catalogus.length}>
-              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Eigen optie toevoegen</summary>
+              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Eigen optie toevoegen</summary>
               <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_11rem_1fr_auto] sm:items-start">
                 <input aria-label="Naam van de optie" className="veld" placeholder="bv. Pest Control" maxLength={80}
                   value={eigen.naam} onChange={(e) => setEigen({ ...eigen, naam: e.target.value })} onKeyDown={(e) => geenEnter(e, voegEigenToe)} />
@@ -170,7 +170,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
           {/* 2. Volgorde, emoji en groepen */}
           {gekozen.length > 0 && (
             <section aria-labelledby="stem-volgorde">
-              <h3 id="stem-volgorde" className="mb-2 font-semibold text-white">2. In het bericht</h3>
+              <h3 id="stem-volgorde" className="mb-2 font-semibold text-tekst">2. In het bericht</h3>
               <ul className="flex flex-col gap-2">
                 {gekozen.map((k, i) => {
                   const fout = dubbel.has(emojiSleutel(normaliseerEmoji(k.emoji, serverEmojis))) || !isEmoji(normaliseerEmoji(k.emoji, serverEmojis));
@@ -198,7 +198,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
 
           {/* 3. Details */}
           <section aria-labelledby="stem-details" className="flex flex-col gap-3">
-            <h3 id="stem-details" className="font-semibold text-white">3. Wanneer en waar</h3>
+            <h3 id="stem-details" className="font-semibold text-tekst">3. Wanneer en waar</h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" onChange={zet("wanneer")} />
               <div>
@@ -218,7 +218,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
                 onChange={(e) => zet("extra")(e.target.value)} placeholder="bv. Neem een stamina potion mee." />
             </div>
             <details>
-              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Begin- en eindtekst aanpassen</summary>
+              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Begin- en eindtekst aanpassen</summary>
               <div className="mt-3 flex flex-col gap-3">
                 <div>
                   <label className="label" htmlFor="aanhef">Aanhef</label>
@@ -241,7 +241,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
 
           {/* 4. Plaatsen */}
           <section aria-labelledby="stem-plaats" className="flex flex-col gap-3">
-            <h3 id="stem-plaats" className="font-semibold text-white">4. Plaatsen</h3>
+            <h3 id="stem-plaats" className="font-semibold text-tekst">4. Plaatsen</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="kanaal">Kanaal</label>

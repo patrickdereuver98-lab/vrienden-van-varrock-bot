@@ -74,7 +74,7 @@ export function BerichtConcept({ concept, invoer, hangt, serverEmojis }: {
         </div>
         {mist.length > 0 && <p className="text-sm text-let-op">De emoji van {mist.join(", ")} staat niet meer in de tekst, maar komt wel als reactie onder het bericht.</p>}
         <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
-          <input type="checkbox" name="leren" value="ja" defaultChecked className="size-4 accent-[var(--color-goud)]" />
+          <input type="checkbox" name="leren" value="ja" defaultChecked className="size-4 accent-schild" />
           Leer de AI van mijn aanpassing
         </label>
         <div className="flex flex-wrap items-end gap-3">

@@ -41,11 +41,11 @@ function InzendingKaart({ inz, bingoId, vakjes, teams, url }: {
         <input type="hidden" name="id" value={inz.id} />
         <input type="hidden" name="bingo_id" value={bingoId} />
         <div className="text-sm">
-          <div className="font-medium text-white">{inz.naam ?? "Onbekend"}</div>
+          <div className="font-medium text-tekst">{inz.naam ?? "Onbekend"}</div>
           <div className="text-hulp text-tekst-3">{toonTijd(inz.created_at, "kort")}</div>
         </div>
-        <p className="flex gap-2 rounded-lg bg-black/20 px-3 py-2 text-sm text-tekst-2">
-          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud" />
+        <p className="flex gap-2 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">
+          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud-diep" />
           <span>
             {inz.reden}
             {ai?.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round(ai.zekerheid * 100)}% zeker)</span>}

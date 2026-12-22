@@ -222,6 +222,16 @@ export async function logboek(limiet = 200, niveau?: string, zoek?: string, door
   return check<LogRegel[]>(await q);
 }
 
+/**
+ * De laatste wijzigingen door mensen, voor Overzicht. Zonder in- en uitloggen, taken van de bot en fouten:
+ * die staan wel in het volledige logboek.
+ */
+export async function laatsteWijzigingen(limiet = 5): Promise<LogRegel[]> {
+  return check<LogRegel[]>(await db().from("bot_log").select("*").eq("niveau", "info").not("door", "is", null)
+    .or("actie.is.null,and(actie.not.in.(inloggen,uitloggen),actie.not.like.taak.*)")
+    .order("created_at", { ascending: false }).limit(limiet));
+}
+
 /** Iedereen die in het logboek voorkomt (dashboardgebruikers en wie via de bot iets vroeg). */
 export async function logPersonen(): Promise<string[]> {
   const rijen = check<{ door: string | null }[]>(await db().from("bot_log").select("door")
@@ -559,7 +569,7 @@ export async function aantalTeBeoordelen(): Promise<number> {
   return count ?? 0;
 }
 
-/** Drop-screenshots met 🔎, per event (voor "Nu nodig" met een directe link). */
+/** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
 export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
   const { data, error } = await db().from("event_inzendingen").select("event_id,events(title)").eq("status", "twijfel").limit(1000);
   if (error || !data) return [];
@@ -580,7 +590,7 @@ export async function bingoMetTwijfel(): Promise<string | null> {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
-// ------------------------------------------------------------------ tellers voor "Nu nodig" en het menu
+// ------------------------------------------------------------------ tellers voor "Te doen" en het menu
 async function tel(res: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {
   const { count, error } = await res;
   return error ? 0 : count ?? 0; // tabel of kolom nog niet gemigreerd = niets te doen

@@ -50,8 +50,8 @@ export function AiTrainen({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbe
           <fieldset>
             <legend className="label">Alleen bij screenshots: is dit goed?</legend>
             <div className="flex flex-wrap gap-4 text-sm text-tekst">
-              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="oordeel" value="goed" className="accent-[var(--color-goud)]" /> Wél goed</label>
-              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="oordeel" value="fout" className="accent-[var(--color-goud)]" /> Níet goed</label>
+              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="oordeel" value="goed" className="accent-schild" /> Wél goed</label>
+              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="oordeel" value="fout" className="accent-schild" /> Níet goed</label>
             </div>
           </fieldset>
           <div><Knop>Toevoegen</Knop></div>
@@ -63,7 +63,7 @@ export function AiTrainen({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbe
         {voorbeelden.length ? voorbeelden.map((v) => (
           <div key={v.id} className={`rounded-xl border border-paneel-rand bg-paneel p-4 ${v.actief ? "" : "opacity-60"}`}>
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium text-white">{soortLabel(v.soort)}</span>
+              <span className="font-medium text-tekst">{soortLabel(v.soort)}</span>
               {v.event_type && <Badge>{v.event_type}</Badge>}
               {isHerkenning(v.soort) && v.oordeel && <Badge soort={v.oordeel === "goed" ? "goed" : "fout"}>{v.oordeel === "goed" ? "wél goed" : "níet goed"}</Badge>}
               {!v.actief && <Badge>uit</Badge>}
@@ -72,7 +72,7 @@ export function AiTrainen({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbe
             {v.situatie && <p className="mb-1 text-hulp text-tekst-3">Situatie: {v.situatie}</p>}
             {v.tekst.length > 200 ? (
               <details>
-                <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">
+                <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">
                   {v.tekst.replace(/<a?(:\w+:)\d+>/g, "$1").replace(/\s+/g, " ").slice(0, 140)}…
                 </summary>
                 <div className="mt-2"><DiscordTekst tekst={v.tekst} /></div>

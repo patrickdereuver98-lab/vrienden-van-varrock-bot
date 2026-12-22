@@ -53,13 +53,11 @@ Beheer (Server beheren): `/testmodus`, `/config …`. De oude namen werken nog a
 RSN's en bingoteams vullen aan terwijl je typt. `/help` toont alleen wat jij mag gebruiken.
 
 ## Dashboard
-Map `dashboard/` (Next.js, App Router). Zoeken door alles met Ctrl+K (of ⌘K), iets nieuws maken met "+ Nieuw" in het menu. Pagina's: **Overzicht** (kerncijfers, bot online/offline,
-recente en komende rank-ups, meldingen, syncs), **Leden** (zoeken, join-datum en rank aanpassen),
-**Events** (plannen en annuleren), **Winnaars** (hall of fame en geschiedenis), **Teksten** (welkom,
-regels, felicitaties, rank-up), **Bot-instellingen** (functies aan/uit, testmodus, kanalen, tijden,
-rank-ladder), **Verbindingen & taken** (status van Discord, Supabase, Wise Old Man en Gemini; WOM-sync,
-rank-check, commands registreren en testbericht starten), **Logboek** en **Gebruikers** (alleen admins:
-aanvragen goedkeuren, rollen, toegang intrekken).
+Map `dashboard/` (Next.js, App Router). Zoeken door alles met Ctrl+K (of ⌘K), iets nieuws maken met "+ Nieuw" in het menu. Onderdelen:
+**Overzicht** (te doen, laatste wijzigingen, rank-ups, wat er loopt, wie erbij en weg is), **Events**
+(events, bingo, stemmen, prijzen, leaderboard, eventinstellingen), **Leden** (ledenlijst, niveaus,
+nurses, rank-ups, rank-ladder), **Berichten** (plaatsen, geplaatst, vaste teksten) en **Bot** (status en
+taken, instellingen, AI voor de eigenaar, logboek, gebruikers voor admins).
 
 Beveiliging: inloggen via Supabase Auth (Discord of gebruikersnaam/wachtwoord). Alleen goedgekeurde
 accounts (`dashboard_gebruikers`) en adressen in `DASHBOARD_ADMIN_EMAILS` komen binnen. Elke pagina

@@ -74,12 +74,12 @@ function Nakijken({ inz, eventId, url }: { inz: DropInzending; eventId: string; 
         <input type="hidden" name="id" value={inz.id} />
         <input type="hidden" name="event_id" value={eventId} />
         <div className="text-sm">
-          <div className="font-medium text-white">{inz.naam ?? "Onbekend"}</div>
+          <div className="font-medium text-tekst">{inz.naam ?? "Onbekend"}</div>
           <div className="text-hulp text-tekst-3">gepost {toonTijd(inz.created_at, "kort")}</div>
         </div>
         {ai && (
-          <p className="flex gap-2 rounded-lg bg-black/20 px-3 py-2 text-sm text-tekst-2">
-            <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud" />
+          <p className="flex gap-2 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">
+            <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud-diep" />
             <span>
               RSN {ai.rsn || "?"} · {ai.datum || "geen datum"} {ai.tijd || ""} · wachtwoord “{ai.wachtwoord || "?"}”
               {ai.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round((ai.zekerheid ?? 0) * 100)}% zeker)</span>}
@@ -138,10 +138,8 @@ export default async function EventDetail({ params, searchParams }: {
 
   return (
     <>
-      <PaginaKop titel={event.title}
-        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`}>
-        <Link href="/events?tab=planning" className="knop-secundair">Alle events</Link>
-      </PaginaKop>
+      <PaginaKop titel={event.title} terug={{ href: "/events?tab=planning", label: "Alle events" }}
+        uitleg={`Drop-event · ${toonTijd(event.starts_at, "kort")} t/m ${toonTijd(event.ends_at, "kort")} · inleveren tot ${toonTijd(inleverenTot, "kort")} · wachtwoord ${event.wachtwoord ?? "?"}`} />
       <div className="mb-6 flex flex-wrap gap-2">
         <Badge>{STATUS_LABELS[event.status] ?? event.status}</Badge>
         <Badge soort="goud">pot {gpTekst(regels.pot_gp)}</Badge>
@@ -170,8 +168,8 @@ export default async function EventDetail({ params, searchParams }: {
               <ol className="space-y-1">
                 {uitslag.regels.map((r, i) => (
                   <li key={r.naam} className="flex justify-between gap-3">
-                    <span className="text-white">{i + 1}. {r.naam}</span>
-                    <span className="text-tekst-2">{r.items} · {gpTekst(r.waarde)} → <strong className="text-goud-licht">{gpTekst(r.prijs)}</strong></span>
+                    <span className="text-tekst">{i + 1}. {r.naam}</span>
+                    <span className="text-tekst-2">{r.items} · {gpTekst(r.waarde)} → <strong className="text-merk">{gpTekst(r.prijs)}</strong></span>
                   </li>
                 ))}
               </ol>
@@ -182,7 +180,7 @@ export default async function EventDetail({ params, searchParams }: {
             <ol className="space-y-1 text-sm">
               {stand.map((s) => (
                 <li key={s.positie} className="flex justify-between gap-3">
-                  <span className="text-white">{s.positie}. {s.rsn}</span>
+                  <span className="text-tekst">{s.positie}. {s.rsn}</span>
                   <span className="text-tekst-2">{s.items} item{s.items === 1 ? "" : "s"} · {gpTekst(s.waarde)}</span>
                 </li>
               ))}
@@ -199,7 +197,7 @@ export default async function EventDetail({ params, searchParams }: {
           leegTekst={inzendingen.length ? "Geen screenshots gevonden. Pas je zoekopdracht aan." : "Nog geen screenshots ingeleverd."}>
           {gefilterd.map((i) => (
             <tr key={i.id}>
-              <td><div className="font-medium text-white">{i.rsn ?? i.naam ?? "?"}</div>{i.rsn && i.naam && <div className="text-hulp text-tekst-3">{i.naam}</div>}</td>
+              <td><div className="font-medium text-tekst">{i.rsn ?? i.naam ?? "?"}</div>{i.rsn && i.naam && <div className="text-hulp text-tekst-3">{i.naam}</div>}</td>
               <td className="whitespace-pre-line text-tekst-2">{itemsTekst(i.items) || "—"}</td>
               <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.screenshot_tijd, "kort")}</td>
               <td><Badge soort={STATUS[i.status]?.soort}>{STATUS[i.status]?.label ?? i.status}</Badge></td>
@@ -207,12 +205,12 @@ export default async function EventDetail({ params, searchParams }: {
               <td className="whitespace-nowrap text-right">
                 <span className="inline-flex items-center gap-3">
                   {screenshots[i.id] && (
-                    <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
+                    <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                       Screenshot <ExternalLink aria-hidden className="size-3.5" />
                     </a>
                   )}
                   {event.status !== "afgelopen" && (i.status === "goedgekeurd" || i.status === "afgekeurd") && (
-                    <Link href={herzieHref(i.id)} scroll={false} className="text-sm text-goud-licht hover:underline">Opnieuw beoordelen</Link>
+                    <Link href={herzieHref(i.id)} scroll={false} className="text-sm text-merk hover:underline">Opnieuw beoordelen</Link>
                   )}
                 </span>
               </td>

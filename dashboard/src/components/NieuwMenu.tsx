@@ -35,7 +35,7 @@ export function NieuwMenu({ compact = false }: { compact?: boolean }) {
     <div ref={kader} className="relative">
       <button ref={knop} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id}
         aria-label={compact ? "Nieuw aanmaken" : undefined}
-        className={compact ? "grid size-10 place-items-center rounded-lg bg-goud text-black" : "knop-primair gap-3"}>
+        className={compact ? "grid size-10 place-items-center rounded-[0.625rem] bg-goud text-tekst" : "knop-goud gap-3"}>
         {compact ? <Plus aria-hidden className="size-5" /> : (
           <>
             <span className="flex items-center gap-2"><Plus aria-hidden className="size-4" /> Nieuw</span>
@@ -44,14 +44,14 @@ export function NieuwMenu({ compact = false }: { compact?: boolean }) {
         )}
       </button>
       {open && (
-        <ul id={id} className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-xl border border-paneel-rand bg-paneel-hoog p-1 shadow-xl right-0`}>
+        <ul id={id} className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-xl border border-paneel-rand bg-paneel p-1 shadow-xl right-0`}>
           {NIEUW.map(({ href, label, uitleg, icoon: Icoon }) => (
             <li key={href}>
               <Link href={href} onClick={() => setOpen(false)}
-                className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-tekst-2 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]">
-                <Icoon aria-hidden className="size-4 shrink-0 text-goud" />
+                className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-tekst-2 hover:bg-tekst/5 focus-visible:bg-tekst/5">
+                <Icoon aria-hidden className="size-4 shrink-0 text-merk" />
                 <span className="min-w-0">
-                  <span className="block font-medium text-white">{label}</span>
+                  <span className="block font-medium text-tekst">{label}</span>
                   <span className="block truncate text-hulp text-tekst-3">{uitleg}</span>
                 </span>
               </Link>

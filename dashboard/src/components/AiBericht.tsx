@@ -18,7 +18,7 @@ export function AiBericht({ eventId, concept, hangt, serverEmojis }: {
   const bezig = concept?.status === "schrijven" || concept?.status === "plaatsen";
   return (
     <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4" open={!!concept}>
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-white">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-tekst">
         <Sparkles aria-hidden className="size-4" /> Extra bericht met AI…
       </summary>
       <VerversTerwijl bezig={bezig} />
@@ -62,7 +62,7 @@ export function AiBericht({ eventId, concept, hangt, serverEmojis }: {
               <p className="mt-1 text-hulp text-tekst-3">Onder de tekst zet de bot zelf de wiki-link, start, einde en prijzen.</p>
             </div>
             <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
-              <input type="checkbox" name="leren" value="ja" defaultChecked className="size-4 accent-[var(--color-goud)]" />
+              <input type="checkbox" name="leren" value="ja" defaultChecked className="size-4 accent-schild" />
               Leer de AI van mijn aanpassing
             </label>
             <div className="flex flex-wrap gap-2">

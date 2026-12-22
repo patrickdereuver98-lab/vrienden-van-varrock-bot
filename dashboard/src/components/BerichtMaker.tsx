@@ -15,7 +15,7 @@ import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
 
 const geenEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.preventDefault(); };
 const PIL = "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition";
-const kleur = (aan: boolean) => (aan ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand text-tekst hover:border-goud/60 hover:text-white");
+const kleur = (aan: boolean) => (aan ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:border-merk/40 hover:text-tekst");
 
 /** Vul in wat je wilt; Gemini schrijft er een bericht of poll van. Er gaat nog niets naar Discord. */
 export function BerichtMaker({ begin, catalogus, serverEmojis }: {
@@ -60,15 +60,15 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         {gekozen.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Gekozen">
             {metEmoji.map((o, i) => (
-              <li key={o.naam} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-goud bg-goud/15 pl-2 pr-1 text-sm text-goud-licht">
+              <li key={o.naam} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-merk bg-goud-zacht pl-2 pr-1 text-sm text-merk">
                 {stemmen && (
-                  <EmojiKiezer serverEmojis={serverEmojis} label={`Emoji voor ${o.naam} kiezen`} className="flex size-7 items-center justify-center rounded-full hover:bg-white/10"
+                  <EmojiKiezer serverEmojis={serverEmojis} label={`Emoji voor ${o.naam} kiezen`} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5"
                     onKies={(e) => setGekozen((g) => g.map((x, j) => (j === i ? { ...x, emoji: e } : x)))}>
                     <Emoji tekst={o.emoji} />
                   </EmojiKiezer>
                 )}
                 {o.naam}
-                <button type="button" aria-label={`${o.naam} weghalen`} onClick={() => wissel(o)} className="flex size-7 items-center justify-center rounded-full hover:bg-white/10">
+                <button type="button" aria-label={`${o.naam} weghalen`} onClick={() => wissel(o)} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5">
                   <X aria-hidden className="size-4" />
                 </button>
               </li>
@@ -96,7 +96,7 @@ export function BerichtMaker({ begin, catalogus, serverEmojis }: {
         <legend className="label">Moeten leden kunnen stemmen?</legend>
         <div className="flex gap-2">
           {[["ja", "Ja, maak een poll"], ["nee", "Nee, gewoon een bericht"]].map(([w, label]) => (
-            <label key={w} className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-3 text-center text-sm focus-within:ring-2 focus-within:ring-goud ${kleur(stemmen === (w === "ja"))}`}>
+            <label key={w} className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-3 text-center text-sm focus-within:ring-2 focus-within:ring-merk ${kleur(stemmen === (w === "ja"))}`}>
               <input type="radio" name="stemmen" value={w} checked={stemmen === (w === "ja")} onChange={() => setStemmen(w === "ja")} className="sr-only" />
               {label}
             </label>

@@ -34,13 +34,13 @@ function StappenBalk({ stappen, actief, basis }: { stappen: Stap[]; actief: Stap
             <li key={s.sleutel}>
               <Link href={`${basis}?tab=opzet&stap=${s.sleutel}`} scroll={false} aria-current={nu ? "step" : undefined}
                 className={`relative flex h-full min-h-14 flex-col items-center gap-1.5 rounded-xl border px-1 py-2 text-center transition md:flex-row md:gap-3 md:px-3 md:text-left ${
-                  nu ? "border-goud bg-goud/10" : "border-paneel-rand bg-paneel hover:border-tekst-3"}`}>
+                  nu ? "border-merk bg-goud-zacht" : "border-paneel-rand bg-paneel hover:border-tekst-3"}`}>
                 <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                  s.klaar ? "border-goud bg-goud text-achtergrond" : nu ? "border-goud text-goud-licht" : "border-paneel-rand text-tekst-3"}`}>
+                  s.klaar ? "border-schild bg-schild text-tekst" : nu ? "border-merk text-merk" : "border-paneel-rand text-tekst-3"}`}>
                   {s.klaar ? <><Check aria-hidden className="size-4" /><span className="sr-only">Klaar:</span></> : i + 1}
                 </span>
                 <span className="min-w-0 max-w-full">
-                  <span className={`block text-xs font-medium md:text-sm ${nu ? "text-white" : "text-tekst"}`}>{s.label}</span>
+                  <span className={`block text-xs font-medium md:text-sm text-tekst`}>{s.label}</span>
                   <span className="hidden truncate text-hulp text-tekst-3 md:block">{s.uitleg}</span>
                 </span>
               </Link>
@@ -100,7 +100,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             </ActieFormulier>
             <ActieFormulier actie={wisVoorstel} className="mt-2">
               <input type="hidden" name="id" value={bingo.id} />
-              <button type="submit" className="text-sm text-tekst-3 hover:text-white">Voorstel weggooien</button>
+              <button type="submit" className="text-sm text-tekst-3 hover:text-tekst">Voorstel weggooien</button>
             </ActieFormulier>
           </Kaart>
         )}
@@ -114,7 +114,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, nodig))} defaultValue={vakjesAlsTekst(vakjes)}
               aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
               className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />
-            <details className="rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
+            <details className="rounded-lg bg-paneel-hoog px-3 py-2 text-hulp text-tekst-2">
               <summary className="cursor-pointer text-tekst">Meer dan één item op een tegel? Zo schrijf je dat</summary>
               <ul className="mt-2 grid gap-1">
                 <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
@@ -144,7 +144,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             <div><label className="label" htmlFor="b-plaatje">{achtergrond ? "Ander plaatje" : "Plaatje"} (PNG, JPG of WebP, max. 3,5 MB)</label>
               <input id="b-plaatje" name="plaatje" type="file" accept="image/png,image/jpeg,image/webp" className="veld" /></div>
             <label className="flex items-start gap-3 text-sm text-tekst">
-              <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
+              <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-schild" />
               <span>Bovenaan staat een kopregel (bv. B I N G O)<span className="block text-hulp text-tekst-3">Dan telt de bovenste rij niet als tegels.</span></span>
             </label>
             <Knop variant="secundair">{achtergrond ? "Opslaan" : "Uploaden"}</Knop>
@@ -223,7 +223,7 @@ async function StapKanalen({ detail: { bingo, teams } }: { detail: Detail }) {
           <ul className="divide-y divide-paneel-rand/70">
             {teams.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm first:pt-0">
-                <span className="font-medium text-white">{t.naam}</span>
+                <span className="font-medium text-tekst">{t.naam}</span>
                 <span className="flex flex-wrap gap-1.5">
                   {TEAM_KANALEN.map(({ soort, label }) => (
                     <Badge key={soort} soort={t.kanalen?.[soort] ? "goed" : "neutraal"}>{label}{t.kanalen?.[soort] ? "" : ": nog niet"}</Badge>
@@ -281,9 +281,9 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
           <ul className="mb-5 divide-y divide-paneel-rand/70">
             {stappen.filter((s) => s.sleutel !== "starten").map((s) => (
               <li key={s.sleutel}>
-                <Link href={`/bingo/${bingo.id}?tab=opzet&stap=${s.sleutel}`} className="flex min-h-11 items-center gap-3 py-2 text-sm hover:text-white">
+                <Link href={`/bingo/${bingo.id}?tab=opzet&stap=${s.sleutel}`} className="flex min-h-11 items-center gap-3 py-2 text-sm hover:text-tekst">
                   {s.klaar ? <Check aria-hidden className="size-4 text-goed" /> : <CircleAlert aria-hidden className="size-4 text-let-op" />}
-                  <span className="font-medium text-white">{s.label}</span>
+                  <span className="font-medium text-tekst">{s.label}</span>
                   <span className="ml-auto text-tekst-2">{s.uitleg}</span>
                 </Link>
               </li>

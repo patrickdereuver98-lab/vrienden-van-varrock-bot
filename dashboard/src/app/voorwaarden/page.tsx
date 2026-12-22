@@ -5,7 +5,7 @@ import { Blok, Contact, JuridischKader } from "@/components/JuridischKader";
 
 export const metadata: Metadata = { title: "Gebruiksvoorwaarden" };
 
-const lijst = "list-disc space-y-1 pl-5 marker:text-goud";
+const lijst = "list-disc space-y-1 pl-5 marker:text-goud-diep";
 
 export default function VoorwaardenPagina() {
   return (
@@ -52,7 +52,7 @@ export default function VoorwaardenPagina() {
       <Blok titel="Je gegevens">
         <p>
           Welke gegevens de bot gebruikt en hoe je ze laat verwijderen, staat in het{" "}
-          <Link href="/privacy" className="text-goud-licht hover:underline">privacybeleid</Link>.
+          <Link href="/privacy" className="text-merk hover:underline">privacybeleid</Link>.
         </p>
       </Blok>
 

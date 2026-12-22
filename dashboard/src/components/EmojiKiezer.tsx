@@ -22,7 +22,7 @@ function Raster({ titel, emojis, kies }: { titel: string; emojis: { emoji: strin
       <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]">
         {emojis.map((e) => (
           <button key={e.emoji} type="button" title={e.naam} aria-label={e.naam} onClick={() => kies(e.emoji)}
-            className="flex h-11 items-center justify-center rounded-lg hover:bg-white/10">
+            className="flex h-11 items-center justify-center rounded-lg hover:bg-tekst/5">
             <Emoji tekst={e.emoji} groot />
           </button>
         ))}
@@ -84,7 +84,7 @@ export function EmojiKiezer({ serverEmojis, onKies, children, className = "knop-
         {open && (
           <div className="flex h-[min(32rem,75dvh)] flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 id={titelId} className="font-semibold text-white">Emoji kiezen</h2>
+              <h2 id={titelId} className="font-semibold text-tekst">Emoji kiezen</h2>
               <button type="button" className="knop-ghost knop-klein" onClick={() => dialoog.current?.close()}>Sluiten</button>
             </div>
             <input type="search" autoFocus className="veld" placeholder="Zoek, bv. feest, zwaard of :tada:" aria-label="Zoek een emoji"
@@ -94,7 +94,7 @@ export function EmojiKiezer({ serverEmojis, onKies, children, className = "knop-
               <div className="flex shrink-0 gap-1 overflow-x-auto pb-1">
                 {tabs.map((t) => (
                   <button key={t.sleutel} type="button" aria-pressed={groep === t.sleutel} onClick={() => setGroep(t.sleutel)}
-                    className={`min-h-9 shrink-0 rounded-full border px-3 text-sm ${groep === t.sleutel ? "border-goud bg-goud/15 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+                    className={`min-h-9 shrink-0 rounded-full border px-3 text-sm ${groep === t.sleutel ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
                     {t.label}
                   </button>
                 ))}

@@ -24,15 +24,15 @@ export function ZoekKnop({ compact = false }: { compact?: boolean }) {
   const open = () => window.dispatchEvent(new Event(OPEN_EVENT));
   return compact ? (
     <button type="button" onClick={open} aria-label="Zoeken (Ctrl+K)"
-      className="grid size-10 place-items-center rounded-lg text-tekst-2 hover:bg-white/5 hover:text-white">
+      className="grid size-10 place-items-center rounded-lg text-kop-tekst hover:bg-black/20 hover:text-white">
       <Search aria-hidden className="size-5" />
     </button>
   ) : (
     <button type="button" onClick={open}
-      className="flex min-h-10 w-full min-w-56 items-center gap-2 rounded-lg border border-paneel-rand bg-achtergrond px-3 text-sm text-tekst-3 hover:border-tekst-3 hover:text-tekst">
+      className="flex min-h-10 w-full min-w-56 items-center gap-2 rounded-lg bg-black/20 px-3 text-sm text-kop-tekst hover:bg-black/30 hover:text-white">
       <Search aria-hidden className="size-4" />
       <span className="flex-1 text-left">Zoeken…</span>
-      <kbd className="rounded border border-paneel-rand px-1.5 font-sans text-[0.6875rem]">Ctrl K</kbd>
+      <kbd className="rounded border border-white/20 px-1.5 font-sans text-[0.6875rem]">Ctrl K</kbd>
     </button>
   );
 }
@@ -112,7 +112,7 @@ export function Zoekpalet({ eigenaar = false }: { eigenaar?: boolean }) {
             placeholder="Zoek een lid, event, bingo, pagina of actie" aria-label="Zoeken" autoComplete="off"
             role="combobox" aria-expanded={treffers.length > 0} aria-controls={lijstId}
             aria-activedescendant={treffers[gekozen] ? `${lijstId}-${gekozen}` : undefined}
-            className="min-h-12 flex-1 bg-transparent text-base text-white outline-none placeholder:text-tekst-3" />
+            className="min-h-12 flex-1 bg-transparent text-base text-tekst outline-none placeholder:text-tekst-3" />
           {laden && <Loader2 aria-hidden className="size-4 animate-spin text-tekst-3" />}
         </div>
         <ul id={lijstId} role="listbox" className="max-h-[60vh] overflow-y-auto p-1">
@@ -124,8 +124,8 @@ export function Zoekpalet({ eigenaar = false }: { eigenaar?: boolean }) {
                 {nieuweKop && <div className="px-3 pb-1 pt-2 text-xs font-medium text-tekst-3">{KOP[t.soort]}</div>}
                 <div id={`${lijstId}-${i}`} role="option" aria-selected={i === gekozen}
                   onMouseMove={() => setActief(i)} onClick={() => ga(t)}
-                  className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm ${i === gekozen ? "bg-white/[0.08] text-white" : "text-tekst-2"}`}>
-                  <Icoon aria-hidden className="size-4 shrink-0 text-goud" />
+                  className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm ${i === gekozen ? "bg-tekst/5 text-tekst" : "text-tekst-2"}`}>
+                  <Icoon aria-hidden className="size-4 shrink-0 text-goud-diep" />
                   <span className="min-w-0 flex-1 truncate">{t.titel}</span>
                   {t.uitleg && <span className="shrink-0 truncate text-hulp text-tekst-3">{t.uitleg}</span>}
                 </div>
