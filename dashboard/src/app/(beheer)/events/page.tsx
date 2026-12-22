@@ -173,7 +173,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             : undefined}>
           <ul className="divide-y divide-paneel-rand">
             {g.lijst.map((r, i) => (
-              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} wanneer={r.wanneer} stand={r.stand}
+              <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.href} wanneer={r.wanneer} stand={r.stand}
                 knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0} />
             ))}
           </ul>

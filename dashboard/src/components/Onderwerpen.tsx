@@ -1,0 +1,61 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { GetalVeld } from "@/components/GetalVeld";
+import type { GetalInstelling } from "@/lib/domein/instellingen";
+
+/** Instellingenpagina: onderwerpen links (op een telefoon bovenin), het gekozen onderwerp rechts. */
+export function Onderwerpen({ items, actief, basis, children }: {
+  items: { sleutel: string; label: string }[]; actief: string; basis: string; children: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-10">
+      <nav aria-label="Onderwerpen" className="min-w-0">
+        <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col">
+          {items.map((i) => (
+            <li key={i.sleutel} className="shrink-0">
+              <Link href={`${basis}?tab=${i.sleutel}`} scroll={false} aria-current={i.sleutel === actief ? "page" : undefined}
+                className={`flex min-h-11 items-center rounded-xl px-4 text-[0.9375rem] font-medium transition ${
+                  i.sleutel === actief ? "bg-paneel text-tekst shadow-vlak" : "text-tekst-2 hover:text-tekst"}`}>
+                {i.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="min-w-0 space-y-8">{children}</div>
+    </div>
+  );
+}
+
+/** Kopje met een wit vlak vol instellingenrijen. */
+export function Groep({ titel, uitleg, children }: { titel: string; uitleg?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mb-8 last-of-type:mb-0">
+      <h2 className="breed mb-2 text-lg text-tekst">{titel}</h2>
+      {uitleg && <p className="mb-3 text-hulp text-tekst-3">{uitleg}</p>}
+      <div className="divide-y divide-paneel-rand/60 rounded-2xl bg-paneel px-5 shadow-vlak">{children}</div>
+    </section>
+  );
+}
+
+/** Eén instelling: naam en uitleg links, het veld rechts. */
+export function Rij({ label, voor, uitleg, children }: { label: string; voor: string; uitleg?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+      <div className="min-w-0 sm:flex-1">
+        <label htmlFor={voor} className="text-sm font-medium text-tekst">{label}</label>
+        {uitleg && <p id={`${voor}-uitleg`} className="text-hulp text-tekst-3">{uitleg}</p>}
+      </div>
+      <div className="w-full sm:w-72">{children}</div>
+    </div>
+  );
+}
+
+export function GetalRij({ instelling: g, waarde }: { instelling: GetalInstelling; waarde: unknown }) {
+  return (
+    <Rij label={g.label} voor={g.sleutel} uitleg={g.uitleg}>
+      <GetalVeld naam={g.sleutel} waarde={waarde} min={g.min} max={g.max} standaard={g.standaard} beschrevenDoor={`${g.sleutel}-uitleg`} />
+    </Rij>
+  );
+}

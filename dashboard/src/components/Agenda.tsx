@@ -60,8 +60,8 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
 }
 
 /** Eén regel in de eventlijst: icoon, naam, wanneer, hoe het staat en de knop. */
-export function EventRegel({ soort, titel, href, wanneer, stand, knop, primair }: {
-  soort: string; titel: string; href: string; wanneer: string; stand?: string; knop: string; primair?: boolean;
+export function EventRegel({ soort, titel, href, knopHref, wanneer, stand, knop, primair }: {
+  soort: string; titel: string; href: string; knopHref: string; wanneer: string; stand?: string; knop: string; primair?: boolean;
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:flex-nowrap">
@@ -72,7 +72,7 @@ export function EventRegel({ soort, titel, href, wanneer, stand, knop, primair }
       </div>
       <div className="w-full text-sm sm:w-auto sm:flex-[2]">{wanneer}</div>
       <div className="min-w-0 flex-1 text-sm text-tekst-2 sm:flex-[3]">{stand}</div>
-      <Link href={href} className={primair ? "knop-primair" : "knop-secundair"}>
+      <Link href={knopHref} className={primair ? "knop-primair" : "knop-secundair"}>
         {knop}<span className="sr-only">: {titel}</span>
       </Link>
     </li>

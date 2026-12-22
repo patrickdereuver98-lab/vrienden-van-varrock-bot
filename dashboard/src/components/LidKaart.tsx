@@ -36,6 +36,28 @@ function Blok({ titel, children }: { titel: string; children: ReactNode }) {
   );
 }
 
+/** Hoe ver het lid is op weg naar de volgende rank. */
+function Voortgang({ dagen, volgende, tiers, rank, vandaag }: {
+  dagen: number; volgende: { rank: string; datum: string }; tiers: RankTier[]; rank: string | null; vandaag: string;
+}) {
+  const nodig = tiers.find((t) => t.name === volgende.rank)?.min_days;
+  if (nodig == null) return null;
+  const vanaf = Math.min(tiers.find((t) => t.name === rank)?.min_days ?? 0, nodig);
+  const deel = nodig > vanaf ? Math.max(0, Math.min(1, (dagen - vanaf) / (nodig - vanaf))) : 1;
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+        <span className="font-semibold">Volgende rank: {volgende.rank}</span>
+        {volgende.datum <= vandaag && <Badge soort="goud">nu geven</Badge>}
+      </div>
+      <div aria-hidden className="grid grid-cols-8 gap-1">
+        {Array.from({ length: 8 }, (_, i) => <span key={i} className={`h-2 rounded-full ${i < Math.floor(deel * 8) ? "bg-goud" : "bg-paneel-rand"}`} />)}
+      </div>
+      <p className="mt-1.5 text-hulp text-tekst-3">{dagen} dagen, {nodig} nodig</p>
+    </div>
+  );
+}
+
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
 export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }: {
   kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
@@ -68,6 +90,8 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
         <p className="-mt-3 text-hulp text-tekst-3">Accounts: {kaart.accounts.map((a) => a.rsn).join(", ")}</p>
       )}
 
+      {volgende && !lid.manual_override && <Voortgang dagen={dagen ?? 0} volgende={volgende} tiers={tiers} rank={lid.current_rank} vandaag={vandaag} />}
+
       {teHoog && (
         <p className="rounded-lg border border-let-op/30 bg-let-op/[0.07] px-3 py-2 text-sm text-tekst">
           <strong className="text-let-op">Rank te hoog.</strong> {lid.current_rank} klopt pas vanaf{" "}
@@ -79,7 +103,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
       <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
 
       <Blok titel="Rank, join-datum en niveau">
-        <ActieFormulier actie={werkLidBij} className="grid gap-3 sm:grid-cols-2 sm:items-end">
+        <ActieFormulier actie={werkLidBij} bewaak className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <input type="hidden" name="id" value={lid.id} />
           <input type="hidden" name="rsn" value={rsn} />
           <div>

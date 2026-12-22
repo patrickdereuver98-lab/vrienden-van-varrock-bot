@@ -93,6 +93,10 @@ describe("ranks", () => {
     // Templar is een eindrank, maar heeft wel een dagengrens.
     expect(teHogeRank({ ...lid, current_rank: "Templar" }, tiers, "2026-12-22")?.hoort).toBe("Protector");
   });
+  it("stelt bij verlagen nooit een hogere rank voor, ook als de dagen in de ladder niet oplopen", () => {
+    const scheef = tiers.map((t) => (t.name === "Protector" ? { ...t, sort_order: 999 } : t));
+    expect(teHogeRank({ ...lid, current_rank: "Bulwark" }, scheef, "2026-12-22")?.hoort).not.toBe("Protector");
+  });
   it("noemt een rank niet te hoog bij speciaal, vastgezet, onbekend of vertrokken", () => {
     const nurse: RankTier = { name: "Nurse", sort_order: 110, min_days: null, is_auto: false, is_endpoint: true, discord_role_id: null };
     const bulwark = { ...lid, current_rank: "Bulwark" };

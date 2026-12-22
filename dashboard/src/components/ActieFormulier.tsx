@@ -66,27 +66,79 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
   );
 }
 
+type Veld = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const velden = (form: HTMLFormElement) => [...form.elements].filter((el): el is Veld =>
+  (el instanceof HTMLInputElement && el.type !== "hidden") || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement);
+
+/** De optie die bij "ongedaan maken" terugkomt: de standaard, anders de eerste. */
+const standaardOptie = (el: HTMLSelectElement) => [...el.options].find((o) => o.defaultSelected) ?? el.options[0];
+
+/** Hoeveel velden afwijken van wat er opgeslagen is. */
+function telWijzigingen(form: HTMLFormElement): number {
+  return velden(form).filter((el) => {
+    if (el instanceof HTMLSelectElement) return el.value !== standaardOptie(el)?.value;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") return el.checked !== el.defaultChecked;
+    return el.value !== el.defaultValue;
+  }).length;
+}
+
+/** Onthoud wat er nu in de velden staat; de functies maken dat later de uitgangswaarde. */
+function nieuweUitgangswaarden(form: HTMLFormElement): (() => void)[] {
+  return velden(form).map((el) => {
+    if (el instanceof HTMLSelectElement) {
+      const gekozen = el.value;
+      return () => [...el.options].forEach((o) => { o.defaultSelected = o.value === gekozen; });
+    }
+    if (el instanceof HTMLInputElement && el.type === "checkbox") {
+      const aan = el.checked;
+      return () => { el.defaultChecked = aan; };
+    }
+    const waarde = el.value;
+    return () => { el.defaultValue = waarde; };
+  });
+}
+
 /** Formulier dat een server action aanroept en het resultaat eronder toont. */
-export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false }: {
+export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false, balk = false }: {
   actie: Actie; children: ReactNode; className?: string;
   /** Alleen fouten tonen (bv. bij kleine knoppen in een raster). */
   stil?: boolean;
   /** Waarschuw bij weggaan met wijzigingen die nog niet zijn opgeslagen. */
   bewaak?: boolean;
+  /** Eén bewaarbalk onderaan zodra er iets gewijzigd is; het formulier heeft dan zelf geen knop. */
+  balk?: boolean;
 }) {
   const [resultaat, verstuur, bezig] = useActionState(actie, null);
   const formulier = useRef<HTMLFormElement>(null);
   const meldingId = useId();
-  const [gewijzigd, setGewijzigd] = useState(false);
+  // Aantal gewijzigde velden (zonder balk tellen we niet: dan is het 0 of 1).
+  const [aantal, setAantal] = useState(0);
+  const gewijzigd = aantal > 0;
+  const bewaakt = bewaak || balk;
+  // Wat er bij het versturen in de velden stond; na een geslaagde opslag is dat de nieuwe uitgangswaarde.
+  const verstuurd = useRef<(() => void)[]>([]);
+  // Na "ongedaan maken" hoort de melding van de mislukte poging er niet meer bij.
+  const [vergeten, setVergeten] = useState<ActieResultaat>(null);
+  const melding = resultaat === vergeten ? null : resultaat;
+
+  useEffect(() => {
+    const form = formulier.current;
+    if (!balk || !form || !resultaat) return;
+    if (resultaat.ok) verstuurd.current.forEach((zet) => zet());
+    verstuurd.current = [];
+    setAantal(telWijzigingen(form));
+  }, [balk, resultaat]);
 
   // Weggaan met niet-opgeslagen wijzigingen: de browser vraagt het bij sluiten/verversen,
   // en bij een klik op een link binnen het dashboard vragen we het zelf.
   useEffect(() => {
-    if (!bewaak || !gewijzigd) return;
+    if (!bewaakt || !gewijzigd) return;
     const bijSluiten = (e: BeforeUnloadEvent) => e.preventDefault();
     const bijKlik = (e: MouseEvent) => {
       const link = (e.target as HTMLElement).closest("a[href]");
-      if (!link || formulier.current?.contains(link)) return;
+      // Ook een link binnen het formulier (in de uitleg) gaat weg van de pagina.
+      if (!link || link.getAttribute("target") === "_blank") return;
       if (!window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch weggaan?")) {
         e.preventDefault();
         e.stopPropagation();
@@ -98,7 +150,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       window.removeEventListener("beforeunload", bijSluiten);
       document.removeEventListener("click", bijKlik, true);
     };
-  }, [bewaak, gewijzigd]);
+  }, [bewaakt, gewijzigd]);
 
   // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
   useEffect(() => {
@@ -130,7 +182,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const fd = new FormData(e.currentTarget, submitter);
     // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
-    setGewijzigd(false);
+    setAantal(0);
+    if (balk) verstuurd.current = nieuweUitgangswaarden(e.currentTarget);
     e.currentTarget.querySelectorAll("dialog[open]").forEach((d) => (d as HTMLDialogElement).close());
     startTransition(() => verstuur(fd));
   }
@@ -139,22 +192,48 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   function opInvoer(e: FormEvent<HTMLFormElement>) {
     const el = e.target as HTMLElement;
     if (el.hasAttribute("data-veldfout")) el.removeAttribute("aria-invalid");
-    if (bewaak) setGewijzigd(true);
+    if (balk) setAantal(telWijzigingen(e.currentTarget));
+    else if (bewaak) setAantal(1);
   }
 
   return (
-    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}>
+    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
+      data-gewijzigd={bewaakt && gewijzigd ? "" : undefined}>
       {children}
-      {bewaak && gewijzigd && !bezig && (
+      {bewaak && !balk && gewijzigd && !bezig && (
         <p className="mt-3 flex items-center gap-2 text-hulp text-let-op">
           <span aria-hidden className="size-1.5 rounded-full bg-let-op" />Nog niet opgeslagen
         </p>
       )}
-      {resultaat && !(stil && resultaat.ok) && !(bewaak && gewijzigd) && (
-        <p id={meldingId} role={resultaat.ok ? "status" : "alert"}
-          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-goed" : "text-fout"}`}>
-          {resultaat.bericht}
+      {melding && !(stil && melding.ok) && !(bewaakt && gewijzigd) && !(balk && bezig) && (
+        <p id={meldingId} role={melding.ok ? "status" : "alert"}
+          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${melding.ok ? "text-goed" : "text-fout"}`}>
+          {melding.bericht}
         </p>
+      )}
+      {balk && (gewijzigd || bezig) && (
+        <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-tekst py-3 pl-5 pr-3 text-white shadow-xl">
+          <div className="mr-auto text-sm">
+            <p className="font-semibold" role="status">
+              {bezig ? "Bewaren…" : `${aantal} ${aantal === 1 ? "wijziging" : "wijzigingen"} nog niet bewaard`}
+            </p>
+            {/* Mislukt het bewaren, dan staat de reden hier: onder het formulier zie je hem niet. */}
+            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="text-goud">{melding.bericht}</p>}
+          </div>
+          <button type="button" disabled={bezig} className="min-h-11 rounded-lg px-3 text-sm font-semibold hover:bg-white/10 sm:min-h-10"
+            onClick={() => {
+              formulier.current?.reset();
+              formulier.current?.querySelectorAll("[data-veldfout]").forEach((el) => el.removeAttribute("aria-invalid"));
+              setAantal(0);
+              setVergeten(resultaat);
+            }}>
+            Ongedaan maken
+          </button>
+          <button type="submit" disabled={bezig} className="knop knop-goud">
+            {bezig && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+            Bewaren
+          </button>
+        </div>
       )}
     </form>
   );

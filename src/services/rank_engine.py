@@ -248,7 +248,7 @@ def rankup_dag_tekst(regels: list[str], max_tekens: int = RANKUP_DAG_MAX_TEKENS)
     for i, r in enumerate(regels):
         rest = len(regels) - i
         if lengte + len(r) + 1 > max_tekens - 40:
-            uit.append(f"…en nog {rest} (zie het dashboard bij Rank-ups)")
+            uit.append(f"…en nog {rest} (zie het dashboard bij Ranks)")
             break
         uit.append(r)
         lengte += len(r) + 1

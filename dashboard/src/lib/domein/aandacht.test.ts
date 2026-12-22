@@ -48,9 +48,9 @@ describe("aandachtspunten", () => {
 });
 
 describe("bingo", () => {
-  it("meldt screenshots die op beoordeling wachten", () => {
+  it("meldt screenshots die op nakijken wachten", () => {
     const p = aandachtspunten({ ...rustig, bingoTeBeoordelen: 2 });
-    expect(p[0].titel).toBe("2 bingo-screenshots wachten op beoordeling");
+    expect(p[0].titel).toBe("2 bingo-screenshots wachten op nakijken");
     expect(aandachtspunten({ ...rustig, bingoTeBeoordelen: 0 })).toEqual([]);
   });
 });
@@ -86,16 +86,16 @@ describe("groepen en directe links", () => {
     expect(Object.fromEntries(p.map((x) => [x.id, x.groep]))).toEqual({ rankups: "taak", prijzen: "taak", kanalen: "bot" });
   });
 
-  it("drop-screenshots met 🔎 linken naar het event zelf", () => {
+  it("drop-screenshots met 🔎 linken naar het nakijkscherm van het event", () => {
     const p = aandachtspunten({ ...basis, dropTeBeoordelen: [{ id: "e1", titel: "Barrows-event", aantal: 3 }, { id: "e2", titel: "Leeg", aantal: 0 }] });
     expect(p).toHaveLength(1);
     expect(p[0]).toMatchObject({ groep: "taak", titel: "3 drop-screenshots wachten op nakijken" });
-    expect(p[0].actie).toEqual({ soort: "link", href: "/events/e1", label: "Nakijken" });
+    expect(p[0].actie).toEqual({ soort: "link", href: "/nakijken?van=e1", label: "Nakijken" });
   });
 
-  it("bingo-screenshots linken naar het tabblad Beoordelen van de bingo", () => {
+  it("bingo-screenshots linken naar het nakijkscherm van de bingo", () => {
     const p = aandachtspunten({ ...basis, bingoTeBeoordelen: 1, bingoId: "b1" });
-    expect(p[0].actie).toEqual({ soort: "link", href: "/bingo/b1?tab=beoordelen", label: "Beoordelen" });
+    expect(p[0].actie).toEqual({ soort: "link", href: "/nakijken?van=b1", label: "Nakijken" });
   });
 
   it("een voorbij drop-event noemt geen Wise Old Man", () => {

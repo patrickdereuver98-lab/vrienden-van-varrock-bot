@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropEvent } from "@/lib/domein/drop";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -77,6 +78,7 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
       db().from("events").select("regels,status").eq("id", eventId).maybeSingle(),
     ]);
     if (!inz || !event) return fout("Inzending niet gevonden.");
+    if (fd.get("alleen_open") && inz.status !== "twijfel") return fout("Deze is al beoordeeld, bv. door iemand anders.");
     if (event.status === "afgelopen") return fout("De uitslag is al gepost; dit telt niet meer mee.");
     if (inz.status === "nieuw") return fout("De bot is deze screenshot nog aan het lezen. Probeer het zo opnieuw.");
     const goed = tekst(fd, "besluit") === "goed";
@@ -96,6 +98,7 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
         status: "afgekeurd", reden, beoordeeld_door: door, beoordeeld_op: nu, gemeld: false,
       }).eq("id", id));
     }
+    revalidatePath("/nakijken");
     await log(`Drop-screenshot ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.rsn ?? inz.naam ?? "onbekend"})`, door,
       "info", { actie: "drop.nakijken" });
     const les = await bewaarLes("drop_event", tekst(fd, "les"), goed, door, "DROP");

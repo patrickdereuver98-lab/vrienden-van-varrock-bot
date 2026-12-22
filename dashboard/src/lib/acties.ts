@@ -5,7 +5,7 @@ import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
-  AI_FEATURE, FEATURES, KANALEN, controleerBijnaam, controleerPrefix, geheelGetal, parseDiscordId,
+  AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
@@ -78,36 +78,58 @@ async function zetInstellingen(waarden: Record<string, unknown>) {
 }
 
 /**
- * Schakelaars staan verspreid over Instellingen en Events. Elk formulier noemt in `functie`
- * welke schakelaars erin staan; alleen die worden opgeslagen (een uitgevinkt vakje stuurt niets mee).
- * De AI-schakelaar hoort bij de AI-instellingen en gaat via slaAiLimietenOp.
+ * De instellingenpagina's (Bot en Events) bewaren per onderwerp. Het formulier noemt in `onderdeel`
+ * welk onderwerp het is; alleen de sleutels van dat onderwerp worden gelezen en geschreven, dus een
+ * veld dat niet in beeld stond wordt nooit leeggemaakt. De AI-instellingen gaan via slaAiLimietenOp.
  */
-export async function slaFunctiesOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const pad = tekst(fd, "pad") === "/events/instellingen" ? "/events/instellingen" : "/instellingen";
-  return beveiligd(pad, async (door) => {
-    const gekozen = fd.getAll("functie").map(String);
-    const geldig = gekozen.filter((k) => k === "test_mode" || (k in FEATURES && k !== AI_FEATURE));
-    if (!geldig.length || geldig.length !== gekozen.length) return fout("Onbekende functie.");
-    const waarden: Record<string, boolean> = {};
-    for (const k of geldig) waarden[k === "test_mode" ? k : `feature_${k}`] = fd.get(k === "test_mode" ? k : `feature_${k}`) === "on";
-    await zetInstellingen(waarden);
-    const tekstje = Object.entries(waarden).map(([k, v]) => `${k.replace(/^feature_/, "")} ${v ? "aan" : "uit"}`).join(", ");
-    await log(`Functies opgeslagen: ${tekstje}`, door);
-    return ok("Functies opgeslagen. De bot past ze direct toe.");
-  });
-}
-
-export async function slaKanalenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
+export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const onderdeel = tekst(fd, "onderdeel");
+  return beveiligd("*", async (door) => {
+    if (!isOnderdeel(onderdeel)) return fout("Onbekend onderdeel.");
+    const { naam, schakelaars = [], kanalen = [], getallen = [] } = ONDERDELEN[onderdeel];
     const waarden: Record<string, unknown> = {};
-    for (const k of Object.keys(KANALEN)) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
-    waarden.reminder_minutes = opVeld("reminder_minutes", () => geheelGetal(fd.get("reminder_minutes"), 5, 1440, "Herinnering"));
-    waarden.sync_interval_minutes = opVeld("sync_interval_minutes", () => geheelGetal(fd.get("sync_interval_minutes"), 15, 1440, "WOM-sync"));
-    waarden.rank_check_interval_minutes = opVeld("rank_check_interval_minutes", () => geheelGetal(fd.get("rank_check_interval_minutes"), 30, 10080, "Rank-check"));
-    waarden.wom_group_id = opVeld("wom_group_id", () => geheelGetal(fd.get("wom_group_id"), 1, 10_000_000, "WOM-groep"));
+
+    // Een uitgevinkt vakje stuurt niets mee: elke schakelaar van dit onderwerp krijgt dus een waarde.
+    for (const k of schakelaars) {
+      const sleutel = k === "test_mode" ? k : `feature_${k}`;
+      waarden[sleutel] = fd.get(sleutel) === "on";
+    }
+    for (const k of kanalen) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
+    for (const g of getallen) waarden[g.sleutel] = opVeld(g.sleutel, () => geheelGetal(fd.get(g.sleutel), g.min, g.max, g.naam));
+
+    if (onderdeel === "algemeen") {
+      const prefix = tekst(fd, "bot_prefix");
+      const bijnaam = tekst(fd, "bot_bijnaam");
+      const prefixFout = controleerPrefix(prefix);
+      if (prefixFout) return fout(prefixFout, "bot_prefix");
+      const bijnaamFout = controleerBijnaam(bijnaam);
+      if (bijnaamFout) return fout(bijnaamFout, "bot_bijnaam");
+      Object.assign(waarden, { bot_prefix: prefix, bot_bijnaam: bijnaam || null });
+    }
+    if (onderdeel === "events") waarden.event_prijzen = parsePrijzen(tekst(fd, "event_prijzen"));
+
+    let extra: Parameters<typeof log>[3];
+    let regel = `Instellingen opgeslagen: ${naam}`;
+    if (onderdeel === "server") {
+      const rol = tekst(fd, "rol");
+      if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
+      const rolNaam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
+      if (rol && (!rolNaam || rolNaam === "@everyone")) return fout("Kies een rol uit de lijst.", "rol");
+      waarden.event_staff_vanaf_rol = rol || null;
+      regel = `Staff-rol: ${rol ? `${rolNaam ?? rol} en hoger` : "standaard (Captain en hoger)"}`;
+      extra = { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } };
+    }
+    const aanUit = schakelaars.map((k) => `${k} ${waarden[k === "test_mode" ? k : `feature_${k}`] ? "aan" : "uit"}`).join(", ");
+    const ingevuld = [
+      ...getallen.map((g) => `${g.naam.toLowerCase()} ${waarden[g.sleutel]}`),
+      ...(onderdeel === "algemeen" ? [`prefix '${waarden.bot_prefix}'`, `bijnaam '${waarden.bot_bijnaam ?? "—"}'`] : []),
+    ];
+    const erbij = [aanUit, ...ingevuld].filter(Boolean).join(", ");
+    if (erbij) regel += ` (${erbij})`;
+
     await zetInstellingen(waarden);
-    await log("Kanalen en tijden opgeslagen", door);
-    return ok("Kanalen en tijden opgeslagen.");
+    await log(regel, door, "info", extra);
+    return ok("Bewaard. De bot neemt het binnen een halve minuut over.");
   });
 }
 
@@ -127,20 +149,6 @@ export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<
   }, vereisEigenaar);
 }
 
-export async function slaBotIdentiteitOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
-    const prefix = tekst(fd, "bot_prefix");
-    const bijnaam = tekst(fd, "bot_bijnaam");
-    const prefixFout = controleerPrefix(prefix);
-    if (prefixFout) return fout(prefixFout, "bot_prefix");
-    const bijnaamFout = controleerBijnaam(bijnaam);
-    if (bijnaamFout) return fout(bijnaamFout, "bot_bijnaam");
-    await zetInstellingen({ bot_prefix: prefix, bot_bijnaam: bijnaam || null });
-    await log(`Prefix '${prefix}' en bijnaam '${bijnaam || "—"}' opgeslagen`, door);
-    return ok("Opgeslagen. De bot neemt het binnen een halve minuut over.");
-  });
-}
-
 /** In welke Discord-server de bot werkt (alleen admins). De bot neemt het binnen een halve minuut over. */
 export async function slaServerOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/instellingen", async (door) => {
@@ -151,20 +159,6 @@ export async function slaServerOp(_: ActieResultaat, fd: FormData): Promise<Acti
       { actie: "instellingen.server", details: { actieve_server: { naar: server.id } } });
     return ok(`Opgeslagen. De bot werkt binnen een halve minuut in ${server.naam}. Kies daarna de kanalen opnieuw.`);
   }, async () => (await vereisAdmin()).naam);
-}
-
-/** Vanaf welke Discord-rol iemand staff is: staff-commando's in Discord en ✅/❌ onder drop-screenshots. */
-export async function slaStaffRolOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/instellingen", async (door) => {
-    const rol = tekst(fd, "rol");
-    if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
-    const naam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
-    if (rol && (!naam || naam === "@everyone")) return fout("Kies een rol uit de lijst.", "rol");
-    await zetInstellingen({ event_staff_vanaf_rol: rol || null });
-    await log(`Staff-rol: ${rol ? `${naam ?? rol} en hoger` : "standaard (Captain en hoger)"}`, door, "info",
-      { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } });
-    return ok("Opgeslagen. De bot gebruikt dit meteen.");
-  });
 }
 
 /** De hele rank-ladder in één keer; alleen ranks die echt veranderen worden geschreven. */

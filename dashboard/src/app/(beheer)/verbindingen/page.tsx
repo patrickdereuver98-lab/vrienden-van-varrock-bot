@@ -1,3 +1,4 @@
+import { Check as Check_, CircleHelp, TriangleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -8,6 +9,7 @@ import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
+import { totaal } from "@/lib/domein/koppelingen";
 import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Status" };
@@ -35,21 +37,52 @@ function runDetails(details: Record<string, unknown> | null): string {
       ? "Wise Old Man had het te druk (limiet bereikt)"
       : details.fout.replace(/WOM \/[^ ]+ /, "Wise Old Man ");
   }
-  return Object.entries(details).filter(([, v]) => v !== 0)
+  // Lijsten met namen (wie erbij kwam of wegging) staan op het Overzicht; hier alleen de aantallen.
+  return Object.entries(details).filter(([, v]) => v !== 0 && typeof v !== "object")
     .map(([k, v]) => `${v} ${DETAIL_LABELS[k] ?? k}`).join(" · ");
 }
 
-const STAAT: Record<CheckStaat, BadgeSoort> = { ok: "goed", probleem: "fout", optioneel: "waarschuwing", onbekend: "neutraal" };
+const TEKEN: Record<CheckStaat, { icoon: typeof Check_; kleur: string; woord: string }> = {
+  ok: { icoon: Check_, kleur: "text-goed", woord: "werkt" },
+  probleem: { icoon: X, kleur: "text-fout", woord: "probleem" },
+  optioneel: { icoon: TriangleAlert, kleur: "text-let-op", woord: "let op" },
+  onbekend: { icoon: CircleHelp, kleur: "text-tekst-3", woord: "onbekend" },
+};
 
 function CheckRegel({ check }: { check: Check }) {
+  const { icoon: Icoon, kleur, woord } = TEKEN[check.staat];
   return (
-    <li className="flex items-start justify-between gap-4 py-3">
-      <div>
-        <div className="font-medium text-tekst">{check.naam}</div>
-        <div className="text-sm text-tekst-2">{check.detail}</div>
+    <li className="flex items-start gap-3 py-3">
+      <Icoon aria-hidden className={`mt-0.5 size-5 shrink-0 ${kleur}`} />
+      <div className="min-w-0">
+        <div className="font-semibold text-tekst">{check.naam}<span className="sr-only">: {woord}</span></div>
+        <div className="break-words text-hulp text-tekst-3">{check.detail}</div>
       </div>
-      <Badge soort={STAAT[check.staat]}>{check.staat}</Badge>
     </li>
+  );
+}
+
+/** Het antwoord op "werkt alles?", boven alles. */
+function Uitslag({ checks, online }: { checks: Check[]; online: boolean }) {
+  const stuk = checks.filter((c) => c.staat === "probleem");
+  const uitslag = totaal(checks);
+  const Icoon = { ok: Check_, "let-op": TriangleAlert, probleem: X }[uitslag];
+  const kleur = { ok: "bg-goed/10 text-goed", "let-op": "bg-let-op/10 text-let-op", probleem: "bg-fout/10 text-fout" }[uitslag];
+  return (
+    <section aria-label="Samenvatting" className="mb-8 flex items-center gap-5 rounded-2xl bg-paneel p-5 shadow-vlak sm:p-6">
+      <span className={`flex size-14 shrink-0 items-center justify-center rounded-xl ${kleur}`}>
+        <Icoon aria-hidden className="size-7" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="breed text-2xl text-tekst">
+          {uitslag === "ok" ? "Alles werkt" : uitslag === "let-op" ? "Niet alles is in orde" : stuk.length === 1 ? `${stuk[0].naam} werkt niet` : `${stuk.length} verbindingen werken niet`}
+        </h2>
+        <p className="mt-1 text-sm text-tekst-3">
+          {uitslag === "ok" ? "" : "Hieronder staat per verbinding wat er aan de hand is. "}
+          {online ? "Bij een storing meldt de bot dat één keer in #bot-logs." : "De bot is niet online, dus hij meldt nu geen storingen."}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -67,7 +100,7 @@ function BotToevoegen({ status }: { status: data.BotStatus | null }) {
               <p>De bot zit nu in: {servers.map((s) => s.naam).join(", ")}.</p>
               {status?.guild_naam && <p className="mt-1">Hij werkt in <span className="text-tekst">{status.guild_naam}</span>.</p>}
               {servers.length > 1 && (
-                <p className="mt-1 text-let-op">Kies onder Instellingen &gt; Algemeen in welke server de bot werkt.</p>
+                <p className="mt-1 text-let-op">Kies onder Instellingen &gt; Staff en server in welke server de bot werkt.</p>
               )}
             </>
           ) : (
@@ -94,23 +127,30 @@ export default async function VerbindingenPagina() {
   return (
     <>
       <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? De bot controleert ze elke 10 minuten en meldt een storing één keer in #bot-logs. Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
-      <div className="grid gap-6 xl:grid-cols-2">
+      <Uitslag checks={checks} online={online} />
+      <div className="grid items-start gap-6 xl:grid-cols-2">
         <Kaart titel="Verbindingen">
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>
         </Kaart>
 
-        <Kaart titel="Taken starten" uitleg="Wat er nu aandacht nodig heeft, staat onder Te doen op het Overzicht.">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <Kaart titel="Nu laten doen">
+          <ul className="divide-y divide-paneel-rand/60">
             {TAKEN.map((t) => (
-              <ActieFormulier key={t.soort} actie={startOpdracht} className="flex flex-col rounded-lg border border-paneel-rand p-4">
-                <input type="hidden" name="soort" value={t.soort} />
-                <div className="font-medium text-tekst">{t.titel}</div>
-                <p className="mb-3 mt-1 flex-1 text-sm text-tekst-2">{t.uitleg}</p>
-                <div><Knop variant="secundair" uit={!online}>Starten</Knop></div>
-              </ActieFormulier>
+              <li key={t.soort} className="py-3">
+                <ActieFormulier actie={startOpdracht}>
+                  <input type="hidden" name="soort" value={t.soort} />
+                  <div className="flex items-center gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-tekst">{t.titel}</div>
+                      <p className="text-hulp text-tekst-3">{t.uitleg}</p>
+                    </div>
+                    <Knop variant="secundair" uit={!online}>Start</Knop>
+                  </div>
+                </ActieFormulier>
+              </li>
             ))}
-          </div>
-          {!online && <p className="mt-3 text-sm text-let-op">De bot is offline; taken starten kan zodra hij weer draait.</p>}
+          </ul>
+          {!online && <p className="mt-3 text-sm text-let-op">De bot is offline; dit kan zodra hij weer draait.</p>}
         </Kaart>
 
         <BotToevoegen status={status} />

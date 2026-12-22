@@ -275,7 +275,7 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
           {!feature && <Melding soort="waarschuwing">PvM-bingo staat uit bij Events &gt; Instellingen; de bot verwerkt dan geen screenshots.</Melding>}
           {!kanaal && (
             <Melding soort="waarschuwing">
-              Er is nog geen #bingo-kanaal voor het scorebord (<Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
+              Er is nog geen #bingo-kanaal voor het scorebord (<Link href="/events/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
             </Melding>
           )}
           <ul className="mb-5 divide-y divide-paneel-rand/70">
@@ -301,7 +301,7 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
           <ActieFormulier actie={slaHerkenningOp} className="space-y-4">
             <input type="hidden" name="id" value={bingo.id} />
             <Schakelaar naam="automatisch" label="AI mag zelf afvinken" aan={bingo.automatisch}
-              uitleg="Uit: staff keurt elke herkende drop goed bij Beoordelen." />
+              uitleg="Uit: staff keurt elke herkende drop goed bij Nakijken." />
             <div><label className="label" htmlFor="b-drempel">Minimale zekerheid om zelf af te vinken (%)</label>
               <input id="b-drempel" name="drempel" type="number" min={50} max={100} defaultValue={Math.round(bingo.drempel * 100)} className="veld max-w-32" /></div>
             <Knop variant="secundair">Opslaan</Knop>

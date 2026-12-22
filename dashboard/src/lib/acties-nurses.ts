@@ -8,7 +8,7 @@ import { db } from "@/lib/supabase/admin";
 
 /** Hangt een nurse aan het main-account van dezelfde speler. Aan rank of Discord verandert niets. */
 export async function koppelNurse(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/leden", async (door) => {
+  return beveiligd("*", async (door) => {
     const id = tekst(fd, "id");
     const norm = normaliseerRsn(tekst(fd, "main"));
     if (!norm) return fout("Vul de RSN van de main in.", "main");
@@ -32,7 +32,7 @@ export async function koppelNurse(_: ActieResultaat, fd: FormData): Promise<Acti
 }
 
 export async function ontkoppelNurse(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  return beveiligd("/leden", async (door) => {
+  return beveiligd("*", async (door) => {
     const id = tekst(fd, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
     const rijen = await schrijf<unknown[]>(db().from("members").update({ main_member_id: null })

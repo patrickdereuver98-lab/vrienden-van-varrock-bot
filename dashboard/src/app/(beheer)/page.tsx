@@ -149,7 +149,7 @@ export default async function OverzichtPagina() {
         </Kaart>
 
         <Kaart lijst titel={rankups.open.length ? `Rank-ups (${rankups.open.length})` : "Rank-ups"}
-          actie={<KaartLink href="/rankups">{binnenkort} binnenkort, alles</KaartLink>}>
+          actie={<KaartLink href="/rankups?weergave=komend">{binnenkort} binnenkort, alles</KaartLink>}>
           <ul className={LIJST}>
             {rankups.open.slice(0, MAX_RANKUPS).map((m) => (
               <li key={m.id} className={RIJ}>

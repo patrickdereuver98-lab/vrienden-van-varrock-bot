@@ -53,15 +53,14 @@ export const SECTIES: Sectie[] = [
     sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups", "/rank-ladder"],
     items: [
       { href: "/leden", label: "Leden", actief: precies("/leden") },
-      { href: "/rankups", label: "Rank-ups", teller: "rankups", actief: precies("/rankups") },
+      { href: "/rankups", label: "Ranks", teller: "rankups", actief: precies("/rankups") },
       { href: "/rank-ladder", label: "Rank-ladder", actief: precies("/rank-ladder") },
     ],
   },
   {
     sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten", "/teksten"],
     items: [
-      { href: "/berichten", label: "Schrijven", actief: (p, t) => onder(p, "/berichten") && t !== "templates" && t !== "geplaatst" },
-      { href: "/berichten?tab=templates", label: "Templates", actief: (p, t) => onder(p, "/berichten") && t === "templates" },
+      { href: "/berichten", label: "Plaatsen", actief: (p, t) => onder(p, "/berichten") && t !== "geplaatst" },
       { href: "/berichten?tab=geplaatst", label: "Geplaatst", actief: (p, t) => onder(p, "/berichten") && t === "geplaatst" },
       { href: "/teksten", label: "Vaste teksten", actief: precies("/teksten") },
     ],

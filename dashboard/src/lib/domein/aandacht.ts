@@ -70,9 +70,9 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
   if (i.bingoTeBeoordelen) {
     taak({
       id: "bingo", ernst: "waarschuwing",
-      titel: `${i.bingoTeBeoordelen} bingo-screenshot${i.bingoTeBeoordelen === 1 ? " wacht" : "s wachten"} op beoordeling`,
+      titel: `${i.bingoTeBeoordelen} bingo-screenshot${i.bingoTeBeoordelen === 1 ? " wacht" : "s wachten"} op nakijken`,
       uitleg: "De AI twijfelde; kies het juiste vakje of keur af.",
-      actie: { soort: "link", href: i.bingoId ? `/bingo/${i.bingoId}?tab=beoordelen` : "/bingo", label: "Beoordelen" },
+      actie: { soort: "link", href: i.bingoId ? `/nakijken?van=${i.bingoId}` : "/nakijken", label: "Nakijken" },
     });
   }
   for (const d of i.dropTeBeoordelen ?? []) {
@@ -81,7 +81,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: `drop-${d.id}`, ernst: "waarschuwing",
       titel: `${d.aantal} drop-screenshot${d.aantal === 1 ? " wacht" : "s wachten"} op nakijken`,
       uitleg: `${d.titel}: de bot twijfelde (🔎). Keur goed met de juiste items of keur af.`,
-      actie: { soort: "link", href: `/events/${d.id}`, label: "Nakijken" },
+      actie: { soort: "link", href: `/nakijken?van=${d.id}`, label: "Nakijken" },
     });
   }
   if (i.rankupsAfvinken) {
@@ -139,7 +139,9 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "kanalen", ernst: "info",
       titel: `Nog geen kanaal voor ${i.kanalenZonderId.map((k) => `#${k}`).join(", ")}`,
       uitleg: "Zonder kanaal kan de bot die meldingen niet plaatsen.",
-      actie: { soort: "link", href: "/instellingen?tab=kanalen", label: "Instellen" },
+      // Alleen #events of #bingo nog leeg: die kies je bij Events.
+      actie: { soort: "link", label: "Instellen",
+        href: i.kanalenZonderId.every((k) => k === "events" || k === "bingo") ? "/events/instellingen?tab=kanalen" : "/instellingen?tab=kanalen" },
     });
   }
   if (i.testmodus) {
