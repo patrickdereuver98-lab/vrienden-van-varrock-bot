@@ -106,13 +106,13 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   const stemGrens = plusDagen(vandaag, -14);
   for (const b of berichten) {
     if (!b.opties?.length) continue;
-    const klaar = !!b.uitslag_op || dag(b.created_at) < stemGrens;
+    const klaar = !!b.uitslag_op || !!b.afgesloten_op || dag(b.created_at) < stemGrens;
     const u = uitslag(b);
     regels.push({
       sleutel: b.id, soort: "STEM", titel: b.titel, href: "/events/stemmen", zoek: b.titel,
       groep: klaar ? "klaar" : "loopt", wanneer: `geplaatst ${toonTijd(b.created_at, "kort")}`,
-      stand: !b.message_id ? "wacht op de bot" : u ? `${u.totaal} ${u.totaal === 1 ? "stem" : "stemmen"} geteld` : "nog niet geteld",
-      knop: "Openen", van: dag(b.created_at), tot: klaar ? dag(b.uitslag_op ?? b.created_at) : vandaag, inAgenda: !klaar,
+      stand: b.afgesloten_op && !b.uitslag_op ? "afgesloten" : !b.message_id ? "wacht op de bot" : u ? `${u.totaal} ${u.totaal === 1 ? "stem" : "stemmen"} geteld` : "nog niet geteld",
+      knop: "Openen", van: dag(b.created_at), tot: klaar ? dag(b.uitslag_op ?? b.afgesloten_op ?? b.created_at) : vandaag, inAgenda: !klaar,
       volgorde: Date.parse(b.created_at),
     });
   }

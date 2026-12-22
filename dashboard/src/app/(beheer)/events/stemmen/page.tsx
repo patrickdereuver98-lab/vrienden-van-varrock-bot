@@ -32,7 +32,7 @@ export default async function StemmenPagina() {
               <tr key={b.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>
                 <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>
-                <td>{b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}</td>
+                <td>{b.afgesloten_op ? <Badge>afgesloten</Badge> : b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}</td>
                 <td><Stemmen bericht={b} /><Winnaar bericht={b} /></td>
                 <td className="text-right"><StemKnoppen bericht={b} /></td>
               </tr>

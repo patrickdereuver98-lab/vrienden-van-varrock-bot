@@ -60,7 +60,7 @@ function lopendeZaken(
   // Een stemming loopt tot de uitslag eronder staat; ouder dan twee weken is hij vergeten, niet lopend.
   const grens = plusDagen(vandaagLokaal(), -14);
   for (const b of berichten) {
-    if (!b.message_id || !b.opties?.length || b.uitslag_op || b.created_at.slice(0, 10) < grens) continue;
+    if (!b.message_id || !b.opties?.length || b.uitslag_op || b.afgesloten_op || b.created_at.slice(0, 10) < grens) continue;
     const u = uitslag(b);
     uit.push({
       sleutel: b.id, soort: "STEM", href: "/events/stemmen", titel: b.titel,

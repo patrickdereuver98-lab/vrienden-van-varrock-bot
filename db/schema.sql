@@ -666,6 +666,8 @@ alter table public.stem_opties enable row level security;
 alter table public.verzonden_berichten add column if not exists opties jsonb;
 alter table public.verzonden_berichten add column if not exists event_start timestamptz;
 alter table public.verzonden_berichten add column if not exists uitslag_op timestamptz;
+-- Stemming door staff afgesloten in het dashboard (telt niet meer als lopend; Discord verandert niet).
+alter table public.verzonden_berichten add column if not exists afgesloten_op timestamptz;
 
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check

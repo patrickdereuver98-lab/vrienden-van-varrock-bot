@@ -186,3 +186,16 @@ export async function verwijderStemOptie(_: ActieResultaat, fd: FormData): Promi
     return ok(`${rijen[0].naam} staat niet meer in de lijst.`);
   });
 }
+
+/** Stemming afsluiten of heropenen. Alleen voor het dashboard: in Discord verandert er niets. */
+export async function zetStemAfgesloten(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(STEM_PAD, async (door) => {
+    const id = tekst(fd, "id");
+    const dicht = tekst(fd, "dicht") === "ja";
+    const rijen = await schrijf<{ titel: string }[]>(db().from("verzonden_berichten")
+      .update({ afgesloten_op: dicht ? new Date().toISOString() : null }).eq("id", id).select("titel"));
+    if (!rijen?.length) return fout("Stembericht niet gevonden.");
+    await log(`Stemming ${dicht ? "afgesloten" : "heropend"}: ${rijen[0].titel}`, door);
+    return ok(dicht ? "Afgesloten. Hij staat nu bij Afgelopen." : "Heropend.");
+  });
+}
