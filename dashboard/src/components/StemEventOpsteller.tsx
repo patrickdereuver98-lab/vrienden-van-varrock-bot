@@ -8,6 +8,7 @@ import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer, EmojiTekstveld } from "@/components/EmojiKiezer";
 import { verstuurStemEvent } from "@/lib/acties-berichten";
+import { Schrijfveld } from "@/components/Schrijfveld";
 import { WikiZoeker } from "@/components/WikiZoeker";
 import { KANALEN } from "@/lib/domein/instellingen";
 import { GROEP, kiesEmoji, type Onderwerp } from "@/lib/domein/onderwerp";
@@ -107,7 +108,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
           {/* 1. Kiezen */}
           <section aria-labelledby="stem-kies">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h3 id="stem-kies" className="font-semibold text-tekst">1. Kies de opties</h3>
+              <h3 id="stem-kies" className="font-semibold text-tekst">Kies de opties</h3>
               <span className="text-hulp text-tekst-3">{gekozen.length} / {MAX_REACTIES} gekozen</span>
             </div>
             <WikiZoeker label="Zoek een optie" onKies={voegToe} />
@@ -116,7 +117,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
           {/* 2. Volgorde, emoji en groepen */}
           {gekozen.length > 0 && (
             <section aria-labelledby="stem-volgorde">
-              <h3 id="stem-volgorde" className="mb-2 font-semibold text-tekst">2. In het bericht</h3>
+              <h3 id="stem-volgorde" className="mb-2 font-semibold text-tekst">In het bericht</h3>
               <ul className="flex flex-col gap-2">
                 {gekozen.map((k, i) => {
                   const fout = dubbel.has(emojiSleutel(normaliseerEmoji(k.emoji, serverEmojis))) || !isEmoji(normaliseerEmoji(k.emoji, serverEmojis));
@@ -144,9 +145,9 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
 
           {/* 3. Details */}
           <section aria-labelledby="stem-details" className="flex flex-col gap-3">
-            <h3 id="stem-details" className="font-semibold text-tekst">3. Wanneer en waar</h3>
+            <h3 id="stem-details" className="font-semibold text-tekst">Wanneer en waar</h3>
             <div className="grid gap-3 sm:grid-cols-3">
-              <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" onChange={zet("wanneer")} />
+              <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" value={velden.wanneer} onChange={zet("wanneer")} />
               <div>
                 <label className="label" htmlFor="world">World</label>
                 <input id="world" name="world" className="veld" maxLength={40} placeholder="bv. 330" value={velden.world}
@@ -163,18 +164,21 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
               <EmojiTekstveld serverEmojis={serverEmojis} id="extra" name="extra" rows={2} maxLength={500} className="veld" value={velden.extra}
                 onChange={(e) => zet("extra")(e.target.value)} placeholder="bv. Neem een stamina potion mee." />
             </div>
+            <Schrijfveld id="intro" name="intro" label="Jouw tekst" serverEmojis={serverEmojis} rows={4} max={600}
+              waarde={velden.intro} onWaarde={zet("intro")} hulp="Het hele bericht zie je in het voorbeeld; precies dat wordt geplaatst."
+              stijl="Schrijf alleen een korte inleiding van 1 tot 3 zinnen, zonder aanhef, datum, opsomming van keuzes of afsluiting. Hooguit 500 tekens."
+              vraag={() => ({
+                soort_event: "Stemming over het volgende event", titel: "Stemming", wanneer: velden.wanneer,
+                world: velden.world, locatie: velden.locatie,
+                feiten: gekozen.length ? [`Keuzes (niet opsommen): ${gekozen.map((k) => k.naam).join(", ")}`] : [],
+              })} />
             <details>
-              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Begin- en eindtekst aanpassen</summary>
+              <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Aanhef en slot aanpassen</summary>
               <div className="mt-3 flex flex-col gap-3">
                 <div>
                   <label className="label" htmlFor="aanhef">Aanhef</label>
                   <input id="aanhef" name="aanhef" className="veld font-mono" maxLength={200} value={velden.aanhef}
                     onChange={(e) => zet("aanhef")(e.target.value)} onKeyDown={(e) => geenEnter(e)} />
-                </div>
-                <div>
-                  <label className="label" htmlFor="intro">Intro</label>
-                  <EmojiTekstveld serverEmojis={serverEmojis} id="intro" name="intro" rows={3} maxLength={600} className="veld" value={velden.intro}
-                    onChange={(e) => zet("intro")(e.target.value)} />
                 </div>
                 <div>
                   <label className="label" htmlFor="slot">Slot</label>
@@ -187,7 +191,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
 
           {/* 4. Plaatsen */}
           <section aria-labelledby="stem-plaats" className="flex flex-col gap-3">
-            <h3 id="stem-plaats" className="font-semibold text-tekst">4. Plaatsen</h3>
+            <h3 id="stem-plaats" className="font-semibold text-tekst">Plaatsen</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label" htmlFor="kanaal">Kanaal</label>

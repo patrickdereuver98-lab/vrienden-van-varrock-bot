@@ -380,6 +380,10 @@ class Bingo(commands.Cog):
         aantal = len(teams)
         met_kanaal = [] if inst.test_mode else [
             t for t in teams if t.kanalen.get("info") and t.kanalen.get("inleveren")]
+        eigen = str(bingo.get("aankondiging") or "").strip() if payload.get("start") else ""
+        tekst_mislukt = False
+        if eigen:  # precies de tekst van staff, in #bingo; de kaarten volgen ook als dit mislukt
+            tekst_mislukt = await self.bot.stuur("bingo", eigen, instellingen=inst) is None
         if met_kanaal:
             # Kaart in het eigen infokanaal van het team; opnieuw tekenen, ook als er niets veranderde.
             for team in met_kanaal:
@@ -387,17 +391,20 @@ class Bingo(commands.Cog):
             goed = await self.werk_teaminfo_bij(staat, inst)
             met_kanaal = [t for t in met_kanaal if t.id in goed]
             teams = [t for t in teams if t not in met_kanaal]  # de rest krijgt de kaart in #bingo
-            if payload.get("start") and met_kanaal:
+            if payload.get("start") and met_kanaal and not eigen:
                 await self.bot.stuur("bingo", f"🎯 **{bingo['titel']}**: de bingo is begonnen! Je kaart staat in het "
                                      "infokanaal van je team, je drops zet je in het inleverkanaal.", instellingen=inst)
         for i, team in enumerate(teams):
             intro = (f"🎯 **{bingo['titel']}**: de bingo is begonnen! Plaats hier een screenshot van je drop."
-                     if payload.get("start") and i == 0 and not met_kanaal else f"Kaart van team {team.naam}")
+                     if payload.get("start") and i == 0 and not met_kanaal and not eigen
+                     else f"Kaart van team {team.naam}")
             if await self.bot.stuur("bingo", intro, instellingen=inst,
                                     bestand=await self._kaartbestand(staat, team)) is None:
                 raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
         if payload.get("start"):
             await self.werk_scorebord_bij(staat, inst)
+            if tekst_mislukt:
+                raise RuntimeError("de bingo is gestart, maar je startbericht kwam niet in #bingo: plaats het zelf")
             if fout_kanalen:
                 raise RuntimeError(f"de bingo is gestart, maar niet alle teamkanalen zijn klaar: {fout_kanalen}")
             return f"{aantal} kaart(en) en het live scorebord geplaatst."

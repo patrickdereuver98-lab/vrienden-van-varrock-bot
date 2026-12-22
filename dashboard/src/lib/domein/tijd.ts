@@ -112,3 +112,15 @@ export function minutenTussenVelden(van: string, tot: string): number | null {
   const b = veldMinuten(tot);
   return a == null || b == null ? null : b - a;
 }
+
+/**
+ * Getypte tijd → "HH:MM" (24 uur). Accepteert "20:00", "9.30" en "2000".
+ * Met `af` (na het verlaten van het veld) mag ook alleen het uur: "20" → "20:00". Anders null.
+ */
+export function leesTijd(tekst: string, af = false): string | null {
+  const t = tekst.trim();
+  const m = /^(\d{1,2})[:.]?(\d{2})$/.exec(t) ?? (af ? /^(\d{1,2})[:.]?()$/.exec(t) : null);
+  if (!m) return null;
+  const [uur, min] = [Number(m[1]), Number(m[2])];
+  return uur < 24 && min < 60 ? `${String(uur).padStart(2, "0")}:${String(min).padStart(2, "0")}` : null;
+}

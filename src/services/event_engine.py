@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -31,6 +32,9 @@ class EventInfo:
     prijzen: tuple[str, ...] = ()       # prijs per plek: ("10M gp", "5M gp", ...)
     doel: int | None = None             # XP of KC; wie het haalt krijgt de eerste prijs
     doel_winnaars: int | None = None    # hoeveel winnaars bij een doel; leeg = iedereen
+    aankondiging: str = ""              # eigen tekst uit het dashboard; leeg = de bot schrijft zelf
+    # Eigen teksten voor later: "herinnering_start", "herinnering_einde", "uitslag"; ontbreekt = de bot schrijft.
+    teksten: Mapping[str, str] = field(default_factory=dict)
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
@@ -160,7 +164,8 @@ def bepaal_triggers(
     # binnen een herinneringsvenster, dan vervangt ze die herinnering (geen twee berichten).
     aankondiging = nodig(TriggerSoort.AANKONDIGING) if nu < event.ends_at else None
     if aankondiging:
-        gedekt = tuple(k for k in (nodig(s) for s in herinneringen) if k)
+        # Een herinnering die staff zelf schreef gaat altijd de deur uit, ook vlak na de aankondiging.
+        gedekt = tuple(k for k in (nodig(s) for s in herinneringen if s.value not in event.teksten) if k)
         return [Trigger(TriggerSoort.AANKONDIGING, aankondiging, gedekt)]
 
     for soort in herinneringen:

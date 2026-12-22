@@ -25,6 +25,8 @@ export type Lid = {
   current_rank: string | null;
   joined_clan_at: string | null;
   manual_override: boolean;
+  /** 'wom' = join-datum geschat (eerste keer gezien in Wise Old Man). */
+  source?: string;
   rsn: string | null;
 };
 
@@ -36,6 +38,7 @@ export type EventRij = {
   wachtwoord?: string | null; inlever_kanaal_id?: string | null; regels?: unknown; teksten?: unknown;
   uitslag?: unknown; item_waarden?: Record<string, number> | null;
   doel?: number | null; doel_winnaars?: number | null;
+  aankondiging?: string | null;
 };
 
 export type LogRegel = {
@@ -81,7 +84,7 @@ export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
 
 export async function leden(): Promise<Lid[]> {
   const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
-    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,member_accounts(rsn,is_primary)",
+    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary)",
   ).limit(2000));
   return rijen.map(({ member_accounts, ...lid }) => ({
     ...lid, rsn: primaireRsn(member_accounts),
@@ -110,7 +113,7 @@ export async function lidKaart(id: string): Promise<LidKaart | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const rij = check<(Omit<Lid, "rsn"> & { niveau_override: string | null; member_accounts: AccountRij[] }) | null>(
     await db().from("members").select(
-      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,member_accounts(rsn,is_primary)",
+      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,source,member_accounts(rsn,is_primary)",
     ).eq("id", id).maybeSingle());
   if (!rij) return null;
   const { member_accounts: accounts, ...lid } = rij;
@@ -161,15 +164,6 @@ export async function aiConcepten(eventIds: string[]): Promise<AiConcept[]> {
     .in("status", ["schrijven", "klaar", "plaatsen", "geplaatst"])
     .gte("bijgewerkt_op", new Date(Date.now() - 2 * 86_400_000).toISOString())
     .order("created_at", { ascending: false }).limit(50);
-  return error ? [] : (data as AiConcept[]);
-}
-
-/** Losse berichten en polls van Gemini die nog open staan of net verstuurd zijn, nieuwste eerst. */
-export async function berichtConcepten(): Promise<AiConcept[]> {
-  const kort = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data, error } = await db().from("ai_concepten").select("*").eq("soort", "bericht")
-    .or(`status.in.(schrijven,klaar),and(status.eq.geplaatst,bijgewerkt_op.gt.${kort})`)
-    .order("created_at", { ascending: false }).limit(20);
   return error ? [] : (data as AiConcept[]);
 }
 

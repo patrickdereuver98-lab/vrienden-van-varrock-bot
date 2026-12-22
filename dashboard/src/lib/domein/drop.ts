@@ -138,3 +138,25 @@ export function parseNakijkItems(tekst: string, toegestaan: string[]): { items: 
 export function itemsTekst(items: DropItem[] | null | undefined): string {
   return (items ?? []).map((i) => (i.aantal > 1 ? `${i.aantal}x ${i.naam}` : i.naam)).join("\n");
 }
+
+/** Voorbeeldwaarden voor het startbericht, in dezelfde vorm als `tekst_waarden` in de bot (NL-tijden uit het formulier). */
+export function dropVoorbeeld(tekst: string, v: {
+  titel: string; start: string; eind: string; marge: number; pot: string; hoofdprijs: string;
+}): string {
+  const dag = (d: Date) => new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(d);
+  // De velden zijn al Nederlandse tijd; als UTC rekenen houdt de klok gelijk.
+  const lees = (lokaal: string) => { const d = new Date(`${lokaal}:00Z`); return Number.isNaN(d.getTime()) ? null : d; };
+  const s = lees(v.start);
+  const e = lees(v.eind);
+  const klok = (d: Date | null) => {
+    if (!d || !s) return "…";
+    const tijd = d.toISOString().slice(11, 16);
+    return d.toISOString().slice(0, 10) === v.start.slice(0, 10) ? tijd : `${dag(d)} ${tijd}`;
+  };
+  const waarden: Record<string, string> = {
+    titel: v.titel || "Titel van je event", datum: s ? dag(s) : "…", start: s ? v.start.slice(11, 16) : "…", einde: klok(e),
+    inleveren_tot: klok(e && new Date(e.getTime() + v.marge * 60_000)),
+    pot: v.pot || "0 gp", hoofdprijs: v.hoofdprijs || "0 gp", wachtwoord: "jouw-wachtwoord", kanaal: "#inleveren",
+  };
+  return tekst.replace(/\{(\w+)\}/g, (heel, woord) => waarden[woord] ?? heel);
+}

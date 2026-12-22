@@ -13,6 +13,8 @@ export type Bingo = {
   id: string; titel: string; grootte: number; status: BingoStatus; automatisch: boolean; drempel: number;
   door: string | null; created_at: string; achtergrond: string | null; achtergrond_kop: boolean;
   voorstel: string | null;
+  /** Het startbericht dat staff zelf schreef of liet schrijven. */
+  aankondiging?: string | null;
   /** Maakt de bot bij de start eigen Discord-kanalen per team? */
   team_kanalen: boolean;
   /** Geplande start (alleen informatie) en einde (de bot stopt de bingo dan zelf). */
@@ -219,7 +221,7 @@ export function ranglijst(grootte: number, teams: BingoTeam[], vakjes: BingoVakj
 }
 
 /** Wat kan er nog mis voordat de bingo start? Lege lijst = klaar. */
-export function startProblemen(bingo: Pick<Bingo, "grootte" | "eind_op">, vakjes: unknown[],
+export function startProblemen(bingo: Pick<Bingo, "grootte" | "eind_op" | "aankondiging">, vakjes: unknown[],
   teams: Pick<BingoTeam, "naam" | "leden" | "rol_id">[], nu: Date = new Date()): string[] {
   const p: string[] = [];
   const nodig = bingo.grootte * bingo.grootte;
@@ -229,6 +231,7 @@ export function startProblemen(bingo: Pick<Bingo, "grootte" | "eind_op">, vakjes
     for (const t of teams) if (!t.leden.length && !t.rol_id) p.push(`${t.naam} heeft nog geen leden.`);
   }
   if (bingo.eind_op && new Date(bingo.eind_op) <= nu) p.push("De einddatum is al voorbij.");
+  if (!bingo.aankondiging?.trim()) p.push("Er is nog geen startbericht.");
   return p;
 }
 

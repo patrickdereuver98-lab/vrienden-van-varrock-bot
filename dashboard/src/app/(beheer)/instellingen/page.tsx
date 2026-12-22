@@ -5,24 +5,15 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
 import { VernieuwLijsten } from "@/components/VernieuwLijsten";
 import { GetalRij, Groep, Onderwerpen, Rij } from "@/components/Onderwerpen";
-import { Kaart, kiesTab, PaginaKop, Schakelaar, type Tab } from "@/components/ui";
+import { Kaart, kiesTab, PaginaKop, Schakelaar } from "@/components/ui";
 import { slaInstellingenOp, slaServerOp } from "@/lib/acties";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
+import { INSTELLING_TABS } from "@/lib/domein/instelling-tabs";
 import * as data from "@/lib/data";
 import { BOT, EVENT_GETALLEN, FEATURES, FEATURES_EVENTS, FEATURES_LEDEN, KANALEN, TIJDEN } from "@/lib/domein/instellingen";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
 export const metadata: Metadata = { title: "Instellingen" };
-
-const TABS: Tab[] = [
-  { sleutel: "algemeen", label: "Algemeen" },
-  { sleutel: "kanalen", label: "Kanalen" },
-  { sleutel: "events", label: "Events" },
-  { sleutel: "leden", label: "Berichten aan leden" },
-  { sleutel: "server", label: "Staff en server" },
-  { sleutel: "ranks", label: "Rank-ladder" },
-  { sleutel: "teksten", label: "Vaste teksten" },
-];
 
 /** Oude links naar tabbladen die verhuisd zijn. */
 const VERHUISD: Record<string, string> = { ai: "/ai", ranks: "/rank-ladder", teksten: "/teksten" };
@@ -31,7 +22,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
   await vereisBeheerder();
   const gevraagd = (await searchParams).tab;
   if (gevraagd && VERHUISD[gevraagd]) redirect(VERHUISD[gevraagd]);
-  const tab = kiesTab(TABS, gevraagd);
+  const tab = kiesTab(INSTELLING_TABS, gevraagd);
   const [inst, rollen, kanalen, status, toegang] = await Promise.all([
     data.instellingen(), data.serverRollen(), data.serverKanalen(), data.botStatus(), huidigeToegang(),
   ]);
@@ -45,7 +36,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
   return (
     <>
       <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server." />
-      <Onderwerpen items={TABS} actief={tab} basis="/instellingen">
+      <Onderwerpen items={INSTELLING_TABS} actief={tab} basis="/instellingen">
         {tab === "algemeen" && (
           <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
             <input type="hidden" name="onderdeel" value="algemeen" />
@@ -118,7 +109,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
         {tab === "leden" && (
           <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
             <input type="hidden" name="onderdeel" value="leden" />
-            <Groep titel="Wat krijgen leden vanzelf?" uitleg="De teksten zelf pas je aan bij Berichten.">
+            <Groep titel="Wat krijgen leden vanzelf?" uitleg="De teksten zelf pas je aan bij Vaste teksten.">
               {FEATURES_LEDEN.map((k) => (
                 <div key={k} className="py-1"><Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} /></div>
               ))}

@@ -47,6 +47,7 @@ async function leesDrop(fd: FormData, start: Date, oudEind?: string) {
     automatisch: fd.get("automatisch") === "on", tijd_controleren: fd.get("tijd_controleren") === "on",
   };
   const [startTekst, eisen] = await metEmojis([tekst(fd, "tekst_start"), tekst(fd, "tekst_eisen")]);
+  if (!startTekst) return { probleem: fout("Schrijf het startbericht.", "tekst_start") };
   if (startTekst.length > 1900) return { probleem: fout(`Het startbericht is ${startTekst.length} tekens, maximaal 1900.`, "tekst_start") };
   if (eisen.length > 1500) return { probleem: fout(`Het eisenbericht is ${eisen.length} tekens, maximaal 1500.`, "tekst_eisen") };
   return { titel, eind, wachtwoord, kanaal, regels, teksten: { start: startTekst, eisen } };

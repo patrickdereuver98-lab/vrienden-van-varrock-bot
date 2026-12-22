@@ -1,3 +1,6 @@
+import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { EventTekstVelden } from "@/components/EventTekstVelden";
+import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
 import Link from "next/link";
 
@@ -35,6 +38,12 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
   const basis = `/events/${e.id}`;
   const moment = eventMoment(nu, e.starts_at, e.ends_at, STATUS_LABELS[nu] ?? e.status);
   const gestopt = nu === "geannuleerd" || nu === "annuleren";
+  // Gegevens, geen functie: dit is een servercomponent.
+  const vraag = {
+    soort_event: e.type === "BOTW" ? "Boss of the Week" : e.type === "SOTW" ? "Skill of the Week" : "Clan-event",
+    titel: e.title, onderwerp: e.metric ? metricLabel(e.metric) : "", wanneer: utcNaarLokaalVeld(e.starts_at),
+    einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", "),
+  };
   const stappen = botStappen({
     status: nu, start: e.starts_at, eind: e.ends_at, metric: e.metric, aangekondigd: !!e.announce_message_id,
     herinnering, standInterval,
@@ -50,6 +59,16 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
           { href: `${basis}?tab=aanpassen`, label: "Aanpassen", actief: actief === "aanpassen" },
         ] : undefined}>
         <Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
+        {open && (
+          <ActieFormulier actie={annuleerEvent}>
+            <input type="hidden" name="id" value={e.id} />
+            <Knop variant="gevaar" bevestig={{
+              vraag: `${e.title} annuleren?`,
+              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+              ja: "Event annuleren", nee: "Laten staan",
+            }}>Annuleren</Knop>
+          </ActieFormulier>
+        )}
       </PaginaKop>
 
       {net && (
@@ -115,7 +134,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
         <Kaart titel="Extra bericht" uitleg="De bot kondigt het event zelf aan. Hier laat je er een extra bericht bij schrijven." className="max-w-3xl">
           <AiBericht open serverEmojis={serverEmojis} eventId={e.id} concept={concept} hangt={conceptHangt(concept)} />
           <p className="mt-4 text-sm">
-            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht of poll over dit event maken</Link>
+            <Link href={`/berichten?event=${e.id}`} className="text-merk underline">Een eigen bericht over dit event maken</Link>
           </p>
         </Kaart>
       )}
@@ -136,8 +155,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                 <PeriodeVelden start={utcNaarLokaalVeld(e.starts_at)} eind={utcNaarLokaalVeld(e.ends_at)} idVoorvoegsel="bewerk-" />
               ) : (
                 <div>
-                  <label className="label" htmlFor="bewerk-eind">Einde (NL-tijd)</label>
-                  <input id="bewerk-eind" name="eind" type="datetime-local" required defaultValue={utcNaarLokaalVeld(e.ends_at)} className="veld" />
+                  <DatumTijdVeld id="bewerk-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={utcNaarLokaalVeld(e.ends_at)} />
                 </div>
               )}
               <div>
@@ -145,18 +163,14 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, concep
                 <input id="bewerk-prijzen" name="prijzen" maxLength={600} defaultValue={prijzen.join(", ")}
                   placeholder="bv. 10M gp, 5M gp, 2M gp" className="veld" />
               </div>
+              <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
+                begin={e.aankondiging ?? ""} rows={8}
+                hulp={e.aankondiging ? "Precies deze tekst staat in Discord." : "Leeg laten houdt de tekst die de bot plaatste."}
+                vraag={vraag} />
+              <EventTekstVelden metric={e.metric} serverEmojis={serverEmojis} vraag={vraag}
+                begin={(e.teksten as Record<string, unknown> | null) ?? {}} />
               <Knop>Opslaan</Knop>
             </ActieFormulier>
-            <div className="mt-5 border-t border-paneel-rand pt-4">
-              <ActieFormulier actie={annuleerEvent}>
-                <input type="hidden" name="id" value={e.id} />
-                <Knop variant="gevaar" klein bevestig={{
-                  vraag: `${e.title} annuleren?`,
-                  uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
-                  ja: "Event annuleren", nee: "Laten staan",
-                }}>Event annuleren</Knop>
-              </ActieFormulier>
-            </div>
           </Kaart>
         </div>
       )}

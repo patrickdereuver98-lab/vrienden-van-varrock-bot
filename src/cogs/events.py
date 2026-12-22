@@ -85,6 +85,12 @@ def _tijd_over(einde: datetime, nu: datetime) -> str:
     return f"nog {uren} uur"
 
 
+def namen(regels) -> str:
+    """"A", "A en B" of "A, B en C"."""
+    lijst = [x.rsn for x in regels]
+    return lijst[0] if len(lijst) == 1 else f"{', '.join(lijst[:-1])} en {lijst[-1]}" if lijst else ""
+
+
 class Events(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
@@ -274,9 +280,11 @@ class Events(commands.Cog):
             ai=inst.aan("ai_teksten") if ai is None else ai, prompts=await self.bot.teksten(),
         )
 
-    def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str) -> discord.Embed:
-        """Aankondiging als embed: de (AI- of staff)tekst met vaste wiki-link, tijden en prijzen."""
-        if ev.metric:
+    def _aankondiging_embed(self, ev: EventInfo, inst: Instellingen, tekst: str,
+                            eigen: bool = False) -> discord.Embed:
+        """Aankondiging als embed: de tekst, tijden en prijzen. `eigen` = tekst van staff: daar komt
+        geen zin van de bot bij; anders horen de wiki-link en de WOM-tip erbij."""
+        if ev.metric and not eigen:
             tekst += f"\n\n📖 [{metric_label(ev.metric)} op de OSRS Wiki]({wiki_url(ev.metric)})"
         e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
@@ -286,13 +294,15 @@ class Events(commands.Cog):
                         f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
         if ev.prijzen:
             e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
-        if ev.metric:
+        if ev.metric and not eigen:
             e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
 
     async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
                             ai: bool | None = None) -> discord.Embed:
-        """Aankondiging als embed; de tekst schrijft Gemini (als AI-teksten aan staan)."""
+        """Aankondiging als embed: de tekst uit het dashboard, anders schrijft Gemini hem (als AI aan staat)."""
+        if ev.aankondiging and not wens:
+            return self._aankondiging_embed(ev, inst, ev.aankondiging, eigen=True)
         return self._aankondiging_embed(ev, inst, await self._aankondigingstekst(ev, inst, wens, ai))
 
     async def schrijf_concept(self, ev: EventInfo, wens: str | None, inst: Instellingen) -> tuple[str, bool]:
@@ -307,9 +317,10 @@ class Events(commands.Cog):
                              tekst: str | None = None) -> discord.Message | None:
         """Extra eventbericht in #events. Met `tekst` (concept dat staff heeft nagekeken) gaat
         precies die tekst mee; zonder schrijft Gemini hem nu (bv. vanuit Discord)."""
+        eigen = tekst is not None
         if tekst is None:
             tekst = await self._aankondigingstekst(ev, inst, wens=wens, ai=True)
-        return await self.bot.stuur("events", None, embed=self._aankondiging_embed(ev, inst, tekst),
+        return await self.bot.stuur("events", None, embed=self._aankondiging_embed(ev, inst, tekst, eigen=eigen),
                                     instellingen=inst)
 
     async def _maak_discord_event(self, ev: EventInfo, inst: Instellingen) -> int | None:
@@ -394,6 +405,9 @@ class Events(commands.Cog):
                     bericht = await kanaal.fetch_message(int(rij["announce_message_id"]))
                     e = bericht.embeds[0] if bericht.embeds else embed("")
                     e.title = f"📣 {met_soort(ev.type, ev.title)}"
+                    if ev.aankondiging:
+                        e.description = ev.aankondiging
+                        e.remove_footer()
                     e.clear_fields()
                     e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
                     e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
@@ -566,6 +580,14 @@ class Events(commands.Cog):
         doel = metric_label(ev.metric)
         if soort == TriggerSoort.AANKONDIGING:
             return await self._kondig_aan(ev, inst)
+        # Tekst die staff zelf schreef gaat er precies zo uit; er komt geen zin van de bot bij.
+        eigen = ev.teksten.get(soort.value, "") if soort != TriggerSoort.EINDE else ""
+        if eigen:
+            if "{leider}" in eigen:
+                feiten = await self._feiten(ev, inst, eindstand=False)
+                winnaars = feiten.stand.winnaars
+                eigen = eigen.replace("{leider}", namen([w for w in winnaars if w.positie == 1]) or "nog niemand")
+            return await self.bot.stuur("events", eigen, instellingen=inst)
         if soort == TriggerSoort.HERINNERING_START and not ev.metric:
             return await self.bot.stuur(
                 "events", f"⏰ Over {inst.reminder_minutes} minuten begint **{ev.title}**!", instellingen=inst)
@@ -597,7 +619,17 @@ class Events(commands.Cog):
             # Eén bericht met eindstand en prijzen. De live stand wordt tegelijk bijgewerkt
             # naar de eindstand (bewerken, geen nieuw bericht).
             feiten = await self._feiten(ev, inst, eindstand=True)
-            tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
+            tekst = ev.teksten.get("uitslag", "")
+            if "{winnaar}" in tekst:
+                # Bij een doel wint wie het haalde; anders de eerste plek (ook bij gelijke stand samen).
+                if ev.doel:
+                    wie = [x for x in feiten.stand.regels if x.gained >= ev.doel][:ev.doel_winnaars or None]
+                else:
+                    wie = [x for x in feiten.stand.winnaars if x.positie == 1]
+                # Niemand gewonnen: dan schrijft de bot zelf, in plaats van iemand te feliciteren.
+                tekst = tekst.replace("{winnaar}", namen(wie)) if wie else ""
+            if not tekst:
+                tekst = await self.bot.gemini.schrijf_stand(feiten, ai=ai, prompts=teksten)
             e = embed(f"🏆 Uitslag {ev.title}", tekst)
             e.add_field(name="Eindstand", value=stand_tekst(feiten)[:1024], inline=False)
             gewonnen = prijzenlijst(feiten.stand.regels, list(ev.prijzen), ev.doel, ev.doel_winnaars)

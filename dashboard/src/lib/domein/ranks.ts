@@ -53,6 +53,9 @@ export type TeHogeRank = {
   /** Dag waarop de huidige rank wel verdiend is, en hoeveel dagen dat nog duurt. */
   datum: string;
   tekort: number;
+  /** Dagen in de clan en wat de rank vraagt. */
+  dagen: number;
+  nodig: number;
 };
 
 /**
@@ -72,7 +75,7 @@ export function teHogeRank(lid: LidVoorRank, tiers: RankTier[], vandaag: string)
     // Alleen lagere ranks: ook als de dagen in de ladder niet oplopen, is "verlagen" nooit een promotie.
     .filter((t) => t.is_auto && t.sort_order < huidig.sort_order && t.min_days !== null && t.min_days <= dagen)
     .sort((a, b) => b.sort_order - a.sort_order)[0];
-  return { hoort: hoort?.name ?? null, datum, tekort };
+  return { hoort: hoort?.name ?? null, datum, tekort, dagen, nodig: huidig.min_days };
 }
 
 export type LadderWijziging = { naam: string; min_days?: number; discord_role_id: string | null };

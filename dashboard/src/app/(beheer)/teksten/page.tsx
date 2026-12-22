@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Onderwerpen } from "@/components/Onderwerpen";
 import { redirect } from "next/navigation";
 
 import { TekstEditor } from "@/components/TekstEditor";
@@ -7,6 +8,7 @@ import { LegeStaat, PaginaKop } from "@/components/ui";
 import type { OpgeslagenTekst } from "@/lib/data";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { INSTELLING_TABS } from "@/lib/domein/instelling-tabs";
 import { DEFINITIES, type TekstDefinitie } from "@/lib/domein/teksten";
 import { toonTijd } from "@/lib/domein/tijd";
 
@@ -54,7 +56,8 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   const extra = Object.fromEntries(Object.entries({ q: p.q, aangepast: p.aangepast }).filter(([, v]) => v)) as Record<string, string>;
   return (
     <>
-      <PaginaKop titel="Vaste teksten" terug={{ href: "/instellingen", label: "Instellingen" }} />
+      <PaginaKop titel="Instellingen" />
+      <Onderwerpen items={INSTELLING_TABS} actief="teksten" basis="/instellingen">
       <Zoekbalk placeholder="Zoek op titel of tekst" waarden={extra}
         aantal={lijst.length} totaal={DEFINITIES.filter((d) => d.groep === tab).length} eenheid="teksten"
         filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />
@@ -62,6 +65,7 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
       {lijst.length
         ? <Editors lijst={lijst} opgeslagen={opgeslagen} openAlles={lijst.length === 1} serverEmojis={serverEmojis} />
         : <LegeStaat>Geen teksten gevonden. Pas je zoekopdracht aan of zet het filter uit.</LegeStaat>}
+      </Onderwerpen>
     </>
   );
 }

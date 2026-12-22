@@ -6,12 +6,14 @@ import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { ItemZoeker } from "@/components/ItemZoeker";
+import { BingoStartbericht } from "@/components/BingoStartbericht";
 import { TeamIndeler } from "@/components/TeamIndeler";
 import { Badge, Kaart, Melding, Schakelaar } from "@/components/ui";
 import {
   bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaHerkenningOp, slaKanaalKeuzeOp, slaVakjesOp, teamKanalenActie,
   verwijderBingo, wisVoorstel,
 } from "@/lib/acties-bingo";
+import { utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import * as data from "@/lib/data";
 import {
   TEAM_KANALEN, heeftKanalen, kanalenCompleet, heleClan, itemsVan, opzetStappen, startProblemen, vakjesAlsTekst, volgendeStap,
@@ -269,11 +271,12 @@ async function StapKanalen({ detail: { bingo, teams } }: { detail: Detail }) {
   );
 }
 
-function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaal }: {
+async function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaal }: {
   detail: Detail; stappen: Stap[]; feature: boolean; kanaal: boolean;
 }) {
-  const problemen = startProblemen(bingo, vakjes, teams);
+  const problemen = startProblemen({ ...bingo, aankondiging: "in het formulier" }, vakjes, teams);
   const concept = bingo.status === "concept";
+  const serverEmojis = concept ? await data.serverEmojis() : [];
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       {concept && (
@@ -297,8 +300,12 @@ function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature, kanaa
             ))}
           </ul>
           {problemen.length > 0 && <p className="mb-3 text-sm text-let-op">{problemen.join(" ")}</p>}
-          <ActieFormulier actie={bingoActie}>
+          <ActieFormulier actie={bingoActie} className="space-y-3" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
+            <BingoStartbericht titel={bingo.titel} begin={bingo.aankondiging ?? ""} serverEmojis={serverEmojis}
+              einde={bingo.eind_op ? utcNaarLokaalVeld(bingo.eind_op) : ""} prijzen={(bingo.prijzen ?? []).join(", ")} />
+            <p className="text-hulp text-tekst-3">Bij de start plaatst de bot precies deze tekst in #bingo, met daarna de kaarten.</p>
+            <Knop naam="actie" waarde="tekst" variant="secundair">Tekst bewaren</Knop>
             <Knop naam="actie" waarde="start" uit={problemen.length > 0} bevestig={{
               vraag: `${bingo.titel} starten?`,
               uitleg: "De bot plaatst meteen de kaarten en het scorebord in Discord. Starten kun je niet terugdraaien, en de grootte staat daarna vast.",

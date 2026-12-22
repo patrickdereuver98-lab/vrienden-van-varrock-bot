@@ -363,7 +363,7 @@ class DropEvents(commands.Cog):
 
     def _start_tekst(self, event: dict, regels: DropRegels, inst: Instellingen) -> str:
         w = self._waarden(event, regels, inst)
-        tekst = vul_in(str((event.get("teksten") or {}).get("start") or ""), w)
+        tekst = vul_in(str((event.get("teksten") or {}).get("start") or ""), w, limiet=2000)
         if not tekst.strip():
             tekst = (f"**{event['title']}** is begonnen! Van **{w['start']} tot {w['einde']}**. "
                      f"Lever je drops in bij {w['kanaal']}. Wachtwoord: **{w['wachtwoord']}**")

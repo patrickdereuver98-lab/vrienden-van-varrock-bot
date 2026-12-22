@@ -121,7 +121,10 @@ export default async function VerbindingenPagina() {
           {!online && <p className="mt-3 text-sm text-let-op">De bot is offline; dit kan zodra hij weer draait.</p>}
         </Kaart>
 
-        <Kaart titel="Recente taken" className="xl:col-span-2">
+        <Kaart className="xl:col-span-2">
+          <details>
+          <summary className="cursor-pointer text-sm font-semibold">Recente taken</summary>
+          <div className="mt-3">
           <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}
             leegTekst="Nog geen opdrachten. Die ontstaan als je in het dashboard iets door de bot laat doen, zoals een bericht plaatsen.">
             {opdrachten.map((o) => (
@@ -134,9 +137,14 @@ export default async function VerbindingenPagina() {
               </tr>
             ))}
           </Tabel>
+          </div>
+          </details>
         </Kaart>
 
-        <Kaart titel="Synchronisaties met Wise Old Man" className="xl:col-span-2">
+        <Kaart className="xl:col-span-2">
+          <details>
+          <summary className="cursor-pointer text-sm font-semibold">Synchronisaties met Wise Old Man</summary>
+          <div className="mt-3">
           <Tabel koppen={["Start", "Soort", "Status", "Resultaat"]} leeg={!runs.length}
             leegTekst="Nog geen taken gedraaid. De bot vult dit na de eerste WOM-sync.">
             {runs.map((r) => (
@@ -148,6 +156,8 @@ export default async function VerbindingenPagina() {
               </tr>
             ))}
           </Tabel>
+          </div>
+          </details>
         </Kaart>
       </div>
     </>

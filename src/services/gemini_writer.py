@@ -369,7 +369,8 @@ class GeminiWriter:
     async def schrijf(self, soort: str, waarden: Mapping[str, object], fallback: str, *, ai: bool = True,
                       prompts: Mapping[str, str] | None = None, max_tokens: int = 250,
                       moet_bevatten: set[str] | frozenset[str] = frozenset(), extra: str | None = None,
-                      event_type: str | None = None, voorbeelden: str | None = None) -> str:
+                      event_type: str | None = None, voorbeelden: str | None = None,
+                      toegestaan: frozenset[str] = frozenset()) -> str:
         """Schrijf bericht `soort` (prompt-tekst `ai_<soort>`) of geef `fallback` terug.
 
         Voorbeelden van staff voor deze soort (en dit event-type) gaan als few-shot mee;
@@ -377,7 +378,7 @@ class GeminiWriter:
 
         `moet_bevatten`: teksten die letterlijk in het resultaat moeten staan (bv. commando's
         of een mention); ontbreekt er één, dan gaat de vaste tekst. Zo kan AI nooit
-        belangrijke info weglaten.
+        belangrijke info weglaten. `toegestaan`: invulwoorden zoals `{wachtwoord}` die de bot later zelf invult.
         """
         if not ai or self._client is None:
             return fallback
@@ -397,7 +398,7 @@ class GeminiWriter:
         if not tekst:
             return fallback
         ontbreekt = [m for m in moet_bevatten if m not in tekst]
-        if ontbreekt or _PLACEHOLDER_OVER.search(tekst):
+        if ontbreekt or any(p not in toegestaan for p in _PLACEHOLDER_OVER.findall(tekst)):
             log.warning("AI %s status=afgekeurd (mist %d verplichte delen)", soort, len(ontbreekt))
             return fallback
         return tekst
@@ -473,10 +474,13 @@ class GeminiWriter:
         if aanpassing and vorige:
             extra.append(f"Dit is de vorige versie:\n---\n{vorige}\n---\nHerschrijf die. Wat de staff anders wil "
                          f"(verzin geen feiten erbij): {aanpassing[:500]}")
+        behoud = frozenset(str(p) for p in invoer.get("behoud") or ())
         type_ = invoer.get("event_type") or None
         lijst = [*kies(self.voorbeelden, "aankondiging", type_, alle_types=True), *templates]
         tekst = await self.schrijf("bericht", {"feiten": invoer.get("feiten") or ""}, "", prompts=prompts,
-                                   max_tokens=1200, extra="\n\n".join(extra) or None, voorbeelden=tekst_blok(lijst))
+                                   max_tokens=1200, extra="\n\n".join(extra) or None, voorbeelden=tekst_blok(lijst),
+                                   moet_bevatten=behoud,
+                                   toegestaan=behoud | frozenset(str(p) for p in invoer.get("toegestaan") or ()))
         if not tekst:
             return met_opties(vast, opties, maximum), False
         return met_opties(tekst, opties, maximum), True

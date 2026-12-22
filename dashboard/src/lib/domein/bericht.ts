@@ -160,3 +160,9 @@ export function ontbrekendeOpties(tekst: string, opties: StemOptie[]): string[] 
   const kort = tekst.replace(/\uFE0F/g, "");
   return opties.filter((o) => !kort.includes(o.emoji.replace(/\uFE0F/g, ""))).map((o) => o.naam);
 }
+
+/** Titel voor de lijst met geplaatste berichten: de eerste regel zonder opmaak. */
+export function berichtTitel(inhoud: string): string {
+  const regel = inhoud.split("\n").map((r) => r.replace(/<a?:(\w+):\d+>/g, "").replace(/[*_~`#>|]/g, "").trim()).find(Boolean);
+  return knip(regel ?? "Bericht", 80);
+}

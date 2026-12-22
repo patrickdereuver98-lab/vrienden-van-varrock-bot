@@ -1002,3 +1002,9 @@ alter table public.bingos add column if not exists start_op            timestamp
 alter table public.bingos add column if not exists eind_op             timestamptz;
 alter table public.bingos add column if not exists prijzen             text[] not null default '{}';
 alter table public.bingos add column if not exists prijzen_uitgekeerd  text[] not null default '{}';  -- teamnamen
+
+-- Eigen aankondigingstekst uit het dashboard: de bot plaatst precies die tekst.
+alter table public.events add column if not exists aankondiging text
+  check (char_length(aankondiging) <= 1900);
+alter table public.bingos add column if not exists aankondiging text
+  check (char_length(aankondiging) <= 1900);

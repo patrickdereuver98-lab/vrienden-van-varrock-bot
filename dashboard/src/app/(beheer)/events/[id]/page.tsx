@@ -108,7 +108,18 @@ export default async function EventDetail({ params, searchParams }: {
         tabs={open ? [
           { href: `/events/${event.id}`, label: "Stand", actief: !aanpassen },
           { href: `/events/${event.id}?tab=aanpassen`, label: "Aanpassen", actief: aanpassen },
-        ] : undefined} />
+        ] : undefined}>
+        {open && (
+          <ActieFormulier actie={annuleerEvent}>
+            <input type="hidden" name="id" value={event.id} />
+            <Knop variant="gevaar" bevestig={{
+              vraag: `${event.title} annuleren?`,
+              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+              ja: "Event annuleren", nee: "Laten staan",
+            }}>Annuleren</Knop>
+          </ActieFormulier>
+        )}
+      </PaginaKop>
       {p.nieuw === "1" && (
         <Melding soort="info">Gepland. Op de starttijd plaatst de bot het startbericht en het eisenbericht.</Melding>
       )}
@@ -139,16 +150,6 @@ export default async function EventDetail({ params, searchParams }: {
               gekozen={{ id: event.id, naam: "", titel: event.title, teksten: { start: teksten.start ?? "", eisen: teksten.eisen ?? "" },
                 regels: event.regels, inlever_kanaal_id: event.inlever_kanaal_id ?? null, wachtwoord: event.wachtwoord ?? null,
                 start_tijd: null, eind_tijd: null }} />
-            <div className="mt-5 border-t border-paneel-rand pt-4">
-              <ActieFormulier actie={annuleerEvent}>
-                <input type="hidden" name="id" value={event.id} />
-                <Knop variant="gevaar" klein bevestig={{
-                  vraag: `${event.title} annuleren?`,
-                  uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
-                  ja: "Event annuleren", nee: "Laten staan",
-                }}>Event annuleren</Knop>
-              </ActieFormulier>
-            </div>
           </Kaart>
         </div>
       )}

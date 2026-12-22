@@ -45,6 +45,8 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
         prijzen=tuple(schone_prijzen(rij.get("prijzen"))),
         doel=rij.get("doel"),
         doel_winnaars=rij.get("doel_winnaars"),
+        aankondiging=str(rij.get("aankondiging") or "").strip(),
+        teksten={k: str(v).strip() for k, v in (rij.get("teksten") or {}).items() if str(v).strip()},
     )
 
 

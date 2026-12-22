@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
+import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
 import { leesDoel, metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
@@ -34,6 +36,18 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const eind = lokaalNaarUtc(tekst(fd, "eind"));
     const probleem = valideerEvent(type, titel, metric, start, eind);
     if (probleem) return fout(probleem);
+    // Alleen wat staff zelf in het veld zet komt in Discord.
+    const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
+    if (!aankondiging) return fout("Schrijf de aankondiging, of laat Gemini een voorstel doen.", "aankondiging");
+    if (lengte(aankondiging) > MAX_CONCEPT) return fout(`De aankondiging is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+    const teksten = leesEventTeksten(metric, (s) => String(fd.get(`tekst_${s}`) ?? ""));
+    for (const [s, t] of Object.entries(teksten)) {
+      const vreemd = onbekendWoord(s as EventTekstSleutel, String(t));
+      if (vreemd) return fout(`${vreemd} vult de bot hier niet in. Haal het weg.`, `tekst_${s}`);
+      const met = await metEmoji(String(t));
+      if (lengte(met) > MAX_EVENTTEKST) return fout(`Een van de latere berichten is te lang (maximaal ${MAX_EVENTTEKST} tekens).`, `tekst_${s}`);
+      teksten[s] = met;
+    }
     const { doel, fout: doelFout } = leesDoel(tekst(fd, "doel"));
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
@@ -43,8 +57,8 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
-      status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
-      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
+      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
@@ -212,6 +226,8 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
     let blijftLager = false;
     await schrijf(db().from("members").update({
       joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
+      // Zelf ingevuld: niet langer "geschat".
+      ...(joined !== huidig.joined_clan_at ? { source: "bot" } : {}),
       ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
       ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
     }).eq("id", id));

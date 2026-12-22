@@ -1,5 +1,7 @@
 "use server";
 
+import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { metEmoji } from "@/lib/emoji-tekst";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -301,13 +303,18 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
     const bingo = await haalBingo(id);
     if (!bingo) return fout("Bingo niet gevonden.");
     const actie = tekst(fd, "actie");
-    if (actie === "start") {
+    if (actie === "start" || actie === "tekst") {
       if (bingo.status !== "concept") return fout("Deze bingo is al gestart.");
+      const aankondiging = await metEmoji(String(fd.get("aankondiging") ?? "").replace(/\r\n/g, "\n").trim());
+      if (!aankondiging) return fout("Schrijf het startbericht.", "aankondiging");
+      if (lengte(aankondiging) > MAX_CONCEPT) return fout(`Het startbericht is te lang (maximaal ${MAX_CONCEPT} tekens).`, "aankondiging");
+      await schrijf(db().from("bingos").update({ aankondiging, updated_at: new Date().toISOString() }).eq("id", id));
+      if (actie === "tekst") return ok("Bewaard. Er is nog niets geplaatst.");
       const [{ data: vakjes }, { data: teams }] = await Promise.all([
         db().from("bingo_vakjes").select("id").eq("bingo_id", id),
         db().from("bingo_teams").select("naam,leden,rol_id").eq("bingo_id", id),
       ]);
-      const problemen = startProblemen(bingo, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
+      const problemen = startProblemen({ ...bingo, aankondiging }, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
       if (problemen.length) return fout(problemen.join(" "));
       const nu = new Date().toISOString();
       const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu }).eq("id", id);

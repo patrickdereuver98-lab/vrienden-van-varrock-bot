@@ -36,7 +36,7 @@ export default async function GebruikersPagina() {
         uitleg="Wie in het dashboard mag. Nieuwe mensen loggen in met Discord of maken een account aan; jij keurt ze hier goed. Beheerders kunnen alles behalve accounts beheren; admins kunnen ook dat. De AI-instellingen zijn alleen voor de eigenaar."
       />
       <div className="grid gap-6">
-        <Kaart titel={`Aanvragen (${wachtend.length})`}>
+        {wachtend.length > 0 && <Kaart titel={`Aanvragen (${wachtend.length})`}>
           <Tabel koppen={["Gebruikersnaam", "Via", "Aangevraagd", ""]} leeg={!wachtend.length}
             leegTekst="Niemand wacht op toegang.">
             {wachtend.map((g) => (
@@ -51,7 +51,7 @@ export default async function GebruikersPagina() {
               </tr>
             ))}
           </Tabel>
-        </Kaart>
+        </Kaart>}
 
         <Kaart titel={`Met toegang (${actief.length})`}>
           <Tabel koppen={["Gebruikersnaam", "Rol", "Goedgekeurd door", ""]} leeg={!actief.length}
@@ -78,7 +78,10 @@ export default async function GebruikersPagina() {
           </Tabel>
         </Kaart>
 
-        <Kaart titel={`Geweigerd of ingetrokken (${geweigerd.length})`}>
+        {geweigerd.length > 0 && <Kaart>
+          <details>
+          <summary className="cursor-pointer text-sm font-semibold">Geweigerd of ingetrokken ({geweigerd.length})</summary>
+          <div className="mt-3">
           <Tabel koppen={["Gebruikersnaam", "Door", ""]} leeg={!geweigerd.length}
             leegTekst="Niemand geweigerd.">
             {geweigerd.map((g) => (
@@ -96,7 +99,9 @@ export default async function GebruikersPagina() {
               </tr>
             ))}
           </Tabel>
-        </Kaart>
+          </div>
+          </details>
+        </Kaart>}
       </div>
     </>
   );

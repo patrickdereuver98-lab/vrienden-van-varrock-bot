@@ -86,7 +86,7 @@ describe("ranks", () => {
   });
   it("ziet een rank die te hoog is voor de diensttijd", () => {
     const bulwark = { ...lid, current_rank: "Bulwark" };
-    expect(teHogeRank(bulwark, tiers, "2026-12-22")).toEqual({ hoort: "Protector", datum: "2026-12-31", tekort: 9 });
+    expect(teHogeRank(bulwark, tiers, "2026-12-22")).toMatchObject({ hoort: "Protector", datum: "2026-12-31", tekort: 9 });
     expect(teHogeRank(bulwark, tiers, "2026-12-30")?.tekort).toBe(1);
     expect(teHogeRank(bulwark, tiers, "2026-12-31")).toBeNull();
     expect(teHogeRank(lid, tiers, "2026-12-22")).toBeNull();

@@ -39,7 +39,7 @@ export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel =
   const zetStart = (w: string) => zet(w, duur != null && duur > 0 ? veldPlusMinuten(w, duur) ?? tot : tot);
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <DatumTijdVeld id={`${idVoorvoegsel}start`} name="start" label="Start (NL-tijd)" required value={van} onChange={zetStart} />
         <DatumTijdVeld id={`${idVoorvoegsel}eind`} name="eind" label="Einde (NL-tijd)" required value={tot} onChange={(w) => zet(van, w)} />
       </div>

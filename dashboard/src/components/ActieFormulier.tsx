@@ -176,7 +176,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       el.removeAttribute("data-oude-describedby");
     });
     if (!resultaat || resultaat.ok || !resultaat.veld) return;
-    const veld = form.elements.namedItem(resultaat.veld);
+    // Een samengesteld veld (datum en tijd) wijst met `data-veld` aan welk invoerveld zichtbaar is.
+    const veld = form.querySelector(`[data-veld="${CSS.escape(resultaat.veld)}"]`) ?? form.elements.namedItem(resultaat.veld);
     if (!(veld instanceof HTMLElement)) return;
     const oud = veld.getAttribute("aria-describedby");
     if (oud) veld.setAttribute("data-oude-describedby", oud);

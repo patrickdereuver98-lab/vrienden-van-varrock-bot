@@ -137,7 +137,11 @@ function metLabels(knopen: ReactNode, koppen: string[]): ReactNode {
 
 /** Tabel die op brede schermen een gewone tabel is en op een telefoon per rij een kaartje wordt. */
 /** Sorteerbare kolom: waar een klik heen gaat en of hij nu de sortering bepaalt. */
-export type KolomSortering = { href: string; actief: "oplopend" | "aflopend" | null };
+export type KolomSortering = {
+  href: string; actief: "oplopend" | "aflopend" | null;
+  /** Sorteren in de browser in plaats van de link te volgen (alleen vanuit een clientcomponent). */
+  kies?: () => void;
+};
 
 export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
@@ -159,7 +163,8 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
                   aria-sort={s?.actief === "oplopend" ? "ascending" : s?.actief === "aflopend" ? "descending" : undefined}
                   className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
                   {s ? (
-                    <Link href={s.href} scroll={false} className={`inline-flex items-center gap-1 hover:text-tekst ${s.actief ? "text-merk" : ""}`}>
+                    <Link href={s.href} scroll={false} prefetch={s.kies ? false : undefined}
+                      onClick={s.kies && ((e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); s.kies!(); })} className={`inline-flex items-center gap-1 hover:text-tekst ${s.actief ? "text-merk" : ""}`}>
                       {k}
                       <span aria-hidden className="text-[0.625rem]">{s.actief === "oplopend" ? "▲" : s.actief === "aflopend" ? "▼" : "↕"}</span>
                     </Link>
