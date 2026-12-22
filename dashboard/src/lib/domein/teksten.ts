@@ -33,4 +33,5 @@ export function onbekendePlaceholders(key: string, tekst: string): string[] {
 export const VOORBEELD: Record<string, string | number> = {
   mention: "@NieuwLid", naam: "NieuwLid", server: "Vrienden van Varrock", wie: "@Jan (Jan)",
   skill: "Woodcutting", aantal_99s: 3, rsn: "Jan", dagen: 90, van: "Bulwark", naar: "Justiciar",
+  event: "Zulrah-week", plek: 1, score: "412 kc", prijs: "10M gp",
 };
