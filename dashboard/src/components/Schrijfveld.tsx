@@ -19,12 +19,14 @@ type Props = {
   leegMag?: boolean;
   /** Wat Gemini schreef, om van een aanpassing te kunnen leren. */
   onGeschreven?: (tekst: string) => void;
+  /** Gemini is aan het schrijven: dan bijvoorbeeld niet versturen. */
+  onBezig?: (bezig: boolean) => void;
   rows?: number; max?: number; required?: boolean; placeholder?: string; hulp?: string;
 } & ({ waarde: string; onWaarde: (w: string) => void; begin?: never } | { begin?: string; waarde?: never; onWaarde?: never });
 
 /** Een tekstveld dat van staff is: zelf typen, of door Gemini laten vullen en daarna aanpassen. */
 export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows = 6, max = 1900, required, placeholder, hulp,
-  opdracht, leegMag, onGeschreven, waarde, onWaarde, begin = "" }: Props) {
+  opdracht, leegMag, onGeschreven, onBezig, waarde, onWaarde, begin = "" }: Props) {
   const [eigen, setEigen] = useState(begin);
   const tekst = waarde ?? eigen;
   const zet = onWaarde ?? setEigen;
@@ -41,6 +43,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
 
   async function schrijf() {
     setBezig(true);
+    onBezig?.(true);
     setMelding(null);
     try {
       const gevraagd = await vraagVeldtekst({ ...leesVeldBron(vraag), huidig: tekst, wens: opdracht ? (tekst.trim() ? opdracht : "") : [stijl, wens.trim()].filter(Boolean).join(" ") });
@@ -54,7 +57,8 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
           setVorige(tekst.trim() && tekst !== klaar.tekst ? tekst : null);
           const nieuw = [...klaar.tekst].slice(0, max).join("");
           vul(nieuw);
-          onGeschreven?.(nieuw);
+          // Bij een fout krijg je je eigen tekst terug: daar valt niets van te leren.
+          if (klaar.ai) onGeschreven?.(nieuw);
         }
         const afgekapt = [...klaar.tekst].length > max ? `De tekst is afgekapt op ${max} tekens; controleer het einde.` : null;
         return setMelding([klaar.melding, afgekapt].filter(Boolean).join(" ") || null);
@@ -63,6 +67,7 @@ export function Schrijfveld({ id, name, label, serverEmojis, vraag, stijl, rows 
       setMelding("Dat ging mis. Probeer het opnieuw of typ de tekst zelf.");
     } finally {
       setBezig(false);
+      onBezig?.(false);
     }
   }
 

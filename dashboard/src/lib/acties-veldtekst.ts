@@ -47,15 +47,15 @@ async function gooiWeg(id: string) {
 }
 
 /** null = Gemini is nog bezig. `opgeven` ruimt het concept op als het te lang duurt. */
-export async function haalVeldtekst(id: string, opgeven = false): Promise<{ tekst: string; melding: string | null } | null> {
+export async function haalVeldtekst(id: string, opgeven = false): Promise<{ tekst: string; melding: string | null; ai?: boolean } | null> {
   await vereisBeheerder();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { tekst: "", melding: "Deze aanvraag bestaat niet meer." };
-  const { data, error } = await db().from("ai_concepten").select("status,tekst,fout")
+  const { data, error } = await db().from("ai_concepten").select("status,tekst,ai_tekst,fout")
     .eq("id", id).eq("soort", "bericht").eq("invoer->>voor_veld", "true").maybeSingle();
   if (error && !opgeven) return null; // even niet bereikbaar: straks opnieuw kijken
-  const c = data as { status: string; tekst: string | null; fout: string | null } | null;
+  const c = data as { status: string; tekst: string | null; ai_tekst: string | null; fout: string | null } | null;
   if (c?.status === "schrijven" && !opgeven) return null;
   await gooiWeg(id);
   if (!c || c.status === "schrijven") return { tekst: "", melding: "Gemini reageert niet. Kijk bij Bot > Status of de bot aan staat." };
-  return { tekst: c.tekst ?? "", melding: c.fout };
+  return { tekst: c.tekst ?? "", melding: c.fout, ai: !c.fout && !!c.ai_tekst };
 }

@@ -129,7 +129,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
                   De uitslag komt bij <Link href="/events/stemmen" className="text-merk underline">Stemmen</Link>.
                 </p>
                 <StemEventOpsteller catalogus={stemOpties} serverEmojis={serverEmojis}
-                  beginWanneer={later ? datumTekst(later.start) ?? "" : ""} />
+                  beginWanneer={later?.start ?? ""} />
               </Kaart>
             </Stap>
           )}

@@ -29,6 +29,8 @@ export function DatumTijdVeld({ id, name, label, defaultValue, value, required, 
 
   const zet = (datum: string, tijd: string) => {
     // Half getypt ("", "21", "213") niet doorgeven: anders schuift een gekoppeld einde verkeerd mee.
+    // Een optioneel veld leeg je door de datum te wissen; de tijd gaat dan mee.
+    if (!required && !datum && veld.datum) tijd = "";
     const klok = AF_GETYPT.test(tijd) ? leesTijd(tijd) : null;
     const waarde = !datum ? "" : klok ? `${datum}T${klok}` : veld.waarde;
     setVeld({ datum, tijd, waarde });

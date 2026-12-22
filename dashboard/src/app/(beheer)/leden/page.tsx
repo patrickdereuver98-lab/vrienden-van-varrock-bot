@@ -92,7 +92,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {tab === "nurses" && <Nurses rijen={nurses} klaar={!!mains} kaartHref={kaartHref} />}
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (
-        <LedenTabel key={JSON.stringify(filterParams)} rijen={rijen} ranks={tiers.map((t) => t.name)} begin={filterUitParams(p)}
+        <LedenTabel rijen={rijen} ranks={tiers.map((t) => t.name)} begin={filterUitParams(p)}
           sortBegin={p.sort} gekozenId={kaart?.lid.id} vandaag={vandaag} />
       )}
       </div>

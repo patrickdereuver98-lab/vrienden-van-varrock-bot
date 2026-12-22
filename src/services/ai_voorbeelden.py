@@ -23,7 +23,7 @@ MAX_TEKENS_TEKST = 1900    # per voorbeeldbericht (= de grens in de database)
 MAX_TEKENS_TOTAAL = 50_000  # alle voorbeelden samen, ruim 12.000 tokens
 MAX_HERKENNING = 8   # lessen per screenshot
 MAX_TEKENS_PER = 900  # situatie en lessen
-LOS_BERICHT = ("poll: ", "los bericht: ")  # begin van `situatie`, gezet door dashboard/src/lib/acties-concept.ts
+LOS_BERICHT = ("poll: ", "los bericht: ")  # begin van `situatie`, gezet door dashboard/src/lib/acties-berichten.ts
 HERKENNING = frozenset({"bingo", "drop_event"})
 
 

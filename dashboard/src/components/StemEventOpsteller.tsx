@@ -147,7 +147,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis, beginWanneer = "" 
           <section aria-labelledby="stem-details" className="flex flex-col gap-3">
             <h3 id="stem-details" className="font-semibold text-tekst">Wanneer en waar</h3>
             <div className="grid gap-3 sm:grid-cols-3">
-              <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" onChange={zet("wanneer")} />
+              <DatumTijdVeld id="wanneer" name="wanneer" label="Dag en tijd (NL-tijd)" value={velden.wanneer} onChange={zet("wanneer")} />
               <div>
                 <label className="label" htmlFor="world">World</label>
                 <input id="world" name="world" className="veld" maxLength={40} placeholder="bv. 330" value={velden.world}

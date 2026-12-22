@@ -2,11 +2,12 @@
 
 import { Lock, Search, X } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, Tabel } from "@/components/ui";
-import { filterLeden, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
+import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
 
@@ -38,8 +39,28 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
     for (const [k, v] of Object.entries({ ...f, sort: s })) if (v) p.set(k, v);
     return p;
   };
+  // De URL loopt mee. Verandert hij van buitenaf (menulink, terugknop), dan volgt de lijst.
+  const zonderLid = (p: URLSearchParams) => { const q = new URLSearchParams(p); q.delete("lid"); return q.toString(); };
+  const url = zonderLid(new URLSearchParams(useSearchParams().toString()));
+  const [gezien, setGezien] = useState(url);
+  const [onderweg, setOnderweg] = useState<string[]>([]);
+  if (url !== gezien) {
+    setGezien(url);
+    const i = onderweg.indexOf(url);
+    if (i >= 0) setOnderweg(onderweg.slice(i + 1));
+    else {
+      const p = Object.fromEntries(new URLSearchParams(url));
+      setOnderweg([]);
+      setFilter(filterUitParams(p));
+      setSort(p.sort);
+    }
+  }
   const onthoud = (f: LedenFilter, s: string | undefined) => {
-    const qs = parameters(f, s).toString();
+    const p = parameters(f, s);
+    setOnderweg((w) => [...w, p.toString()].slice(-50));
+    // Een open ledenkaart blijft in de URL, anders sluit hij bij het opslaan.
+    if (gekozenId) p.set("lid", gekozenId);
+    const qs = p.toString();
     window.history.replaceState(null, "", qs ? `/leden?${qs}` : "/leden");
   };
   const zet = (wijziging: Partial<LedenFilter>) => {
