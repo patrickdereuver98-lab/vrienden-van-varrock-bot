@@ -4,7 +4,6 @@ import { NieuwEvent } from "@/components/NieuwEvent";
 import { Melding, PaginaKop } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { prijzenUit } from "@/lib/domein/events";
 
 export const metadata: Metadata = { title: "Nieuw event" };
 
@@ -27,7 +26,6 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
       <NieuwEvent voorstel={{ type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) }}
         anderen={events.filter((e) => e.status !== "geannuleerd" && e.status !== "annuleren")
           .map((e) => ({ titel: e.title, metric: e.metric, start: e.starts_at, eind: e.ends_at }))}
-        standaardPrijzen={prijzenUit(inst.event_prijzen ?? ["10M gp", "5M gp", "2M gp"])}
         templates={templates} template={gekozen} stemOpties={stemOpties} serverEmojis={serverEmojis} bingoKanaal={!!inst.channel_bingo}
         dropKanaal={String((inst.test_mode !== false ? inst.channel_test : inst.channel_events) ?? "")} />
     </>

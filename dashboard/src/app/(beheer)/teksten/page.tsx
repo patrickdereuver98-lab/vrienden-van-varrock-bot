@@ -54,7 +54,7 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   const extra = Object.fromEntries(Object.entries({ q: p.q, aangepast: p.aangepast }).filter(([, v]) => v)) as Record<string, string>;
   return (
     <>
-      <PaginaKop titel="Vaste teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
+      <PaginaKop titel="Vaste teksten" terug={{ href: "/instellingen", label: "Instellingen" }} />
       <Zoekbalk placeholder="Zoek op titel of tekst" waarden={extra}
         aantal={lijst.length} totaal={DEFINITIES.filter((d) => d.groep === tab).length} eenheid="teksten"
         filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />

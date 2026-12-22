@@ -17,7 +17,7 @@ export default async function RankLadderPagina() {
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   return (
     <>
-      <PaginaKop titel="Rank-ladder" uitleg="Na hoeveel dagen in de clan iemand welke rank krijgt. Wijzigingen gelden direct." />
+      <PaginaKop titel="Rank-ladder" terug={{ href: "/instellingen", label: "Instellingen" }} />
       <Kaart
         titel="Wie krijgt welke rank?"
         uitleg="Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt een lid bij een automatische rank-up.">

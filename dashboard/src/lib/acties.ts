@@ -121,7 +121,6 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       if (bijnaamFout) return fout(bijnaamFout, "bot_bijnaam");
       Object.assign(waarden, { bot_prefix: prefix, bot_bijnaam: bijnaam || null });
     }
-    if (onderdeel === "events") waarden.event_prijzen = parsePrijzen(tekst(fd, "event_prijzen"));
 
     let extra: Parameters<typeof log>[3];
     let regel = `Instellingen opgeslagen: ${naam}`;

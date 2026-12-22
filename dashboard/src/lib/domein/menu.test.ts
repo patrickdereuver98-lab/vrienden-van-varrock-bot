@@ -16,29 +16,29 @@ describe("menu", () => {
     expect(actieveSectie(gewoon, "/").sleutel).toBe("overzicht");
   });
 
-  it("houdt Events op vijf tabbladen", () => {
-    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Events", "Agenda", "Prijzen", "Leaderboard", "Instellingen"]);
+  it("houdt Events op vier tabbladen", () => {
+    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Events", "Agenda", "Prijzen", "Leaderboard"]);
   });
 
   it("kiest precies één tabblad", () => {
     expect(actief("/events")).toEqual(["Events"]);
     expect(actief("/events", "voorstellen")).toEqual(["Events"]); // oude link
     expect(actief("/events/123e4567")).toEqual(["Events"]);
-    expect(actief("/events/instellingen")).toEqual(["Instellingen"]);
+    expect(actief("/events/agenda")).toEqual(["Agenda"]);
     expect(actief("/events/stemmen")).toEqual(["Events"]);
     expect(actief("/winnaars")).toEqual(["Prijzen"]);
     expect(actief("/winnaars", "hall")).toEqual(["Leaderboard"]);
     expect(actief("/bingo/abc")).toEqual(["Events"]);
-    expect(actief("/rank-ladder")).toEqual(["Rank-ladder"]);
+    expect(actief("/rank-ladder")).toEqual(["Instellingen"]);
     expect(actief("/berichten")).toEqual(["Plaatsen"]);
     expect(actief("/berichten", "templates")).toEqual(["Plaatsen"]); // oude link
     expect(actief("/berichten", "geplaatst")).toEqual(["Geplaatst"]);
-    expect(actief("/teksten")).toEqual(["Vaste teksten"]);
+    expect(actief("/teksten")).toEqual(["Instellingen"]);
   });
 
-  it("opent Bot op Status en zet de vaste teksten bij Berichten", () => {
+  it("opent Bot op Status en zet de vaste teksten bij Bot", () => {
     expect(gewoon.find((s) => s.sleutel === "bot")!.href).toBe("/verbindingen");
-    expect(actieveSectie(gewoon, "/teksten").sleutel).toBe("berichten");
+    expect(actieveSectie(gewoon, "/teksten").sleutel).toBe("bot");
   });
 
   it("toont AI alleen aan de eigenaar en Gebruikers alleen aan admins", () => {

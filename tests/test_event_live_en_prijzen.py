@@ -57,8 +57,7 @@ def test_prijzenlijst_met_gedeelde_plek():
 def test_schone_prijzen():
     assert schone_prijzen(None) == []
     assert schone_prijzen(["10M", " 5M ", "", None]) == ["10M", "5M"]
-    assert uit_rijen({"event_prijzen": ["1M"]}).event_prijzen == ["1M"]
-    assert uit_rijen({}).event_prijzen == ["10M gp", "5M gp", "2M gp"]
+    assert uit_rijen({"event_prijzen": ["1M"]}).event_prijzen == []  # vaste prijzen bestaan niet meer
 
 
 def test_doel_geeft_iedereen_die_het_haalt_de_prijs():

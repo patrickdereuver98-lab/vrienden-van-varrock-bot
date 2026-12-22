@@ -103,6 +103,9 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           De pot wordt verdeeld naar het aantal items (naar beneden afgerond op 10k). De hoofdprijs gaat naar wie de meeste items heeft;
           bij gelijkspel wint de laagste totale GE-waarde.
         </p>
+        <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en teksten</summary>
+          <div className="space-y-4 pb-3 pt-2">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
@@ -143,6 +146,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <label className="label" htmlFor="template_naam">Naam van de template</label>
           <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
         </div>}
+          </div>
+        </details>
         {bewerk ? <Knop>Opslaan</Knop> : (
           <Knop bevestig={{
             vraag: "Drop-event plannen?",

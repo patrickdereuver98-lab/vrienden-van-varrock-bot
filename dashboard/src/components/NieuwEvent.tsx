@@ -21,8 +21,8 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 
 /** "Nieuw event": zoek wat je gaat doen; dat bepaalt de soort. Titel en tijd blijven staan als je wisselt. */
-export function NieuwEvent({ voorstel, standaardPrijzen, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal }: {
-  voorstel: EventVoorstel; standaardPrijzen: string[]; anderen: AnderEvent[];
+export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal }: {
+  voorstel: EventVoorstel; anderen: AnderEvent[];
   templates: EventTemplate[]; template: EventTemplate | null;
   stemOpties: StemOptie[]; serverEmojis: string[]; bingoKanaal: boolean; dropKanaal: string;
 }) {
@@ -94,7 +94,7 @@ export function NieuwEvent({ voorstel, standaardPrijzen, anderen, templates, tem
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
             <EventFormulier key={`${soort}-${keuze.metric}`} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
-              periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} standaardPrijzen={standaardPrijzen} />
+              periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
@@ -109,7 +109,7 @@ export function NieuwEvent({ voorstel, standaardPrijzen, anderen, templates, tem
             <Stap nummer={2} titel="Bingo instellen">
               {!bingoKanaal && (
                 <Melding soort="waarschuwing">
-                  Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/events/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
+                  Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
                   in Discord met <code>/config kanaal bingo</code>.
                 </Melding>
               )}

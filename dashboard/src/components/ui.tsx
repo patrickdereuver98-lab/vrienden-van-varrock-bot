@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { AlertTriangle, CheckCircle2, CircleHelp, Info, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
@@ -11,7 +11,7 @@ import { KopTitel } from "@/components/KopTitel";
  * Wijnrode kop over de volle breedte (zie `.pagina` in globals.css). Hoort als eerste op elke pagina.
  * - Gewone pagina: de naam van het onderdeel met zijn tabbladen; `titel` hoort je via de schermlezer en de browsertab.
  * - Met `terug` (één event, één bingo): de eigen titel, met een link terug in plaats van de tabbladen.
- * `uitleg` staat achter "Uitleg"; bij `terug` zijn het feiten (data, wachtwoord) en staan ze er gewoon.
+ * `uitleg` staat alleen in beeld bij `terug`: dat zijn feiten (data, wachtwoord).
  */
 export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
   titel: string; uitleg?: string; terug?: { href: string; label: string }; children?: ReactNode;
@@ -39,21 +39,7 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
             </ul>
           </nav>
         )}
-        {(children || (uitleg && !terug)) && (
-          <div className="flex flex-wrap items-center gap-3 md:ml-auto">
-            {children}
-            {uitleg && !terug && (
-              <details className="relative">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-sm text-kop-tekst hover:text-white [&::-webkit-details-marker]:hidden">
-                  <CircleHelp aria-hidden className="size-4" /> Uitleg
-                </summary>
-                <p className="absolute left-0 z-20 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl bg-paneel p-4 text-sm leading-relaxed text-tekst-2 shadow-xl md:left-auto md:right-0">
-                  {uitleg}
-                </p>
-              </details>
-            )}
-          </div>
-        )}
+        {children && <div className="flex flex-wrap items-center gap-3 md:ml-auto">{children}</div>}
       </div>
     </header>
   );

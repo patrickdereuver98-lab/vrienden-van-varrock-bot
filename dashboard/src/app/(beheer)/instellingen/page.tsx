@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -10,7 +9,7 @@ import { Kaart, kiesTab, PaginaKop, Schakelaar, type Tab } from "@/components/ui
 import { slaInstellingenOp, slaServerOp } from "@/lib/acties";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { BOT, FEATURES, FEATURES_LEDEN, KANALEN, KANALEN_BOT, TIJDEN } from "@/lib/domein/instellingen";
+import { BOT, EVENT_GETALLEN, FEATURES, FEATURES_EVENTS, FEATURES_LEDEN, KANALEN, TIJDEN } from "@/lib/domein/instellingen";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
 export const metadata: Metadata = { title: "Instellingen" };
@@ -18,12 +17,15 @@ export const metadata: Metadata = { title: "Instellingen" };
 const TABS: Tab[] = [
   { sleutel: "algemeen", label: "Algemeen" },
   { sleutel: "kanalen", label: "Kanalen" },
+  { sleutel: "events", label: "Events" },
   { sleutel: "leden", label: "Berichten aan leden" },
   { sleutel: "server", label: "Staff en server" },
+  { sleutel: "ranks", label: "Rank-ladder" },
+  { sleutel: "teksten", label: "Vaste teksten" },
 ];
 
 /** Oude links naar tabbladen die verhuisd zijn. */
-const VERHUISD: Record<string, string> = { events: "/events/instellingen", ai: "/ai", ranks: "/rank-ladder" };
+const VERHUISD: Record<string, string> = { ai: "/ai", ranks: "/rank-ladder", teksten: "/teksten" };
 
 export default async function InstellingenPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await vereisBeheerder();
@@ -42,7 +44,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
 
   return (
     <>
-      <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server. Instellingen voor events en bingo staan bij Events." />
+      <PaginaKop titel="Instellingen" uitleg="Hoe de bot werkt in de server." />
       <Onderwerpen items={TABS} actief={tab} basis="/instellingen">
         {tab === "algemeen" && (
           <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
@@ -85,9 +87,8 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             </div>
             <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
               <input type="hidden" name="onderdeel" value="kanalen" />
-              <Groep titel="Waar plaatst de bot wat?"
-                uitleg={<>#events en #bingo kies je bij <Link href="/events/instellingen?tab=kanalen" className="underline">Events &gt; Instellingen</Link>.</>}>
-                {KANALEN_BOT.map((k) => (
+              <Groep titel="Waar plaatst de bot wat?">
+                {Object.keys(KANALEN).map((k) => (
                   <Rij key={k} label={KANALEN[k]} voor={`channel_${k}`}>
                     <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" waarde={s(`channel_${k}`)} opties={kanaalOpties} />
                   </Rij>
@@ -98,6 +99,20 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
               </Groep>
             </ActieFormulier>
           </>
+        )}
+
+        {tab === "events" && (
+          <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
+            <input type="hidden" name="onderdeel" value="events" />
+            <Groep titel="Aan of uit">
+              {FEATURES_EVENTS.map((k) => (
+                <div key={k} className="py-1"><Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} /></div>
+              ))}
+            </Groep>
+            <Groep titel="Bij elk event">
+              {EVENT_GETALLEN.map((g) => <GetalRij key={g.sleutel} instelling={g} waarde={inst[g.sleutel]} />)}
+            </Groep>
+          </ActieFormulier>
         )}
 
         {tab === "leden" && (

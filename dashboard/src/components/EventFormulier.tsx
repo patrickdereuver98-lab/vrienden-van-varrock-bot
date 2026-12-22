@@ -31,16 +31,14 @@ export type AnderEvent = { titel: string; metric: string; start: string; eind: s
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, standaardPrijzen = [], anderen = [] }: {
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [] }: {
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
   periode: Periode; onPeriode: (periode: Periode) => void;
-  /** Uit Instellingen > Events; vooraf ingevuld, leeg te maken. */
-  standaardPrijzen?: string[];
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
-  const [prijzen, setPrijzen] = useState(() => Array.from({ length: Math.max(3, standaardPrijzen.length) }, (_, i) => standaardPrijzen[i] ?? ""));
+  const [prijzen, setPrijzen] = useState(["", "", ""]);
   const [doel, setDoel] = useState("");
   const [winnaars, setWinnaars] = useState("");
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
@@ -103,7 +101,6 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
             ))}
           </div>
           <input type="hidden" name="prijzen" value={prijsRegel} />
-          {standaardPrijzen.length > 0 && <p className="mt-1 text-hulp text-tekst-3">Vooraf ingevuld met de standaardprijzen.</p>}
         </Stap>
       </div>
 

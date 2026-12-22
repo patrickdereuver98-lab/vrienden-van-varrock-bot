@@ -47,31 +47,28 @@ export const SECTIES: Sectie[] = [
         actief: (p, t) => p === "/winnaars" && (!t || t === "prijzen") },
       { href: "/winnaars?tab=leaderboard", label: "Leaderboard",
         actief: (p, t) => p === "/winnaars" && !!t && LEADERBOARD_TABS.includes(t) },
-      { href: "/events/instellingen", label: "Instellingen", actief: precies("/events/instellingen") },
     ],
   },
   {
-    sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups", "/rank-ladder"],
+    sleutel: "leden", label: "Leden", href: "/leden", paden: ["/leden", "/rankups"],
     items: [
       { href: "/leden", label: "Leden", actief: precies("/leden") },
       { href: "/rankups", label: "Ranks", teller: "rankups", actief: precies("/rankups") },
-      { href: "/rank-ladder", label: "Rank-ladder", actief: precies("/rank-ladder") },
     ],
   },
   {
-    sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten", "/teksten"],
+    sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten"],
     items: [
       { href: "/berichten", label: "Plaatsen", actief: (p, t) => onder(p, "/berichten") && t !== "geplaatst" },
       { href: "/berichten?tab=geplaatst", label: "Geplaatst", actief: (p, t) => onder(p, "/berichten") && t === "geplaatst" },
-      { href: "/teksten", label: "Vaste teksten", actief: precies("/teksten") },
     ],
   },
   {
     sleutel: "bot", label: "Bot", href: "/verbindingen",
-    paden: ["/instellingen", "/ai", "/verbindingen", "/logboek", "/gebruikers"],
+    paden: ["/instellingen", "/rank-ladder", "/teksten", "/ai", "/verbindingen", "/logboek", "/gebruikers"],
     items: [
       { href: "/verbindingen", label: "Status", actief: precies("/verbindingen") },
-      { href: "/instellingen", label: "Instellingen", actief: precies("/instellingen") },
+      { href: "/instellingen", label: "Instellingen", actief: (p) => ["/instellingen", "/rank-ladder", "/teksten"].some((b) => onder(p, b)) },
       { href: "/ai", label: "AI", alleenEigenaar: true, actief: precies("/ai") },
       { href: "/logboek", label: "Logboek", actief: precies("/logboek") },
       { href: "/gebruikers", label: "Gebruikers", teller: "gebruikers", alleenAdmin: true, actief: precies("/gebruikers") },
