@@ -4,6 +4,7 @@ import { isEigenaar, vereisBeheerder } from "@/lib/auth";
 import { rangschik, type ZoekTreffer } from "@/lib/domein/snelzoek";
 import { DEFINITIES } from "@/lib/domein/teksten";
 import { bevatAlles, normaliseer } from "@/lib/domein/zoek";
+import { SOORT_LABELS, STATUS_LABELS, statusNu } from "@/lib/domein/events";
 import { db } from "@/lib/supabase/admin";
 
 // Snel zoeken (Ctrl+K) in leden (ook oude namen en Discord-naam), events, bingo's, templates en teksten.
@@ -24,7 +25,7 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
     db().from("member_accounts").select("rsn,member_id,members(current_rank,status,discord_name)").ilike("rsn", patroon).limit(PER_SOORT),
     db().from("members").select("id,current_rank,status,discord_name,member_accounts(rsn,is_primary)").ilike("discord_name", patroon).limit(PER_SOORT),
     db().from("rsn_historie").select("member_id,oude_rsn,nieuwe_rsn").ilike("oude_rsn", patroon).limit(PER_SOORT),
-    db().from("events").select("id,title,type,status,starts_at").ilike("title", patroon).order("starts_at", { ascending: false }).limit(PER_SOORT),
+    db().from("events").select("id,title,type,metric,status,starts_at,ends_at").ilike("title", patroon).order("starts_at", { ascending: false }).limit(PER_SOORT),
     db().from("bingos").select("id,titel,status").ilike("titel", patroon).order("created_at", { ascending: false }).limit(PER_SOORT),
     db().from("bericht_templates").select("id,naam,soort").ilike("naam", patroon).limit(PER_SOORT),
   ]);
@@ -52,8 +53,8 @@ export async function zoekOveral(invoer: string): Promise<ZoekTreffer[]> {
   for (const n of (oud.data ?? []) as { member_id: string; oude_rsn: string; nieuwe_rsn: string }[]) {
     lid(n.member_id, n.nieuwe_rsn, `was ${n.oude_rsn}`, [n.oude_rsn]);
   }
-  for (const e of (events.data ?? []) as { id: string; title: string; type: string; status: string }[]) {
-    treffers.push({ soort: "event", titel: e.title, uitleg: `${e.type} · ${e.status}`, href: `/events/${e.id}` });
+  for (const e of (events.data ?? []) as (Parameters<typeof statusNu>[0] & { id: string; title: string })[]) {
+    treffers.push({ soort: "event", titel: e.title, uitleg: `${SOORT_LABELS[e.type] ?? e.type} · ${STATUS_LABELS[statusNu(e)] ?? e.status}`, href: `/events/${e.id}` });
   }
   for (const b of (bingos.data ?? []) as { id: string; titel: string; status: string }[]) {
     treffers.push({ soort: "bingo", titel: b.titel, uitleg: `Bingo · ${b.status}`, href: `/bingo/${b.id}` });

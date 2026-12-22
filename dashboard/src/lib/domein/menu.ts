@@ -5,7 +5,7 @@
 // Alles van één onderwerp staat bij elkaar: eventinstellingen, prijzen en leaderboard horen bij Events,
 // de rank-ladder bij Leden en alle teksten van de bot bij Berichten. Bot opent met "werkt alles?".
 
-export type Teller = "drops" | "voorstellen" | "bingo" | "prijzen" | "rankups" | "gebruikers";
+export type Teller = "drops" | "bingo" | "prijzen" | "rankups" | "gebruikers";
 
 export type SubItem = {
   href: string; label: string; teller?: Teller;
@@ -41,9 +41,7 @@ export const SECTIES: Sectie[] = [
     sleutel: "events", label: "Events", href: "/events", paden: ["/events", "/bingo", "/winnaars"],
     items: [
       { href: "/events", label: "Lopend", teller: "drops",
-        actief: (p, t) => p === "/events" && (!t || t === "lopend") },
-      { href: "/events?tab=voorstellen", label: "Voorstellen", teller: "voorstellen",
-        actief: (p, t) => p === "/events" && t === "voorstellen" },
+        actief: (p, t) => p === "/events" && t !== "planning" },
       { href: "/events?tab=planning", label: "Alle events",
         actief: (p, t) => (p === "/events" && t === "planning") || isEventDetail(p) },
       { href: "/bingo", label: "Bingo", teller: "bingo", actief: precies("/bingo") },

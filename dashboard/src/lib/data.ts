@@ -37,11 +37,6 @@ export type EventRij = {
   uitslag?: unknown; item_waarden?: Record<string, number> | null;
 };
 
-export type Concept = {
-  id: string; type: string; metric: string; title: string; starts_at: string; ends_at: string;
-  prijzen: unknown; reden: string | null; status: string; created_at: string;
-};
-
 export type LogRegel = {
   id: number; niveau: string; bron: string; bericht: string; created_at: string;
   door: string | null; actie: string | null; details: Record<string, unknown> | null;
@@ -179,7 +174,7 @@ export type WeekEventDetail = {
   winnaars: { positie: number; rsn: string; gained: number; prijs: string | null; prijs_uitgekeerd: boolean }[];
 };
 
-/** Eén BOTW/SOTW met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
+/** Eén BOTW, SOTW of los event met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
 export async function weekEventDetail(id: string): Promise<WeekEventDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle());
@@ -207,11 +202,6 @@ export async function winnaars(): Promise<Winnaar[]> {
       geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
       event_id: r.event_id, prijs: r.prijs, prijs_uitgekeerd: r.prijs_uitgekeerd,
     }] : []);
-}
-
-/** Open voorstellen van de bot (hooguit één per soort). */
-export async function concepten(): Promise<Concept[]> {
-  return check<Concept[]>(await db().from("event_concepten").select("*").eq("status", "open").order("type"));
 }
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
@@ -604,11 +594,6 @@ export function aantalRankupsAfTeVinken(): Promise<number> {
     .is("afgevinkt_op", null));
 }
 
-/** Open SOTW/BOTW-voorstellen van de bot. */
-export function aantalOpenVoorstellen(): Promise<number> {
-  return tel(db().from("event_concepten").select("id", { count: "exact", head: true }).eq("status", "open"));
-}
-
 /** Prijzen die zijn toegekend maar nog niet uitgekeerd. */
 export function aantalPrijzenOpen(): Promise<number> {
   return tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
@@ -617,10 +602,10 @@ export function aantalPrijzenOpen(): Promise<number> {
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
 export async function menuTellers(admin: boolean): Promise<Record<Teller, number>> {
-  const [gebruikers, bingo, rankups, voorstellen, prijzen, drops] = await Promise.all([
+  const [gebruikers, bingo, rankups, prijzen, drops] = await Promise.all([
     admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
     aantalTeBeoordelen().catch(() => 0),
-    aantalRankupsAfTeVinken(), aantalOpenVoorstellen(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
+    aantalRankupsAfTeVinken(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
   ]);
-  return { gebruikers, bingo, rankups, voorstellen, drops, prijzen };
+  return { gebruikers, bingo, rankups, drops, prijzen };
 }

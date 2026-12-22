@@ -1,4 +1,4 @@
-"""Events-cog: live top 10 kost één WOM-verzoek per ronde en per event, en voorstellen komen vanzelf."""
+"""Events-cog: live top 10 kost één WOM-verzoek per ronde en per event; losse events zonder boss kosten er geen."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -26,7 +26,6 @@ class NepWom:
 class NepRepo:
     def __init__(self):
         self.bijgewerkt: list[dict] = []
-        self.concepten: list[dict] = []
         self.logs: list[str] = []      # dashboard-logboek
         self.staff: list[str] = []     # #bot-logs in Discord
 
@@ -38,17 +37,6 @@ class NepRepo:
 
     async def werk_event_bij(self, _id, velden):
         self.bijgewerkt.append(velden)
-
-    async def open_concept_soorten(self):
-        return {c["type"] for c in self.concepten}
-
-    async def concept_geschiedenis(self, type_):
-        return ([{"metric": "zulrah", "starts_at": RIJ["starts_at"], "ends_at": RIJ["ends_at"], "status": "actief"}]
-                if type_ == "BOTW" else []), []
-
-    async def maak_concept(self, velden):
-        self.concepten.append(velden)
-        return True
 
 
 class NepBericht:
@@ -71,7 +59,7 @@ def maak_cog():
 
     cog = Events.__new__(Events)  # zonder de taakloop te starten
     cog.bot = SimpleNamespace(repo=repo, wom=wom, stuur=stuur, log_staff=log_staff)
-    cog._standen, cog._concepten_gecheckt = {}, None
+    cog._standen = {}
     return cog, repo, wom, gestuurd
 
 
@@ -102,21 +90,48 @@ def test_live_top_wacht_op_interval():
     assert wom.vragen == []
 
 
-def test_voorstellen_per_soort_en_niet_dubbel():
-    cog, repo, wom, _ = maak_cog()
-    inst = Instellingen()
-    asyncio.run(cog._vul_concepten(inst, NU))
-    assert sorted(c["type"] for c in repo.concepten) == ["BOTW", "SOTW"]
-    botw = next(c for c in repo.concepten if c["type"] == "BOTW")
-    assert botw["metric"] != "zulrah" and botw["starts_at"] == datetime.fromisoformat(RIJ["ends_at"]).isoformat()
-    assert botw["prijzen"] == ["10M gp", "5M gp", "2M gp"]
-    assert wom.vragen == [] and len(repo.logs) == 2
-    assert repo.staff == []  # voorstellen alleen in het dashboard, niet in Discord
-    cog._concepten_gecheckt = None
-    asyncio.run(cog._vul_concepten(inst, NU))
-    assert len(repo.concepten) == 2  # al een open voorstel per soort
-
-
 def cog_event():
     from src.db.repository import event_uit_rij
     return event_uit_rij(RIJ)
+
+
+class LosRepo(NepRepo):
+    def __init__(self):
+        super().__init__()
+        self.sleutels: set[str] = set()
+
+    async def gelogde_sleutels(self, _prefix):
+        return set(self.sleutels)
+
+    async def claim_melding(self, _soort, sleutel, **_kw):
+        self.sleutels.add(sleutel)
+        return True
+
+    async def bevestig_melding(self, *_a):
+        pass
+
+
+def test_los_event_zonder_boss_vraagt_nooit_wom_en_sluit_zichzelf_af():
+    from src.db.repository import event_uit_rij
+
+    cog, _repo, wom, gestuurd = maak_cog()
+    repo = cog.bot.repo = LosRepo()
+    inst = Instellingen()
+    los = {**RIJ, "type": "LOS", "title": "Verstoppertje", "metric": "", "status": "gepland",
+           "starts_at": (NU + timedelta(minutes=30)).isoformat(), "ends_at": (NU + timedelta(hours=2)).isoformat()}
+    repo.sleutels.add("event:e1:aankondiging")
+
+    async def ronde(rij, nu):
+        await cog._verwerk(event_uit_rij(rij), inst, nu)
+        await cog._ververs_live(rij, inst, nu)
+
+    async def run():
+        await ronde(los, NU)                                                      # herinnering
+        await ronde(los, NU + timedelta(minutes=31))                              # begint
+        await ronde({**los, "status": "actief"}, NU + timedelta(minutes=90))      # geen eindsprint
+        await ronde({**los, "status": "actief"}, NU + timedelta(hours=3))         # voorbij, geen uitslag
+    asyncio.run(run())
+
+    assert wom.vragen == []
+    assert len(gestuurd) == 1
+    assert repo.bijgewerkt == [{"status": "actief"}, {"status": "afgelopen"}]

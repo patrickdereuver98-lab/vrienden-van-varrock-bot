@@ -18,7 +18,7 @@ describe("menu", () => {
 
   it("kiest precies één tabblad", () => {
     expect(actief("/events")).toEqual(["Lopend"]);
-    expect(actief("/events", "voorstellen")).toEqual(["Voorstellen"]);
+    expect(actief("/events", "voorstellen")).toEqual(["Lopend"]); // oude link
     expect(actief("/events/123e4567")).toEqual(["Alle events"]);
     expect(actief("/events/instellingen")).toEqual(["Instellingen"]);
     expect(actief("/events/stemmen")).toEqual(["Stemmen"]);
@@ -47,6 +47,6 @@ describe("menu", () => {
 
   it("telt open werk per onderdeel op", () => {
     const events = gewoon.find((s) => s.sleutel === "events")!;
-    expect(sectieTeller(events, { drops: 2, voorstellen: 1, prijzen: 3, rankups: 9 })).toBe(6);
+    expect(sectieTeller(events, { drops: 2, prijzen: 3, rankups: 9 })).toBe(5);
   });
 });

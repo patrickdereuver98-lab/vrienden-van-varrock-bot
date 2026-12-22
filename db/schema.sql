@@ -807,7 +807,7 @@ alter table public.event_concepten enable row level security;
 -- Zie src/services/drop_event_engine.py. type 'DROP'; metric mag leeg zijn.
 -- ---------------------------------------------------------------------
 alter table public.events drop constraint if exists events_type_check;
-alter table public.events add constraint events_type_check check (type in ('BOTW', 'SOTW', 'DROP'));
+alter table public.events add constraint events_type_check check (type in ('BOTW', 'SOTW', 'LOS', 'DROP'));
 alter table public.events add column if not exists wachtwoord text;
 alter table public.events add column if not exists inlever_kanaal_id text;
 -- items, pot_gp, hoofdprijs_gp, afronding_gp, drempel, automatisch, tijd_controleren, marge_minuten …
@@ -918,7 +918,7 @@ create table if not exists public.ai_voorbeelden (
   id          uuid primary key default gen_random_uuid(),
   soort       text not null check (soort in ('aankondiging', 'uitslag', '99', 'max', 'welkom',
                 'herinnering_start', 'herinnering_einde', 'bingo', 'drop_event')),
-  event_type  text check (event_type in ('BOTW', 'SOTW', 'DROP')),
+  event_type  text check (event_type in ('BOTW', 'SOTW', 'LOS', 'DROP')),
   situatie    text check (length(situatie) <= 500),
   tekst       text not null check (length(tekst) between 1 and 1900),
   oordeel     text check (oordeel in ('goed', 'fout')),
@@ -929,6 +929,10 @@ create table if not exists public.ai_voorbeelden (
 );
 create index if not exists ai_voorbeelden_soort_idx on public.ai_voorbeelden (soort, created_at desc) where actief;
 alter table public.ai_voorbeelden enable row level security;
+-- Bestaande databases: ook voorbeelden bij losse events toestaan.
+alter table public.ai_voorbeelden
+  drop constraint if exists ai_voorbeelden_event_type_check,
+  add constraint ai_voorbeelden_event_type_check check (event_type in ('BOTW', 'SOTW', 'LOS', 'DROP'));
 
 -- ---------------------------------------------------------------------
 -- Review 20-12: kanalen en rollen kiezen op naam, BOTW/SOTW bewerken
@@ -941,6 +945,11 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));
+
+-- ---------------------------------------------------------------------
+-- Losse events (22-12): type LOS (zie events_type_check bij de drop-events), met een eigen naam. metric is leeg als er geen boss of skill bij hoort.
+-- De voorstellen van de bot zijn vervallen; event_concepten blijft alleen staan als geschiedenis.
+-- ---------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------
 -- Nurses zijn alts: een nurse hangt aan het main-account van dezelfde speler

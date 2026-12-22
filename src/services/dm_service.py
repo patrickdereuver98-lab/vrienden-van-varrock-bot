@@ -82,5 +82,6 @@ async def _winsten(repo: Any, sinds: datetime) -> list[Winst]:
     leden = await repo.leden_op_rsns(sorted({r["rsn_normalized"] for r in rijen}))
     return [Winst(r["event_id"], r["events"]["type"], r["events"]["title"],
                   _lid(leden[r["rsn_normalized"]]["id"], leden[r["rsn_normalized"]]), r["rsn"], r["positie"],
-                  int(r["gained"]), r.get("prijs"), _tijd(r["created_at"]))
+                  int(r["gained"]), r.get("prijs"), _tijd(r["created_at"]),
+                  r["events"].get("metric") or "")
             for r in rijen if r["rsn_normalized"] in leden]

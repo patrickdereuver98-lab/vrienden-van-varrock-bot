@@ -11,7 +11,7 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
 import { formatteerGetal, metricLabel, normaliseerRsn } from "@/lib/domein/osrs";
-import { doelVan, eenheid } from "@/lib/domein/events";
+import { SOORT_OPTIES, doelVan, eenheid, metSoort } from "@/lib/domein/events";
 import { LEADERBOARD_TABS } from "@/lib/domein/menu";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, eenVan, getalPast, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
@@ -39,7 +39,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       || b.geeindigd_op.localeCompare(a.geeindigd_op) || a.positie - b.positie);
   const openPrijzen = prijzen.filter((w) => !w.prijs_uitgekeerd).length;
   const open = prijzen.filter((w) => !w.prijs_uitgekeerd).map((w) => ({
-    sleutel: `${w.event_id}|${normaliseerRsn(w.rsn)}`, rsn: w.rsn, prijs: w.prijs ?? "", event: `[${w.event_type}] ${w.event_titel}`,
+    sleutel: `${w.event_id}|${normaliseerRsn(w.rsn)}`, rsn: w.rsn, prijs: w.prijs ?? "", event: metSoort(w.event_type, w.event_titel),
     plek: w.positie, datum: toonTijd(w.geeindigd_op, "datum"),
   }));
   const uitgekeerd = prijzen.filter((w) => w.prijs_uitgekeerd);
@@ -54,8 +54,8 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   return (
     <>
       {tab === "prijzen"
-        ? <PaginaKop titel="Prijzen" uitleg="Wat je nog moet uitkeren aan de winnaars van BOTW, SOTW en drop-events. Vink af wat je hebt gegeven." />
-        : <PaginaKop titel="Leaderboard" uitleg="Wie het vaakst wint, en de top 3 van elk afgelopen event. In Discord: /top." />}
+        ? <PaginaKop titel="Prijzen" uitleg="Wat je nog moet uitkeren aan de winnaars van je events. Vink af wat je hebt gegeven." />
+        : <PaginaKop titel="Leaderboard" uitleg="Wie het vaakst BOTW en SOTW wint, en de top 3 van elk afgelopen event. In Discord: /top." />}
       {tab === "prijzen" && (prijzen.length ? (
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"
@@ -68,7 +68,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 {uitgekeerd.slice(0, 30).map((w) => (
                   <tr key={`${w.event_id}-${w.rsn}`}>
                     <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
-                    <td><span className="text-hulp text-tekst-2">[{w.event_type}]</span> {w.event_titel}</td>
+                    <td>{metSoort(w.event_type, w.event_titel)}</td>
                     <td><Plek positie={w.positie} /></td>
                     <td className="font-medium">{w.rsn}</td>
                     <td>{w.prijs}</td>
@@ -89,7 +89,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       {tab === "leaderboard" && (
       <Zoekbalk placeholder="Zoek op RSN, event of boss" waarden={{ ...waarden, tab: "leaderboard" }} aantal={podium.length}
         totaal={alle.filter((w) => w.positie <= 3).length} eenheid="podiumplekken" filters={[
-          { naam: "type", label: "Soort", opties: [{ waarde: "BOTW", label: "Boss of the Week" }, { waarde: "SOTW", label: "Skill of the Week" }, { waarde: "DROP", label: "Drop-event" }] },
+          { naam: "type", label: "Soort", opties: SOORT_OPTIES },
           { naam: "plek", label: "Plek", opties: [{ waarde: "1", label: "Alleen winnaars" }, { waarde: "<=3", label: "Top 3" }] },
         ]} />
       )}
@@ -113,10 +113,10 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             {podium.map((w, i) => (
               <tr key={i}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
-                <td><span className="text-hulp text-tekst-2">[{w.event_type}]</span> {w.event_titel}</td>
+                <td>{metSoort(w.event_type, w.event_titel)}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
                 <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
-                <td>{formatteerGetal(w.gained)} {eenheid(w.event_type)}</td>
+                <td>{formatteerGetal(w.gained)} {eenheid(w.event_type, w.metric)}</td>
               </tr>
             ))}
           </Tabel>

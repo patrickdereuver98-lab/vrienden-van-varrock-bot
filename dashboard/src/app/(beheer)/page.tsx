@@ -54,7 +54,7 @@ function lopendeZaken(
     const eerste = e.loopt && e.type !== "DROP" ? liveStandUit(e.live_stand)?.regels[0] : undefined;
     uit.push({
       sleutel: e.id, soort: e.type, href: `/events/${e.id}`, titel: e.title,
-      stand: eerste ? `${eerste.rsn} eerste, ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type)}` : soortNaam(e.type),
+      stand: eerste ? `${eerste.rsn} eerste, ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type, e.metric)}` : soortNaam(e.type),
       tijd: e.loopt ? `tot ${toonTijd(e.ends_at, "kort")}` : `start ${toonTijd(e.starts_at, "kort")}`,
     });
   }

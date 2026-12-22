@@ -6,7 +6,7 @@ import { Plek } from "./ui";
 
 
 /** Dezelfde live top als het bericht in Discord (alleen leden met voortgang, max 10). */
-export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: LiveStand | null; bijgewerkt: string | null }) {
+export function LiveTop({ type, metric, stand, bijgewerkt }: { type: string; metric: string; stand: LiveStand | null; bijgewerkt: string | null }) {
   if (!stand) {
     return <p className="text-sm text-tekst-3">De bot haalt de eerste stand binnen een minuut na de start op.</p>;
   }
@@ -24,7 +24,7 @@ export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: Live
                 <Plek positie={r.positie} />
                 <span className="truncate font-medium text-tekst">{r.rsn}</span>
               </span>
-              <span className="shrink-0 text-tekst-2">{formatteerGetal(r.gained)} {eenheid(type)}</span>
+              <span className="shrink-0 text-tekst-2">{formatteerGetal(r.gained)} {eenheid(type, metric)}</span>
             </li>
           ))}
         </ol>

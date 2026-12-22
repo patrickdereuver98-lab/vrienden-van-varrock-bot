@@ -8,6 +8,7 @@ import { KoppelNurse, OntkoppelNurse } from "@/components/NurseKoppeling";
 import { Badge, Plek } from "@/components/ui";
 import { ontkoppelLid, werkLidBij } from "@/lib/acties";
 import type { Lid, LidKaart as LidKaartData } from "@/lib/data";
+import { metSoort } from "@/lib/domein/events";
 import { NURSE_RANK, type MainKoppelingen } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup, type RankTier } from "@/lib/domein/ranks";
 import type { Kandidaat } from "@/lib/domein/teamindeling";
@@ -202,7 +203,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
             {winsten.map((w) => (
               <li key={w.event_id} className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2"><Plek positie={w.positie} />
-                  <span className="truncate"><span className="text-hulp text-tekst-3">[{w.type}]</span> {w.titel}</span></span>
+                  <span className="truncate">{metSoort(w.type, w.titel)}</span></span>
                 <span className="shrink-0 text-hulp text-tekst-3">
                   {w.prijs ? <>{w.prijs} · {w.uitgekeerd ? "uitgekeerd" : <span className="text-let-op">nog uitkeren</span>}</> : w.einde ? toonTijd(w.einde, "datum") : ""}
                 </span>

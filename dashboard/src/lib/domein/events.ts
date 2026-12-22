@@ -1,7 +1,20 @@
 import { BOSSES, SKILLS, metricLabel } from "./osrs";
 
-export type EventType = "BOTW" | "SOTW";
-export const EVENT_TYPES: readonly EventType[] = ["BOTW", "SOTW"];
+/** LOS = los event met een eigen naam; de boss of skill is daar optioneel (geen = geen stand en geen uitslag). */
+export type EventType = "BOTW" | "SOTW" | "LOS";
+export const EVENT_TYPES: readonly EventType[] = ["BOTW", "SOTW", "LOS"];
+
+export const SOORT_LABELS: Record<string, string> = {
+  LOS: "Los event", BOTW: "Boss of the Week", SOTW: "Skill of the Week", DROP: "Drop-event",
+};
+/** Alle soorten als filterkeuze. */
+export const SOORT_OPTIES = Object.entries(SOORT_LABELS).map(([waarde, label]) => ({ waarde, label }));
+
+/** Kort label voor een badge. */
+export const soortKort = (type: string) => (type === "LOS" ? "EVENT" : type);
+
+/** "[BOTW] Zulrah-week"; een los event heet precies zoals staff het noemt. Zelfde als met_soort in de bot. */
+export const metSoort = (type: string, titel: string) => (type === "LOS" ? titel : `[${type}] ${titel}`);
 export const MAX_DUUR_DAGEN = 31;
 
 /** Zelfde regels als valideer_event in de bot. Geeft een foutmelding of null. */
@@ -10,9 +23,12 @@ export function valideerEvent(
 ): string | null {
   if (!titel.trim()) return "Geef het event een titel.";
   if (titel.trim().length > 90) return "De titel mag maximaal 90 tekens zijn.";
-  if (!EVENT_TYPES.includes(type as EventType)) return `Onbekend eventtype '${type}'. Kies BOTW of SOTW.`;
+  if (!EVENT_TYPES.includes(type as EventType)) return `Onbekend eventtype '${type}'. Kies BOTW, SOTW of een los event.`;
   if (type === "BOTW" && !BOSSES.includes(metric)) return `'${metric}' is geen boss die Wise Old Man bijhoudt.`;
   if (type === "SOTW" && !SKILLS.includes(metric)) return `'${metric}' is geen skill.`;
+  if (type === "LOS" && metric && !BOSSES.includes(metric) && !SKILLS.includes(metric)) {
+    return `'${metric}' is geen boss of skill die Wise Old Man bijhoudt.`;
+  }
   if (eind <= start) return "De eindtijd moet na de starttijd liggen.";
   if (eind <= nu) return "Dit event zou al voorbij zijn. Kies een eindtijd in de toekomst.";
   if (eind.getTime() - start.getTime() > MAX_DUUR_DAGEN * 86_400_000) return "Een event mag maximaal 31 dagen duren.";
@@ -20,12 +36,31 @@ export function valideerEvent(
 }
 
 export const STATUS_LABELS: Record<string, string> = {
-  gepland: "Gepland", actief: "Loopt", afgelopen: "Afgelopen", annuleren: "Wordt geannuleerd", geannuleerd: "Geannuleerd",
+  gepland: "Gepland", actief: "Loopt", uitslag: "Uitslag volgt", afgelopen: "Afgelopen", annuleren: "Wordt geannuleerd", geannuleerd: "Geannuleerd",
 };
 
-/** Waar een event om draait: de boss of skill, of "Drop-event" (die heeft geen metric). */
+type EventTijden = { type: string; metric: string; status: string; starts_at: string; ends_at: string };
+
+/**
+ * Hoe staat het event er nu echt voor? De bot werkt `status` pas bij in zijn eigen ronde (en helemaal niet als hij
+ * offline is of eventmeldingen uit staan), dus voor open events tellen de tijden. "uitslag" = voorbij, uitslag volgt.
+ */
+export function statusNu(e: EventTijden, nu: Date = new Date()): string {
+  if (e.status !== "gepland" && e.status !== "actief") return e.status;
+  if (new Date(e.ends_at) <= nu) return e.type === "LOS" && !e.metric ? "afgelopen" : "uitslag";
+  return new Date(e.starts_at) <= nu ? "actief" : "gepland";
+}
+
+/** Wat er nu loopt (of op de uitslag wacht), eerst wat het eerst eindigt, en wat er daarna begint. */
+export function looptEnKomt<E extends EventTijden>(events: E[], nu: Date = new Date()): { loopt: E[]; komt: E[] } {
+  const met = (...s: string[]) => events.filter((e) => s.includes(statusNu(e, nu)));
+  const op = (k: "starts_at" | "ends_at") => (a: E, b: E) => Date.parse(a[k]) - Date.parse(b[k]);
+  return { loopt: met("actief", "uitslag").sort(op("ends_at")), komt: met("gepland").sort(op("starts_at")) };
+}
+
+/** Waar een event om draait: de boss of skill, of de soort als er geen metric is. */
 export function doelVan(e: { type: string; metric: string }): string {
-  return e.type === "DROP" ? "Drop-event" : metricLabel(e.metric);
+  return e.type === "DROP" || !e.metric ? SOORT_LABELS[e.type] ?? e.type : metricLabel(e.metric);
 }
 
 export const MAX_PRIJZEN = 10;
@@ -41,9 +76,9 @@ export function prijzenUit(waarde: unknown): string[] {
   return Array.isArray(waarde) ? waarde.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
 }
 
-/** SOTW telt XP, BOTW telt kc, een drop-event telt items. */
-export function eenheid(type: string): string {
-  return type === "BOTW" ? "kc" : type === "DROP" ? "items" : "XP";
+/** SOTW telt XP, BOTW telt kc, een drop-event telt items; bij een los event bepaalt de metric het. */
+export function eenheid(type: string, metric = ""): string {
+  return type === "BOTW" || (type === "LOS" && BOSSES.includes(metric)) ? "kc" : type === "DROP" ? "items" : "XP";
 }
 
 export type LiveRegel = { positie: number; rsn: string; gained: number };
@@ -63,5 +98,3 @@ export function liveStandUit(waarde: unknown): LiveStand | null {
 export function liveKop(aantal: number): string {
   return aantal ? `Live top ${aantal}` : "Live stand";
 }
-
-export const DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"] as const;
