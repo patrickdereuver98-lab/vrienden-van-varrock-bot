@@ -107,5 +107,9 @@ def test_volgende_rankup_datum():
     tier, datum = volgende_rankup(lid, TIERS)
     assert tier.name == "Bulwark" and datum == date(2026, 12, 31)
     assert volgende_rankup(LidRankInvoer("m1", "Protector", None), TIERS) is None
+    # Achterstand: met `vandaag` de hoogste verdiende rank, niet de eerstvolgende trede.
+    achter = LidRankInvoer("m1", "Protector", date(2024, 1, 1))
+    tier, _ = volgende_rankup(achter, TIERS, date(2026, 12, 1))
+    assert tier.name == beoordeel_lid(achter, TIERS, date(2026, 12, 1)).naar_rank
     assert volgende_rankup(LidRankInvoer("m1", "Templar", date(2020, 1, 1)), TIERS) is None
     assert volgende_rankup(LidRankInvoer("m1", "Protector", date(2026, 1, 1), manual_override=True), TIERS) is None

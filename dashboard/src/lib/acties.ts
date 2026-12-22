@@ -13,6 +13,7 @@ import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { controleerServer } from "@/lib/domein/uitnodiging";
+import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { vereisAdmin } from "@/lib/auth";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { db } from "@/lib/supabase/admin";
@@ -211,6 +212,10 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
           kind: "dm", dedupe_key: `dm:stil:${historie.id}`, member_id: id, posted: false,
         }));
       }
+      const tiers = await rankTiers();
+      const volgorde = (naam: string | null) => tiers.find((t) => t.name === naam)?.sort_order;
+      const [oud, nieuw] = [volgorde(huidig.current_rank), volgorde(rank)];
+      if (oud !== undefined && nieuw !== undefined && nieuw < oud) await ruimNaVerlaging(id, tiers, rank);
       // De bot zet binnen een minuut ook de Discord-rol om.
       await schrijf(db().from("bot_opdrachten").insert({
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },

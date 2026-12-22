@@ -12,7 +12,7 @@ from typing import Any
 
 from src.services.excel_import import parse_join_datum
 from src.services.osrs import normaliseer_rsn
-from src.services.rank_engine import dagen_in_clan, volgende_rank
+from src.services.rank_engine import dagen_in_clan, verdiende_rank, volgende_rank
 
 
 @dataclass(frozen=True)
@@ -106,6 +106,10 @@ async def rank_overzicht(repo: Any, discord_id: str, vandaag: date) -> Uitkomst:
     if volgende is None or nodig is None:
         return Uitkomst(True, f"Je rank is **{rank}** en je zit {dagen} dagen in de clan. "
                               "Dit is een eind- of speciale rank.")
+    # Genoeg dagen voor een nog hogere rank? De bot geeft meteen de hoogste verdiende.
+    verdiend = verdiende_rank(dagen, tiers)
+    if verdiend is not None and verdiend.sort_order > volgende.sort_order:
+        volgende, nodig = verdiend, verdiend.min_days or nodig
     rest = max(0, nodig - dagen)
     wanneer = "je komt er nu voor in aanmerking!" if rest == 0 else f"nog {rest} dagen te gaan."
     return Uitkomst(True, f"Je rank is **{rank}** en je zit {dagen} dagen in de clan. "

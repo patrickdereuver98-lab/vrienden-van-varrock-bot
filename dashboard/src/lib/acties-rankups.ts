@@ -3,6 +3,7 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import * as data from "@/lib/data";
 import { teHogeRank } from "@/lib/domein/ranks";
+import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { vandaagLokaal } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
@@ -54,16 +55,7 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
       .update({ current_rank: teHoog.hoort, skip_auto_rank_until_eligible: false })
       .eq("id", id).eq("current_rank", lid.current_rank!).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
-    // De bot meldt elke rank-up maar één keer. Haal de meldingen boven de nieuwe rank weg, anders krijgt
-    // dit lid die ranks later nooit meer (en blijft een open rank-up in de lijst staan).
-    const nieuw = tiers.find((t) => t.name === teHoog.hoort)!;
-    const hoger = tiers.filter((t) => t.sort_order > nieuw.sort_order).map((t) => `rank_up:${id}:${t.name}`);
-    if (hoger.length) await schrijf(db().from("announcements_log").delete().in("dedupe_key", hoger));
-    // Nooit een felicitatie-DM om een verlaging, ook niet via een eerder afgevinkte rank-up naar deze rank.
-    await schrijf(db().from("announcements_log").upsert(
-      { kind: "dm", dedupe_key: `dm:rank:${id}:${teHoog.hoort}`, member_id: id, posted: false },
-      { onConflict: "dedupe_key", ignoreDuplicates: true },
-    ));
+    await ruimNaVerlaging(id, tiers, teHoog.hoort);
     await schrijf(db().from("rank_history").insert({
       member_id: id, from_rank: lid.current_rank, to_rank: teHoog.hoort, source: `staff:dashboard:${door}`,
     }));
