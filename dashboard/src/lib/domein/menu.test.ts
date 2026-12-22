@@ -26,8 +26,8 @@ describe("menu", () => {
     expect(actief("/winnaars", "hall")).toEqual(["Leaderboard"]);
     expect(actief("/bingo/abc")).toEqual(["Bingo"]);
     expect(actief("/rank-ladder")).toEqual(["Rank-ladder"]);
-    expect(actief("/berichten")).toEqual(["Plaatsen"]);
-    expect(actief("/berichten", "templates")).toEqual(["Plaatsen"]);
+    expect(actief("/berichten")).toEqual(["Schrijven"]);
+    expect(actief("/berichten", "templates")).toEqual(["Templates"]);
     expect(actief("/berichten", "geplaatst")).toEqual(["Geplaatst"]);
     expect(actief("/teksten")).toEqual(["Vaste teksten"]);
   });

@@ -64,7 +64,8 @@ export const SECTIES: Sectie[] = [
   {
     sleutel: "berichten", label: "Berichten", href: "/berichten", paden: ["/berichten", "/teksten"],
     items: [
-      { href: "/berichten", label: "Plaatsen", actief: (p, t) => onder(p, "/berichten") && t !== "geplaatst" },
+      { href: "/berichten", label: "Schrijven", actief: (p, t) => onder(p, "/berichten") && t !== "templates" && t !== "geplaatst" },
+      { href: "/berichten?tab=templates", label: "Templates", actief: (p, t) => onder(p, "/berichten") && t === "templates" },
       { href: "/berichten?tab=geplaatst", label: "Geplaatst", actief: (p, t) => onder(p, "/berichten") && t === "geplaatst" },
       { href: "/teksten", label: "Vaste teksten", actief: precies("/teksten") },
     ],

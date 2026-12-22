@@ -9,8 +9,8 @@ type Keuze = { href: string; label: string; uitleg: string; icoon: LucideIcon };
 /** Alles wat je kunt aanmaken, vanaf elke pagina twee klikken weg. */
 export const NIEUW: Keuze[] = [
   { href: "/events?nieuw=1", label: "Event", uitleg: "Los, BOTW, SOTW, drops of bingo", icoon: CalendarPlus },
-  { href: "/berichten?tab=templates", label: "Bericht", uitleg: "Uit een template plaatsen", icoon: Megaphone },
-  { href: "/events/stemmen", label: "Stemevent", uitleg: "Leden laten kiezen", icoon: Vote },
+  { href: "/berichten", label: "Bericht", uitleg: "Gemini schrijft, jij past aan", icoon: Megaphone },
+  { href: "/berichten?stemmen=ja", label: "Poll", uitleg: "Leden laten kiezen", icoon: Vote },
 ];
 
 /** Knop "Nieuw" met een keuzelijst. `compact` = alleen een plusje (kopbalk op een telefoon). */

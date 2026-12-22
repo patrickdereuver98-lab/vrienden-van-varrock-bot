@@ -11,7 +11,14 @@ from src.services.ai_voorbeelden import (
     tekst_blok,
     voorbeeld_uit_rij,
 )
-from src.services.gemini_writer import FeitenAankondiging, GeminiWriter, herstel_emojis, zonder_groepspings
+from src.services.gemini_writer import (
+    FeitenAankondiging,
+    GeminiWriter,
+    herstel_emojis,
+    met_opties,
+    splits_opties,
+    zonder_groepspings,
+)
 
 
 def v(soort="aankondiging", tekst="t", event_type=None, created_at="2026-12-01", **kw):
@@ -105,3 +112,49 @@ def test_ai_pingt_nooit_iedereen_ook_al_staat_het_in_de_voorbeelden():
     w.server_emojis = [VVV]
     tekst = asyncio.run(w.schrijf_aankondiging(FeitenAankondiging("BOTW", "Zulrah", "zulrah")))
     assert tekst == f"Hoi Vrienden {VVV} 🎉\n\nPak je gear"
+
+
+def test_stemopties_komen_letterlijk_in_het_bericht():
+    assert met_opties("Hoi!\n[[OPTIES]]\nTot dan!", "⚔️ Nex\n🔥 Zulrah", 1800) == "Hoi!\n\n⚔️ Nex\n🔥 Zulrah\n\nTot dan!"
+    assert met_opties("Hoi!", "⚔️ Nex", 1800) == "Hoi!\n\n⚔️ Nex"  # plek vergeten: onderaan
+    lang = met_opties("x" * 3000 + "\n[[OPTIES]]\n" + "y" * 100, "⚔️ Nex", 200)
+    assert len(lang) <= 200 and "⚔️ Nex" in lang
+    assert met_opties("Hoi [[OPTIES]]", "", 1900) == "Hoi"
+
+
+def test_los_bericht_leert_van_alle_soorten_events():
+    nep = NepGemini("Hoi!\n[[OPTIES]]\nStem!")
+    w = GeminiWriter(api_key=None, client=nep)
+    w.voorbeelden = [v(tekst="BOTW-voorbeeld", event_type="BOTW"), v(tekst="Algemeen voorbeeld"),
+                     v(soort="99", tekst="Gz")]
+    invoer = {"feiten": "Soort: Clanavond", "opties_tekst": "⚔️ Nex", "vaste_tekst": "Vast", "aanpassing": "korter"}
+    tekst, ai = asyncio.run(w.schrijf_bericht(invoer, templates=[v(tekst="Sjabloon")], vorige="Oude versie"))
+    assert ai and tekst == "Hoi!\n\n⚔️ Nex\n\nStem!"
+    opdracht = nep.inhoud[0]
+    for deel in ("Soort: Clanavond", "BOTW-voorbeeld", "Algemeen voorbeeld", "Sjabloon", "Oude versie", "korter"):
+        assert deel in opdracht
+    assert "Gz" not in opdracht and opdracht.index("Algemeen voorbeeld") < opdracht.index("BOTW-voorbeeld")
+    assert asyncio.run(GeminiWriter(api_key=None).schrijf_bericht(invoer)) == ("Vast\n\n⚔️ Nex", False)
+
+
+def test_herschrijven_zet_opties_niet_dubbel_en_houdt_aanvulling_van_staff():
+    opties = "**Bosses**\n⚔️ Nex\n🔥 Zulrah"
+    rest, blok = splits_opties("Hoi!\n\n**Bosses**\n⚔️ Nex (met masori)\n🔥 Zulrah\n\nTot dan", opties)
+    assert blok == "**Bosses**\n⚔️ Nex (met masori)\n🔥 Zulrah"
+    assert "Nex" not in rest and rest.count("[[OPTIES]]") == 1 and rest.startswith("Hoi!") and rest.endswith("Tot dan")
+    assert splits_opties("Hoi!\n⚔️ Nex", opties)[1] == opties  # Zulrah is weg: volledige lijst terug
+    assert splits_opties("Hoi!", opties) == ("Hoi!", opties)
+    assert met_opties(f"Hoi!\n{opties}\n[[OPTIES]]\nTot dan", opties, 1800) == f"Hoi!\n\n{opties}\n\nTot dan"
+
+
+def test_vaste_tekst_houdt_alle_opties():
+    invoer = {"feiten": "x", "opties_tekst": "⚔️ Nex\n🔥 Zulrah", "vaste_tekst": "x" * 3000 + "\n\n⚔️ Nex\n🔥 Zulrah"}
+    tekst, ai = asyncio.run(GeminiWriter(api_key=None).schrijf_bericht(invoer))
+    assert not ai and len(tekst) <= 1800 and tekst.endswith("⚔️ Nex\n🔥 Zulrah")
+
+
+def test_poll_is_geen_voorbeeld_voor_aankondiging():
+    lijst = [v(tekst="Stem!", situatie="poll: Clanavond"), v(tekst="Extra", situatie="los bericht: Mededeling"),
+             v(tekst="Zo")]
+    assert [x.tekst for x in kies(lijst, "aankondiging", "BOTW")] == ["Zo"]
+    assert len(kies(lijst, "aankondiging", None, alle_types=True)) == 3

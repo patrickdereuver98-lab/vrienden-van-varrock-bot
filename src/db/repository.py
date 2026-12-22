@@ -7,7 +7,7 @@ Idempotentie zit in unieke sleutels (bv. `announcements_log.dedupe_key`).
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from supabase import AsyncClient, acreate_client
@@ -313,11 +313,22 @@ class Repository:
         await q.execute()
 
     async def herstel_hangende_concepten(self) -> None:
-        """Na een herstart: concepten die op 'schrijven' of 'plaatsen' bleven hangen terug naar 'klaar'."""
-        await self.db.table("ai_concepten").update({
+        """Na een herstart: concepten die op 'schrijven' of 'plaatsen' bleven hangen terug naar 'klaar'.
+
+        Staat de opdracht nog in de wachtrij, dan hangt er niets: de bot voert hem zo gewoon uit.
+        Concepten van de laatste minuut blijven staan, want hun opdracht kan nog onderweg zijn.
+        """
+        net = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        wacht = await (self.db.table("bot_opdrachten").select("payload").eq("status", "wachtend")
+                       .in_("soort", ["ai_concept", "event_bericht"]).execute())
+        ids = {str((r.get("payload") or {}).get("concept_id") or "") for r in wacht.data or []} - {""}
+        q = self.db.table("ai_concepten").update({
             "status": "klaar", "fout": "Onderbroken door een herstart van de bot. Kijk de tekst na en probeer opnieuw.",
             "bijgewerkt_op": _nu_iso(),
-        }).in_("status", ["schrijven", "plaatsen"]).execute()
+        }).in_("status", ["schrijven", "plaatsen"]).lt("bijgewerkt_op", net)
+        if ids:
+            q = q.not_.in_("id", sorted(ids))
+        await q.execute()
 
     async def ai_voorbeelden(self) -> list[dict[str, Any]]:
         """Actieve voorbeelden en lessen voor Gemini (nieuwste eerst, max. 1000)."""
@@ -326,6 +337,11 @@ class Repository:
         return res.data or []
 
     # ------------------------------------------------------------------ berichten en polls
+    async def bericht_templates(self) -> list[dict[str, Any]]:
+        """Vaste templates; die laten Gemini ook zien hoe een bericht of poll eruitziet."""
+        res = await self.db.table("bericht_templates").select("naam,soort,inhoud").order("volgorde").limit(30).execute()
+        return res.data or []
+
     async def verzonden_bericht(self, bericht_id: str) -> dict[str, Any] | None:
         res = await self.db.table("verzonden_berichten").select("*").eq("id", bericht_id).limit(1).execute()
         return res.data[0] if res.data else None
