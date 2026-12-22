@@ -35,7 +35,7 @@ def test_dagtekst_en_titel():
     assert rankup_dag_titel(VANDAAG, 1) == "⬆️ 1 rank-up op 18 december"
     assert rankup_dag_titel(VANDAAG, 3) == "⬆️ 3 rank-ups op 18 december"
     lang = rankup_dag_tekst([f"regel {i} " + "x" * 90 for i in range(100)])
-    assert len(lang) <= 4000 and lang.endswith("(zie het dashboard bij Rank-ups)")
+    assert len(lang) <= 4000 and lang.endswith("(zie het dashboard bij Ranks)")
 
 
 class NepBericht:

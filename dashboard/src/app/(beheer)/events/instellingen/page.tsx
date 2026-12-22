@@ -55,7 +55,7 @@ export default async function EventInstellingen({ searchParams }: { searchParams
             <ActieFormulier key={tab} actie={slaInstellingenOp} balk>
               <input type="hidden" name="onderdeel" value="eventkanalen" />
               <Groep titel="Waar plaatst de bot wat?"
-                uitleg={<>De overige kanalen en de staff-rol staan bij <Link href="/instellingen?tab=kanalen" className="underline">Bot &gt; Instellingen</Link>.</>}>
+                uitleg={<>De overige kanalen staan bij <Link href="/instellingen?tab=kanalen" className="underline">Bot &gt; Instellingen</Link>, net als de <Link href="/instellingen?tab=server" className="underline">staff-rol</Link>.</>}>
                 {KANALEN_EVENTS.map((k) => (
                   <Rij key={k} label={KANALEN[k]} voor={`channel_${k}`}>
                     <DiscordKiezer id={`channel_${k}`} naam={`channel_${k}`} soort="kanaal" opties={kanaalOpties}

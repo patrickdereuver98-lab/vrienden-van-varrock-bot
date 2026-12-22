@@ -9,6 +9,7 @@ import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
+import { totaal } from "@/lib/domein/koppelingen";
 import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Status" };
@@ -62,21 +63,23 @@ function CheckRegel({ check }: { check: Check }) {
 }
 
 /** Het antwoord op "werkt alles?", boven alles. */
-function Uitslag({ checks }: { checks: Check[] }) {
+function Uitslag({ checks, online }: { checks: Check[]; online: boolean }) {
   const stuk = checks.filter((c) => c.staat === "probleem");
-  const goed = !stuk.length;
-  const Icoon = goed ? Check_ : X;
+  const uitslag = totaal(checks);
+  const Icoon = { ok: Check_, "let-op": TriangleAlert, probleem: X }[uitslag];
+  const kleur = { ok: "bg-goed/10 text-goed", "let-op": "bg-let-op/10 text-let-op", probleem: "bg-fout/10 text-fout" }[uitslag];
   return (
     <section aria-label="Samenvatting" className="mb-8 flex items-center gap-5 rounded-2xl bg-paneel p-5 shadow-vlak sm:p-6">
-      <span className={`flex size-14 shrink-0 items-center justify-center rounded-xl ${goed ? "bg-goed/10 text-goed" : "bg-fout/10 text-fout"}`}>
+      <span className={`flex size-14 shrink-0 items-center justify-center rounded-xl ${kleur}`}>
         <Icoon aria-hidden className="size-7" />
       </span>
       <div className="min-w-0">
         <h2 className="breed text-2xl text-tekst">
-          {goed ? "Alles werkt" : stuk.length === 1 ? `${stuk[0].naam} werkt niet` : `${stuk.length} verbindingen werken niet`}
+          {uitslag === "ok" ? "Alles werkt" : uitslag === "let-op" ? "Niet alles is in orde" : stuk.length === 1 ? `${stuk[0].naam} werkt niet` : `${stuk.length} verbindingen werken niet`}
         </h2>
         <p className="mt-1 text-sm text-tekst-3">
-          {goed ? "" : "Hieronder staat per verbinding wat er aan de hand is. "}Bij een storing meldt de bot dat één keer in #bot-logs.
+          {uitslag === "ok" ? "" : "Hieronder staat per verbinding wat er aan de hand is. "}
+          {online ? "Bij een storing meldt de bot dat één keer in #bot-logs." : "De bot is niet online, dus hij meldt nu geen storingen."}
         </p>
       </div>
     </section>
@@ -124,7 +127,7 @@ export default async function VerbindingenPagina() {
   return (
     <>
       <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? De bot controleert ze elke 10 minuten en meldt een storing één keer in #bot-logs. Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
-      <Uitslag checks={checks} />
+      <Uitslag checks={checks} online={online} />
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Kaart titel="Verbindingen">
           <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>

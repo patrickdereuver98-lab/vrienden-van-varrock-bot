@@ -99,9 +99,10 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                       <span className="flex gap-2">
                         <ActieFormulier actie={rankKloptZo} stil>
                           <input type="hidden" name="id" value={r.lid.id} />
+                      <input type="hidden" name="rank" value={r.lid.current_rank ?? ""} />
                           <Knop variant="ghost" bevestig={{
                             vraag: `Rank van ${naam} zo laten?`,
-                            uitleg: `${r.lid.current_rank} wordt vastgezet: de bot past de rank daarna niet meer aan. Losmaken kan op de ledenkaart.`,
+                            uitleg: `${r.lid.current_rank} wordt vastgezet: dit lid krijgt ook geen nieuwe rank-ups meer, tot je de rank losmaakt op de ledenkaart.`,
                             ja: "Vastzetten", nee: "Niet doen",
                           }}>Klopt zo</Knop>
                         </ActieFormulier>

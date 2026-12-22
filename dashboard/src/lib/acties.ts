@@ -120,7 +120,12 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       extra = { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } };
     }
     const aanUit = schakelaars.map((k) => `${k} ${waarden[k === "test_mode" ? k : `feature_${k}`] ? "aan" : "uit"}`).join(", ");
-    if (aanUit) regel += ` (${aanUit})`;
+    const ingevuld = [
+      ...getallen.map((g) => `${g.naam.toLowerCase()} ${waarden[g.sleutel]}`),
+      ...(onderdeel === "algemeen" ? [`prefix '${waarden.bot_prefix}'`, `bijnaam '${waarden.bot_bijnaam ?? "—"}'`] : []),
+    ];
+    const erbij = [aanUit, ...ingevuld].filter(Boolean).join(", ");
+    if (erbij) regel += ` (${erbij})`;
 
     await zetInstellingen(waarden);
     await log(regel, door, "info", extra);

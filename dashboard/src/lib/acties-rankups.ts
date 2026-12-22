@@ -30,12 +30,13 @@ export async function rankKloptZo(_: ActieResultaat, fd: FormData): Promise<Acti
   return beveiligd("*", async (door) => {
     const id = tekst(fd, "id");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Lid niet gevonden.");
+    // Alleen de rank die staff zag: is hij intussen veranderd, dan niet vastzetten.
     const rijen = await schrijf<{ rsn: string | null; current_rank: string | null }[]>(db().from("members")
-      .update({ manual_override: true }).eq("id", id).eq("manual_override", false).select("rsn,current_rank"));
-    if (!rijen?.length) return fout("Deze rank stond al vast.");
+      .update({ manual_override: true }).eq("id", id).eq("manual_override", false).eq("current_rank", tekst(fd, "rank")).select("rsn,current_rank"));
+    if (!rijen?.length) return fout("Deze rank stond al vast of is net gewijzigd. Laad de pagina opnieuw.");
     await log(`Rank van ${rijen[0].rsn ?? id} vastgezet op ${rijen[0].current_rank ?? "?"}`, door, "info",
       { actie: "lid.bijwerken", details: { member_id: id, manual_override: { van: false, naar: true } } });
-    return ok("Vastgezet. De bot past deze rank niet meer aan.");
+    return ok("Vastgezet. De bot geeft dit lid geen rank-ups meer tot je dat uitzet op de ledenkaart.");
   });
 }
 
@@ -53,6 +54,16 @@ export async function rankVerlaagd(_: ActieResultaat, fd: FormData): Promise<Act
       .update({ current_rank: teHoog.hoort, skip_auto_rank_until_eligible: false })
       .eq("id", id).eq("current_rank", lid.current_rank!).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
+    // De bot meldt elke rank-up maar één keer. Haal de meldingen boven de nieuwe rank weg, anders krijgt
+    // dit lid die ranks later nooit meer (en blijft een open rank-up in de lijst staan).
+    const nieuw = tiers.find((t) => t.name === teHoog.hoort)!;
+    const hoger = tiers.filter((t) => t.sort_order > nieuw.sort_order).map((t) => `rank_up:${id}:${t.name}`);
+    if (hoger.length) await schrijf(db().from("announcements_log").delete().in("dedupe_key", hoger));
+    // Nooit een felicitatie-DM om een verlaging, ook niet via een eerder afgevinkte rank-up naar deze rank.
+    await schrijf(db().from("announcements_log").upsert(
+      { kind: "dm", dedupe_key: `dm:rank:${id}:${teHoog.hoort}`, member_id: id, posted: false },
+      { onConflict: "dedupe_key", ignoreDuplicates: true },
+    ));
     await schrijf(db().from("rank_history").insert({
       member_id: id, from_rank: lid.current_rank, to_rank: teHoog.hoort, source: `staff:dashboard:${door}`,
     }));

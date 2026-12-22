@@ -11,13 +11,18 @@ import { useEffect, useRef, type ReactNode } from "react";
  */
 export function LidPaneel({ titel, sluitHref, children }: { titel: string; sluitHref: string; children: ReactNode }) {
   const kop = useRef<HTMLHeadingElement>(null);
+  const paneel = useRef<HTMLElement>(null);
   const router = useRouter();
 
   useEffect(() => { kop.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const bijToets = (e: KeyboardEvent) => {
       // Een bevestigingsvenster sluit zichzelf met Esc; dan blijft de kaart open.
-      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // Esc in een menu of zoekveld buiten de kaart is niet voor de kaart bedoeld.
+      if (e.target !== document.body && !paneel.current?.contains(e.target as Node)) return;
+      if (paneel.current?.querySelector("form[data-gewijzigd]")
+        && !window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch sluiten?")) return;
       router.replace(sluitHref, { scroll: false });
     };
     document.addEventListener("keydown", bijToets);
@@ -25,7 +30,7 @@ export function LidPaneel({ titel, sluitHref, children }: { titel: string; sluit
   }, [router, sluitHref]);
 
   return (
-    <aside aria-label={`Ledenkaart van ${titel}`}
+    <aside ref={paneel} aria-label={`Ledenkaart van ${titel}`}
       className="min-w-0 bg-paneel p-5 max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:overflow-y-auto lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:rounded-2xl lg:shadow-vlak">
       <div className="mb-4 flex items-start justify-between gap-3">
         <h2 ref={kop} tabIndex={-1} className="breed min-w-0 break-words text-2xl outline-none">{titel}</h2>

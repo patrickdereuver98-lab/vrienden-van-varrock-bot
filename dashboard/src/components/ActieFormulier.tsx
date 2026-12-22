@@ -118,6 +118,9 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   const bewaakt = bewaak || balk;
   // Wat er bij het versturen in de velden stond; na een geslaagde opslag is dat de nieuwe uitgangswaarde.
   const verstuurd = useRef<(() => void)[]>([]);
+  // Na "ongedaan maken" hoort de melding van de mislukte poging er niet meer bij.
+  const [vergeten, setVergeten] = useState<ActieResultaat>(null);
+  const melding = resultaat === vergeten ? null : resultaat;
 
   useEffect(() => {
     const form = formulier.current;
@@ -134,7 +137,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     const bijSluiten = (e: BeforeUnloadEvent) => e.preventDefault();
     const bijKlik = (e: MouseEvent) => {
       const link = (e.target as HTMLElement).closest("a[href]");
-      if (!link || formulier.current?.contains(link)) return;
+      // Ook een link binnen het formulier (in de uitleg) gaat weg van de pagina.
+      if (!link || link.getAttribute("target") === "_blank") return;
       if (!window.confirm("Je hebt wijzigingen die nog niet zijn opgeslagen. Toch weggaan?")) {
         e.preventDefault();
         e.stopPropagation();
@@ -193,17 +197,18 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   }
 
   return (
-    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}>
+    <form ref={formulier} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
+      data-gewijzigd={bewaakt && gewijzigd ? "" : undefined}>
       {children}
       {bewaak && !balk && gewijzigd && !bezig && (
         <p className="mt-3 flex items-center gap-2 text-hulp text-let-op">
           <span aria-hidden className="size-1.5 rounded-full bg-let-op" />Nog niet opgeslagen
         </p>
       )}
-      {resultaat && !(stil && resultaat.ok) && !(bewaakt && gewijzigd) && !(balk && bezig) && (
-        <p id={meldingId} role={resultaat.ok ? "status" : "alert"}
-          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${resultaat.ok ? "text-goed" : "text-fout"}`}>
-          {resultaat.bericht}
+      {melding && !(stil && melding.ok) && !(bewaakt && gewijzigd) && !(balk && bezig) && (
+        <p id={meldingId} role={melding.ok ? "status" : "alert"}
+          className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${melding.ok ? "text-goed" : "text-fout"}`}>
+          {melding.bericht}
         </p>
       )}
       {balk && (gewijzigd || bezig) && (
@@ -213,10 +218,15 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
               {bezig ? "Bewaren…" : `${aantal} ${aantal === 1 ? "wijziging" : "wijzigingen"} nog niet bewaard`}
             </p>
             {/* Mislukt het bewaren, dan staat de reden hier: onder het formulier zie je hem niet. */}
-            {!bezig && resultaat && !resultaat.ok && <p id={meldingId} role="alert" className="text-goud">{resultaat.bericht}</p>}
+            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="text-goud">{melding.bericht}</p>}
           </div>
           <button type="button" disabled={bezig} className="min-h-11 rounded-lg px-3 text-sm font-semibold hover:bg-white/10 sm:min-h-10"
-            onClick={() => { formulier.current?.reset(); setAantal(0); }}>
+            onClick={() => {
+              formulier.current?.reset();
+              formulier.current?.querySelectorAll("[data-veldfout]").forEach((el) => el.removeAttribute("aria-invalid"));
+              setAantal(0);
+              setVergeten(resultaat);
+            }}>
             Ongedaan maken
           </button>
           <button type="submit" disabled={bezig} className="knop knop-goud">

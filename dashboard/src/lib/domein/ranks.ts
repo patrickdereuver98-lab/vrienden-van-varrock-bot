@@ -50,7 +50,8 @@ export function teHogeRank(lid: LidVoorRank, tiers: RankTier[], vandaag: string)
   if (tekort <= 0) return null;
   const dagen = dagenTussen(joined, vandaag);
   const hoort = tiers
-    .filter((t) => t.is_auto && t.min_days !== null && t.min_days <= dagen)
+    // Alleen lagere ranks: ook als de dagen in de ladder niet oplopen, is "verlagen" nooit een promotie.
+    .filter((t) => t.is_auto && t.sort_order < huidig.sort_order && t.min_days !== null && t.min_days <= dagen)
     .sort((a, b) => b.sort_order - a.sort_order)[0];
   return { hoort: hoort?.name ?? null, datum, tekort };
 }

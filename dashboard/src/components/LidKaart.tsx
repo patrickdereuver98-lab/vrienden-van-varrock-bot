@@ -103,7 +103,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
       <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
 
       <Blok titel="Rank, join-datum en niveau">
-        <ActieFormulier actie={werkLidBij} className="grid gap-3 sm:grid-cols-2 sm:items-end">
+        <ActieFormulier actie={werkLidBij} bewaak className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <input type="hidden" name="id" value={lid.id} />
           <input type="hidden" name="rsn" value={rsn} />
           <div>
