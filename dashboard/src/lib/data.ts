@@ -91,6 +91,14 @@ export async function leden(): Promise<Lid[]> {
   }));
 }
 
+/** nurse → main (member_id's). null zolang de kolom nog niet in de database staat; de rest blijft dan werken. */
+export async function mainKoppelingen(): Promise<Map<string, string> | null> {
+  const res = await db().from("members").select("id,main_member_id").not("main_member_id", "is", null).limit(2000);
+  if (res.error?.code === "42703") return null; // kolom bestaat pas na de migratie
+  const rijen = check<{ id: string; main_member_id: string }[]>(res);
+  return new Map(rijen.map((r) => [r.id, r.main_member_id]));
+}
+
 export type LidKaart = {
   lid: Lid & { discord_id: string | null; niveau_override: string | null };
   accounts: { rsn: string; is_primary: boolean }[];
