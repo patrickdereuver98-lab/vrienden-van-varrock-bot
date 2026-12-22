@@ -19,6 +19,7 @@ import contextlib
 import io
 import logging
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -56,8 +57,8 @@ REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", "afgekeurd": "❌", "dubbel": "�
 
 MAX_BIJLAGEN = 4
 # Onder een bericht met meer screenshots komt één reactie: die van de uitkomst die de meeste aandacht vraagt.
-ERNST = ("⚠️", REACTIE["geen_team"], REACTIE["limiet"], REACTIE["afgekeurd"], REACTIE[TWIJFEL], REACTIE["dubbel"],
-         REACTIE[GOEDGEKEURD])
+ERNST = ("⚠️", REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE["geen_team"], REACTIE["limiet"], REACTIE["afgekeurd"],
+         REACTIE["dubbel"])
 
 
 def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
@@ -314,6 +315,7 @@ class Bingo(commands.Cog):
         teksten: list[str] = []
         reacties: list[str] = []
         teams: dict[str, Team] = {}  # teams met een nieuwe afvinking: hun kaart gaat mee in het antwoord
+        gezien: set[tuple] = set()  # (team, vakje, item) al afgevinkt door dit bericht
         for bijlage in bijlagen:
             try:
                 async with self._slot:
@@ -325,6 +327,11 @@ class Bingo(commands.Cog):
                         channel_id=str(bericht.channel.id), message_id=str(bericht.id),
                         max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone,
                         team=staat.team(team_id) if team_id else None)
+                if uitkomst.soort == GOEDGEKEURD and uitkomst.team and uitkomst.vakje:
+                    sleutel = (uitkomst.team.id, uitkomst.vakje.id, uitkomst.item)
+                    if sleutel in gezien and uitkomst.inzending_id:
+                        uitkomst = await self._zelfde_drop(staat, uitkomst)
+                    gezien.add(sleutel)
                 teksten.append(antwoord_tekst(uitkomst, staat))
                 reacties.append(REACTIE.get(uitkomst.soort, "❌"))
                 if uitkomst.soort == GOEDGEKEURD and uitkomst.team:
@@ -341,8 +348,14 @@ class Bingo(commands.Cog):
                 reacties.append("⚠️")
         if len(bijlagen) > 1 and len(teksten) > 1:
             teksten = [f"{nr}. {t}" for nr, t in enumerate(teksten, 1)]
+        if sum(1 for _ in bericht.attachments) > len(bijlagen) >= MAX_BIJLAGEN:
+            teksten.append(f"Ik keek alleen naar de eerste {MAX_BIJLAGEN} screenshots; zet de rest in een nieuw bericht.")
+        bestand = None
         try:
             bestand = await self._kaartbestand(staat, next(iter(teams.values()))) if teams else None
+        except Exception:  # zonder kaart komt het antwoord er wel
+            log.exception("Bingokaart tekenen mislukt")
+        try:
             await bericht.reply("\n".join(teksten)[:2000], file=bestand,
                                 allowed_mentions=GEEN_MENTIONS, mention_author=False)
         except Exception:
@@ -357,6 +370,16 @@ class Bingo(commands.Cog):
             if self.bot.user:
                 await bericht.remove_reaction("⏳", self.bot.user)
             await bericht.add_reaction(min(reacties, key=lambda r: ERNST.index(r) if r in ERNST else 0))
+
+    async def _zelfde_drop(self, staat: BingoStaat, u: Uitkomst) -> Uitkomst:
+        """Twee screenshots in één bericht met hetzelfde item (bv. kist én chat): staff telt na."""
+        reden = "Zelfde item twee keer in één bericht; staff kijkt of het twee drops zijn."
+        await self.bot.repo.werk_inzending_bij(str(u.inzending_id), {
+            "status": TWIJFEL, "reden": reden, "beoordeeld_door": None, "beoordeeld_op": None})
+        for i in staat.inzendingen:
+            if i.get("id") == u.inzending_id:
+                i["status"] = TWIJFEL
+        return replace(u, soort=TWIJFEL, reden=reden)
 
     # ------------------------------------------------------------------ vanuit het dashboard
     async def plaats_kaart(self, payload: dict, inst: Instellingen) -> str:

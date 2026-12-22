@@ -8,7 +8,7 @@ import { PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
-import { metSoort, parsePrijzen } from "@/lib/domein/events";
+import { metSoort, prijzenUitVelden } from "@/lib/domein/events";
 import { SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
 
@@ -56,7 +56,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
   // De prijzen gaan als één regel naar de actie, net als voorheen.
-  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join(", ");
+  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join("\n");
   const vorige = metric ? anderen.filter((a) => a.metric === metric).sort((a, b) => b.start.localeCompare(a.start))[0] : undefined;
   // Een leeg of half ingevuld datumveld geeft geen hint (en mag de pagina niet laten vallen).
   const heel = datumTekst(periode.start) && datumTekst(periode.eind);
@@ -66,7 +66,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
 
   const vraag = () => ({
     soort_event: los ? "Clan-event" : type === "BOTW" ? "Boss of the Week" : "Skill of the Week",
-    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel,
+    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel.replaceAll("\n", ", "),
     feiten: doel.trim() ? [`Doel: ${doel.trim()} ${eenheidNaam}`] : [],
   });
 
@@ -146,7 +146,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
           {prijsRegel && (
             <div className="mt-3">
               <p className="font-semibold text-white">🎁 Prijzen</p>
-              <ol>{parsePrijzen(prijsRegel).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
+              <ol>{prijzenUitVelden(prijsRegel.split("\n")).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
             </div>
           )}
         </div>

@@ -71,7 +71,7 @@ def test_daglimiet_stopt_de_rest_en_meer_dan_vier_telt_niet():
 
 
 def test_eventresultaten_tellen_podium_zonder_losse_events():
-    rijen = [{"positie": 1, "events": {"type": "BOTW"}}, {"positie": 3, "events": {"type": "SOTW"}},
-             {"positie": 1, "events": {"type": "LOS"}}, {"positie": 7, "events": {"type": "BOTW"}}]
+    rijen = [{"positie": p, "events": {"type": t}}
+             for p, t in [(1, "BOTW"), (3, "SOTW"), (1, "LOS"), (2, "DROP"), (7, "BOTW")]]
     assert eventtekst(rijen) == "\nEvents: **1x** gewonnen, **2x** in de top 3."
     assert eventtekst([]) == ""

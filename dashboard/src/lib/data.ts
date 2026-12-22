@@ -28,6 +28,7 @@ export type Lid = {
   /** 'wom' = join-datum geschat (eerste keer gezien in Wise Old Man). */
   source?: string;
   rsn: string | null;
+  womId?: number | null;
 };
 
 export type EventRij = {
@@ -65,7 +66,7 @@ function check<T>(res: { data: unknown; error: { message: string } | null }): T 
   return res.data as T;
 }
 
-type AccountRij = { rsn: string; is_primary: boolean };
+type AccountRij = { rsn: string; is_primary: boolean; wom_player_id?: number | null };
 function primaireRsn(accounts: AccountRij[] | null | undefined): string | null {
   if (!accounts?.length) return null;
   return (accounts.find((a) => a.is_primary) ?? accounts[0]).rsn;
@@ -85,10 +86,11 @@ export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
 
 export async function leden(): Promise<Lid[]> {
   const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
-    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary)",
+    "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary,wom_player_id)",
   ).limit(2000));
   return rijen.map(({ member_accounts, ...lid }) => ({
     ...lid, rsn: primaireRsn(member_accounts),
+    womId: member_accounts.find((a) => a.is_primary)?.wom_player_id ?? null,
   }));
 }
 
@@ -489,11 +491,17 @@ export async function womWaarden(metrics: string[]): Promise<{ waarden: WomWaard
   const waarden: WomWaarden = {};
   const vers = new Set<string>();
   if (!metrics.length) return { waarden, vers };
-  const { data, error } = await db().from("wom_hiscores").select("metric,wom_player_id,waarde,opgehaald_op")
-    .in("metric", metrics).range(0, 19999);
-  if (error) return { waarden, vers };
+  // De API geeft hooguit 1000 rijen per keer; 340 spelers × 9 metrics is al ruim 3000.
+  const data: { metric: string; wom_player_id: number; waarde: number; opgehaald_op: string }[] = [];
+  for (let van = 0; van < 40_000; van += 1000) {
+    const res = await db().from("wom_hiscores").select("metric,wom_player_id,waarde,opgehaald_op")
+      .in("metric", metrics).order("metric").order("wom_player_id").range(van, van + 999);
+    if (res.error) return { waarden, vers };
+    data.push(...(res.data ?? []));
+    if ((res.data?.length ?? 0) < 1000) break;
+  }
   const grens = Date.now() - 6 * 60 * 60 * 1000;
-  for (const r of data ?? []) {
+  for (const r of data) {
     (waarden[r.metric] ??= {})[String(r.wom_player_id)] = Number(r.waarde);
     if (Date.parse(r.opgehaald_op) >= grens) vers.add(r.metric);
   }

@@ -96,8 +96,9 @@ async def zet_rank(repo: Any, rsn: str, rank: str, vastzetten: bool, door: str) 
 
 
 def eventtekst(winnaars: list[dict[str, Any]]) -> str:
-    """Eigen resultaten voor /mijnrank; leeg zonder podiumplek. Losse events tellen niet mee (net als in /top)."""
-    podium = [w for w in winnaars if (w.get("events") or {}).get("type") != "LOS" and w.get("positie", 99) <= 3]
+    """Eigen resultaten voor /mijnrank; leeg zonder podiumplek. Zonder losse en drop-events, net als /top."""
+    telt = [w for w in winnaars if (w.get("events") or {}).get("type") not in ("LOS", "DROP")]
+    podium = [w for w in telt if w.get("positie", 99) <= 3]
     if not podium:
         return ""
     gewonnen = sum(1 for w in podium if w["positie"] == 1)

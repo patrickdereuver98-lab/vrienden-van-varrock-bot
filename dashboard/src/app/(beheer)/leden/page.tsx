@@ -43,7 +43,6 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const oudeNamen = new Map<string, data.Naamwijziging[]>();
   for (const n of namen) oudeNamen.set(n.member_id, [...(oudeNamen.get(n.member_id) ?? []), n]);
   const vandaag = vandaagLokaal();
-  const womId = new Map(stats.map((s) => [s.member_id, s.wom_player_id]));
   const xp = wom.waarden.xp_30d;
   const teHoog = new Set(leden.filter((l) => teHogeRank(l, tiers, vandaag)).map((l) => l.id));
   const rankVolgorde = new Map(tiers.map((t, i) => [t.name, i]));
@@ -59,7 +58,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       niveau: niveau?.niveau ?? null, niveauEigen: !!niveau?.eigen, niveauVolgorde: niveauVolgorde.get(niveau?.niveau ?? "") ?? null,
       join: l.joined_clan_at, dagen: l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null,
       volgendeRank: volgende?.rank ?? null, volgendeDatum: volgende?.datum ?? null,
-      xp30: xp?.[String(womId.get(l.id))] ?? null,
+      xp30: xp?.[String(l.womId)] ?? null,
     };
   });
   const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => !["bewerk", "lid", "tab"].includes(k) && v)) as Record<string, string>;

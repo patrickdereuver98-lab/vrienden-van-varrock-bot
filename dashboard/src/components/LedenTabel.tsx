@@ -78,6 +78,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
   const gefilterd = filterLeden(rijen, filter, vandaag);
   // Zoek je iemand die vertrokken is, dan zeg dat in plaats van "niet gevonden".
   const vertrokkenOok = filter.q && !filter.status ? filterLeden(rijen, { ...filter, status: "vertrokken" }, vandaag).length : 0;
+  const onbekend = filter.aandacht === "stil" ? filterLeden(rijen, { ...filter, aandacht: "" }, vandaag).filter((r) => r.xp30 == null).length : 0;
   const sortering = leesSortering(sort, Object.values(SORTEER_KOLOM).map((k) => k.sleutel), { sleutel: "rsn", aflopend: false });
   const gesorteerd = sorteerOp(gefilterd, (r) => r[sortering.sleutel as keyof LidRij] as string | number | null, sortering.aflopend);
   const ietsActief = Object.values(filter).some(Boolean);
@@ -137,6 +138,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
           {gefilterd.length > 0 && <button type="button" onClick={download} className="ml-auto text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
           {filter.aandacht === "stil" && (
             <span className="flex w-full flex-wrap items-center gap-3 text-hulp text-tekst-3">
+              {xpBekend && onbekend > 0 && <span className="w-full">{onbekend} {onbekend === 1 ? "lid heeft" : "leden hebben"} geen cijfers bij Wise Old Man en {onbekend === 1 ? "staat" : "staan"} niet in deze lijst.</span>}
               {xpBekend ? `Volgens Wise Old Man${xpVers ? "" : ", cijfers van meer dan 6 uur oud"}. Wie daar niet is bijgewerkt, kan hier ten onrechte staan.` : "Haal eerst de XP van de laatste 30 dagen op bij Wise Old Man."}
               <button type="button" onClick={haalOp} disabled={haalt} className="knop-secundair">{haalt ? "Bezig…" : xpBekend ? "Opnieuw ophalen" : "Activiteit ophalen"}</button>
               {xpFout && <span role="alert" className="text-let-op">{xpFout}</span>}

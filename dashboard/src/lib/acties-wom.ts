@@ -90,9 +90,10 @@ export async function haalActiviteit(): Promise<{ fout?: string }> {
     }
     if (!rijen.length) return { fout: "Wise Old Man gaf geen leden terug." };
     const nu = new Date().toISOString();
-    await db().from("wom_hiscores").delete().eq("metric", XP30);
     const { error } = await db().from("wom_hiscores").upsert(rijen.map((r) => ({ ...r, metric: XP30, opgehaald_op: nu })));
-    return error ? { fout: "Opslaan mislukt." } : {};
+    if (error) return { fout: "Opslaan mislukt." };
+    await db().from("wom_hiscores").delete().eq("metric", XP30).lt("opgehaald_op", nu); // wie uit de groep is
+    return {};
   } catch {
     return { fout: "Wise Old Man is nu niet bereikbaar." };
   }
