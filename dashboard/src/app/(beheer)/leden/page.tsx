@@ -69,6 +69,9 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const chips = [
     { label: "Leden", href: "/leden", actief: tab === "leden" },
     { label: zonderMain ? `Nurses (${zonderMain} zonder main)` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
+  ];
+  // Die je zelden nodig hebt staan er klein naast.
+  const extra = [
     { label: "Niveaus", href: "/leden?tab=niveaus", actief: tab === "niveaus" },
     { label: "Oude namen", href: "/leden?tab=namen", actief: tab === "namen" },
   ];
@@ -82,6 +85,13 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
             className={`flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-vlak ${
               c.actief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{c.label}</Link>
         ))}
+        <div className="ml-auto flex items-center gap-1">
+          {extra.map((c) => (
+            <Link key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
+              className={`flex min-h-10 items-center px-2 text-sm underline-offset-4 hover:text-merk hover:underline ${
+                c.actief ? "font-semibold text-merk underline" : "text-tekst-2"}`}>{c.label}</Link>
+          ))}
+        </div>
       </nav>
 
       {(tab === "nurses" || kaart) && <MainsLijst namen={mogelijkeMains(leden, koppelingen).map((l) => l.rsn!)} />}

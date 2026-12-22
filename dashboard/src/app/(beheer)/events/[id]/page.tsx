@@ -13,7 +13,6 @@ import { beoordeelDrop } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { annuleerEvent } from "@/lib/acties";
-import { openConcept } from "@/lib/domein/ai";
 import {
   dropStandUit, dropUitslagUit, gpTekst, itemsTekst, regelsUit, type DropInzending,
 } from "@/lib/domein/drop";
@@ -74,13 +73,13 @@ export default async function EventDetail({ params, searchParams }: {
   const type = await data.eventType(id);
   if (!type) notFound();
   if (type !== "DROP") {
-    const [week, inst, concepten, serverEmojis] = await Promise.all([
-      data.weekEventDetail(id), data.instellingen(), data.aiConcepten([id]), data.serverEmojis(),
+    const [week, inst, serverEmojis] = await Promise.all([
+      data.weekEventDetail(id), data.instellingen(), data.serverEmojis(),
     ]);
     if (!week) notFound();
     return <WeekEvent net={p.nieuw === "1"} detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
       tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
-      concept={openConcept(concepten, id)} serverEmojis={serverEmojis} />;
+      serverEmojis={serverEmojis} />;
   }
   const [detail, serverEmojis] = await Promise.all([data.dropEventDetail(id), data.serverEmojis()]);
   if (!detail) notFound();

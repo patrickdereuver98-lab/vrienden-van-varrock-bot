@@ -24,8 +24,8 @@ export const EVENT_GETALLEN: GetalInstelling[] = [
 /** Onderwerpen met één bewaarknop. `naam` staat in het logboek. */
 type Onderdeel = { naam: string; schakelaars?: readonly string[]; kanalen?: readonly string[]; getallen?: GetalInstelling[] };
 export const ONDERDELEN: Record<string, Onderdeel> = {
-  algemeen: { naam: "algemeen", schakelaars: ["test_mode"] },
-  kanalen: { naam: "kanalen en tijden", kanalen: Object.keys(KANALEN), getallen: TIJDEN },
+  algemeen: { naam: "algemeen", schakelaars: ["test_mode"], getallen: TIJDEN },
+  kanalen: { naam: "kanalen", kanalen: Object.keys(KANALEN) },
   leden: { naam: "berichten aan leden", schakelaars: FEATURES_LEDEN },
   server: { naam: "staff en server" },
   events: { naam: "events", schakelaars: FEATURES_EVENTS, getallen: EVENT_GETALLEN },

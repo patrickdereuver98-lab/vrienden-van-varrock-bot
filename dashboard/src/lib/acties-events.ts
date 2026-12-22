@@ -4,7 +4,7 @@ import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
-import { metSoort, parsePrijzen, prijzenUit, valideerEvent } from "@/lib/domein/events";
+import { metSoort, prijzenUit, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -57,7 +57,7 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     }
     // Vergelijken per veld: de database geeft de sleutels niet altijd in dezelfde volgorde terug.
     const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
-    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: parsePrijzen(tekst(fd, "prijzen")) };
+    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(fd.getAll("prijs").map(String)) };
     const veranderd = wijzigingen(
       { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
       nieuw);

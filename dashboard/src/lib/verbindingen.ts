@@ -54,6 +54,16 @@ export async function checkSupabase(): Promise<Check> {
     : { naam: "Supabase (database)", staat: "ok", detail: `Bereikbaar · ${Date.now() - start} ms` };
 }
 
+/** Rechten die de bot in de Discord-server mist; alleen te zeggen zolang de bot online is. */
+export function rechtenCheck(status: { ontbrekende_rechten?: string[] | null } | null, online: boolean): Check {
+  const naam = "Discord-rechten";
+  if (!status || !online) return { naam, staat: "onbekend", detail: "Onbekend tot de bot online is." };
+  const mist = status.ontbrekende_rechten ?? [];
+  return mist.length
+    ? { naam, staat: "probleem", detail: `De bot mist: ${mist.join(", ")}. Zet dit aan bij Serverinstellingen > Rollen > de rol van de bot.` }
+    : { naam, staat: "ok", detail: "De bot heeft de rechten die hij in de server nodig heeft." };
+}
+
 /**
  * Alle koppelingen in één lijst: live gecontroleerd door het dashboard (Supabase, WOM, Wiki)
  * en wat de bot zelf ziet (hartslag, Gemini, storingen). Voor de startpagina en Status.
@@ -77,6 +87,7 @@ export async function laadChecks(inst: data.Instellingen, status: data.BotStatus
           + (status.aantal_commands != null ? ` · ${status.aantal_commands} commands` : "")
         : "Nog nooit gezien: de bot draait nog niet of is nog niet bijgewerkt.",
     },
+    rechtenCheck(status, online),
     metBotControle(supabase, bot.supabase, sinds),
     metBotControle(wom, bot.wom, sinds),
     geminiCheck(status?.gemini_actief, !!status, bot.gemini),

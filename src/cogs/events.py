@@ -350,10 +350,14 @@ class Events(commands.Cog):
             discord_event_id = await self._maak_discord_event(ev, inst)
             if discord_event_id:
                 await self.bot.repo.werk_event_bij(ev.id, {"discord_event_id": str(discord_event_id)})
-        bericht = await self.bot.stuur("events", None, embed=await self._aankondiging(ev, inst),
-                                       instellingen=inst)
+        aankondiging = await self._aankondiging(ev, inst)
+        bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst)
         if bericht:
-            await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
+            velden = {"announce_message_id": str(bericht.id)}
+            if not ev.aankondiging and aankondiging.description:
+                # Bewaren wat er in Discord staat, zodat staff het in het dashboard ziet en kan aanpassen.
+                velden["aankondiging"] = aankondiging.description
+            await self.bot.repo.werk_event_bij(ev.id, velden)
             await self.bot.repo.log(f"📣 Event aangekondigd: {met_soort(ev.type, ev.title)}")
         return bericht
 
@@ -405,7 +409,8 @@ class Events(commands.Cog):
                     bericht = await kanaal.fetch_message(int(rij["announce_message_id"]))
                     e = bericht.embeds[0] if bericht.embeds else embed("")
                     e.title = f"📣 {met_soort(ev.type, ev.title)}"
-                    if ev.aankondiging:
+                    # Alleen als de tekst echt anders is: een ongewijzigde tekst houdt de voettekst van de bot.
+                    if ev.aankondiging and ev.aankondiging != e.description:
                         e.description = ev.aankondiging
                         e.remove_footer()
                     e.clear_fields()

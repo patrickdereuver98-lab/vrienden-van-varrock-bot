@@ -1,7 +1,6 @@
 // Alle soorten events als één lijst: voor de Events-pagina en de agenda. Alleen op de server.
 
 import * as data from "@/lib/data";
-import { openConcept } from "@/lib/domein/ai";
 import { winnaarTekst } from "@/lib/domein/bingo";
 import { doelVan, eenheid, liveStandUit, statusNu } from "@/lib/domein/events";
 import { uitslag } from "@/lib/domein/templates";
@@ -21,7 +20,6 @@ export async function eventRegels() {
     data.dropTwijfelPerEvent(), data.bingoTwijfelPerBingo(),
     data.winnaars().catch(() => []), data.verzondenBerichten(100).catch(() => []),
   ]);
-  const concepten = await data.aiConcepten(events.filter((e) => e.type !== "DROP").map((e) => e.id));
   const vandaag = vandaagLokaal();
   const dag = (iso: string) => vandaagLokaal(new Date(iso));
   const dropOpen = new Map(dropTwijfel.map((d) => [d.id, d.aantal]));
@@ -36,16 +34,14 @@ export async function eventRegels() {
     const winnaar = winnaars.find((w) => w.event_id === e.id && w.positie === 1);
     const prijzenOpen = winnaars.filter((w) => w.event_id === e.id && w.prijs && !w.prijs_uitgekeerd).length;
     const klaar = status === "afgelopen" || weg;
-    const concept = openConcept(concepten, e.id)?.status === "klaar";
     regels.push({
-      sleutel: e.id, soort: e.type, titel: e.title, href: concept ? `/events/${e.id}?tab=berichten` : `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
-      groep: open || concept || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
+      sleutel: e.id, soort: e.type, titel: e.title, href: `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
+      groep: open || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
       wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}`
         : klaar ? `${toonTijd(e.starts_at, "datum")} t/m ${toonTijd(e.ends_at, "datum")}` : `tot ${toonTijd(e.ends_at, "kort")}`,
       stand: open ? nakijkTekst(open)
         : weg ? "geannuleerd"
           : status === "annuleren" ? "wordt geannuleerd"
-            : concept ? "AI-bericht wacht op je"
         : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren`
           : winnaar ? `${winnaar.rsn} won` : undefined
           : status === "uitslag" ? "wacht op de uitslag"

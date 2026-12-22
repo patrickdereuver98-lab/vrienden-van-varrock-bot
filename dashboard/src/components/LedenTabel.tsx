@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, Tabel } from "@/components/ui";
+import { FilterPil } from "@/components/Zoekbalk";
 import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
@@ -101,17 +102,12 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-tekst-3 hover:text-tekst"><X aria-hidden className="size-4" /></button>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex">
-            {FILTER_KEUZES.map((k) => {
-              const opties = k.naam === "rank" ? ranks.map((r) => ({ waarde: r, label: r })) : k.opties;
-              return (
-                <select key={k.naam} aria-label={k.label} value={filter[k.naam]} onChange={(e) => zet({ [k.naam]: e.target.value })}
-                  className={`veld sm:!w-auto ${filter[k.naam] ? "!border-merk !bg-goud-zacht text-merk" : ""}`}>
-                  <option value="">{k.leeg}</option>
-                  {opties.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
-                </select>
-              );
-            })}
+          <div className="flex flex-wrap gap-2">
+            {FILTER_KEUZES.map((k) => (
+              <FilterPil key={k.naam} label={k.label} leeg={k.naam === "status" ? k.leeg : undefined}
+                opties={k.naam === "rank" ? ranks.map((r) => ({ waarde: r, label: r })) : k.opties}
+                waarde={filter[k.naam]} onKies={(v) => zet({ [k.naam]: v })} />
+            ))}
           </div>
         </div>
         <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">

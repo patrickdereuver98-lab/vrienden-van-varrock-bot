@@ -73,6 +73,11 @@ export function parsePrijzen(tekst: string): string[] {
   return delen.slice(0, MAX_PRIJZEN);
 }
 
+/** Losse prijsvelden: elk veld is één prijs (een komma hoort bij de prijs), lege velden vallen weg. */
+export function prijzenUitVelden(velden: string[]): string[] {
+  return velden.map((p) => p.trim().slice(0, 60)).filter(Boolean).slice(0, MAX_PRIJZEN);
+}
+
 /** Prijzen uit de database (jsonb) als lijst teksten; alles wat geen tekst is valt weg. */
 export function prijzenUit(waarde: unknown): string[] {
   return Array.isArray(waarde) ? waarde.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
