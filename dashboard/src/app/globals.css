@@ -1,45 +1,63 @@
 @import "tailwindcss";
 
 /*
- * Designsysteem VvV-dashboard (donker thema, warm, afgeleid van het schild in het logo).
- * Zie dashboard/plan.md, hoofdstuk 6. Contrast gemeten op paneel (#17130f).
- * - Oppervlakken: achtergrond < paneel < paneel-hoog. Randen: rand (decoratief), rand-veld (>= 3:1, bedieningselementen).
- * - Tekst: tekst 15:1, tekst-2 8,8:1, tekst-3 6:1.
- * - Goud = merk + de ene primaire actie per scherm. Schild (wijnrood) alleen voor merkvlakken, nooit als status.
- * - Status: goed, let-op, fout, info (alle >= 7:1), altijd met icoon of woord erbij.
- * - Reeks: grafiekkleur (>= 3:1 op het donkere vlak).
+ * Designsysteem VvV-dashboard: licht thema met een wijnrode kop (kleuren van het schild in het logo).
+ * - Oppervlakken: achtergrond (warm lichtgrijs) met witte vlakken; paneel-hoog = rustig vak binnen een vlak.
+ * - Randen: rand (decoratief), rand-veld (>= 3:1, bedieningselementen).
+ * - Tekst op wit: tekst 17:1, tekst-2 en tekst-3 >= 5,9:1 (ook op de achtergrond).
+ * - Schild (wijnrood) = kop en de ene hoofdknop per scherm. Goud = "Nieuw", tellers en waar je bent.
+ *   Goud is te licht voor tekst op wit: gebruik daarvoor goud-diep. Links en keuzes: merk.
+ * - Status: goed, let-op, fout, info, met een lichte -zacht-variant als vlak; altijd met een woord erbij.
+ * - Soort-kleuren (botw, sotw ...) horen bij een eventsoort, altijd met icoon en naam: zie SoortIcoon.
  */
 @theme {
-  --color-goud: #d4ae3b;
+  --color-goud: #d9ae2f;
   --color-goud-licht: #e8c75c;
-  --color-schild: #4a1405;
-  --color-schild-donker: #2a0a03;
-  --color-reeks: #b8902a;
-  --color-reeks-zacht: #3a2f1c;
-  --color-achtergrond: #0f0c0a;
-  --color-paneel: #17130f;
-  --color-paneel-hoog: #211b16;
-  --color-paneel-rand: #3a3028;
-  --color-rand-veld: #74665a;
-  --color-tekst: #efe9e1;
-  --color-tekst-2: #bcb1a3;
-  --color-tekst-3: #9d9183;
-  --color-goed: #5fcf8a;
-  --color-let-op: #f0a04b;
-  --color-fout: #f47a80;
-  --color-fout-vlak: #a92f37;
-  --color-info: #72b8f0;
-  --color-brons: #c08457;
-  --color-zilver: #c0c6cc;
+  --color-goud-diep: #6d5200;
+  --color-goud-zacht: #fbf1cf;
+  --color-schild: #5a170a;
+  --color-schild-licht: #7a2413;
+  --color-schild-donker: #4a1207;
+  --color-kop-tekst: #f3d9d0;
+  --color-merk: #7a2413;
+  --color-reeks: #a5432b;
+  --color-reeks-zacht: #ebe4e0;
+  --color-achtergrond: #f5f2f0;
+  --color-paneel: #ffffff;
+  --color-paneel-hoog: #f8f5f3;
+  --color-paneel-rand: #ebe4e0;
+  --color-rand-veld: #9b8780;
+  --color-tekst: #21130f;
+  --color-tekst-2: #5c4b45;
+  --color-tekst-3: #6b5a54;
+  --color-goed: #1d7a46;
+  --color-goed-zacht: #dff3e6;
+  --color-let-op: #9a5200;
+  --color-let-op-zacht: #fdebd3;
+  --color-fout: #b3261e;
+  --color-fout-zacht: #fbe3e1;
+  --color-fout-vlak: #b3261e;
+  --color-info: #1d5f8a;
+  --color-info-zacht: #e0eef7;
+  --color-brons: #c98d5e;
+  --color-zilver: #b9bfc6;
+  --color-soort-botw: #b8321f;
+  --color-soort-sotw: #24734a;
+  --color-soort-drop: #1d6a86;
+  --color-soort-bingo: #6a3fa0;
+  --color-soort-los: #a2366b;
+  --color-soort-stem: #a06000;
 
   --text-hulp: 0.8125rem;
   --text-hulp--line-height: 1.25rem;
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --shadow-vlak: 0 1px 2px rgb(60 20 10 / 0.06), 0 4px 16px rgb(60 20 10 / 0.05);
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
@@ -47,34 +65,66 @@ body {
   color: var(--color-tekst);
 }
 
+/* Titels en grote cijfers: de brede snede van Archivo. */
+@utility breed {
+  font-stretch: 112%;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/*
+ * Paginaraster: alles staat in de middelste kolom, alleen de kop (.kopband) loopt over de volle breedte.
+ * Zo kan elke pagina zijn eigen titel in de wijnrode kop zetten.
+ */
+.pagina {
+  --marge: 1rem;
+  display: grid;
+  align-content: start;
+  grid-template-columns:
+    minmax(var(--marge), 1fr) minmax(0, calc(80rem - 2 * var(--marge))) minmax(var(--marge), 1fr);
+}
+.pagina > * { grid-column: 2; min-width: 0; }
+.pagina > .kopband { grid-column: 1 / -1; }
+@media (min-width: 640px) { .pagina { --marge: 1.5rem; } }
+@media (min-width: 1024px) { .pagina { --marge: 2.5rem; } }
+
 /* Zichtbare focus voor toetsenbordgebruikers, overal gelijk. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-goud);
+  outline: 2px solid var(--color-merk);
   outline-offset: 2px;
+}
+
+/* Op de wijnrode kop is een wijnrode focusrand onzichtbaar. */
+:where(.op-kop) :where(a, button, summary):focus-visible {
+  outline-color: var(--color-goud);
 }
 
 /* Knoppen: 44 px hoog op een telefoon (vingers), 40 px op desktop. */
 @utility knop {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[0.625rem] px-4 py-2 text-sm font-semibold transition
     sm:min-h-10 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @layer components {
   .veld {
-    @apply min-h-11 w-full rounded-lg border border-rand-veld bg-achtergrond sm:min-h-10 px-3 py-2 text-sm text-tekst
-      placeholder:text-tekst-3 transition focus:border-goud focus:outline-none focus:ring-2 focus:ring-goud/30;
+    @apply min-h-11 w-full rounded-[0.625rem] border border-rand-veld bg-paneel sm:min-h-10 px-3 py-2 text-sm text-tekst
+      placeholder:text-tekst-3 transition focus:border-merk focus:outline-none focus:ring-2 focus:ring-merk/25;
   }
   .veld[aria-invalid="true"] {
     @apply border-fout focus:border-fout focus:ring-fout/30;
   }
   .label {
-    @apply mb-1.5 block text-xs font-medium text-tekst-2;
+    @apply mb-1.5 block text-hulp font-semibold text-tekst;
   }
   .knop-primair {
-    @apply knop bg-goud text-black hover:bg-goud-licht;
+    @apply knop bg-schild text-white hover:bg-schild-licht;
+  }
+  /* Alleen voor "Nieuw" in de balk. */
+  .knop-goud {
+    @apply knop bg-goud text-tekst hover:bg-goud-licht;
   }
   .knop-secundair {
-    @apply knop border border-rand-veld bg-paneel-hoog text-tekst hover:border-tekst-3;
+    @apply knop border border-paneel-rand bg-paneel-hoog text-tekst hover:border-rand-veld;
   }
   /* In een lijst: rustig, met rode tekst. Pas in de bevestiging een gevuld rood vlak (knop-gevaar-vol). */
   .knop-gevaar {
@@ -84,13 +134,21 @@ body {
     @apply knop bg-fout-vlak text-white hover:bg-fout-vlak/85;
   }
   .knop-ghost {
-    @apply knop text-tekst-2 hover:bg-white/5 hover:text-white;
+    @apply knop text-tekst-2 hover:bg-tekst/5 hover:text-tekst;
   }
   /* Kleine knop voor acties in tabellen op desktop; op een telefoon blijft hij 44 px. */
   .knop-klein {
     @apply px-3 py-1 sm:min-h-8;
   }
 }
+
+/* Knoppen en meldingen die een pagina in de kop zet. Een bevestigingsvenster (dialog) houdt zijn gewone kleuren. */
+.kopband .knop-primair:not(dialog *) { background: var(--color-goud); color: var(--color-tekst); }
+.kopband .knop-primair:not(dialog *):hover { background: var(--color-goud-licht); }
+.kopband :is(.knop-secundair, .knop-gevaar):not(dialog *) { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.25); color: white; }
+.kopband :is(.knop-secundair, .knop-gevaar):not(dialog *):hover { background: rgb(255 255 255 / 0.2); }
+.kopband form > [role="status"] { color: #bff0d0; }
+.kopband form > [role="alert"] { color: #ffd0cc; }
 
 @media (prefers-reduced-motion: reduce) {
   * {

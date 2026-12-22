@@ -30,9 +30,9 @@ export function ZijPaneel({ titel, sluitHref, children, breed = false }: {
       className={`ml-auto mr-0 h-dvh max-h-dvh w-full max-w-none border-l border-paneel-rand bg-paneel p-0 text-tekst shadow-2xl backdrop:bg-black/60 ${breed ? "sm:max-w-2xl" : "sm:max-w-md"}`}>
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between border-b border-paneel-rand px-5 py-3">
-          <h2 id={titelId} className="text-base font-semibold text-white">{titel}</h2>
+          <h2 id={titelId} className="text-base font-semibold text-tekst">{titel}</h2>
           <button type="button" onClick={() => ref.current?.close()}
-            className="grid size-11 place-items-center rounded-lg text-tekst-2 hover:bg-white/5 hover:text-white">
+            className="grid size-11 place-items-center rounded-lg text-tekst-2 hover:bg-tekst/5 hover:text-tekst">
             <X aria-hidden className="size-5" /><span className="sr-only">Sluiten</span>
           </button>
         </div>

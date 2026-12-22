@@ -10,7 +10,7 @@ import * as data from "@/lib/data";
 import { DEFINITIES, type TekstDefinitie } from "@/lib/domein/teksten";
 import { toonTijd } from "@/lib/domein/tijd";
 
-export const metadata: Metadata = { title: "Teksten" };
+export const metadata: Metadata = { title: "Vaste teksten" };
 
 const GROEPEN = [
   {
@@ -53,7 +53,7 @@ export default async function TekstenPagina({ searchParams }: { searchParams: Pr
   const extra = Object.fromEntries(Object.entries({ q: p.q, aangepast: p.aangepast }).filter(([, v]) => v)) as Record<string, string>;
   return (
     <>
-      <PaginaKop titel="Teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
+      <PaginaKop titel="Vaste teksten" uitleg="Alles wat de bot zegt. Wijzigingen gelden vanaf het volgende bericht." />
       <Zoekbalk placeholder="Zoek op titel of tekst" waarden={extra}
         aantal={lijst.length} totaal={DEFINITIES.filter((d) => d.groep === tab).length} eenheid="teksten"
         filters={[{ naam: "aangepast", label: "Soort", opties: [{ waarde: "1", label: "Alleen aangepast" }] }]} />

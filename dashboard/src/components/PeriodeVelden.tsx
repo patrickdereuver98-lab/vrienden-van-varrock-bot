@@ -40,7 +40,7 @@ export function PeriodeVelden({ start, eind, duren = DUUR_EVENT, idVoorvoegsel =
         {duren.map((d) => (
           <button key={d.label} type="button" onClick={() => setTot(veldPlusMinuten(van, d.minuten) ?? tot)}
             aria-pressed={duur === d.minuten}
-            className={`rounded-full border px-3 py-1 text-hulp ${duur === d.minuten ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+            className={`rounded-full border px-3 py-1 text-hulp ${duur === d.minuten ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
             {d.label}
           </button>
         ))}

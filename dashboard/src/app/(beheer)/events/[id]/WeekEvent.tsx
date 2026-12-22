@@ -25,12 +25,9 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
 
   return (
     <>
-      <PaginaKop titel={e.title}
+      <PaginaKop titel={e.title} terug={{ href: "/events?tab=planning", label: "Alle events" }}
         uitleg={`${e.type === "BOTW" ? "Boss of the Week" : "Skill of the Week"} · ${metricLabel(e.metric)} · ${toonTijd(e.starts_at, "kort")} t/m ${toonTijd(e.ends_at, "kort")}`}>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/events?tab=planning" className="knop-secundair">Alle events</Link>
-          <Link href={opnieuw} className="knop-primair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
-        </div>
+        <Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
       </PaginaKop>
       <div className="mb-6 flex flex-wrap gap-2">
         <Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge>
@@ -45,7 +42,7 @@ export function WeekEvent({ detail, standInterval }: { detail: WeekEventDetail; 
               {winnaars.map((w) => (
                 <tr key={w.rsn}>
                   <td><Plek positie={w.positie} /></td>
-                  <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-goud-licht hover:underline">{w.rsn}</Link></td>
+                  <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
                   <td>{formatteerGetal(w.gained)} {eenheid(e.type)}</td>
                   <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
                 </tr>

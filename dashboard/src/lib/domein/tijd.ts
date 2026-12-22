@@ -51,7 +51,8 @@ export function geleden(waarde: string | null | undefined, nu: Date = new Date()
   if (sec < 60) return `${sec} s geleden`;
   if (sec < 3600) return `${Math.round(sec / 60)} min geleden`;
   if (sec < 86400) return `${Math.round(sec / 3600)} uur geleden`;
-  return `${Math.round(sec / 86400)} dagen geleden`;
+  const dagen = Math.round(sec / 86400);
+  return `${dagen} ${dagen === 1 ? "dag" : "dagen"} geleden`;
 }
 
 export function plusDagen(isoDatum: string, dagen: number): string {

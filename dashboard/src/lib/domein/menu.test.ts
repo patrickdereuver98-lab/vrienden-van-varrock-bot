@@ -25,6 +25,16 @@ describe("menu", () => {
     expect(actief("/winnaars")).toEqual(["Prijzen"]);
     expect(actief("/winnaars", "hall")).toEqual(["Leaderboard"]);
     expect(actief("/bingo/abc")).toEqual(["Bingo"]);
+    expect(actief("/rank-ladder")).toEqual(["Rank-ladder"]);
+    expect(actief("/berichten")).toEqual(["Plaatsen"]);
+    expect(actief("/berichten", "templates")).toEqual(["Plaatsen"]);
+    expect(actief("/berichten", "geplaatst")).toEqual(["Geplaatst"]);
+    expect(actief("/teksten")).toEqual(["Vaste teksten"]);
+  });
+
+  it("opent Bot op Status en zet de vaste teksten bij Berichten", () => {
+    expect(gewoon.find((s) => s.sleutel === "bot")!.href).toBe("/verbindingen");
+    expect(actieveSectie(gewoon, "/teksten").sleutel).toBe("berichten");
   });
 
   it("toont AI alleen aan de eigenaar en Gebruikers alleen aan admins", () => {

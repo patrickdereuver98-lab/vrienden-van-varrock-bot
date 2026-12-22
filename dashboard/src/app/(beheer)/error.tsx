@@ -4,14 +4,18 @@ import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 
+import { PaginaKop } from "@/components/ui";
+
 /** Foutscherm binnen het dashboard: het menu blijft staan, je kunt het opnieuw proberen. */
 export default function Fout({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
   return (
-    <div role="alert" className="mx-auto max-w-lg rounded-xl border border-fout/40 bg-fout/5 p-6">
-      <h1 className="text-lg font-semibold text-white">Deze pagina kon niet laden</h1>
+    <>
+    <PaginaKop titel="Kon niet laden" />
+    <div role="alert" className="mx-auto max-w-lg rounded-2xl bg-paneel p-6 shadow-vlak">
+      <h2 className="breed text-lg text-tekst">Deze pagina kon niet laden</h2>
       <p className="mt-2 text-sm text-tekst-2">
         Waarschijnlijk was de database even niet bereikbaar. Probeer het opnieuw. Blijft het misgaan, kijk dan bij Status of de verbindingen werken.
       </p>
@@ -21,5 +25,6 @@ export default function Fout({ error, reset }: { error: Error & { digest?: strin
         <Link href="/verbindingen" className="knop-secundair">Naar Status</Link>
       </div>
     </div>
+    </>
   );
 }

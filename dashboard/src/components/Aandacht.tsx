@@ -29,7 +29,7 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
           <div className="flex min-w-0 flex-1 gap-3">
             <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${STIP[p.ernst]}`} />
             <div className="min-w-0">
-              <div className="font-medium text-white">{p.titel}</div>
+              <div className="font-medium text-tekst">{p.titel}</div>
               {p.uitleg && <div className="mt-0.5 text-sm text-tekst-2">{p.uitleg}</div>}
             </div>
           </div>

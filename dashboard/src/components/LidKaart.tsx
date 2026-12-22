@@ -27,7 +27,7 @@ function bronTekst(bron: string): string {
 function Blok({ titel, children }: { titel: string; children: ReactNode }) {
   return (
     <section className="border-t border-paneel-rand pt-4">
-      <h3 className="mb-3 text-sm font-semibold text-white">{titel}</h3>
+      <h3 className="mb-3 text-sm font-semibold text-tekst">{titel}</h3>
       {children}
     </section>
   );
@@ -81,7 +81,7 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
             </select>
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
-            <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-goud" />
+            <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-schild" />
             Rank vastzetten (bot past niets meer aan)
           </label>
           <div className="sm:col-span-2"><Knop>Opslaan</Knop></div>
@@ -96,7 +96,7 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
         {lid.discord_id ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
-              <div className="text-white">{lid.discord_name ?? "Gekoppeld"}</div>
+              <div className="text-tekst">{lid.discord_name ?? "Gekoppeld"}</div>
               <div className="font-mono text-hulp text-tekst-3">{lid.discord_id}</div>
             </div>
             <ActieFormulier actie={ontkoppelLid}>
@@ -114,8 +114,8 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
         )}
         {bingoTeam && (
           <p className="mt-3 text-sm text-tekst-2">
-            Bingo: team <strong className="text-white">{bingoTeam.team}</strong> in{" "}
-            <Link href={`/bingo/${bingoTeam.bingo_id}`} className="text-goud-licht underline">{bingoTeam.bingo}</Link>
+            Bingo: team <strong className="text-tekst">{bingoTeam.team}</strong> in{" "}
+            <Link href={`/bingo/${bingoTeam.bingo_id}`} className="text-merk underline">{bingoTeam.bingo}</Link>
           </p>
         )}
       </Blok>
@@ -125,7 +125,7 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
           <ul className="space-y-1 text-sm">
             {ranks.map((r, i) => (
               <li key={i} className="flex justify-between gap-3">
-                <span><span className="text-tekst-3">{r.from_rank ?? "—"}</span> → <span className="text-white">{r.to_rank}</span></span>
+                <span><span className="text-tekst-3">{r.from_rank ?? "—"}</span> → <span className="text-tekst">{r.to_rank}</span></span>
                 <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(r.changed_at, "datum")} · {bronTekst(r.source)}</span>
               </li>
             ))}
@@ -138,7 +138,7 @@ export function LidKaart({ kaart, tiers, niveau }: { kaart: LidKaartData; tiers:
           <ul className="space-y-1 text-sm">
             {namen.map((n, i) => (
               <li key={i} className="flex justify-between gap-3">
-                <span><span className="text-tekst-3">{n.oude_rsn}</span> → <span className="text-white">{n.nieuwe_rsn}</span></span>
+                <span><span className="text-tekst-3">{n.oude_rsn}</span> → <span className="text-tekst">{n.nieuwe_rsn}</span></span>
                 <span className="shrink-0 text-hulp text-tekst-3">{toonTijd(n.gewijzigd_op, "datum")}</span>
               </li>
             ))}

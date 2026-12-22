@@ -22,7 +22,7 @@ export function LiveTop({ type, stand, bijgewerkt }: { type: string; stand: Live
             <li key={`${r.positie}-${r.rsn}`} className="flex items-center justify-between gap-3 py-1.5">
               <span className="flex min-w-0 items-center gap-2">
                 <Plek positie={r.positie} />
-                <span className="truncate font-medium text-white">{r.rsn}</span>
+                <span className="truncate font-medium text-tekst">{r.rsn}</span>
               </span>
               <span className="shrink-0 text-tekst-2">{formatteerGetal(r.gained)} {eenheid(type)}</span>
             </li>

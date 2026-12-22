@@ -44,7 +44,7 @@ export default async function AiPagina({ searchParams }: { searchParams: Promise
     <>
       <PaginaKop titel="AI" uitleg="Gemini schrijft felicitaties, eventberichten en welkomstberichten en leest bingo- en drop-screenshots." />
       <p className="mb-5 flex items-center gap-2 text-hulp text-tekst-3">
-        <ShieldCheck aria-hidden className="size-4 text-goud" /> Alleen jij als eigenaar ziet en wijzigt deze pagina.
+        <ShieldCheck aria-hidden className="size-4 text-goud-diep" /> Alleen jij als eigenaar ziet en wijzigt deze pagina.
       </p>
       <Tabbladen tabs={TABS} actief={tab} basis="/ai" label="Onderdelen van AI" />
 

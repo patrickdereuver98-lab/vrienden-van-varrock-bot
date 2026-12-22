@@ -35,7 +35,7 @@ export default async function AanmeldPagina() {
         <Knop>Toegang aanvragen</Knop>
       </ActieFormulier>
       <p className="mt-6 text-center text-sm text-tekst-2">
-        Al een account? <Link href="/login" className="text-goud-licht hover:underline">Inloggen</Link>
+        Al een account? <Link href="/login" className="text-merk hover:underline">Inloggen</Link>
       </p>
     </AuthKader>
   );

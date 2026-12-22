@@ -23,7 +23,7 @@ export function RankupVinklijst({ meldingen, datums }: { meldingen: RankupMeldin
     <ActieFormulier actie={vinkRankupsAf}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <label className="flex cursor-pointer items-center gap-2 text-sm text-tekst-2">
-          <input type="checkbox" className="size-4 accent-[var(--color-goud)]" checked={alles}
+          <input type="checkbox" className="size-4 accent-schild" checked={alles}
             onChange={() => setGekozen(alles ? new Set() : new Set(meldingen.map((m) => m.id)))} />
           Alles selecteren
         </label>
@@ -36,13 +36,13 @@ export function RankupVinklijst({ meldingen, datums }: { meldingen: RankupMeldin
           const aan = gekozen.has(m.id);
           return (
             <li key={m.id}>
-              <label className={`flex cursor-pointer items-center gap-3 px-3 py-3 transition ${aan ? "bg-goud/[0.08]" : "hover:bg-white/[0.03]"}`}>
+              <label className={`flex cursor-pointer items-center gap-3 px-3 py-3 transition ${aan ? "bg-goud-zacht" : "hover:bg-tekst/5"}`}>
                 <input type="checkbox" name="ids" value={m.id} checked={aan} onChange={() => wissel(m.id)}
-                  className="size-4 shrink-0 accent-[var(--color-goud)]" />
+                  className="size-4 shrink-0 accent-schild" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-tekst">{m.rsn ?? "Onbekend lid"}</span>
                   <span className="block text-sm text-tekst-3">
-                    {m.van ?? "?"} → <span className="text-goud">{m.naar ?? "?"}</span>
+                    {m.van ?? "?"} → <span className="text-goud-diep">{m.naar ?? "?"}</span>
                   </span>
                 </span>
                 <span className="shrink-0 text-hulp text-tekst-3">{datums[m.id]}</span>

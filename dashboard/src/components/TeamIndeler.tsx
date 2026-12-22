@@ -75,7 +75,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-lg bg-black/20 p-3 text-sm">
+      <div className="rounded-lg bg-paneel-hoog p-3 text-sm">
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <span className="text-tekst-2">Bosses van deze kaart:</span>
           {bosses.length ? bosses.map((b) => (
@@ -83,7 +83,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
               {label(b)}{!waarden[b] && <span className="text-let-op">(nog geen KC)</span>}
               {bewerkbaar && (
                 <button type="button" onClick={() => setBosses(bosses.filter((x) => x !== b))} aria-label={`${label(b)} weghalen`}
-                  className="rounded-full p-0.5 text-tekst-3 hover:text-white"><X aria-hidden className="size-3" /></button>
+                  className="rounded-full p-0.5 text-tekst-3 hover:text-tekst"><X aria-hidden className="size-3" /></button>
               )}
             </span>
           )) : <span className="text-tekst-3">geen gevonden</span>}
@@ -123,7 +123,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
                 {treffers.map((k) => (
                   <li key={k.discord_id} role="option" aria-selected={false}
                     onMouseDown={(e) => { e.preventDefault(); voegToe([k]); setZoek(""); }}
-                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-tekst hover:bg-white/5 hover:text-white">
+                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-tekst hover:bg-tekst/5 hover:text-tekst">
                     <UserPlus aria-hidden className="size-4 text-tekst-3" />
                     <span className="flex-1">{k.naam}{k.discord_name && k.discord_name !== k.naam && <span className="text-tekst-3"> · {k.discord_name}</span>}</span>
                     <NiveauBadge niveau={k.niveau} />
@@ -169,7 +169,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
             <section key={kolom.id || "pool"} aria-label={kolom.naam}
               className={`rounded-lg border p-3 ${kolom.id === POOL ? "border-dashed border-let-op/40" : "border-paneel-rand"}`}>
               <header className="mb-2">
-                <h3 className="font-medium text-white">{kolom.naam} <span className="text-tekst-3">({s.aantal})</span></h3>
+                <h3 className="font-medium text-tekst">{kolom.naam} <span className="text-tekst-3">({s.aantal})</span></h3>
                 {s.aantal > 0 && (
                   <p className="text-hulp text-tekst-3">
                     {s.per.endgame} endgame · {s.per.midgame} midgame · {s.per.beginner} beginner · gem. sterkte {s.gemiddeld}
@@ -198,7 +198,7 @@ export function TeamIndeler({ bingoId, teams, rijen, wom, kaartBosses, bossOptie
                             {kolommen.map((t) => <option key={t.id || "pool"} value={t.id}>{t.id === POOL ? "Geen team" : t.naam}</option>)}
                           </select>
                           <button type="button" onClick={() => haalWeg(k.discord_id)} aria-label={`${k.naam} weghalen`}
-                            className="rounded p-1 text-tekst-3 hover:bg-white/5 hover:text-white">
+                            className="rounded p-1 text-tekst-3 hover:bg-tekst/5 hover:text-tekst">
                             <X aria-hidden className="size-4" />
                           </button>
                         </>

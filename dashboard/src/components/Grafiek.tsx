@@ -12,7 +12,7 @@ function Tooltip({ punt, eenheid }: { punt: Punt; eenheid: [string, string] }) {
       className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-paneel-rand bg-paneel-hoog px-2.5 py-1.5 text-xs shadow-lg group-hover:block group-focus-visible:block"
     >
       <span className="block text-tekst-3">{punt.detail}</span>
-      <span className="font-semibold text-white">{punt.waarde}</span>{" "}
+      <span className="font-semibold text-tekst">{punt.waarde}</span>{" "}
       <span className="text-tekst-2">{punt.waarde === 1 ? eenheid[0] : eenheid[1]}</span>
     </span>
   );
@@ -65,7 +65,7 @@ export function Staafgrafiek({ punten, eenheid, beschrijving, tabelKop = "Period
                     className="group relative flex h-full w-full max-w-7 items-end justify-center rounded-t outline-offset-0"
                   >
                     <div
-                      className="w-full rounded-t-[4px] bg-reeks transition-colors group-hover:bg-goud-licht group-focus-visible:bg-goud-licht"
+                      className="w-full rounded-t-[4px] bg-reeks transition-colors group-hover:bg-schild group-focus-visible:bg-schild"
                       style={{ height: `${(p.waarde / max) * 100}%`, minHeight: p.waarde ? 2 : 0 }}
                     />
                     <Tooltip punt={p} eenheid={eenheid} />
@@ -104,7 +104,7 @@ export function Balklijst({ punten, eenheid, beschrijving }: {
             <span aria-hidden className="h-2.5 overflow-hidden rounded-full bg-reeks-zacht">
               <span className="block h-full rounded-full bg-reeks" style={{ width: `${(p.waarde / max) * 100}%` }} />
             </span>
-            <span className="text-right font-medium tabular-nums text-white">
+            <span className="text-right font-medium tabular-nums text-tekst">
               {p.waarde}<span className="sr-only"> {p.waarde === 1 ? eenheid[0] : eenheid[1]}</span>
             </span>
           </li>

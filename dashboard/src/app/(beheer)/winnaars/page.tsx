@@ -101,7 +101,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             {hallOfFame(winnaars).map((r) => (
               <tr key={r.rsn}>
                 <td><Plek positie={r.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-goud-licht hover:underline">{r.rsn}</Link></td>
+                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-merk hover:underline">{r.rsn}</Link></td>
                 <td>{r.winsten}</td><td>{r.podiums}</td>
               </tr>
             ))}
@@ -115,7 +115,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(w.geeindigd_op, "datum")}</td>
                 <td><span className="text-hulp text-tekst-2">[{w.event_type}]</span> {w.event_titel}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-goud-licht hover:underline">{w.rsn}</Link></td>
+                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
                 <td>{formatteerGetal(w.gained)} {eenheid(w.event_type)}</td>
               </tr>
             ))}

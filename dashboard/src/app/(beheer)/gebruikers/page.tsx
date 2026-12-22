@@ -41,7 +41,7 @@ export default async function GebruikersPagina() {
             leegTekst="Niemand wacht op toegang.">
             {wachtend.map((g) => (
               <tr key={g.user_id}>
-                <td className="font-medium text-white">{g.gebruikersnaam}</td>
+                <td className="font-medium text-tekst">{g.gebruikersnaam}</td>
                 <td><Badge soort={g.methode === "discord" ? "goud" : "neutraal"}>{g.methode}</Badge></td>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(g.aangevraagd_op)}</td>
                 <td><Acties id={g.user_id} knoppen={[
@@ -58,7 +58,7 @@ export default async function GebruikersPagina() {
             leegTekst="Nog geen goedgekeurde accounts.">
             {actief.map((g) => (
               <tr key={g.user_id}>
-                <td className="font-medium text-white">{g.gebruikersnaam}</td>
+                <td className="font-medium text-tekst">{g.gebruikersnaam}</td>
                 <td><Badge soort={g.rol === "admin" ? "goud" : "neutraal"}>{g.eigenaar ? "eigenaar" : g.rol}</Badge></td>
                 <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
                 <td>{g.user_id === ik.userId || g.eigenaar ? <span className="text-hulp text-tekst-3">{g.user_id === ik.userId ? "dit ben jij" : "eigenaar"}</span> : (
@@ -83,7 +83,7 @@ export default async function GebruikersPagina() {
             leegTekst="Niemand geweigerd.">
             {geweigerd.map((g) => (
               <tr key={g.user_id}>
-                <td className="font-medium text-white">{g.gebruikersnaam}</td>
+                <td className="font-medium text-tekst">{g.gebruikersnaam}</td>
                 <td className="text-tekst-2">{g.beoordeeld_door ?? "–"}</td>
                 <td><Acties id={g.user_id} knoppen={[
                   { actie: "goedkeuren", label: "Alsnog goedkeuren" },

@@ -41,7 +41,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-4 shrink-0 text-tekst-3 transition group-open:rotate-90" />
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-white">{definitie.titel}</span>
+          <span className="block font-semibold text-tekst">{definitie.titel}</span>
           <span className="block truncate text-hulp text-tekst-3 group-open:hidden">{huidig.replace(/\s+/g, " ")}</span>
         </span>
         {aangepast ? <Badge soort="info">aangepast</Badge> : <span className="text-hulp text-tekst-3">standaard</span>}
@@ -54,7 +54,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
           Invullen:
           {definitie.placeholders.map((p) => (
             <button key={p} type="button" onClick={() => voegIn(p)}
-              className="rounded bg-white/5 px-1.5 font-mono text-goud-licht hover:bg-white/10">{`{${p}}`}</button>
+              className="rounded bg-tekst/5 px-1.5 font-mono text-merk hover:bg-tekst/5">{`{${p}}`}</button>
           ))}
         </p>
       )}
@@ -69,7 +69,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, open = false }
           </p>
         )}
         <details className="mt-3 text-sm" open={definitie.groep === "bericht"}>
-          <summary className="cursor-pointer text-tekst-2 hover:text-white">
+          <summary className="cursor-pointer text-tekst-2 hover:text-tekst">
             {definitie.groep === "bericht" ? "Zo ziet het eruit in Discord" : "Voorbeeld"}
           </summary>
           {definitie.groep === "bericht" ? (

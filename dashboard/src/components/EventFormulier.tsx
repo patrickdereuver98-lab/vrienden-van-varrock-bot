@@ -44,13 +44,13 @@ export function EventFormulier({ voorstel = {}, standaardPrijzen = [], dropHref 
         <legend className="sr-only">Soort event</legend>
         {(["BOTW", "SOTW"] as const).map((t) => (
           <label key={t} className={`${KEUZE} ${
-            type === t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst"}`}>
+            type === t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst"}`}>
             <input type="radio" name="type" value={t} checked={type === t} onChange={() => { setType(t); setZoek(""); }} className="sr-only" />
             {t === "BOTW" ? "Boss of the Week" : "Skill of the Week"}
           </label>
         ))}
         {dropHref && (
-          <Link href={dropHref} scroll={false} replace className={`${KEUZE} border-paneel-rand text-tekst hover:border-goud/50`}>
+          <Link href={dropHref} scroll={false} replace className={`${KEUZE} border-paneel-rand text-tekst hover:border-merk/40`}>
             Drop-event
           </Link>
         )}

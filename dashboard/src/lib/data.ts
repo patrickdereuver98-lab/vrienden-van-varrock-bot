@@ -198,6 +198,16 @@ export async function logboek(limiet = 200, niveau?: string, zoek?: string, door
   return check<LogRegel[]>(await q);
 }
 
+/**
+ * De laatste wijzigingen door mensen, voor Overzicht. Zonder in- en uitloggen, taken van de bot en fouten:
+ * die staan wel in het volledige logboek.
+ */
+export async function laatsteWijzigingen(limiet = 5): Promise<LogRegel[]> {
+  return check<LogRegel[]>(await db().from("bot_log").select("*").eq("niveau", "info").not("door", "is", null)
+    .or("actie.is.null,and(actie.not.in.(inloggen,uitloggen),actie.not.like.taak.*)")
+    .order("created_at", { ascending: false }).limit(limiet));
+}
+
 /** Iedereen die in het logboek voorkomt (dashboardgebruikers en wie via de bot iets vroeg). */
 export async function logPersonen(): Promise<string[]> {
   const rijen = check<{ door: string | null }[]>(await db().from("bot_log").select("door")

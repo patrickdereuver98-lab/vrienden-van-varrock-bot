@@ -64,7 +64,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
                 {r.bericht}
                 {r.details && Object.keys(r.details).length > 0 && (
                   <details className="mt-1 text-hulp text-tekst-3">
-                    <summary className="cursor-pointer hover:text-white">Details</summary>
+                    <summary className="cursor-pointer hover:text-tekst">Details</summary>
                     <ul className="mt-1 space-y-0.5">{detailRegels(r.details, VELDEN).map((d, i) => <li key={i}>{d}</li>)}</ul>
                   </details>
                 )}

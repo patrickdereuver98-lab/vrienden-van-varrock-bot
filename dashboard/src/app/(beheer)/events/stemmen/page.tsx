@@ -47,7 +47,7 @@ export default async function StemmenPagina() {
 
       <Kaart titel="Optielijst beheren" className="mt-6">
         <details>
-          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">
+          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">
             {opties.length} opties in {groepeer(opties).length} groepen. Opties die je niet meer gebruikt, kun je hier weghalen.
           </summary>
           <div className="mt-4 flex flex-col gap-4">

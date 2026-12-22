@@ -42,7 +42,7 @@ export function TemplateEditor({ template }: { template?: Template }) {
       <div>
         <div className="flex items-end justify-between gap-2">
           <label className="label" htmlFor="reacties">Reacties (één per regel, in volgorde)</label>
-          <button type="button" className="mb-1 text-xs text-goud-licht hover:underline"
+          <button type="button" className="mb-1 text-xs text-merk hover:underline"
             onClick={() => setReacties(stelReactiesVoor(inhoud).join("\n"))}>
             Haal uit de optieregels
           </button>

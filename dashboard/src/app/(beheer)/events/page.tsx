@@ -91,13 +91,13 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                     <ol className="space-y-1 text-sm">
                       {stand.slice(0, 10).map((s) => (
                         <li key={s.positie} className="flex justify-between gap-3">
-                          <span className="text-white">{s.positie}. {s.rsn}</span>
+                          <span className="text-tekst">{s.positie}. {s.rsn}</span>
                           <span className="text-tekst-2">{s.items} item{s.items === 1 ? "" : "s"} · {gpTekst(s.waarde)}</span>
                         </li>
                       ))}
                     </ol>
                   ) : <p className="text-sm text-tekst-2">Nog geen goedgekeurde drops.</p>}
-                  <Link href={`/events/${e.id}`} className={open ? "knop-primair mt-4 self-start" : "mt-4 text-sm text-goud-licht underline"}>
+                  <Link href={`/events/${e.id}`} className={open ? "knop-primair mt-4 self-start" : "mt-4 text-sm text-merk underline"}>
                     {open ? `${open} screenshot${open === 1 ? "" : "s"} nakijken` : "Inzendingen en nakijken"}
                   </Link>
                 </Kaart>
@@ -111,9 +111,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 {prijzen.length > 0 && (
                   <p className="mt-3 text-hulp text-tekst-3">Prijzen: {prijzen.map((p, i) => `${i + 1}. ${p}`).join(" · ")}</p>
                 )}
-                <Link href={`/events/${e.id}`} className="mt-3 text-sm text-goud-licht underline">Details en aanpassen</Link>
+                <Link href={`/events/${e.id}`} className="mt-3 text-sm text-merk underline">Details en aanpassen</Link>
                 <details className="mt-auto border-t border-paneel-rand pt-3 [&:not([open])]:mt-4">
-                  <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-white">
+                  <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-tekst-2 hover:text-tekst">
                     <Sparkles aria-hidden className="size-4" /> Extra bericht met AI…
                   </summary>
                   <ActieFormulier actie={eventBerichtMetAi} className="mt-2 grid gap-3">
@@ -171,7 +171,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
             {gefilterd.map((e) => (
               <tr key={e.id}>
                 <td><span className="flex items-center gap-2"><Badge>{e.type}</Badge>
-                  <Link href={`/events/${e.id}`} className="font-medium text-white underline">{e.title}</Link></span></td>
+                  <Link href={`/events/${e.id}`} className="font-medium text-tekst underline">{e.title}</Link></span></td>
                 <td>{doelVan(e)}</td>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(e.starts_at, "kort")}<div className="text-hulp text-tekst-3">t/m {toonTijd(e.ends_at, "kort")}</div></td>
                 <td><Badge soort={STATUS_KLEUR[e.status]}>{STATUS_LABELS[e.status] ?? e.status}</Badge></td>

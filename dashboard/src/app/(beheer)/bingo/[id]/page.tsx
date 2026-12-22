@@ -66,11 +66,11 @@ function Beoordelen({ inz, bingoId, vakjes, teams, url }: {
         <input type="hidden" name="id" value={inz.id} />
         <input type="hidden" name="bingo_id" value={bingoId} />
         <div className="text-sm">
-          <div className="font-medium text-white">{inz.naam ?? "Onbekend"}</div>
+          <div className="font-medium text-tekst">{inz.naam ?? "Onbekend"}</div>
           <div className="text-hulp text-tekst-3">{toonTijd(inz.created_at, "kort")}</div>
         </div>
-        <p className="flex gap-2 rounded-lg bg-black/20 px-3 py-2 text-sm text-tekst-2">
-          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud" />
+        <p className="flex gap-2 rounded-lg bg-paneel-hoog px-3 py-2 text-sm text-tekst-2">
+          <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-goud-diep" />
           <span>
             {inz.reden}
             {ai?.uitleg && <span className="mt-1 block text-hulp text-tekst-3">AI: “{ai.uitleg}” ({Math.round(ai.zekerheid * 100)}% zeker)</span>}
@@ -132,12 +132,12 @@ function Stappen({ status }: { status: string }) {
     <ol aria-label="Voortgang van de bingo" className="mb-6 flex items-center gap-2 text-sm">
       {STAPPEN.map((s, i) => (
         <li key={s.status} aria-current={i === nu ? "step" : undefined} className="flex items-center gap-2">
-          {i > 0 && <span aria-hidden className={`h-px w-6 sm:w-10 ${i <= nu ? "bg-goud" : "bg-paneel-rand"}`} />}
+          {i > 0 && <span aria-hidden className={`h-px w-6 sm:w-10 ${i <= nu ? "bg-schild" : "bg-paneel-rand"}`} />}
           <span className={`flex size-6 items-center justify-center rounded-full border text-xs font-semibold ${
-            i < nu ? "border-goud bg-goud text-achtergrond" : i === nu ? "border-goud text-goud-licht" : "border-paneel-rand text-tekst-3"}`}>
+            i < nu ? "border-schild bg-schild text-white" : i === nu ? "border-merk text-merk" : "border-paneel-rand text-tekst-3"}`}>
             {i < nu ? <Check aria-hidden className="size-3.5" /> : i + 1}
           </span>
-          <span className={i === nu ? "font-medium text-white" : "text-tekst-2"}>{s.label}</span>
+          <span className={i === nu ? "font-medium text-tekst" : "text-tekst-2"}>{s.label}</span>
         </li>
       ))}
     </ol>
@@ -183,8 +183,7 @@ export default async function BingoDetail({ params, searchParams }: {
 
   return (
     <>
-      <div className="mb-2 text-sm"><Link href="/bingo" className="text-tekst-3 hover:text-white">← Alle bingo&apos;s</Link></div>
-      <PaginaKop titel={bingo.titel}
+      <PaginaKop titel={bingo.titel} terug={{ href: "/bingo", label: "Alle bingo's" }}
         uitleg={bingo.status === "concept"
           ? "Vul de kaart en de teams en start de bingo. De bot plaatst dan de kaarten in #bingo."
           : "Screenshots in #bingo worden automatisch gelezen. Bij Kaart en stand vink je een vakje met de hand aan of uit."}>
@@ -247,7 +246,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">
               {teams.map((t) => (
                 <Link key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
-                  className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst hover:text-white"}`}>
+                  className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:text-tekst"}`}>
                   {t.naam}
                 </Link>
               ))}
@@ -267,7 +266,7 @@ export default async function BingoDetail({ params, searchParams }: {
               {bingo.uitslag.map((r) => (
                 <li key={r.team} className="text-sm">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-medium text-white">{MEDAILLE[r.plek] ?? `${r.plek}.`} {r.team}</span>
+                    <span className="font-medium text-tekst">{MEDAILLE[r.plek] ?? `${r.plek}.`} {r.team}</span>
                     <span className="text-right text-tekst-2">{r.vakjes}/{r.totaal} vakjes · {r.lijnen === 1 ? "1 lijn" : `${r.lijnen} lijnen`}</span>
                   </div>
                   {r.topper && <div className="text-hulp text-tekst-3">Meeste drops: {r.topper} ({r.drops} in totaal)</div>}
@@ -282,7 +281,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <ol className="flex flex-col gap-3">
               {stand.map(({ team: t, voortgang }, i) => (
                 <li key={t.id} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-medium text-white">{i + 1}. {t.naam}</span>
+                  <span className="font-medium text-tekst">{i + 1}. {t.naam}</span>
                   <span className="text-right text-tekst-2">{voortgangTekst(voortgang)}</span>
                 </li>
               ))}
@@ -321,7 +320,7 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="text-right">
                 {screenshots[i.id] ? (
-                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-white">
+                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                     Screenshot <ExternalLink aria-hidden className="size-3.5" />
                   </a>
                 ) : null}
@@ -347,7 +346,7 @@ export default async function BingoDetail({ params, searchParams }: {
               </ActieFormulier>
               <ActieFormulier actie={wisVoorstel} className="mt-2">
                 <input type="hidden" name="id" value={bingo.id} />
-                <button type="submit" className="text-sm text-tekst-3 hover:text-white">Voorstel weggooien</button>
+                <button type="submit" className="text-sm text-tekst-3 hover:text-tekst">Voorstel weggooien</button>
               </ActieFormulier>
             </Kaart>
           )}
@@ -356,7 +355,7 @@ export default async function BingoDetail({ params, searchParams }: {
               <ItemZoeker tekstvakId={`tegels-${bingo.id}`} grootte={bingo.grootte}
                 bosses={BOSSES.map((b) => ({ waarde: b, label: metricLabel(b) }))} />
             )}
-            <ul className="mb-3 grid gap-1 rounded-lg bg-black/20 px-3 py-2 text-hulp text-tekst-2">
+            <ul className="mb-3 grid gap-1 rounded-lg bg-paneel-hoog px-3 py-2 text-hulp text-tekst-2">
               <li><code className="text-tekst">5. 3x Black mask</code>: aantal</li>
               <li><code className="text-tekst">7. Dragon axe / Dragon dagger</code>: een van (Or, Any, Any Piece)</li>
               <li><code className="text-tekst">2. Berserker ring + Archers ring</code>: allemaal nodig (+, Set)</li>
@@ -383,7 +382,7 @@ export default async function BingoDetail({ params, searchParams }: {
               <div><label className="label" htmlFor="b-plaatje">{achtergrond ? "Ander plaatje" : "Plaatje"} (PNG, JPG of WebP, max. 3,5 MB)</label>
                 <input id="b-plaatje" name="plaatje" type="file" accept="image/png,image/jpeg,image/webp" className="veld" /></div>
               <label className="flex items-start gap-3 text-sm text-tekst">
-                <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
+                <input type="checkbox" name="kop" defaultChecked={achtergrond ? bingo.achtergrond_kop : true} className="mt-0.5 size-4 accent-schild" />
                 <span>Bovenaan staat een kopregel (bv. B I N G O)<span className="block text-hulp text-tekst-3">Dan telt de bovenste rij niet als tegels.</span></span>
               </label>
               <Knop variant="secundair">{achtergrond ? "Opslaan" : "Uploaden"}</Knop>
@@ -469,7 +468,7 @@ export default async function BingoDetail({ params, searchParams }: {
                   </select></div>
               </div>
               <label className="flex items-start gap-3 text-sm text-tekst">
-                <input type="checkbox" name="automatisch" defaultChecked={bingo.automatisch} className="mt-0.5 size-4 accent-[var(--color-goud)]" />
+                <input type="checkbox" name="automatisch" defaultChecked={bingo.automatisch} className="mt-0.5 size-4 accent-schild" />
                 <span>AI mag zelf afvinken<span className="block text-hulp text-tekst-3">Uit: elke screenshot komt bij Te beoordelen.</span></span>
               </label>
               <div><label className="label" htmlFor="b-drempel">Minimale zekerheid van de AI (%)</label>

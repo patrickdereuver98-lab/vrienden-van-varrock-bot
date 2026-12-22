@@ -5,7 +5,7 @@ import { Blok, Contact, JuridischKader } from "@/components/JuridischKader";
 
 export const metadata: Metadata = { title: "Privacybeleid" };
 
-const lijst = "list-disc space-y-1 pl-5 marker:text-goud";
+const lijst = "list-disc space-y-1 pl-5 marker:text-goud-diep";
 
 export default function PrivacyPagina() {
   return (
@@ -123,7 +123,7 @@ export default function PrivacyPagina() {
         </p>
         <p>
           Kom je er met ons niet uit, dan kun je een klacht indienen bij de{" "}
-          <a href="https://autoriteitpersoonsgegevens.nl" className="text-goud-licht hover:underline">
+          <a href="https://autoriteitpersoonsgegevens.nl" className="text-merk hover:underline">
             Autoriteit Persoonsgegevens
           </a>.
         </p>
@@ -143,7 +143,7 @@ export default function PrivacyPagina() {
       <Blok titel="Wijzigingen">
         <p>
           Gaat de bot andere gegevens gebruiken, dan passen we dit beleid aan en zetten we de datum bovenaan
-          bij. Lees ook de <Link href="/voorwaarden" className="text-goud-licht hover:underline">gebruiksvoorwaarden</Link>.
+          bij. Lees ook de <Link href="/voorwaarden" className="text-merk hover:underline">gebruiksvoorwaarden</Link>.
         </p>
       </Blok>
     </JuridischKader>

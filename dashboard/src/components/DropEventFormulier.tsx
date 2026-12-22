@@ -38,12 +38,12 @@ export function DropEventFormulier({ templates, gekozen, basisHref }: {
           {templates.map((x) => (
             <Link key={x.id} href={`${basisHref}&template=${x.id}`} scroll={false} replace
               aria-current={x.id === t?.id ? "true" : undefined}
-              className={`rounded-full border px-3 py-1.5 text-sm ${x.id === t?.id ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+              className={`rounded-full border px-3 py-1.5 text-sm ${x.id === t?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
               {x.naam}
             </Link>
           ))}
           <Link href={`${basisHref}&template=leeg`} scroll={false} replace
-            className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-goud bg-goud/10 text-goud-licht" : "border-paneel-rand text-tekst-2 hover:text-white"}`}>
+            className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
             Leeg beginnen
           </Link>
         </nav>

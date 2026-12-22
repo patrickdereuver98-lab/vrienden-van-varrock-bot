@@ -17,9 +17,9 @@ export function ConceptKaart({ c }: { c: ConceptWaarden }) {
   const opties = [...(c.type === "BOTW" ? BOSSES : SKILLS)].sort((a, b) => metricLabel(a).localeCompare(metricLabel(b), "nl"));
   const veld = (naam: string) => `concept-${c.id}-${naam}`;
   return (
-    <div className="rounded-lg border border-goud/30 bg-goud/[0.04] p-4">
+    <div className="rounded-lg border border-merk/40 bg-goud-zacht p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-goud-licht">
+        <span className="text-sm font-semibold text-merk">
           {c.type === "BOTW" ? "Boss of the Week" : "Skill of the Week"}
         </span>
         <span className="text-hulp text-tekst-3">voorstel van de bot</span>

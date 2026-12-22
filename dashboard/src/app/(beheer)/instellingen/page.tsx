@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
+import { VernieuwLijsten } from "@/components/VernieuwLijsten";
 import { GetalVeld } from "@/components/GetalVeld";
-import { Kaart, kiesTab, PaginaKop, Schakelaar, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { Kaart, kiesTab, PaginaKop, Schakelaar, Tabbladen, type Tab } from "@/components/ui";
 import {
-  slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaLadderOp, slaServerOp, slaStaffRolOp, startOpdracht,
+  slaBotIdentiteitOp, slaFunctiesOp, slaKanalenOp, slaServerOp, slaStaffRolOp,
 } from "@/lib/acties";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { ladderVeld } from "@/lib/domein/ranks";
 import { BOT, FEATURES, FEATURES_ALGEMEEN, KANALEN } from "@/lib/domein/instellingen";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
@@ -19,36 +19,25 @@ export const metadata: Metadata = { title: "Instellingen" };
 const TABS: Tab[] = [
   { sleutel: "algemeen", label: "Algemeen" },
   { sleutel: "kanalen", label: "Kanalen en tijden" },
-  { sleutel: "ranks", label: "Rank-ladder" },
 ];
 
 /** Oude links naar tabbladen die verhuisd zijn. */
-const VERHUISD: Record<string, string> = { events: "/events/instellingen", ai: "/ai" };
+const VERHUISD: Record<string, string> = { events: "/events/instellingen", ai: "/ai", ranks: "/rank-ladder" };
 
 export default async function InstellingenPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await vereisBeheerder();
   const gevraagd = (await searchParams).tab;
   if (gevraagd && VERHUISD[gevraagd]) redirect(VERHUISD[gevraagd]);
   const tab = kiesTab(TABS, gevraagd);
-  const [inst, tiers, rollen, kanalen, status, toegang] = await Promise.all([
-    data.instellingen(), data.rankTiers(), data.serverRollen(), data.serverKanalen(), data.botStatus(), huidigeToegang(),
+  const [inst, rollen, kanalen, status, toegang] = await Promise.all([
+    data.instellingen(), data.serverRollen(), data.serverKanalen(), data.botStatus(), huidigeToegang(),
   ]);
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
   const verborgen = typeof inst.server_kanalen_verborgen === "number" ? inst.server_kanalen_verborgen : 0;
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
   const kanaalOpties: DiscordOptie[] = kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie || undefined }));
-  const vernieuwLijsten = (
-    <ActieFormulier actie={startOpdracht} className="flex flex-wrap items-center gap-3">
-      <input type="hidden" name="soort" value="server_lijsten" />
-      <Knop variant="secundair" klein>Lijst vernieuwen</Knop>
-      <span className="text-hulp text-tekst-3">
-        {kanalen.length || rollen.length
-          ? "Nieuw kanaal of nieuwe rol? De bot haalt de lijst elke 6 uur op, of nu met deze knop."
-          : "De bot heeft de kanalen en rollen nog niet opgehaald. Klik op Lijst vernieuwen; tot die tijd vul je een ID in."}
-      </span>
-    </ActieFormulier>
-  );
+  const vernieuwLijsten = <VernieuwLijsten gevuld={!!(kanalen.length || rollen.length)} />;
 
   return (
     <>
@@ -122,7 +111,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             </p>
           )}
           <ActieFormulier actie={slaKanalenOp} bewaak>
-            <h3 className="mb-3 text-sm font-semibold text-white">Kanalen</h3>
+            <h3 className="mb-3 text-sm font-semibold text-tekst">Kanalen</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {Object.entries(KANALEN).map(([k, label]) => (
                 <div key={k}>
@@ -132,7 +121,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
                 </div>
               ))}
             </div>
-            <h3 className="mb-3 mt-8 text-sm font-semibold text-white">Tijden en ritme</h3>
+            <h3 className="mb-3 mt-8 text-sm font-semibold text-tekst">Tijden en ritme</h3>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <GetalVeld naam="reminder_minutes" label="Herinnering vóór start/einde (min)" waarde={inst.reminder_minutes} min={5} max={1440} />
               <GetalVeld naam="sync_interval_minutes" label="WOM-sync elke … minuten" waarde={inst.sync_interval_minutes} min={15} max={1440} />
@@ -143,35 +132,6 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
           </ActieFormulier>
         </Kaart>
       )}
-
-      {tab === "ranks" && (
-        <Kaart titel="Rank-ladder"
-          uitleg="Automatische ranks gaan op diensttijd. Eind- en speciale ranks past de bot nooit aan. De Discord-rol krijgt een lid bij een automatische rank-up.">
-          <ActieFormulier actie={slaLadderOp} bewaak>
-            <Tabel koppen={["Rank", "Soort", "Dagen in clan nodig", "Discord-rol"]}>
-              {tiers.map((t) => (
-                <tr key={t.name}>
-                  <td className="font-medium text-white">{t.name}</td>
-                  <td className="text-tekst-2">{t.is_endpoint ? "eind/speciaal" : t.is_auto ? "automatisch" : "speciaal"}</td>
-                  <td>
-                    {t.is_auto ? (
-                      <input name={ladderVeld.dagen(t.name)} type="number" min={0} max={10000} defaultValue={t.min_days ?? 0}
-                        className="veld w-28" aria-label={`Dagen in clan voor ${t.name}`} />
-                    ) : <span className="text-tekst-3">n.v.t.</span>}
-                  </td>
-                  <td>
-                    <DiscordKiezer id={`rol-${t.name.replace(/\W+/g, "-")}`} naam={ladderVeld.rol(t.name)} soort="rol" waarde={t.discord_role_id}
-                      opties={rolOpties} leeg="Geen rol" className="veld w-48 sm:w-56" ariaLabel={`Discord-rol voor ${t.name}`} />
-                  </td>
-                </tr>
-              ))}
-            </Tabel>
-            <div className="mt-5"><Knop>Ladder opslaan</Knop></div>
-          </ActieFormulier>
-          <div className="mt-5 border-t border-paneel-rand pt-4">{vernieuwLijsten}</div>
-        </Kaart>
-      )}
-
     </>
   );
 }
@@ -181,7 +141,7 @@ function ServerKaart({ status, admin }: { status: data.BotStatus | null; admin: 
   const servers = status?.servers ?? [];
   const link = uitnodigingsLink(status?.application_id);
   const toevoegen = link && (
-    <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm text-goud-licht underline-offset-2 hover:underline">
+    <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm text-merk underline-offset-2 hover:underline">
       Bot aan een andere server toevoegen
     </a>
   );

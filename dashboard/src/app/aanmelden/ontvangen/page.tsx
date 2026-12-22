@@ -14,13 +14,13 @@ export default async function AanvraagOntvangen({ searchParams }: { searchParams
       <div className="space-y-4 text-center">
         <div className="text-4xl" aria-hidden>✅</div>
         <p className="text-sm text-tekst-2">
-          {geldig ? <>Je account <strong className="text-white">{naam}</strong> is aangemaakt</> : "Je account is aangemaakt"}{" "}
+          {geldig ? <>Je account <strong className="text-tekst">{naam}</strong> is aangemaakt</> : "Je account is aangemaakt"}{" "}
           en wacht op goedkeuring van een admin.
         </p>
         <p className="text-sm text-tekst-2">
           Zodra je bent goedgekeurd, log je in met je gebruikersnaam en wachtwoord.
         </p>
-        <Link href="/login" className="inline-block rounded-md bg-goud px-4 py-2 text-sm font-medium text-black hover:bg-goud-licht">
+        <Link href="/login" className="knop-primair">
           Naar inloggen
         </Link>
       </div>

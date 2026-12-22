@@ -6,7 +6,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { TemplateEditor } from "@/components/TemplateEditor";
-import { Badge, Kaart, kiesTab, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
+import { Badge, Kaart, kiesTab, PaginaKop, Tabel, type Tab } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { verwijderTemplate } from "@/lib/acties-berichten";
 import { vereisBeheerder } from "@/lib/auth";
@@ -42,8 +42,6 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
     <>
       <PaginaKop titel="Berichten & polls"
         uitleg="Plaats een bericht of poll uit een template. Een stemevent voor het volgende event maak je bij Events > Stemmen." />
-      <Tabbladen tabs={TABS.map((t) => (t.sleutel === "geplaatst" ? { ...t, teller: verzonden.filter((b) => !b.message_id).length } : t))}
-        actief={tab} basis="/berichten" label="Onderdelen van berichten" />
 
       {tab === "templates" && (
       <div className="grid gap-6 xl:grid-cols-[16rem_1fr]">
@@ -52,14 +50,14 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
             {templates.map((t) => (
               <li key={t.id}>
                 <Link href={`/berichten?tab=templates&template=${t.id}`} aria-current={t.id === gekozen?.id ? "page" : undefined}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${t.id === gekozen?.id ? "bg-goud/15 text-goud-licht" : "text-tekst hover:bg-white/5"}`}>
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${t.id === gekozen?.id ? "bg-goud-zacht text-merk" : "text-tekst hover:bg-tekst/5"}`}>
                   <span className="truncate">{t.naam}</span>
                   {t.soort === "poll" && <Badge soort="goud">poll</Badge>}
                 </Link>
               </li>
             ))}
           </ul>
-          <Link href="/berichten?tab=templates&nieuw=1" className="mt-3 block rounded-lg border border-dashed border-paneel-rand px-3 py-2 text-center text-sm text-tekst hover:border-goud hover:text-white">
+          <Link href="/berichten?tab=templates&nieuw=1" className="mt-3 block rounded-lg border border-dashed border-paneel-rand px-3 py-2 text-center text-sm text-tekst hover:border-merk hover:text-tekst">
             + Nieuw template
           </Link>
         </Kaart>
@@ -72,7 +70,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
               </Kaart>
               <Kaart titel="Template bewerken">
                 <details>
-                  <summary className="cursor-pointer text-sm text-tekst-2 hover:text-white">Tekst, soort en reacties aanpassen</summary>
+                  <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Tekst, soort en reacties aanpassen</summary>
                   <div className="mt-4"><TemplateEditor key={gekozen.id} template={gekozen} /></div>
                   <ActieFormulier actie={verwijderTemplate} className="mt-6 border-t border-paneel-rand pt-4">
                     <input type="hidden" name="id" value={gekozen.id} />

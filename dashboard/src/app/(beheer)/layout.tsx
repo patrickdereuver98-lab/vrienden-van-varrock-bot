@@ -1,3 +1,4 @@
+import { MenuProvider } from "@/components/MenuContext";
 import { Navigatie, UitlogKnop } from "@/components/Navigatie";
 import { uitloggen } from "@/lib/acties-accounts";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
@@ -12,14 +13,16 @@ export default async function BeheerLayout({ children }: { children: React.React
   const tellers = await menuTellers(admin);
 
   return (
+    <MenuProvider admin={admin} eigenaar={eigenaar} tellers={tellers}>
     <div className="min-h-screen">
-      <a href="#inhoud" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-goud focus:px-3 focus:py-2 focus:text-black">
+      <a href="#inhoud" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-goud focus:px-3 focus:py-2 focus:text-tekst">
         Naar de inhoud
       </a>
-      <Navigatie admin={admin} eigenaar={eigenaar} tellers={tellers} naam={naam}
+      <Navigatie eigenaar={eigenaar} naam={naam}
         rol={eigenaar ? "Eigenaar" : admin ? "Admin" : "Beheerder"}
         uitloggen={<form action={uitloggen}><UitlogKnop /></form>} />
-      <main id="inhoud" className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+      <main id="inhoud" className="pagina w-full pb-16">{children}</main>
     </div>
+    </MenuProvider>
   );
 }
