@@ -8,6 +8,7 @@ import { bingoStaffRol, laatsteKanalenTaak, serverRollen } from "@/lib/data";
 import {
   MAX_GROOTTE, MIN_GROOTTE, heeftKanalen, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoTeam, type BingoVakje,
 } from "@/lib/domein/bingo";
+import { bewaarLes, lesMelding } from "@/lib/ai-les";
 import { STANDAARDTEAM, leesTeams } from "@/lib/domein/teamindeling";
 import { db } from "@/lib/supabase/admin";
 
@@ -349,7 +350,9 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     }).eq("id", id));
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });
     await log(`Bingo-inzending ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.naam ?? "onbekend"})`, door);
-    return ok(goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.");
+    const les = await bewaarLes("bingo", tekst(fd, "les"), goed, door);
+    return ok((goed ? "Goedgekeurd; de bot antwoordt met de nieuwe kaart in Discord." : "Afgekeurd.")
+      + lesMelding[les]);
   });
 }
 

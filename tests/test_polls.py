@@ -99,3 +99,11 @@ def test_met_uitslag_vervangt_eerdere_uitslag():
 def test_opties_uit_opgeslagen_of_alleen_reacties():
     assert opties_uit([{"emoji": "⚔️", "naam": "BA", "groep": "Minigames"}], ["⚔️"]) == [Optie("⚔️", "BA")]
     assert opties_uit(None, ["⚔️", "🏰"]) == [Optie("⚔️", ""), Optie("🏰", "")]
+
+
+def test_gewone_emoji_ook_cijfers_en_samengestelde():
+    from src.services.polls import is_emoji
+    for e in ["1️⃣", "🔟", "🇳🇱", "🏴‍☠️", "👨‍👩‍👧‍👦", "👍🏽", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "⚔️", "✅", "⭐", "ℹ️"]:
+        assert is_emoji(e), e
+    for e in ["1", "!!!", "—", "...", "", "ja"]:
+        assert not is_emoji(e), e

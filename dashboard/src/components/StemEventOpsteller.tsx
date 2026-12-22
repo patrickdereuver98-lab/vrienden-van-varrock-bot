@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, SmilePlus, X } from "lucide-react";
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
+import { EmojiKiezer, EmojiTekstveld } from "@/components/EmojiKiezer";
 import { verstuurStemEvent } from "@/lib/acties-berichten";
 import { KANALEN } from "@/lib/domein/instellingen";
 import {
@@ -34,9 +35,10 @@ function EmojiVeld({ waarde, onChange, serverEmojis, label, id }: {
   return (
     <div className="relative">
       <div className="flex items-center gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-paneel-rand bg-black/20" aria-hidden>
-          {isEmoji(echt) ? <Emoji tekst={echt} /> : <span className="text-tekst-3">?</span>}
-        </span>
+        <EmojiKiezer serverEmojis={serverEmojis} onKies={onChange} label={`${label} kiezen`}
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-paneel-rand bg-black/20 hover:border-goud">
+          {isEmoji(echt) ? <Emoji tekst={echt} /> : <SmilePlus aria-hidden className="size-4 text-tekst-3" />}
+        </EmojiKiezer>
         <input id={id} aria-label={label} className="veld min-w-0" value={waarde} placeholder="⚔️ of :naam:" autoComplete="off"
           onChange={(e) => { onChange(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={(e) => geenEnter(e)} />
@@ -159,7 +161,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
               </div>
               {eigenFout && <p className="mt-2 text-sm text-fout" role="alert">{eigenFout}</p>}
               <p className="mt-2 text-hulp text-tekst-3">
-                Een nieuwe groepsnaam maakt een eigen groep. Eigen emoji: typ een deel van de naam en kies uit de lijst
+                Een nieuwe groepsnaam maakt een eigen groep. Klik op het vakje voor alle emoji, of typ een deel van de naam van een eigen emoji
                 {serverEmojis.length ? "" : " (de bot vult die lijst binnen 6 uur na de volgende start; tot dan kun je <:naam:id> plakken)"}.
               </p>
             </details>
@@ -212,7 +214,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
             </div>
             <div>
               <label className="label" htmlFor="extra">Aanvullende informatie (optioneel)</label>
-              <textarea id="extra" name="extra" rows={2} maxLength={500} className="veld" value={velden.extra}
+              <EmojiTekstveld serverEmojis={serverEmojis} id="extra" name="extra" rows={2} maxLength={500} className="veld" value={velden.extra}
                 onChange={(e) => zet("extra")(e.target.value)} placeholder="bv. Neem een stamina potion mee." />
             </div>
             <details>
@@ -225,12 +227,12 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
                 </div>
                 <div>
                   <label className="label" htmlFor="intro">Intro</label>
-                  <textarea id="intro" name="intro" rows={3} maxLength={600} className="veld" value={velden.intro}
+                  <EmojiTekstveld serverEmojis={serverEmojis} id="intro" name="intro" rows={3} maxLength={600} className="veld" value={velden.intro}
                     onChange={(e) => zet("intro")(e.target.value)} />
                 </div>
                 <div>
                   <label className="label" htmlFor="slot">Slot</label>
-                  <textarea id="slot" name="slot" rows={3} maxLength={400} className="veld font-mono" value={velden.slot}
+                  <EmojiTekstveld serverEmojis={serverEmojis} id="slot" name="slot" rows={3} maxLength={400} className="veld font-mono" value={velden.slot}
                     onChange={(e) => zet("slot")(e.target.value)} />
                 </div>
               </div>

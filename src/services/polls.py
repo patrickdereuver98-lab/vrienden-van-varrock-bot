@@ -14,6 +14,7 @@ CIJFERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7�
 
 EIGEN_EMOJI = re.compile(r"^<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>$")
 _EIGEN_EMOJI_BEGIN = re.compile(r"^(<a?:[A-Za-z0-9_]{2,32}:\d{15,22}>)\s*(.*)$")
+_CIJFERTOETS = re.compile("^[0-9#*]\ufe0f?\u20e3$")
 VARIABELE = re.compile(r"\[([^\[\]\n]{1,60})\]")
 
 
@@ -32,7 +33,11 @@ def is_emoji(tekst: str) -> bool:
     tekst = tekst.strip()
     if EIGEN_EMOJI.match(tekst):
         return True
-    return bool(tekst) and len(tekst) <= 8 and not any(t.isalnum() or t.isspace() for t in tekst)
+    if _CIJFERTOETS.match(tekst) or tekst == "ℹ️":  # ℹ telt in Python als letter
+        return True
+    # Samengestelde emoji (🏴‍☠️, 👨‍👩‍👧‍👦, regiovlaggen) zijn tot 14 tekens lang; leestekens zijn geen emoji.
+    return (0 < len(tekst) <= 14 and not any(t.isalnum() or t.isspace() for t in tekst)
+            and any(ord(t) >= 0x2100 for t in tekst))
 
 
 def _splits_emoji(optie: str) -> tuple[str | None, str]:

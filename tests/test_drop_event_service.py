@@ -74,7 +74,7 @@ class NepGemini:
     def __init__(self, antwoord):
         self.antwoord = antwoord
 
-    async def lees_afbeelding(self, functie, data, mime, opdracht, max_tokens=400):
+    async def lees_afbeelding(self, functie, data, mime, opdracht, max_tokens=400, event_type=None):
         assert "Broederliefde" not in opdracht
         return self.antwoord
 

@@ -24,8 +24,10 @@ async def test_verborgen_kanalen_en_categorieen_vallen_weg():
         opgeslagen[k] = v
 
     polls = Polls.__new__(Polls)
-    polls.bot = SimpleNamespace(guilds=[guild], guild=lambda: guild, repo=SimpleNamespace(zet_instelling=zet_instelling))
+    polls.bot = SimpleNamespace(guilds=[guild], guild=lambda: guild, gemini=SimpleNamespace(server_emojis=None),
+                                repo=SimpleNamespace(zet_instelling=zet_instelling))
     resultaat = await polls.ververs_serverlijsten()
+    assert polls.bot.gemini.server_emojis == []
 
     assert [k["naam"] for k in opgeslagen["server_kanalen"]] == ["welkom", "bot-test"]
     assert opgeslagen["server_kanalen"][1]["categorie"] == ""  # categorie zelf is verborgen

@@ -73,6 +73,7 @@ class Polls(commands.Cog):
         Draait bij het opstarten, elke 6 uur en op verzoek uit het dashboard (taak `server_lijsten`)."""
         emojis = sorted({str(e) for g in self.bot.guilds for e in g.emojis if e.available},
                         key=lambda e: e.lower())
+        self.bot.gemini.server_emojis = emojis  # zodat AI-teksten alleen echte server-emoji bevatten
         try:
             await self.bot.repo.zet_instelling("server_emojis", emojis[:2000])
         except Exception:  # noqa: BLE001 - niet kritiek, volgende ronde opnieuw
