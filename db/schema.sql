@@ -908,6 +908,21 @@ alter table public.members add constraint members_main_niet_zelf check (main_mem
 create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
 
 -- ---------------------------------------------------------------------
+-- Bingo 22-12: eigen Discord-kanalen per team
+-- ---------------------------------------------------------------------
+-- team_kanalen: maakt de bot bij de start per team een info-, inlever-, chat- en voicekanaal?
+alter table public.bingos add column if not exists team_kanalen boolean not null default true;
+-- Discord-ID's van die kanalen, zie src/services/bingo_kanalen.py. Leeg object = nog geen kanalen.
+alter table public.bingo_teams add column if not exists kanalen jsonb not null default '{}'::jsonb;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
+                     'bingo_kanalen'));
+
+-- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)
 -- ---------------------------------------------------------------------
 -- Laatst geziene rank in de WOM-groep. Zo weet de bot of een rank in-game echt veranderde.

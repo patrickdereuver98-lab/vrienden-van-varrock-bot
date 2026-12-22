@@ -6,6 +6,8 @@
 - Eén live scorebord per bingo in het bingokanaal (vastgepind), dat de bot bewerkt zodra er iets
   wordt af- of uitgevinkt. Is de bingo afgelopen, dan wordt het de eindstand en legt de bot de
   uitslag vast in `bingos.uitslag` (geschiedenis). Geen losse tussenstanden.
+- Per team kan de bot eigen kanalen maken (informatie, inleveren, chat en voice), alleen zichtbaar voor
+  het team en staff; screenshots in een inleverkanaal tellen voor dat team. Zie `src/bot/teamkanalen.py`.
 - `/bingo kaart [team]`, `/bingo stand`, `/bingo geschiedenis` en (staff) `/bingo team <team> <lid>`.
 - Vanuit het dashboard komt opdracht `bingo_kaart` binnen (start, goedkeuren, corrigeren).
 """
@@ -25,9 +27,11 @@ from discord.ext import commands, tasks
 
 from src.bot.commando import staff
 from src.bot.knoppen import GeenInhoud, Inhoud, stuur_met_delen
+from src.bot.teamkanalen import TeamKanalen
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_engine import GOEDGEKEURD, TWIJFEL, Team, TegelStand, Vakje, kies_team, team_suggesties
 from src.services.bingo_kaart import MiniKaart, teken_overzicht
+from src.services.bingo_kanalen import info_tekst, wil_teamkanalen
 from src.services.bingo_scorebord import (
     eindstand,
     plek_regel,
@@ -84,6 +88,9 @@ class Bingo(commands.Cog):
         self._teamnamen_tijd = 0.0
         self._bord_slot = asyncio.Lock()  # nooit twee scoreborden tegelijk plaatsen
         self._sleutels: dict[str, str] = {}  # bingo-id → stand die nu op het scorebord staat
+        self.kanalen = TeamKanalen(bot)
+        self._inlever: dict[int, str] = {}  # inleverkanaal → team-id van de lopende bingo
+        self._info_sleutels: dict[str, str] = {}  # team-id → stand die nu in het infokanaal staat
         self.ververs.start()
 
     def cog_unload(self) -> None:
@@ -96,9 +103,12 @@ class Bingo(commands.Cog):
 
     async def _antwoord(self, staat: BingoStaat, channel_id: str | None, message_id: str | None, tekst: str,
                         team: Team | None, inst: Instellingen) -> discord.Message | None:
-        """Antwoord onder de oorspronkelijke screenshot; lukt dat niet, dan in het bingokanaal."""
+        """Antwoord onder de oorspronkelijke screenshot; lukt dat niet, dan in het inlever- of bingokanaal."""
         bestand = await self._kaartbestand(staat, team) if team else None
-        if channel_id and message_id:
+        # Telt staff de drop voor een ander team, dan hoort die kaart niet in het kanaal van het eerste team.
+        bij_ander_team = team is not None and any(
+            t.id != team.id and channel_id and t.kanalen.get("inleveren") == channel_id for t in staat.teams)
+        if channel_id and message_id and not bij_ander_team:
             kanaal = await self.bot._kanaal(int(channel_id))
             if isinstance(kanaal, discord.abc.Messageable) and hasattr(kanaal, "get_partial_message"):
                 try:
@@ -106,7 +116,77 @@ class Bingo(commands.Cog):
                         tekst, file=bestand, allowed_mentions=GEEN_MENTIONS, mention_author=False)
                 except discord.HTTPException:
                     bestand = await self._kaartbestand(staat, team) if team else None  # bestand is al gelezen
+        if team and team.kanalen.get("inleveren") and not inst.test_mode:
+            kanaal = await self.bot._kanaal(int(team.kanalen["inleveren"]))
+            if kanaal is not None:
+                return await kanaal.send(tekst, file=bestand, allowed_mentions=GEEN_MENTIONS)
         return await self.bot.stuur("bingo", tekst, instellingen=inst, bestand=bestand)
+
+    # ------------------------------------------------------------------ teamkanalen
+    def _onthoud_inleverkanalen(self, staat: BingoStaat | None) -> None:
+        self._inlever = {int(t.kanalen["inleveren"]): t.id for t in (staat.teams if staat else [])
+                         if t.kanalen.get("inleveren")}
+
+    async def werk_teaminfo_bij(self, staat: BingoStaat, inst: Instellingen) -> set[str]:
+        """Houd per team het ene bericht met de kaart in het infokanaal bij (plaatsen, daarna bewerken).
+
+        Geeft de team-ID's terug waarvan het infokanaal nu klopt."""
+        if inst.test_mode:
+            return set()
+        goed: set[str] = set()
+        for team in staat.teams:
+            sleutel = stand_sleutel([i for i in staat.inzendingen if i.get("team_id") == team.id], [team])
+            if team.kanalen.get("info") and self._info_sleutels.get(team.id) != sleutel:
+                try:
+                    await self._teaminfo(staat, team, sleutel)
+                except Exception:  # één team mag de rest niet ophouden; de ronde probeert het opnieuw
+                    log.exception("Infokanaal van team %s bijwerken mislukt", team.id)
+                    continue
+            if team.kanalen.get("info") and self._info_sleutels.get(team.id) == sleutel:
+                goed.add(team.id)
+        return goed
+
+    async def _teaminfo(self, staat: BingoStaat, team: Team, sleutel: str) -> None:
+        async with self.kanalen.slot:
+            # Vers: een andere taak kan het bericht net hebben geplaatst of de kanalen hebben verwijderd.
+            vers = next((t for t in await self.service.teams(str(staat.bingo["id"])) if t.id == team.id), None)
+            kanaal = await self.bot._kanaal(int(vers.kanalen["info"])) if vers and vers.kanalen.get("info") else None
+            if vers is None or kanaal is None:
+                return
+            tekst = info_tekst(str(staat.bingo.get("titel") or "PvM-bingo"), vers, staat.vakjes)
+            bestand = await self._kaartbestand(staat, vers)
+            if vers.kanalen.get("info_bericht"):
+                try:
+                    await kanaal.get_partial_message(int(vers.kanalen["info_bericht"])).edit(
+                        content=tekst, attachments=[bestand], allowed_mentions=GEEN_MENTIONS)
+                    self._info_sleutels[team.id] = sleutel
+                    return
+                except discord.NotFound:
+                    bestand = await self._kaartbestand(staat, vers)  # weggehaald: opnieuw plaatsen
+            bericht = await kanaal.send(tekst, file=bestand, allowed_mentions=GEEN_MENTIONS)
+            await self.bot.repo.zet_team_kanalen(team.id, {**vers.kanalen, "info_bericht": str(bericht.id)})
+            self._info_sleutels[team.id] = sleutel
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.pin(reason="Bingokaart van het team")
+
+    async def teamkanalen(self, payload: dict, inst: Instellingen) -> str:
+        """Opdracht `bingo_kanalen`: maken, bijwerken na een andere indeling, of verwijderen."""
+        bingo = await self.bot.repo.bingo(str(payload.get("bingo_id") or ""))
+        if bingo is None:
+            raise RuntimeError("bingo niet gevonden")
+        bingo_id = str(bingo["id"])
+        if payload.get("actie") == "verwijder":
+            if bingo.get("status") == "actief":
+                raise RuntimeError("de bingo loopt nog; stop hem eerst")
+            return await self.kanalen.verwijder(bingo_id, self.service.teams)
+        try:
+            return await self.kanalen.werk_bij(bingo_id, self.service.teams, inst,
+                                               alleen_bestaande=payload.get("actie") == "bijwerken")
+        finally:  # ook als één team mislukte: de andere teams kunnen meteen verder
+            if bingo.get("status") == "actief":
+                staat = await self.service.staat(bingo)
+                self._onthoud_inleverkanalen(staat)
+                await self.werk_teaminfo_bij(staat, inst)
 
     # ------------------------------------------------------------------ live scorebord
     def _scorebord_inhoud(self, staat: BingoStaat, inst: Instellingen, eind: bool) -> tuple[discord.Embed, bytes]:
@@ -115,8 +195,9 @@ class Bingo(commands.Cog):
         titel = str(staat.bingo.get("titel") or "PvM-bingo")
         e = embed(f"{'🏁 Eindstand' if eind else '🎯 Live stand'}: {titel}", scorebord_tekst(plekken, recent, eind))
         tijd = datetime.now(timezone.utc).astimezone(ZoneInfo(inst.timezone))
+        waar = "in het inleverkanaal van je team" if any(t.kanalen.get("inleveren") for t in staat.teams) else "hier"
         e.set_footer(text="Afgelopen" if eind else
-                     f"Bijgewerkt {tijd:%H:%M} · post je drop-screenshot hier, de bot vinkt het vakje af")
+                     f"Bijgewerkt {tijd:%H:%M} · post je drop-screenshot {waar}, de bot vinkt het vakje af")
         e.set_image(url="attachment://bingostand.png")
         png = teken_overzicht(titel, staat.grootte,
                               [MiniKaart(p.team, p.plek, p.af, p.tekst()) for p in plekken],
@@ -174,7 +255,9 @@ class Bingo(commands.Cog):
             if not inst.aan("bingo"):
                 return
             staat = await self.service.actieve()
+            self._onthoud_inleverkanalen(staat)
             if staat is not None:
+                await self.werk_teaminfo_bij(staat, inst)
                 sleutel = stand_sleutel(staat.inzendingen, staat.teams)
                 if self._sleutels.get(str(staat.bingo["id"])) != sleutel:
                     await self.werk_scorebord_bij(staat, inst)
@@ -200,7 +283,8 @@ class Bingo(commands.Cog):
         if bijlage is None:
             return
         inst = await self.bot.instellingen()
-        if not inst.aan("bingo") or bericht.channel.id != inst.kanaal_voor("bingo"):
+        team_id = None if inst.test_mode else self._inlever.get(bericht.channel.id)
+        if not inst.aan("bingo") or (team_id is None and bericht.channel.id != inst.kanaal_voor("bingo")):
             return
         staat = await self.service.actieve()
         if staat is None:
@@ -215,7 +299,8 @@ class Bingo(commands.Cog):
                     staat, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
                     discord_id=str(bericht.author.id), naam=bericht.author.display_name, rol_ids=rollen,
                     channel_id=str(bericht.channel.id), message_id=str(bericht.id),
-                    max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone)
+                    max_per_dag=inst.bingo_max_per_dag, tijdzone=inst.timezone,
+                    team=staat.team(team_id) if team_id else None)
                 bestand = (await self._kaartbestand(staat, uitkomst.team)
                            if uitkomst.soort == GOEDGEKEURD and uitkomst.team else None)
             await bericht.reply(antwoord_tekst(uitkomst, staat), file=bestand,
@@ -227,6 +312,7 @@ class Bingo(commands.Cog):
                                         f"(door {bericht.author.display_name}, AI)")
                 try:
                     await self.werk_scorebord_bij(staat, inst)
+                    await self.werk_teaminfo_bij(staat, inst)
                 except Exception:  # het scorebord is bijzaak; de ronde probeert het zo opnieuw
                     log.exception("Bingo-scorebord bijwerken na screenshot mislukt")
         except Exception:
@@ -265,20 +351,45 @@ class Bingo(commands.Cog):
             await self._antwoord(staat, inzending.get("channel_id"), inzending.get("message_id"), tekst, team, inst)
             return "Antwoord met kaart geplaatst." if team else "Afwijzing gemeld."
 
+        fout_kanalen = None
+        if payload.get("start") and not inst.test_mode and wil_teamkanalen(bingo, staat.teams):
+            try:
+                await self.kanalen.werk_bij(bingo_id, self.service.teams, inst)
+            except Exception as fout:  # de bingo gaat gewoon door, dan in #bingo
+                log.exception("Teamkanalen maken bij de start mislukt")
+                fout_kanalen = str(fout) or type(fout).__name__
+            staat = await self.service.staat(bingo)  # met de nieuwe kanalen
+        self._onthoud_inleverkanalen(staat if bingo.get("status") == "actief" else None)
+
         teams = [staat.team(str(payload["team_id"]))] if payload.get("team_id") else staat.teams
         teams = [t for t in teams if t]
         if not teams:
             raise RuntimeError("deze bingo heeft nog geen teams")
+        aantal = len(teams)
+        met_kanaal = [] if inst.test_mode else [
+            t for t in teams if t.kanalen.get("info") and t.kanalen.get("inleveren")]
+        if met_kanaal:
+            # Kaart in het eigen infokanaal van het team; opnieuw tekenen, ook als er niets veranderde.
+            for team in met_kanaal:
+                self._info_sleutels.pop(team.id, None)
+            goed = await self.werk_teaminfo_bij(staat, inst)
+            met_kanaal = [t for t in met_kanaal if t.id in goed]
+            teams = [t for t in teams if t not in met_kanaal]  # de rest krijgt de kaart in #bingo
+            if payload.get("start") and met_kanaal:
+                await self.bot.stuur("bingo", f"🎯 **{bingo['titel']}**: de bingo is begonnen! Je kaart staat in het "
+                                     "infokanaal van je team, je drops zet je in het inleverkanaal.", instellingen=inst)
         for i, team in enumerate(teams):
             intro = (f"🎯 **{bingo['titel']}**: de bingo is begonnen! Plaats hier een screenshot van je drop."
-                     if payload.get("start") and i == 0 else f"Kaart van team {team.naam}")
+                     if payload.get("start") and i == 0 and not met_kanaal else f"Kaart van team {team.naam}")
             if await self.bot.stuur("bingo", intro, instellingen=inst,
                                     bestand=await self._kaartbestand(staat, team)) is None:
                 raise RuntimeError("geen bingokanaal ingesteld (in testmodus: #test)")
         if payload.get("start"):
             await self.werk_scorebord_bij(staat, inst)
-            return f"{len(teams)} kaart(en) en het live scorebord geplaatst."
-        return f"{len(teams)} kaart(en) geplaatst."
+            if fout_kanalen:
+                raise RuntimeError(f"de bingo is gestart, maar niet alle teamkanalen zijn klaar: {fout_kanalen}")
+            return f"{aantal} kaart(en) en het live scorebord geplaatst."
+        return f"{aantal} kaart(en) geplaatst."
 
     async def lees_kaart(self, payload: dict) -> str:
         """Opdracht `bingo_lezen`: Gemini stelt de tegels voor uit het geüploade kaartplaatje."""
@@ -363,6 +474,13 @@ class Bingo(commands.Cog):
         if lid_id not in doel.leden:
             await self.bot.repo.zet_teamleden(doel.id, [*doel.leden, lid_id])
         await ctx.send(f"{lid.display_name} zit nu in team {doel.naam}.", allowed_mentions=GEEN_MENTIONS)
+        if any(t.kanalen for t in staat.teams):  # wie wisselt, ziet meteen alleen de kanalen van het nieuwe team
+            try:
+                await self.kanalen.werk_bij(str(staat.bingo["id"]), self.service.teams, await self.bot.instellingen(),
+                                            alleen_bestaande=True)
+            except Exception as fout:
+                log.exception("Teamkanalen bijwerken na /bingo team mislukt")
+                await ctx.send(f"De rechten van de teamkanalen zijn nog niet bijgewerkt: {fout}", ephemeral=True)
 
     async def _team_keuzes(self, huidig: str) -> list[discord.app_commands.Choice[str]]:
         """Teamnamen van de lopende bingo; hooguit één keer per minuut uit de database."""

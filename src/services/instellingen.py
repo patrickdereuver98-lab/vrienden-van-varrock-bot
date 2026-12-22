@@ -51,6 +51,7 @@ class Instellingen:
     # Gekozen in het dashboard; leeg = DISCORD_GUILD_ID uit de omgeving (zie VvvBot.guild_id).
     actieve_server: int | None = None
     event_staff_vanaf_rol: int | None = None  # drop-events: deze rol en hoger = staff (leeg = rol "Captain")
+    bingo_staff_vanaf_rol: int | None = None  # teamkanalen: deze rol en hoger kijkt mee (leeg = rol "General")
     last_wom_sync: str | None = None
     features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
     prefix: str = PREFIX_STANDAARD
@@ -113,6 +114,7 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     i.staff_role_id = _int_of_none(rijen.get("staff_role_id"))
     i.actieve_server = _int_of_none(rijen.get("actieve_server"))
     i.event_staff_vanaf_rol = _int_of_none(rijen.get("event_staff_vanaf_rol"))
+    i.bingo_staff_vanaf_rol = _int_of_none(rijen.get("bingo_staff_vanaf_rol"))
     for feature in FEATURES:
         waarde = rijen.get(f"feature_{feature}")
         if isinstance(waarde, bool):

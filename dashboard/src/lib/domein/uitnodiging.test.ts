@@ -6,7 +6,7 @@ describe("botRechten", () => {
   it("telt elk recht één keer mee", () => {
     const bits = BOT_RECHTEN.map((r) => r.bit);
     expect(new Set(bits).size).toBe(bits.length);
-    expect(botRechten()).toBe("2252083617582144");
+    expect(botRechten()).toBe("2252083620727888");
   });
   it("vraagt geen beheerder- of kick/ban-rechten", () => {
     const totaal = BigInt(botRechten());

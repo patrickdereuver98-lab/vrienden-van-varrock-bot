@@ -47,7 +47,8 @@ def vakje_uit_rij(r: dict[str, Any]) -> Vakje:
 
 
 def team_uit_rij(r: dict[str, Any]) -> Team:
-    return Team(id=str(r["id"]), naam=r["naam"], rol_id=r.get("rol_id") or None, leden=tuple(r.get("leden") or ()))
+    return Team(id=str(r["id"]), naam=r["naam"], rol_id=r.get("rol_id") or None, leden=tuple(r.get("leden") or ()),
+                kanalen={k: str(v) for k, v in (r.get("kanalen") or {}).items() if v})
 
 
 @dataclass
@@ -109,11 +110,16 @@ class BingoService:
         bingo = await self.repo.actieve_bingo()
         return await self.staat(bingo) if bingo else None
 
+    async def teams(self, bingo_id: str) -> list[Team]:
+        return [team_uit_rij(t) for t in await self.repo.bingo_teams(bingo_id)]
+
     async def verwerk(self, staat: BingoStaat, *, data: bytes, mime: str, discord_id: str, naam: str,
                       rol_ids: list[str], channel_id: str, message_id: str, max_per_dag: int = 0,
-                      tijdzone: str = "Europe/Amsterdam") -> Uitkomst:
-        """Screenshot verwerken: team bepalen, limiet checken, opslaan, laten lezen en beslissen."""
-        team = kies_team(staat.teams, discord_id, rol_ids)
+                      tijdzone: str = "Europe/Amsterdam", team: Team | None = None) -> Uitkomst:
+        """Screenshot verwerken: team bepalen, limiet checken, opslaan, laten lezen en beslissen.
+
+        `team`: al bekend, omdat de screenshot in het inleverkanaal van dat team staat."""
+        team = team or kies_team(staat.teams, discord_id, rol_ids)
         if team is None:
             return Uitkomst("geen_team", "Je zit nog niet in een bingoteam. Vraag de staff om je toe te voegen.")
         bingo_id = str(staat.bingo["id"])

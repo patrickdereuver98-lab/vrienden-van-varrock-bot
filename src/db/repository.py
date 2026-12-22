@@ -478,6 +478,16 @@ class Repository:
     async def zet_teamleden(self, team_id: str, leden: list[str]) -> None:
         await self.db.table("bingo_teams").update({"leden": leden}).eq("id", team_id).execute()
 
+    async def bingo_teams(self, bingo_id: str) -> list[dict[str, Any]]:
+        res = await self.db.table("bingo_teams").select("*").eq("bingo_id", bingo_id).order("naam").execute()
+        return res.data
+
+    async def zet_team_kanalen(self, team_id: str, kanalen: dict[str, str]) -> None:
+        """Discord-ID's van de teamkanalen, zie services/bingo_kanalen.py."""
+        res = await self.db.table("bingo_teams").update({"kanalen": kanalen}).eq("id", team_id).execute()
+        if not res.data:  # team intussen weg: de beller ruimt het net gemaakte kanaal op
+            raise RuntimeError("het bingoteam bestaat niet meer")
+
     async def werk_bingo_bij(self, bingo_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("bingos").update(velden).eq("id", bingo_id).execute()
 
