@@ -136,7 +136,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
   }
   if (i.teHoog) {
     taak({
-      id: "tehoog", ernst: "info", titel: `${i.teHoog} ${i.teHoog === 1 ? "rank is" : "ranks zijn"} te hoog`,
+      id: "tehoog", ernst: "info", titel: `${i.teHoog} ${i.teHoog === 1 ? "nieuwe rank is" : "nieuwe ranks zijn"} te hoog`,
       uitleg: "Te weinig dagen voor de rank. Verlaag in-game of zet de rank vast.",
       actie: { soort: "link", href: "/rankups?weergave=te-hoog", label: "Bekijken" },
     });

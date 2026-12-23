@@ -93,7 +93,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
-              <Kaart className="max-w-3xl">
+              <Kaart>
                 <DropEventFormulier key={keuze.item ?? ""} serverEmojis={serverEmojis} templates={keuze.item ? [] : templates}
                   gekozen={keuze.item ? null : template} basisHref="/events/nieuw?soort=DROP" items={keuze.item ? [keuze.item] : undefined}
                   standaardKanaal={dropKanaal} titel={titel} onTitel={setTitel} periode={periode} onPeriode={setPeriode} />

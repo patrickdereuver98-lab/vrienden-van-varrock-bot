@@ -112,3 +112,17 @@ export function telMutaties(runs: SyncRun[], dagen: number, nu: Date = new Date(
   }
   return { erbij, weg };
 }
+
+/** Erbij en weg per kalendermaand (Nederlandse datum), nieuwste eerst. */
+export function mutatiesPerMaand(lijst: Mutatie[], maanden: number, nu: Date = new Date()): (Mutaties & { maand: string })[] {
+  const [j, m] = vandaagLokaal(nu).split("-").map(Number);
+  return Array.from({ length: maanden }, (_, i) => {
+    const sleutel = new Date(Date.UTC(j, m - 1 - i, 1)).toISOString().slice(0, 7);
+    const vanMaand = lijst.filter((x) => vandaagLokaal(new Date(x.op)).slice(0, 7) === sleutel);
+    return {
+      maand: MAANDEN[Number(sleutel.slice(5, 7)) - 1],
+      erbij: vanMaand.filter((x) => x.soort === "erbij").length,
+      weg: vanMaand.filter((x) => x.soort === "weg").length,
+    };
+  });
+}

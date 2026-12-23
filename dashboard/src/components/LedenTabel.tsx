@@ -83,6 +83,8 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
   const gesorteerd = sorteerOp(gefilterd, (r) => r[sortering.sleutel as keyof LidRij] as string | number | null, sortering.aflopend);
   const ietsActief = Object.values(filter).some(Boolean);
   const smal = !!gekozenId;
+  // Status is alleen nuttig als je op status filtert; in de gewone lijst is bijna iedereen actief.
+  const metStatus = !!filter.status;
   const kaartHref = (id: string) => `/leden?${new URLSearchParams([...parameters(filter, sort), ["lid", id]])}`;
   const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => {
     const volgende = volgendeSortering(sortering, k.sleutel, k.eerstAflopend);
@@ -153,7 +155,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
       </div>
 
       <Kaart>
-        <Tabel compact koppen={smal ? ["RSN", "Niveau", "Rank", "Dagen"] : ["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]}
+        <Tabel compact koppen={smal ? ["RSN", "Rank", "Niveau", "Dagen"] : ["RSN", "Rank", "Volgende rank", "Discord", "Niveau", "Dagen", ...(metStatus ? ["Status"] : [])]}
           leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
           {gesorteerd.slice(0, toon).map((r) => (
             <tr key={r.id} className={r.id === gekozenId ? "bg-goud-zacht" : undefined}>
@@ -161,18 +163,18 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
                 <Link href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</Link>
                 {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
               </td>
-              <td>{r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"}</td>
               <td>{r.rank ?? "—"}{r.vast && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}
                 {r.teHoog && <span className="ml-2"><Badge soort="waarschuwing">te hoog</Badge></span>}</td>
-              {!smal && <td className="whitespace-nowrap">{r.join ? toonTijd(`${r.join}T12:00:00Z`, "datum") : "onbekend"}</td>}
-              <td>{r.dagen ?? "—"}</td>
-              {!smal && (<>
+              {/* Losse voorwaarden, geen fragment: de tabel telt de cellen om ze op een telefoon te benoemen. */}
+              {!smal && (
                 <td className="whitespace-nowrap text-tekst-2">
                   {r.volgendeRank ? (r.volgendeDatum! <= vandaag ? `${r.volgendeRank} nu` : `${r.volgendeRank} op ${toonTijd(`${r.volgendeDatum}T12:00:00Z`, "datum")}`) : "—"}
                 </td>
-                <td className="text-tekst-2">{r.discord ?? "—"}</td>
-                <td><Badge soort={STATUS[r.status]?.soort}>{STATUS[r.status]?.label ?? r.status}</Badge></td>
-              </>)}
+              )}
+              {!smal && <td className="text-tekst-2">{r.discord ?? "—"}</td>}
+              <td>{r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"}</td>
+              <td>{r.dagen ?? "—"}</td>
+              {!smal && metStatus && <td><Badge soort={STATUS[r.status]?.soort}>{STATUS[r.status]?.label ?? r.status}</Badge></td>}
             </tr>
           ))}
         </Tabel>

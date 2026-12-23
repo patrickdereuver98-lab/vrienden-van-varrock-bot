@@ -37,6 +37,15 @@ export function ZoekKnop({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** "Lid zoeken" in een paginakop: hetzelfde zoekvenster. */
+export function LidZoekKnop() {
+  return (
+    <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))} className="knop-secundair">
+      <Search aria-hidden className="size-4" /> Lid zoeken
+    </button>
+  );
+}
+
 /**
  * Zoeken door het hele dashboard: Ctrl+K (of ⌘K) of een ZoekKnop. Pagina's en acties direct,
  * leden (ook oude namen en Discord-naam), events, bingo's, templates en teksten via de server.

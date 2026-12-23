@@ -299,6 +299,14 @@ export async function syncRuns(limiet = 10) {
     await db().from("sync_runs").select("*").neq("kind", "leden_check").order("started_at", { ascending: false }).limit(limiet));
 }
 
+/** Leden van wie de rank de laatste `dagen` dagen veranderde; daarmee meldt het overzicht alleen nieuwe "te hoog". */
+export async function recenteRankWijzigingen(dagen = 7): Promise<Set<string>> {
+  const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
+  const rijen = check<{ member_id: string }[]>(
+    await db().from("rank_history").select("member_id").gte("changed_at", sinds).limit(1000));
+  return new Set(rijen.map((r) => r.member_id));
+}
+
 /** Dagelijkse syncs en ledenchecks (elk uur, alleen bewaard bij nieuws) van de laatste `dagen` dagen, voor
  *  erbij/weg op het overzicht. Ook mislukte syncs: de leden kunnen dan al verwerkt zijn. */
 export async function ledenSyncs(dagen = 30) {
