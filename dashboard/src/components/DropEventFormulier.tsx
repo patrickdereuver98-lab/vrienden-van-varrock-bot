@@ -212,13 +212,14 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         </div>}
           </div>
         </details>
-        {bewerk ? <Knop>Opslaan</Knop> : (
+        {/* De wrapper houdt de knop smal: als los rastervakje zou hij de hele kolom vullen. */}
+        <div>{bewerk ? <Knop>Opslaan</Knop> : (
           <Knop bevestig={{
             vraag: "Drop-event plannen?",
             uitleg: "Op de starttijd plaatst de bot jouw startbericht en het eisenbericht.",
             ja: "Plannen", nee: "Nog niet",
           }}>Drop-event plannen</Knop>
-        )}
+        )}</div>
       </ActieFormulier>
     </div>
   );

@@ -112,7 +112,7 @@ export default async function OverzichtPagina() {
   const mutaties30 = syncs && telMutaties(syncs, 30);
   const mutaties7 = syncs && telMutaties(syncs, 7);
   const alleMutaties = syncs ? mutatieLijst(syncs) : [];
-  const maandenTerug = mutatiesPerMaand(alleMutaties, 3);
+  const maandenTerug = mutatiesPerMaand(syncs ?? [], 3);
   const mutaties = alleMutaties.filter((m) => m.op >= `${plusDagen(vandaag, -30)}`);
   // Testmodus staat als label in de kop en rank-ups hebben hun eigen blok; in de lijst zouden ze dubbel staan.
   const nodig = punten.filter((p) => p.id !== "test" && p.id !== "afvinken");

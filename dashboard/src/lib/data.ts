@@ -299,12 +299,17 @@ export async function syncRuns(limiet = 10) {
     await db().from("sync_runs").select("*").neq("kind", "leden_check").order("started_at", { ascending: false }).limit(limiet));
 }
 
-/** Leden van wie de rank de laatste `dagen` dagen veranderde; daarmee meldt het overzicht alleen nieuwe "te hoog". */
+/** Leden die de laatste `dagen` dagen nieuw zijn of een andere rank kregen; daarmee meldt het overzicht alleen nieuwe "te hoog". */
 export async function recenteRankWijzigingen(dagen = 7): Promise<Set<string>> {
   const sinds = new Date(Date.now() - dagen * 86_400_000).toISOString();
-  const rijen = check<{ member_id: string }[]>(
-    await db().from("rank_history").select("member_id").gte("changed_at", sinds).limit(1000));
-  return new Set(rijen.map((r) => r.member_id));
+  const [historie, nieuw] = await Promise.all([
+    db().from("rank_history").select("member_id").gte("changed_at", sinds).limit(1000),
+    db().from("members").select("id").gte("created_at", sinds).limit(1000),
+  ]);
+  return new Set([
+    ...check<{ member_id: string }[]>(historie).map((r) => r.member_id),
+    ...check<{ id: string }[]>(nieuw).map((r) => r.id),
+  ]);
 }
 
 /** Dagelijkse syncs en ledenchecks (elk uur, alleen bewaard bij nieuws) van de laatste `dagen` dagen, voor
