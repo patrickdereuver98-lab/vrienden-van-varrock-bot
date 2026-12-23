@@ -35,6 +35,7 @@ from src.services.event_engine import (
     doel_tekst,
     eenheid,
     formatteer_getal,
+    in_velden,
     live_kop,
     live_top,
     lokale_tijd_tekst,
@@ -90,6 +91,12 @@ def namen(regels) -> str:
     """"A", "A en B" of "A, B en C"."""
     lijst = [x.rsn for x in regels]
     return lijst[0] if len(lijst) == 1 else f"{', '.join(lijst[:-1])} en {lijst[-1]}" if lijst else ""
+
+
+def _prijzen_velden(e: discord.Embed, tekst: str) -> None:
+    """Prijzen in de embed; bij veel winnaars verdeeld over twee velden."""
+    for i, deel in enumerate(in_velden(tekst)):
+        e.add_field(name="🎁 Prijzen" if i == 0 else "\u200b", value=deel, inline=False)
 
 
 class Events(commands.Cog):
@@ -294,7 +301,7 @@ class Events(commands.Cog):
             e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
                         f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
         if ev.prijzen:
-            e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
+            _prijzen_velden(e, prijzen_tekst(ev.type, list(ev.prijzen)))
         if ev.metric and not eigen:
             e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
@@ -431,8 +438,7 @@ class Events(commands.Cog):
                         e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
                                     f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
                     if ev.prijzen:
-                        e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024],
-                                    inline=False)
+                        _prijzen_velden(e, prijzen_tekst(ev.type, list(ev.prijzen)))
                     await bericht.edit(embed=e)
                     gedaan.append("aankondiging")
                 except discord.HTTPException as fout:
@@ -485,7 +491,7 @@ class Events(commands.Cog):
         if ev.doel:
             e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, stand.regels)[:1024], inline=False)
         if ev.prijzen:
-            e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, list(ev.prijzen))[:1024], inline=False)
+            _prijzen_velden(e, prijzen_tekst(ev.type, list(ev.prijzen)))
         tijd = nu.astimezone(ZoneInfo(inst.timezone))
         if eind:
             e.set_footer(text=f"Afgelopen · {metric_label(ev.metric)}")
@@ -653,8 +659,7 @@ class Events(commands.Cog):
                 e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, feiten.stand.regels)[:1024],
                             inline=False)
             if ev.prijzen:
-                e.add_field(name="🎁 Prijzen", value=prijzen_tekst(ev.type, [], gewonnen, ev.metric)[:1024],
-                            inline=False)
+                _prijzen_velden(e, prijzen_tekst(ev.type, [], gewonnen, ev.metric))
             await self.bot.repo.werk_event_bij(ev.id, {"final_standings": [
                 {"positie": r.positie, "rsn": r.rsn, "gained": r.gained} for r in feiten.stand.regels[:50]
             ]})

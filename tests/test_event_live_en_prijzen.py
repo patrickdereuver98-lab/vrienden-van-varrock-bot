@@ -3,14 +3,17 @@
 from datetime import datetime, timedelta, timezone
 
 from src.services.event_engine import (
+    MAX_PRIJZEN,
     Deelnemer,
     StandRegel,
+    bereken_stand,
+    doel_tekst,
     eenheid,
+    in_velden,
     live_kop,
     live_top,
     prijzen_tekst,
     prijzenlijst,
-    doel_tekst,
     schone_prijzen,
     stand_verversen,
 )
@@ -67,3 +70,21 @@ def test_doel_geeft_iedereen_die_het_haalt_de_prijs():
     assert [w.rsn for w in prijzenlijst(regels, ["5M"], 1_000_000, 1)] == ["Anna"]
     assert "Anna, Bo" in doel_tekst("SOTW", "fishing", 1_000_000, regels)
     assert "Nog niemand" in doel_tekst("BOTW", "zulrah", 100, [])
+
+
+def test_meer_dan_tien_winnaars_krijgen_hun_prijs():
+    stand = bereken_stand([Deelnemer(f"Lid{i:02}", 100 - i) for i in range(20)])
+    prijzen = schone_prijzen(["10M", "5M", "3M", *["1M"] * 12])
+    assert len(prijzenlijst(stand.regels, prijzen)) == 15
+    assert prijzen_tekst("BOTW", prijzen) == "🥇 10M\n🥈 5M\n🥉 3M\n4 t/m 15. 1M"
+    assert len(schone_prijzen(["1M"] * 80)) == MAX_PRIJZEN
+
+
+def test_in_velden_knipt_op_hele_regels():
+    regels = [f"{i}. " + "x" * 60 for i in range(50)]
+    velden = in_velden("\n".join(regels))
+    assert len(velden) == 2 and all(len(v) <= 1024 for v in velden)
+    getoond = "\n".join(velden).split("\n")
+    assert getoond[:-1] == regels[:len(getoond) - 1]
+    assert getoond[-1] == f"… en nog {50 - len(getoond) + 1}, zie het dashboard"
+    assert in_velden("kort") == ["kort"]

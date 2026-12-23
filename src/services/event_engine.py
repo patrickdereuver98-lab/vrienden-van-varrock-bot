@@ -238,6 +238,7 @@ def lokale_datum(moment: datetime, tz_naam: str = "Europe/Amsterdam") -> date:
 # ---------------------------------------------------------------------------
 
 LIVE_TOP = 10
+MAX_PRIJZEN = 50    # zoveel plekken haalt de uitslag op bij Wise Old Man; gelijk aan MAX_PRIJZEN in het dashboard
 
 
 def live_top(deelnemers: list[Deelnemer]) -> list[StandRegel]:
@@ -263,7 +264,7 @@ def schone_prijzen(prijzen: object) -> list[str]:
     """Prijzen uit de database (lijst met teksten per plek). Lege plekken aan het eind vallen weg."""
     if not isinstance(prijzen, list):
         return []
-    uit = [str(p).strip()[:60] if p is not None else "" for p in prijzen[:LIVE_TOP]]
+    uit = [str(p).strip()[:60] if p is not None else "" for p in prijzen[:MAX_PRIJZEN]]
     while uit and not uit[-1]:
         uit.pop()
     return uit
@@ -327,7 +328,43 @@ def prijzen_tekst(type_: str, prijzen: list[str], winnaars: list[PrijsRegel] | N
             return "Niemand heeft een prijs gewonnen."
         return "\n".join(f"{_MEDAILLES.get(w.positie, f'{w.positie}.')} **{w.rsn}** krijgt {w.prijs} "
                          f"({formatteer_getal(w.gained)} {eenheid(type_, metric)})" for w in winnaars)
-    return "\n".join(f"{_MEDAILLES.get(i, f'{i}.')} {p}" for i, p in enumerate(prijzen, start=1) if p)
+    return "\n".join(prijs_regels(prijzen))
+
+
+def prijs_regels(prijzen: list[str]) -> list[str]:
+    """Eén regel per plek; vanaf plek 4 samen op één regel als de prijs gelijk is ("4 t/m 10. 1M gp").
+    Houd gelijk met `prijsRegels` in het dashboard."""
+    uit: list[str] = []
+    i = 0
+    while i < len(prijzen):
+        eind = i + 1
+        while i >= 3 and eind < len(prijzen) and prijzen[eind] == prijzen[i]:
+            eind += 1
+        if prijzen[i]:
+            plek = _MEDAILLES.get(i + 1, f"{i + 1}.") if eind == i + 1 else f"{i + 1} t/m {eind}."
+            uit.append(f"{plek} {prijzen[i]}")
+        i = eind
+    return uit
+
+
+def in_velden(tekst: str, max_velden: int = 2, max_tekens: int = 1024) -> list[str]:
+    """Verdeel een lange lijst over embed-velden, altijd op hele regels. Past het dan nog niet,
+    dan eindigt het laatste veld met hoeveel regels er ontbreken."""
+    velden: list[str] = [""]
+    regels = tekst.split("\n")
+    for n, regel in enumerate(regels):
+        regel = regel[:max_tekens - 60]
+        nieuw = f"{velden[-1]}\n{regel}" if velden[-1] else regel
+        laatste = len(velden) == max_velden
+        # In het laatste veld blijft ruimte over voor de slotregel.
+        if len(nieuw) <= max_tekens - (60 if laatste and n < len(regels) - 1 else 0):
+            velden[-1] = nieuw
+        elif not laatste:
+            velden.append(regel)
+        else:
+            velden[-1] += f"\n… en nog {len(regels) - n}, zie het dashboard"
+            break
+    return velden
 
 
 def wie_wint_bij_doel(aantal: int | None) -> str:

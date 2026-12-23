@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { doelVan, eenheid, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijzenUit, statusNu } from "./events";
+import { doelVan, eenheid, legePlekTussen, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijsRegels, prijzenUit, statusNu } from "./events";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "./tijd";
 
 describe("prijzen", () => {
   it("leest komma's, puntkomma's en regels", () => {
     expect(parsePrijzen("10M gp, 5M gp\n2M gp;; ")).toEqual(["10M gp", "5M gp", "2M gp"]);
     expect(parsePrijzen("")).toEqual([]);
-    expect(parsePrijzen(Array.from({ length: 12 }, (_, i) => `${i}M`).join(","))).toHaveLength(10);
+    expect(parsePrijzen(Array.from({ length: 60 }, (_, i) => `${i}M`).join(","))).toHaveLength(50);
   });
+  it("zet gelijke prijzen vanaf plek 4 op één regel en ziet een lege plek ertussen", () => {
+    expect(prijsRegels(["10M", "5M", "5M", "1M", "1M", "1M", "Bond"]).map((r) => `${r.plek} ${r.prijs}`))
+      .toEqual(["1 10M", "2 5M", "3 5M", "4 t/m 6 1M", "7 Bond"]);
+    expect(legePlekTussen(["10M", "", "2M"])).toBe(true);
+    expect(legePlekTussen(["10M", "", ""])).toBe(false);
+  });
+
   it("leest prijzen uit de database", () => {
     expect(prijzenUit(["10M", "", 3, null])).toEqual(["10M"]);
     expect(prijzenUit(null)).toEqual([]);
