@@ -1,28 +1,27 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { tabTeller } from "@/lib/domein/menu";
-import { useMenu } from "@/components/MenuContext";
+import { MenuTeller, useMenu } from "@/components/MenuContext";
 import { SoortIcoon } from "@/components/SoortIcoon";
-import { Teller } from "@/components/Teller";
+import { SnelLink } from "@/components/SnelLink";
 
 /** Titel in de paginakop: het onderdeel met zijn tabbladen, of (met `terug`) de eigen titel van één ding. */
 export function KopTitel({ titel, terug, feiten, soort }: {
   titel: string; terug?: { href: string; label: string }; feiten?: string; soort?: string;
 }) {
-  const { huidig, pad, tellers } = useMenu();
+  const { huidig, pad } = useMenu();
   const tab = useSearchParams().get("tab");
 
   if (terug || huidig.items.length < 2) {
     return (
       <div className="min-w-0">
         {terug && (
-          <Link href={terug.href} className="mb-1 inline-flex min-h-8 items-center gap-1.5 text-sm text-kop-tekst hover:text-white">
+          <SnelLink href={terug.href} className="mb-1 inline-flex min-h-8 items-center gap-1.5 text-sm text-kop-tekst hover:text-white">
             <ArrowLeft aria-hidden className="size-4" /> {terug.label}
-          </Link>
+          </SnelLink>
         )}
         <div className="flex items-center gap-3">
           {soort && <SoortIcoon soort={soort} />}
@@ -43,12 +42,12 @@ export function KopTitel({ titel, terug, feiten, soort }: {
             const actief = i.actief(pad, tab);
             return (
               <li key={i.href} className="shrink-0">
-                <Link href={i.href} aria-current={actief ? "page" : undefined}
+                <SnelLink href={i.href} aria-current={actief ? "page" : undefined}
                   className={`flex min-h-10 items-center gap-1 whitespace-nowrap rounded-[0.5625rem] px-2 text-sm font-medium transition sm:gap-2 sm:px-3 sm:text-[0.9375rem] md:min-h-9 md:px-3.5 ${
                     actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
                   {i.label}
-                  <Teller aantal={tabTeller(i, tellers)} />
-                </Link>
+                  <MenuTeller tel={(t) => tabTeller(i, t)} />
+                </SnelLink>
               </li>
             );
           })}

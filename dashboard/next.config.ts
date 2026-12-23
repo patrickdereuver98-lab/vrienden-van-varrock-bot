@@ -5,7 +5,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Bingokaart-plaatjes worden via een server action geüpload (maximaal 3,5 MB, zie acties-bingo.ts).
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "4mb" },
+    // Een pagina die je net zag (of alvast is opgehaald) staat er bij de volgende klik meteen, hooguit 30
+    // seconden oud. Iets opslaan (revalidatePath) of router.refresh() gooit die kopieën direct weg.
+    staleTimes: { dynamic: 30, static: 30 },
+  },
   turbopack: {
     rules: {
       "*.css": {

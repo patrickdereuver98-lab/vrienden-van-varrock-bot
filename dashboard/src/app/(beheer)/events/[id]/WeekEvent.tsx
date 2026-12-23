@@ -2,7 +2,6 @@ import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
-import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
@@ -10,6 +9,7 @@ import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
 import { Kaart, LegeStaat, PaginaKop, Plek, Tabel, Melding } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
@@ -62,7 +62,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
           { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
           { href: `${basis}?tab=aanpassen`, label: "Aanpassen", actief: actief === "aanpassen" },
         ] : undefined}>
-        <Link href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</Link>
+        <SnelLink href={opnieuw} className="knop-secundair"><CalendarPlus aria-hidden className="size-4" /> Nog eens plannen</SnelLink>
         {open && (
           <ActieFormulier actie={annuleerEvent}>
             <input type="hidden" name="id" value={e.id} />
@@ -92,14 +92,14 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
                 {winnaars.map((w) => (
                   <tr key={w.rsn}>
                     <td><Plek positie={w.positie} /></td>
-                    <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link></td>
+                    <td className="font-medium"><SnelLink href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</SnelLink></td>
                     <td>{formatteerGetal(w.gained)} {eenheid(e.type, e.metric)}</td>
                     <td>{w.prijs ? <>{w.prijs}{!w.prijs_uitgekeerd && <span className="ml-2 text-hulp text-let-op">nog uitkeren</span>}</> : "—"}</td>
                   </tr>
                 ))}
               </Tabel>
               {winnaars.some((w) => w.prijs && !w.prijs_uitgekeerd) && (
-                <div className="mt-4"><Link href="/winnaars?tab=prijzen" className="knop-secundair">Prijzen uitkeren</Link></div>
+                <div className="mt-4"><SnelLink href="/winnaars?tab=prijzen" className="knop-secundair">Prijzen uitkeren</SnelLink></div>
               )}
             </Kaart>
           ) : (

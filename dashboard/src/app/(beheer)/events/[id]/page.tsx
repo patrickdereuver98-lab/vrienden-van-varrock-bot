@@ -1,6 +1,5 @@
 import { ExternalLink, ImageOff } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -9,6 +8,7 @@ import { DropVelden } from "@/components/nakijken/DropVelden";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { ZijPaneel } from "@/components/ZijPaneel";
+import { SnelLink } from "@/components/SnelLink";
 import { beoordeelDrop } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -70,18 +70,18 @@ export default async function EventDetail({ params, searchParams }: {
 }) {
   await vereisBeheerder();
   const [{ id }, p] = await Promise.all([params, searchParams]);
-  const type = await data.eventType(id);
+  // Meestal is het geen drop-event; dan is alles in één ronde binnen.
+  const [type, week, inst, serverEmojis] = await Promise.all([
+    data.eventType(id), data.weekEventDetail(id), data.instellingen(), data.serverEmojis(),
+  ]);
   if (!type) notFound();
   if (type !== "DROP") {
-    const [week, inst, serverEmojis] = await Promise.all([
-      data.weekEventDetail(id), data.instellingen(), data.serverEmojis(),
-    ]);
     if (!week) notFound();
     return <WeekEvent net={p.nieuw === "1"} detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
       tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
       serverEmojis={serverEmojis} />;
   }
-  const [detail, serverEmojis] = await Promise.all([data.dropEventDetail(id), data.serverEmojis()]);
+  const detail = await data.dropEventDetail(id);
   if (!detail) notFound();
   const { event, inzendingen, screenshots } = detail;
   const regels = regelsUit(event.regels);
@@ -134,7 +134,7 @@ export default async function EventDetail({ params, searchParams }: {
         <Melding soort="waarschuwing">
           {nakijken.length === 1 ? "1 screenshot wacht" : `${nakijken.length} screenshots wachten`} op nakijken
           {new Date() >= inleverenTot ? "; de uitslag wacht daarop" : ""}.{" "}
-          <Link href={`/nakijken?van=${event.id}`} className="font-semibold underline">Nakijken</Link>
+          <SnelLink href={`/nakijken?van=${event.id}`} className="font-semibold underline">Nakijken</SnelLink>
         </Melding>
       )}
 
@@ -167,7 +167,7 @@ export default async function EventDetail({ params, searchParams }: {
                 ))}
               </ol>
               {uitslag.hoofdprijs_uitleg && <p className="text-hulp text-tekst-3">Hoofdprijs: {uitslag.hoofdprijs_uitleg}.</p>}
-              <p className="text-hulp text-tekst-3">Over van de pot: {gpTekst(uitslag.rest_gp)}. Uitkeren afvinken bij <Link href="/winnaars?tab=prijzen" className="underline">Prijzen</Link>.</p>
+              <p className="text-hulp text-tekst-3">Over van de pot: {gpTekst(uitslag.rest_gp)}. Uitkeren afvinken bij <SnelLink href="/winnaars?tab=prijzen" className="underline">Prijzen</SnelLink>.</p>
             </div>
           ) : stand.length ? (
             <ol className="space-y-1 text-sm">
@@ -203,7 +203,7 @@ export default async function EventDetail({ params, searchParams }: {
                     </a>
                   )}
                   {event.status !== "afgelopen" && (i.status === "goedgekeurd" || i.status === "afgekeurd") && (
-                    <Link href={herzieHref(i.id)} scroll={false} className="text-sm text-merk hover:underline">Opnieuw beoordelen</Link>
+                    <SnelLink href={herzieHref(i.id)} scroll={false} className="text-sm text-merk hover:underline">Opnieuw beoordelen</SnelLink>
                   )}
                 </span>
               </td>

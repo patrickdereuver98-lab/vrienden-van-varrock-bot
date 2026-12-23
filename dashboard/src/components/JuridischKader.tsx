@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { BIJGEWERKT_OP, CONTACT_EMAIL } from "@/lib/juridisch";
+import logo from "@/components/logo.webp";
 
 /** Openbare tekstpagina (privacybeleid, voorwaarden) in de stijl van de inlogpagina. */
 export function JuridischKader({ titel, children }: { titel: string; children: ReactNode }) {
@@ -10,7 +11,7 @@ export function JuridischKader({ titel, children }: { titel: string; children: R
     <main className="flex min-h-screen justify-center p-4 sm:py-10">
       <article className="w-full max-w-3xl overflow-hidden rounded-2xl bg-paneel shadow-vlak">
         <header className="bg-schild px-6 pb-6 pt-7 text-center">
-          <Image src="/logo.png" alt="" width={138} height={160} priority className="mx-auto h-16 w-auto drop-shadow-lg" />
+          <Image src={logo} alt="" priority unoptimized className="mx-auto h-16 w-auto drop-shadow-lg" />
           <p className="mt-3 text-sm text-kop-tekst">Discord-bot van Vrienden van Varrock</p>
           <h1 className="mt-1 breed text-2xl text-white">{titel}</h1>
           <p className="mt-1 text-hulp text-kop-tekst">Laatst bijgewerkt op {BIJGEWERKT_OP}</p>

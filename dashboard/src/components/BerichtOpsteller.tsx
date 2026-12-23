@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
 import { useMenu } from "@/components/MenuContext";
 import { Schrijfveld } from "@/components/Schrijfveld";
+import { SnelLink } from "@/components/SnelLink";
 import type { ActieResultaat } from "@/lib/actie-hulp";
 import { verstuurBericht } from "@/lib/acties-berichten";
 import { maxBericht } from "@/lib/domein/bericht";
@@ -60,7 +60,7 @@ export function BerichtOpsteller({ basis, serverEmojis }: {
           ja: "Versturen", nee: "Nog niet",
         }}>Versturen</Knop>
         <p className="text-sm text-tekst-2">
-          Moeten leden kunnen stemmen? <Link href="/events/nieuw?soort=STEM" className="font-semibold text-merk underline">Maak een stemming</Link>.
+          Moeten leden kunnen stemmen? <SnelLink href="/events/nieuw?soort=STEM" className="font-semibold text-merk underline">Maak een stemming</SnelLink>.
         </p>
       </div>
     </ActieFormulier>

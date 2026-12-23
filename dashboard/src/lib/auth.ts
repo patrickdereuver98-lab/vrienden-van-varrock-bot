@@ -15,7 +15,8 @@ export type Toegang =
 
 /**
  * Wie is er ingelogd en mag die erin?
- * `getUser()` controleert de sessie bij Supabase Auth (niet alleen de cookie).
+ * `getClaims()` leest het ondertekende token hier al, zodat de toegangslijst tegelijk met de controle bij
+ * Supabase Auth (`getUser()`, niet alleen de cookie) opgehaald kan worden. Pas als allebei kloppen, mag je erin.
  * Toegang krijg je via de toegangslijst in DASHBOARD_ADMIN_EMAILS (altijd admin) of
  * via een goedgekeurde aanvraag in `dashboard_gebruikers`. Elk verzoek kijkt opnieuw,
  * dus intrekken werkt direct. Oude Auth-accounts zonder aanvraag komen er niet in.
@@ -25,14 +26,18 @@ export type Toegang =
  */
 export const huidigeToegang = cache(async (): Promise<Toegang> => {
   const supabase = await authClient();
-  const { data, error } = await supabase.auth.getUser();
+  const { data: token } = await supabase.auth.getClaims();
+  const id = token?.claims.sub;
+  if (!id) return { soort: "geen" };
+  const [{ data, error }, { data: rij }] = await Promise.all([
+    supabase.auth.getUser(),
+    db().from("dashboard_gebruikers").select("gebruikersnaam,status,rol,eigenaar").eq("user_id", id).maybeSingle(),
+  ]);
   const user = data.user;
   const email = user?.email?.toLowerCase();
-  if (error || !user || !email) return { soort: "geen" };
+  if (error || !user || !email || user.id !== id) return { soort: "geen" };
   if (env.beheerders.has(email)) return { soort: "toegang", userId: user.id, naam: email, rol: "admin", eigenaar: true };
 
-  const { data: rij } = await db().from("dashboard_gebruikers")
-    .select("gebruikersnaam,status,rol,eigenaar").eq("user_id", user.id).maybeSingle();
   if (!rij) return { soort: "geen" };
   if (rij.status === "wachtend" || rij.status === "geweigerd") return { soort: rij.status };
   return { soort: "toegang", userId: user.id, naam: rij.gebruikersnaam ?? toonNaam(email), rol: rij.rol as Rol,

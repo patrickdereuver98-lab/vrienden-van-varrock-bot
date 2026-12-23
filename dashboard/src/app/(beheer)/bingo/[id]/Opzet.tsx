@@ -1,5 +1,4 @@
 import { ArrowRight, Check, CircleAlert, Sparkles } from "lucide-react";
-import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
@@ -9,6 +8,7 @@ import { ItemZoeker } from "@/components/ItemZoeker";
 import { BingoStartbericht } from "@/components/BingoStartbericht";
 import { TeamIndeler } from "@/components/TeamIndeler";
 import { Badge, Kaart, Melding, Schakelaar } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import {
   bingoActie, leesKaart, slaAchtergrondOp, slaBingoOp, slaHerkenningOp, slaKanaalKeuzeOp, slaVakjesOp, teamKanalenActie,
   verwijderBingo, wisVoorstel,
@@ -35,7 +35,7 @@ function StappenBalk({ stappen, actief, basis }: { stappen: Stap[]; actief: Stap
           const nu = s.sleutel === actief;
           return (
             <li key={s.sleutel}>
-              <Link href={`${basis}?tab=opzet&stap=${s.sleutel}`} scroll={false} aria-current={nu ? "step" : undefined}
+              <SnelLink href={`${basis}?tab=opzet&stap=${s.sleutel}`} scroll={false} aria-current={nu ? "step" : undefined}
                 className={`relative flex h-full min-h-14 flex-col items-center gap-1.5 rounded-xl border px-1 py-2 text-center transition md:flex-row md:gap-3 md:px-3 md:text-left ${
                   nu ? "border-merk bg-goud-zacht" : "border-paneel-rand bg-paneel hover:border-tekst-3"}`}>
                 <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
@@ -46,7 +46,7 @@ function StappenBalk({ stappen, actief, basis }: { stappen: Stap[]; actief: Stap
                   <span className={`block text-xs font-medium md:text-sm text-tekst`}>{s.label}</span>
                   <span className="hidden truncate text-hulp text-tekst-3 md:block">{s.uitleg}</span>
                 </span>
-              </Link>
+              </SnelLink>
             </li>
           );
         })}
@@ -285,17 +285,17 @@ async function StapStarten({ detail: { bingo, vakjes, teams }, stappen, feature,
           {!feature && <Melding soort="waarschuwing">PvM-bingo staat uit bij Events &gt; Instellingen; de bot verwerkt dan geen screenshots.</Melding>}
           {!kanaal && (
             <Melding soort="waarschuwing">
-              Er is nog geen #bingo-kanaal voor het scorebord (<Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
+              Er is nog geen #bingo-kanaal voor het scorebord (<SnelLink href="/instellingen?tab=kanalen" className="underline">Instellingen</SnelLink>).
             </Melding>
           )}
           <ul className="mb-5 divide-y divide-paneel-rand/70">
             {stappen.filter((s) => s.sleutel !== "starten").map((s) => (
               <li key={s.sleutel}>
-                <Link href={`/bingo/${bingo.id}?tab=opzet&stap=${s.sleutel}`} className="flex min-h-11 items-center gap-3 py-2 text-sm hover:text-tekst">
+                <SnelLink href={`/bingo/${bingo.id}?tab=opzet&stap=${s.sleutel}`} className="flex min-h-11 items-center gap-3 py-2 text-sm hover:text-tekst">
                   {s.klaar ? <Check aria-hidden className="size-4 text-goed" /> : <CircleAlert aria-hidden className="size-4 text-let-op" />}
                   <span className="font-medium text-tekst">{s.label}</span>
                   <span className="ml-auto text-tekst-2">{s.uitleg}</span>
-                </Link>
+                </SnelLink>
               </li>
             ))}
           </ul>

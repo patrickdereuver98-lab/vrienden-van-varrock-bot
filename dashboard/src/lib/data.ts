@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import type { AiVoorbeeld } from "@/lib/domein/ai";
 import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
@@ -14,6 +16,10 @@ import { db } from "@/lib/supabase/admin";
 
 // Alle leesacties van het dashboard. Alleen aanroepen vanuit pagina's die eerst
 // vereisBeheerder() doen (de service-role key omzeilt RLS).
+//
+// `cache` = één keer per verzoek: vragen menu, kop en pagina hetzelfde, dan gaat er één keer iets naar de
+// database. Pas zo'n gedeeld resultaat nooit ter plekke aan (kopieer eerst voor sort/reverse). In server
+// actions doet `cache` niets, dus na een wijziging lees je altijd de nieuwe stand.
 
 export type Instellingen = Record<string, unknown>;
 
@@ -72,10 +78,10 @@ function primaireRsn(accounts: AccountRij[] | null | undefined): string | null {
   return (accounts.find((a) => a.is_primary) ?? accounts[0]).rsn;
 }
 
-export async function instellingen(): Promise<Instellingen> {
+export const instellingen = cache(async (): Promise<Instellingen> => {
   const rijen = check<{ key: string; value: unknown }[]>(await db().from("bot_settings").select("key,value"));
   return Object.fromEntries(rijen.map((r) => [r.key, r.value]));
-}
+});
 
 export type OpgeslagenTekst = { key: string; inhoud: string; updated_by: string | null; updated_at: string };
 
@@ -84,7 +90,7 @@ export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
   return Object.fromEntries(rijen.map((r) => [r.key, r]));
 }
 
-export async function leden(): Promise<Lid[]> {
+export const leden = cache(async (): Promise<Lid[]> => {
   const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
     "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary,wom_player_id)",
   ).limit(2000));
@@ -92,7 +98,7 @@ export async function leden(): Promise<Lid[]> {
     ...lid, rsn: primaireRsn(member_accounts),
     womId: member_accounts.find((a) => a.is_primary)?.wom_player_id ?? null,
   }));
-}
+});
 
 /** nurse → main (member_id's). null zolang de kolom nog niet in de database staat; de rest blijft dan werken. */
 export async function mainKoppelingen(): Promise<Map<string, string> | null> {
@@ -152,9 +158,9 @@ export async function lidKaart(id: string): Promise<LidKaart | null> {
   };
 }
 
-export async function rankTiers(): Promise<RankTier[]> {
+export const rankTiers = cache(async (): Promise<RankTier[]> => {
   return check<RankTier[]>(await db().from("rank_tiers").select("*").order("sort_order"));
-}
+});
 
 export async function events(limiet = 100): Promise<EventRij[]> {
   return check<EventRij[]>(await db().from("events").select("*").order("starts_at", { ascending: false }).limit(limiet));
@@ -174,10 +180,11 @@ export type WeekEventDetail = {
 /** Eén BOTW, SOTW of los event met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
 export async function weekEventDetail(id: string): Promise<WeekEventDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle());
+  const [event, { data }] = await Promise.all([
+    db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle().then((r) => check<EventRij | null>(r)),
+    db().from("event_winners").select("positie,rsn,gained,prijs,prijs_uitgekeerd").eq("event_id", id).order("positie").limit(50),
+  ]);
   if (!event) return null;
-  const { data } = await db().from("event_winners").select("positie,rsn,gained,prijs,prijs_uitgekeerd").eq("event_id", id)
-    .order("positie").limit(50);
   return { event, winnaars: (data ?? []) as WeekEventDetail["winnaars"] };
 }
 
@@ -191,9 +198,11 @@ export async function eventType(id: string): Promise<string | null> {
 export async function winnaars(): Promise<Winnaar[]> {
   type Rij = { event_id: string; positie: number; rsn: string; gained: number; prijs: string | null;
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
-  const rijen = check<Rij[]>(await db().from("event_winners")
-    .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)"));
-  const bingo = await afgelopenBingos();
+  const [rijen, bingo] = await Promise.all([
+    db().from("event_winners")
+      .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)").then((r) => check<Rij[]>(r)),
+    afgelopenBingos(),
+  ]);
   return rijen.flatMap((r) =>
     r.events ? [{
       event_type: r.events.type, event_titel: r.events.title, metric: r.events.metric,
@@ -203,10 +212,10 @@ export async function winnaars(): Promise<Winnaar[]> {
 }
 
 /** Bingo's met een vastgelegde eindstand; hun teams tellen mee bij Prijzen. */
-async function afgelopenBingos(): Promise<Bingo[]> {
+const afgelopenBingos = cache(async (): Promise<Bingo[]> => {
   return check<Bingo[]>(await db().from("bingos").select("*").eq("status", "afgelopen").not("uitslag", "is", null)
     .order("created_at", { ascending: false }).limit(50));
-}
+});
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
   let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
@@ -227,11 +236,13 @@ export async function laatsteWijzigingen(limiet = 5): Promise<LogRegel[]> {
     .order("created_at", { ascending: false }).limit(limiet));
 }
 
-/** Iedereen die in het logboek voorkomt (dashboardgebruikers en wie via de bot iets vroeg). */
-export async function logPersonen(): Promise<string[]> {
-  const rijen = check<{ door: string | null }[]>(await db().from("bot_log").select("door")
-    .not("door", "is", null).order("created_at", { ascending: false }).limit(2000));
-  return [...new Set(rijen.map((r) => r.door).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "nl"));
+/** Wie en welke bronnen in het logboek voorkomen, voor de filtermenu's. */
+export async function logKeuzes(): Promise<{ bronnen: string[]; personen: string[] }> {
+  const recent = (kolom: "bron" | "door") => db().from("bot_log").select(kolom).not(kolom, "is", null)
+    .order("created_at", { ascending: false }).limit(2000)
+    .then((r) => [...new Set(check<Record<string, string>[]>(r).map((x) => x[kolom]).filter(Boolean))]);
+  const [bronnen, personen] = await Promise.all([recent("bron"), recent("door")]);
+  return { bronnen: bronnen.sort(), personen: personen.sort((a, b) => a.localeCompare(b, "nl")) };
 }
 
 export type Naamwijziging = {
@@ -266,13 +277,6 @@ export async function dashboardFouten(uren = 24): Promise<{ aantal: number; laat
     .order("created_at", { ascending: false }).limit(1);
   if (error) throw new Error(`Database: ${error.message}`);
   return { aantal: count ?? 0, laatste: (data?.[0] as LogRegel | undefined) ?? null };
-}
-
-/** Alle bronnen die in het logboek voorkomen, voor het filtermenu. */
-export async function logBronnen(): Promise<string[]> {
-  const rijen = check<{ bron: string }[]>(await db().from("bot_log").select("bron")
-    .order("created_at", { ascending: false }).limit(2000));
-  return [...new Set(rijen.map((r) => r.bron).filter(Boolean))].sort();
 }
 
 export async function recenteRankups(dagen = 30) {
@@ -321,9 +325,9 @@ export async function ledenSyncs(dagen = 30) {
       .gte("started_at", sinds).order("started_at", { ascending: false }));
 }
 
-export async function botStatus(): Promise<BotStatus | null> {
+export const botStatus = cache(async (): Promise<BotStatus | null> => {
   return check<BotStatus | null>(await db().from("bot_status").select("*").eq("id", 1).maybeSingle());
-}
+});
 
 export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
   return check<Opdracht[]>(await db().from("bot_opdrachten").select("*").order("created_at", { ascending: false }).limit(limiet));
@@ -340,11 +344,11 @@ export async function dashboardGebruikers(): Promise<DashboardGebruiker[]> {
   );
 }
 
-export async function aantalWachtendeAanvragen(): Promise<number> {
+export const aantalWachtendeAanvragen = cache(async (): Promise<number> => {
   const { count } = await db().from("dashboard_gebruikers")
     .select("user_id", { count: "exact", head: true }).eq("status", "wachtend");
   return count ?? 0;
-}
+});
 
 export async function templates(): Promise<Template[]> {
   return check<Template[]>(await db().from("bericht_templates").select("id,naam,soort,inhoud,reacties,volgorde")
@@ -356,10 +360,14 @@ export async function stemOpties(): Promise<StemOptie[]> {
     .order("volgorde").order("naam"));
 }
 
+/** Eén instelling uit de lijst die de pagina toch al ophaalt; undefined als de database niet antwoordt. */
+async function instelling(key: string): Promise<unknown> {
+  return (await instellingen().catch((): Instellingen => ({})))[key];
+}
+
 /** Eigen emoji uit de servers van de bot (elke 6 uur bijgewerkt door de bot). */
 export async function serverEmojis(): Promise<string[]> {
-  const { data } = await db().from("bot_settings").select("value").eq("key", "server_emojis").maybeSingle();
-  const waarde = (data as { value?: unknown } | null)?.value;
+  const waarde = await instelling("server_emojis");
   return Array.isArray(waarde) ? waarde.filter((e): e is string => typeof e === "string") : [];
 }
 
@@ -367,8 +375,7 @@ export type ServerRol = { id: string; naam: string; positie: number };
 
 /** Rollen van de clanserver, hoogste eerst (elke 6 uur bijgewerkt door de bot). */
 export async function serverRollen(): Promise<ServerRol[]> {
-  const { data } = await db().from("bot_settings").select("value").eq("key", "server_rollen").maybeSingle();
-  const waarde = (data as { value?: unknown } | null)?.value;
+  const waarde = await instelling("server_rollen");
   if (!Array.isArray(waarde)) return [];
   return waarde.filter((r): r is ServerRol => !!r && typeof r === "object"
     && typeof (r as ServerRol).id === "string" && typeof (r as ServerRol).naam === "string");
@@ -378,8 +385,7 @@ export type ServerKanaal = { id: string; naam: string; categorie: string; positi
 
 /** Tekstkanalen van de clanserver in Discord-volgorde (bij het opstarten, elke 6 uur of via "Lijst vernieuwen"). */
 export async function serverKanalen(): Promise<ServerKanaal[]> {
-  const { data } = await db().from("bot_settings").select("value").eq("key", "server_kanalen").maybeSingle();
-  const waarde = (data as { value?: unknown } | null)?.value;
+  const waarde = await instelling("server_kanalen");
   if (!Array.isArray(waarde)) return [];
   return waarde.filter((k): k is ServerKanaal => !!k && typeof k === "object"
     && typeof (k as ServerKanaal).id === "string" && typeof (k as ServerKanaal).naam === "string")
@@ -454,28 +460,24 @@ export type BingoDetail = {
 
 export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const bingo = check<Bingo | null>(await db().from("bingos").select("*").eq("id", id).maybeSingle());
-  if (!bingo) return null;
-  const [vakjes, teams, inzendingen] = await Promise.all([
+  const [bingo, vakjes, teams, inzendingen] = await Promise.all([
+    db().from("bingos").select("*").eq("id", id).maybeSingle().then((r) => check<Bingo | null>(r)),
     db().from("bingo_vakjes").select("*").eq("bingo_id", id).order("positie").then((r) => check<BingoVakje[]>(r)),
     db().from("bingo_teams").select("*").eq("bingo_id", id).order("naam").then((r) => check<BingoTeam[]>(r)),
     db().from("bingo_inzendingen").select("*").eq("bingo_id", id).order("created_at", { ascending: false }).limit(500)
       .then((r) => check<Inzending[]>(r)),
   ]);
+  if (!bingo) return null;
   // Eerst de te beoordelen screenshots, dan de nieuwste (zo ver als de lijst Inzendingen toont).
   const paden = [...inzendingen.filter((i) => i.status === "twijfel"), ...inzendingen.filter((i) => i.status !== "twijfel")]
     .filter((i) => i.bestand).slice(0, 200).map((i) => i.bestand!);
+  const [links, achtergrond] = await Promise.all([
+    paden.length ? db().storage.from("bingo").createSignedUrls(paden, 3600).then((r) => r.data) : null,
+    bingo.achtergrond ? screenshotLink(bingo.achtergrond) : null,
+  ]);
+  const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
   const screenshots: Record<string, string> = {};
-  if (paden.length) {
-    const { data: links } = await db().storage.from("bingo").createSignedUrls(paden, 3600);
-    const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
-    for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
-  }
-  let achtergrond: string | null = null;
-  if (bingo.achtergrond) {
-    const { data: link } = await db().storage.from("bingo").createSignedUrl(bingo.achtergrond, 3600);
-    achtergrond = link?.signedUrl ?? null;
-  }
+  for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
   return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
 }
 
@@ -489,8 +491,8 @@ export async function laatsteKanalenTaak(bingoId: string): Promise<Pick<Opdracht
 
 /** Vanaf welke rol staff meekijkt in de teamkanalen van de bingo; null = de rol General. */
 export async function bingoStaffRol(): Promise<string | null> {
-  const { data } = await db().from("bot_settings").select("value").eq("key", "bingo_staff_vanaf_rol").maybeSingle();
-  return data?.value ? String(data.value) : null;
+  const waarde = await instelling("bingo_staff_vanaf_rol");
+  return waarde ? String(waarde) : null;
 }
 
 /** Actieve leden met hun stats, voor de teamindeling van de bingo. Leeg als de view nog ontbreekt. */
@@ -504,19 +506,27 @@ export async function womWaarden(metrics: string[]): Promise<{ waarden: WomWaard
   const waarden: WomWaarden = {};
   const vers = new Set<string>();
   if (!metrics.length) return { waarden, vers };
-  // De API geeft hooguit 1000 rijen per keer; 340 spelers × 9 metrics is al ruim 3000.
-  const data: { metric: string; wom_player_id: number; waarde: number; opgehaald_op: string }[] = [];
-  for (let van = 0; van < 40_000; van += 1000) {
-    const res = await db().from("wom_hiscores").select("metric,wom_player_id,waarde,opgehaald_op")
-      .in("metric", metrics).order("metric").order("wom_player_id").range(van, van + 999);
-    if (res.error) return { waarden, vers };
-    data.push(...(res.data ?? []));
-    if ((res.data?.length ?? 0) < 1000) break;
-  }
+  type Rij = { wom_player_id: number; waarde: number; opgehaald_op: string };
   const grens = Date.now() - 6 * 60 * 60 * 1000;
-  for (const r of data) {
-    (waarden[r.metric] ??= {})[String(r.wom_player_id)] = Number(r.waarde);
-    if (Date.parse(r.opgehaald_op) >= grens) vers.add(r.metric);
+  // Alle metrics tegelijk: elke ranglijst (ruim 340 spelers) past in één antwoord van hooguit 1000 rijen.
+  const lijsten = await Promise.all([...new Set(metrics)].map(async (metric) => {
+    const rijen: Rij[] = [];
+    for (let van = 0; van < 5000; van += 1000) {
+      const res = await db().from("wom_hiscores").select("wom_player_id,waarde,opgehaald_op")
+        .eq("metric", metric).order("wom_player_id").range(van, van + 999);
+      if (res.error) return null;
+      rijen.push(...(res.data ?? []));
+      if ((res.data?.length ?? 0) < 1000) break;
+    }
+    return { metric, rijen };
+  }));
+  // Mist er één ranglijst door een fout, dan liever geen waarden dan een scheve vergelijking.
+  if (lijsten.some((l) => !l)) return { waarden, vers };
+  for (const { metric, rijen } of lijsten.filter((l) => l !== null)) {
+    for (const r of rijen) {
+      (waarden[metric] ??= {})[String(r.wom_player_id)] = Number(r.waarde);
+      if (Date.parse(r.opgehaald_op) >= grens) vers.add(metric);
+    }
   }
   return { waarden, vers };
 }
@@ -557,10 +567,12 @@ export type DropEventDetail = {
 
 export async function dropEventDetail(id: string): Promise<DropEventDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const event = check<EventRij | null>(await db().from("events").select("*").eq("id", id).eq("type", "DROP").maybeSingle());
+  const [event, inzendingen] = await Promise.all([
+    db().from("events").select("*").eq("id", id).eq("type", "DROP").maybeSingle().then((r) => check<EventRij | null>(r)),
+    db().from("event_inzendingen").select("*").eq("event_id", id).order("created_at", { ascending: false }).limit(500)
+      .then((r) => check<DropInzending[]>(r)),
+  ]);
   if (!event) return null;
-  const inzendingen = check<DropInzending[]>(await db().from("event_inzendingen").select("*").eq("event_id", id)
-    .order("created_at", { ascending: false }).limit(500));
   // Eerst de na te kijken screenshots, dan de nieuwste.
   const paden = [...inzendingen.filter((i) => i.status === "twijfel"), ...inzendingen.filter((i) => i.status !== "twijfel")]
     .filter((i) => i.bestand).slice(0, 100).map((i) => i.bestand!);
@@ -579,12 +591,11 @@ export async function aantalDropTeBeoordelen(): Promise<number> {
 }
 
 export async function aantalTeBeoordelen(): Promise<number> {
-  const { count } = await db().from("bingo_inzendingen").select("id", { count: "exact", head: true }).eq("status", "twijfel");
-  return count ?? 0;
+  return [...(await bingoTwijfelPerBingo()).values()].reduce((som, n) => som + n, 0);
 }
 
 /** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
-export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string; aantal: number }[]> {
+export const dropTwijfelPerEvent = cache(async (): Promise<{ id: string; titel: string; aantal: number }[]> => {
   const { data, error } = await db().from("event_inzendingen").select("event_id,events(title,status)").eq("status", "twijfel").limit(1000);
   if (error || !data) return [];
   const per = new Map<string, { id: string; titel: string; aantal: number }>();
@@ -596,16 +607,16 @@ export async function dropTwijfelPerEvent(): Promise<{ id: string; titel: string
     per.set(r.event_id, huidig);
   }
   return [...per.values()];
-}
+});
 
 /** Aantal twijfel-screenshots per bingo, voor de eventlijst. */
-export async function bingoTwijfelPerBingo(): Promise<Map<string, number>> {
+export const bingoTwijfelPerBingo = cache(async (): Promise<Map<string, number>> => {
   const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(1000);
   const per = new Map<string, number>();
   if (error || !data) return per;
   for (const r of data as { bingo_id: string }[]) per.set(r.bingo_id, (per.get(r.bingo_id) ?? 0) + 1);
   return per;
-}
+});
 
 /** Eén screenshot waar staff naar moet kijken, uit een bingo of een drop-event. */
 export type NakijkItem = {
@@ -662,10 +673,8 @@ export async function screenshotLink(pad: string): Promise<string | null> {
 
 /** De bingo met twijfel-screenshots, als het er precies één is (meestal de lopende). */
 export async function bingoMetTwijfel(): Promise<string | null> {
-  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(500);
-  if (error || !data?.length) return null;
-  const ids = new Set((data as { bingo_id: string }[]).map((r) => r.bingo_id));
-  return ids.size === 1 ? [...ids][0] : null;
+  const ids = [...(await bingoTwijfelPerBingo()).keys()];
+  return ids.length === 1 ? ids[0] : null;
 }
 
 // ------------------------------------------------------------------ tellers voor "Te doen" en het menu
@@ -675,21 +684,20 @@ async function tel(res: PromiseLike<{ count: number | null; error: { message: st
 }
 
 /** Rank-up-berichten in Discord die nog in-game gegeven en afgevinkt moeten worden. */
-export function aantalRankupsAfTeVinken(): Promise<number> {
-  return tel(db().from("announcements_log").select("id", { count: "exact", head: true })
+export const aantalRankupsAfTeVinken = cache((): Promise<number> =>
+  tel(db().from("announcements_log").select("id", { count: "exact", head: true })
     .eq("kind", "rank_up").eq("posted", true).not("message_id", "is", null).not("dedupe_key", "like", "test:%")
-    .is("afgevinkt_op", null));
-}
+    .is("afgevinkt_op", null)));
 
 /** Prijzen die zijn toegekend maar nog niet uitgekeerd. */
-export async function aantalPrijzenOpen(): Promise<number> {
+export const aantalPrijzenOpen = cache(async (): Promise<number> => {
   const [events, bingo] = await Promise.all([
     tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
       .not("prijs", "is", null).eq("prijs_uitgekeerd", false)),
     afgelopenBingos().catch(() => []),
   ]);
   return events + bingo.flatMap(bingoWinnaars).filter((w) => w.prijs && !w.prijs_uitgekeerd).length;
-}
+});
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
 export async function menuTellers(admin: boolean): Promise<Record<Teller, number>> {

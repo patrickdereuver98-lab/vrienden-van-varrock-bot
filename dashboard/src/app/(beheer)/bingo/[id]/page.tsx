@@ -1,6 +1,5 @@
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Opzet } from "./Opzet";
@@ -9,6 +8,7 @@ import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bin
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { BingoVelden } from "@/components/nakijken/BingoVelden";
+import { SnelLink } from "@/components/SnelLink";
 import { beoordeel, bingoActie } from "@/lib/acties-bingo";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -84,14 +84,14 @@ export default async function BingoDetail({ params, searchParams }: {
       )}
       {bingo.status === "actief" && !inst.channel_bingo && (
         <Melding soort="waarschuwing">
-          Er is nog geen #bingo-kanaal ingesteld (<Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link>).
+          Er is nog geen #bingo-kanaal ingesteld (<SnelLink href="/instellingen?tab=kanalen" className="underline">Instellingen</SnelLink>).
         </Melding>
       )}
 
       {!!teBeoordelen.length && (
         <Melding soort="waarschuwing">
           {teBeoordelen.length === 1 ? "1 screenshot wacht" : `${teBeoordelen.length} screenshots wachten`} op nakijken.{" "}
-          <Link href={`/nakijken?van=${bingo.id}`} className="font-semibold underline">Nakijken</Link>
+          <SnelLink href={`/nakijken?van=${bingo.id}`} className="font-semibold underline">Nakijken</SnelLink>
         </Melding>
       )}
 
@@ -105,10 +105,10 @@ export default async function BingoDetail({ params, searchParams }: {
           {teams.length > 1 && (
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">
               {teams.map((t) => (
-                <Link key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
+                <SnelLink key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
                   className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:text-tekst"}`}>
                   {t.naam}
-                </Link>
+                </SnelLink>
               ))}
             </nav>
           )}
@@ -116,7 +116,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
               standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"} iconen={iconen}
               achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
-          ) : <LegeStaat>Nog geen tegels. Vul ze in bij <Link href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</Link>.</LegeStaat>}
+          ) : <LegeStaat>Nog geen tegels. Vul ze in bij <SnelLink href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</SnelLink>.</LegeStaat>}
         </Kaart>
 
         {bingo.uitslag?.length ? (
@@ -174,7 +174,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <div className="flex flex-wrap gap-2">
               <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
               <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>
-              <Link href={`/bingo/${bingo.id}?${new URLSearchParams(waarden)}`} scroll={false} className="knop-ghost">Sluiten</Link>
+              <SnelLink href={`/bingo/${bingo.id}?${new URLSearchParams(waarden)}`} scroll={false} className="knop-ghost">Sluiten</SnelLink>
             </div>
           </ActieFormulier>
         </Kaart>
@@ -200,7 +200,7 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="whitespace-nowrap text-right">
                 {bingo.status === "actief" && i.status !== "nieuw" && i.bron !== "handmatig" && (
-                  <Link href={`/bingo/${bingo.id}?${new URLSearchParams({ ...waarden, herzie: i.id })}`} className="mr-3 text-sm font-semibold text-merk hover:underline">Herzien</Link>
+                  <SnelLink href={`/bingo/${bingo.id}?${new URLSearchParams({ ...waarden, herzie: i.id })}`} className="mr-3 text-sm font-semibold text-merk hover:underline">Herzien</SnelLink>
                 )}
                 {screenshots[i.id] ? (
                   <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { vereisBeheerder } from "@/lib/auth";
@@ -7,6 +6,7 @@ import * as data from "@/lib/data";
 import { LOG_PERIODES, detailRegels, periodeSinds } from "@/lib/domein/logboek";
 import { toonTijd } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
+import { SnelLink } from "@/components/SnelLink";
 import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
@@ -33,11 +33,13 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
   const aantal = Math.min(MAX, Math.max(STAP, Math.round(Number(p.aantal) / STAP) * STAP || STAP));
   const zoek = parseZoek(zoekUitParams(waarden, FILTERS), FILTERS);
   const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
-  const [bronnen, personen] = await Promise.all([data.logBronnen(), data.logPersonen()]);
   // Eén persoon gekozen: dan filtert de database, zodat je ook oudere acties van die persoon ziet.
   const gekozen = zoek.filters.wie?.length === 1 ? zoek.filters.wie[0] : null;
-  const wie = gekozen ? personen.find((p) => normaliseer(p) === gekozen) : undefined;
-  const opgehaald = await data.logboek(aantal, niveau, zoek.tekst.join(" ") || undefined, wie, periodeSinds(p.periode));
+  const keuzes = data.logKeuzes();
+  const haal = (wie?: string) => data.logboek(aantal, niveau, zoek.tekst.join(" ") || undefined, wie, periodeSinds(p.periode));
+  const [{ bronnen, personen }, opgehaald] = await Promise.all([
+    keuzes, gekozen ? keuzes.then((k) => haal(k.personen.find((x) => normaliseer(x) === gekozen))) : haal(),
+  ]);
   const meer = opgehaald.length === aantal && aantal < MAX
     ? `/logboek?${new URLSearchParams({ ...waarden, aantal: String(aantal + STAP) })}` : null;
   // In- en uitloggen is ruis; een link naar zo'n regel of het filter laat ze wel zien.
@@ -79,7 +81,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
         </Tabel>
         {meer && (
           <div className="mt-4 text-center">
-            <Link href={meer} scroll={false} className="knop-secundair">Meer laden</Link>
+            <SnelLink href={meer} scroll={false} className="knop-secundair">Meer laden</SnelLink>
           </div>
         )}
         {!meer && opgehaald.length >= MAX && (
