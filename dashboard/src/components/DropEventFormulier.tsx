@@ -32,7 +32,7 @@ function eerstvolgende(uurMinuut: string | null, standaard: string): string {
 type Periode = { start: string; eind: string };
 
 /** Start en einde uit de template: eerstvolgende starttijd, einde dezelfde dag of de dag erna. */
-export function templatePeriode(t: EventTemplate | null): Periode {
+function templatePeriode(t: EventTemplate | null): Periode {
   const start = eerstvolgende(t?.start_tijd ?? null, "20:30");
   const eindTijd = /^\d{2}:\d{2}$/.test(t?.eind_tijd ?? "") ? t!.eind_tijd! : "21:30";
   return { start, eind: `${eindTijd > start.slice(11) ? start.slice(0, 10) : plusDagen(start.slice(0, 10), 1)}T${eindTijd}` };
@@ -83,6 +83,10 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
     <div className="space-y-4">
       {templates.length > 0 && (
         <nav aria-label="Templates" className="flex flex-wrap gap-2">
+          <SnelLink href={`${basisHref}&template=leeg`} scroll={false} replace aria-current={!t ? "true" : undefined}
+            className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
+            Leeg beginnen
+          </SnelLink>
           {templates.map((x) => (
             <SnelLink key={x.id} href={`${basisHref}&template=${x.id}`} scroll={false} replace
               aria-current={x.id === t?.id ? "true" : undefined}
@@ -90,10 +94,6 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
               {x.naam}
             </SnelLink>
           ))}
-          <SnelLink href={`${basisHref}&template=leeg`} scroll={false} replace
-            className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
-            Leeg beginnen
-          </SnelLink>
         </nav>
       )}
       <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent}

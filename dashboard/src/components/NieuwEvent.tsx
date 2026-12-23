@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
-import { DropEventFormulier, templatePeriode } from "@/components/DropEventFormulier";
+import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier, plusZevenDagen, standaardTijd, type AnderEvent, type EventVoorstel, type Periode } from "@/components/EventFormulier";
 import { SoortIcoon } from "@/components/SoortIcoon";
 import { Stap } from "@/components/Stap";
@@ -40,13 +40,14 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
   // Een onleesbare ?start= uit een link telt niet.
   const [periode, setPeriode] = useState<Periode | null>(() => (voorstel.start && datumTekst(voorstel.start)
     ? { start: voorstel.start, eind: plusZevenDagen(voorstel.start) } : null));
-  // Een aangeklikte drop-template vult zijn eigen naam en tijden in, ook als je al iets had staan.
+  // Een aangeklikte drop-template wint van wat er al stond. Leeg (null) = DropEventFormulier toont de naam en
+  // tijden van de template zelf, zodat ze niet meeverhuizen naar een bingo of een ander soort event.
   const [vorigeTemplate, setVorigeTemplate] = useState(template?.id);
   if (vorigeTemplate !== template?.id) {
     setVorigeTemplate(template?.id);
     if (template) {
-      setTitel(template.titel || titel);
-      setPeriode(templatePeriode(template));
+      if (template.titel) setTitel(null);
+      setPeriode(null);
     }
   }
   const [standaard] = useState<Periode>(() => ({ start: standaardTijd(1), eind: standaardTijd(8) }));
@@ -80,7 +81,12 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
               </label>
               <select id="kies-metric" className="veld" value={keuze.metric} onChange={(e) => setKeuze({ ...keuze, metric: e.target.value })}>
                 <option value="">{soort === "LOS" ? "Geen" : "Kies…"}</option>
-                {metrics.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
+                {soort === "LOS" ? (
+                  <>
+                    <optgroup label="Bosses">{BOSSES.map(metricOptie)}</optgroup>
+                    <optgroup label="Skills">{SKILLS.map(metricOptie)}</optgroup>
+                  </>
+                ) : metrics.map(metricOptie)}
               </select>
             </div>
           )}
@@ -141,6 +147,8 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
 }
 
 type Keuze = { soort: EventKeuze; metric: string; item?: string };
+
+const metricOptie = (m: string) => <option key={m} value={m}>{metricLabel(m)}</option>;
 
 /** Welke bosses of skills je bij deze soort kunt kiezen. */
 function metricsVoor(soort: EventKeuze): readonly string[] {
