@@ -81,10 +81,19 @@ class KoppelVoorstel(commands.Cog):
         for m in meldingen:
             if m["status"] == "open" and m.get("bericht_id"):
                 await self._werk_bij(m, stand)
+        landing = self.bot.get_cog("Landing")
+        if landing is not None:
+            await landing.ruim_vrienden_op({str(lid["discord_id"]) for lid in stand.leden.values()
+                                            if lid.get("discord_id") and lid["status"] != "verlaten"}, inst)
         sinds = await kv.vanaf(self.bot.repo, inst.aan("koppelen"), nu)
         if sinds is None:
             return
-        for lid in kv.nieuwe_leden(stand, {m["member_id"] for m in meldingen}, sinds):
+        gemeld = {m["member_id"] for m in meldingen}
+        for member_id, zelf in stand.net_gekoppeld.items():
+            lid = stand.leden.get(member_id)
+            if lid and member_id not in gemeld and kv.tijd(lid["created_at"]) > sinds:
+                await self._meld_gekoppeld(lid, zelf, inst)
+        for lid in kv.nieuwe_leden(stand, gemeld, sinds):
             await self._meld(lid, stand.voorstellen.get(lid["id"], []), inst)
 
     # ------------------------------------------------------------------ berichten
@@ -118,6 +127,17 @@ class KoppelVoorstel(commands.Cog):
             "discord_id": v.discord_id if v and wie else None})
         if wie:
             await self._zet_reacties(bericht)
+
+    async def _meld_gekoppeld(self, lid: dict[str, Any], zelf: bool, inst: Instellingen) -> None:
+        """Nieuw lid dat al gekoppeld is: hetzelfde ene bericht, maar er valt niets te kiezen.
+
+        Lukt posten niet, dan komt er geen tweede poging: de koppeling staat al in het logboek."""
+        if not await self.bot.repo.claim_koppel_melding(lid["id"]):
+            return
+        await self.bot.repo.werk_koppel_melding_bij(lid["id"], {"status": "klaar"})
+        wie = self._wie(lid.get("discord_id")) or schoon(lid.get("discord_name") or "een Discord-account")
+        await self.bot.stuur("koppelen" if inst.kanaal_voor("koppelen") else "bot_logs",
+                             kv.tekst_vanzelf(schoon(kv.rsn_van(lid)), wie, zelf), instellingen=inst)
 
     async def _zet_reacties(self, bericht: discord.Message | discord.PartialMessage) -> None:
         with contextlib.suppress(discord.HTTPException):

@@ -11,7 +11,7 @@ import { slaStoringDmOp } from "@/lib/acties-leden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import { INSTELLING_TABS } from "@/lib/domein/instelling-tabs";
 import * as data from "@/lib/data";
-import { BOT, EVENT_GETALLEN, FEATURES, FEATURES_EVENTS, FEATURES_LEDEN, KANALEN, TIJDEN } from "@/lib/domein/instellingen";
+import { BOT, EVENT_GETALLEN, FEATURES, FEATURES_EVENTS, FEATURES_LEDEN, KANALEN, LANDING, TIJDEN } from "@/lib/domein/instellingen";
 import { uitnodigingsLink } from "@/lib/domein/uitnodiging";
 
 export const metadata: Metadata = { title: "Instellingen" };
@@ -114,6 +114,15 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
             <Groep titel="Wat krijgen leden vanzelf?" uitleg="De teksten zelf pas je aan bij Vaste teksten.">
               {FEATURES_LEDEN.map((k) => (
                 <div key={k} className="py-1"><Schakelaar naam={`feature_${k}`} label={FEATURES[k]} aan={inst[`feature_${k}`] !== false} /></div>
+              ))}
+            </Groep>
+            <Groep titel="Landingsbericht"
+              uitleg="Regels accepteren, RSN invullen en een ticket aanmaken. Kies de rollen, bewaar, en typ daarna /landing in het kanaal waar het bericht moet komen.">
+              {LANDING.map((l) => (
+                <Rij key={l.sleutel} label={l.label} voor={l.sleutel} uitleg={l.uitleg}>
+                  <DiscordKiezer id={l.sleutel} naam={l.sleutel} soort={l.soort} waarde={s(l.sleutel)}
+                    opties={l.soort === "rol" ? rolOpties : kanaalOpties} />
+                </Rij>
               ))}
             </Groep>
           </ActieFormulier>

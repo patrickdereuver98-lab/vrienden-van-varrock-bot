@@ -739,7 +739,7 @@ class Repository:
             on_conflict="member_id,discord_id").execute()
 
     async def vooraf(self) -> list[dict[str, Any]]:
-        """RSN's die staff vast invulde bij een Discord-lid, terwijl ze nog niet in de clan zitten."""
+        """RSN's die staff of het lid zelf vast invulde, terwijl ze nog niet in de clan zitten."""
         return (await self.db.table("koppel_vooraf").select("*").limit(1000).execute()).data
 
     async def zet_vooraf(self, discord_id: str, rsn: str, rsn_normalized: str, door: str) -> bool:
@@ -748,8 +748,13 @@ class Repository:
                        .neq("discord_id", discord_id).limit(1).execute())
         if bezet.data:
             return False
-        await self.db.table("koppel_vooraf").upsert({"discord_id": discord_id, "rsn": rsn,
-                                                     "rsn_normalized": rsn_normalized, "door": door}).execute()
+        try:
+            await self.db.table("koppel_vooraf").upsert({"discord_id": discord_id, "rsn": rsn,
+                                                         "rsn_normalized": rsn_normalized, "door": door}).execute()
+        except APIError as fout:
+            if fout.code == "23505":  # iemand anders gaf deze RSN net eerder op
+                return False
+            raise
         return True
 
     async def verwijder_vooraf(self, discord_id: str) -> None:

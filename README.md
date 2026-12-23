@@ -47,9 +47,9 @@ Online zetten (bot op Railway, dashboard op Vercel): zie [`DEPLOY.md`](DEPLOY.md
 ## Commands
 Leden: `/vvv` (snelmenu met knoppen), `/koppel`, `/ontkoppel`, `/mijnrank`, `/rankups`, `/event lijst`,
 `/event stand`, `/bingo`, `/bingo stand`, `/bingo geschiedenis`, `/top`, `/regels`, `/status`, `/help`.
-Staff (rol vanaf "staff vanaf rol" in het dashboard, standaard Captain): `/sync`, `/rankcheck`, `/koppellid`,
+Staff (rol vanaf "staff vanaf rol" in het dashboard, standaard Captain): `/sync`, `/rankcheck`, `/koppellid`, 
 `/joindatum`, `/zetrank`, `/event nieuw`, `/event bericht`, `/event annuleer`, `/bingo team`, `/poll`, `/welkomtest`.
-Beheer (Server beheren): `/testmodus`, `/config …`. De oude namen werken nog als prefix-alias.
+Beheer (Server beheren): `/landing`, `/testmodus`, `/config …`. De oude namen werken nog als prefix-alias.
 RSN's en bingoteams vullen aan terwijl je typt. `/help` toont alleen wat jij mag gebruiken.
 
 ## Dashboard

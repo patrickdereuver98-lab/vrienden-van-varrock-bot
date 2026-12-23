@@ -4,6 +4,7 @@
 - `Snelmenu`: het menu van /vvv; elke knop geeft een antwoord dat alleen jij ziet.
 - `MeedoenKnop`: blijvende knop "Ik doe mee" onder een aankondiging; het event staat in de custom_id.
 - `KiesKnop`: blijvende knop "Zelf kiezen" onder het bericht over een nieuw clanlid (staff kiest wie het is).
+- `LandingKnoppen`: blijvende knoppen onder het landingsbericht (regels accepteren met RSN, en een ticket).
 - `KoppelKnop`: blijvende knop "Koppel je RSN" onder het welkomstbericht; opent een formulier.
 
 Inhoud komt als dict met `content`, `embed` en/of `file` (een `Inhoud`). Bestanden worden per keer
@@ -28,6 +29,7 @@ Inhoud = dict[str, Any]
 Maker = Callable[[], Awaitable[Inhoud]]
 GEEN_MENTIONS = discord.AllowedMentions.none()
 KOPPEL_ID = "vvv:koppel"
+LANDING_ID = "vvv:landing"
 
 
 class GeenInhoud(Exception):
@@ -125,6 +127,8 @@ class KoppelFormulier(discord.ui.Modal, title="Koppel je RSN"):
     rsn = discord.ui.TextInput(label="Je in-game naam (RSN)", placeholder="Precies zoals in de clan",
                                min_length=1, max_length=12)
 
+    bij_fout = "Koppelen lukte even niet. Probeer het zo opnieuw, of gebruik `/koppel`."
+
     def __init__(self, koppel: Callable[[discord.abc.User, str], Awaitable[str]]) -> None:
         super().__init__()
         self.koppel = koppel
@@ -135,7 +139,7 @@ class KoppelFormulier(discord.ui.Modal, title="Koppel je RSN"):
             boodschap = await self.koppel(interaction.user, str(self.rsn.value).strip())
         except Exception:  # noqa: BLE001 - het lid krijgt een nette melding, de fout gaat naar de log
             log.exception("Koppelen via de knop mislukt")
-            boodschap = "Koppelen lukte even niet. Probeer het zo opnieuw, of gebruik `/koppel`."
+            boodschap = self.bij_fout
         await interaction.followup.send(boodschap, ephemeral=True, allowed_mentions=GEEN_MENTIONS)
 
 
@@ -149,6 +153,28 @@ class KoppelKnop(discord.ui.View):
     @discord.ui.button(label="Koppel je RSN", emoji="🔗", style=discord.ButtonStyle.primary, custom_id=KOPPEL_ID)
     async def openen(self, interaction: discord.Interaction, knop: discord.ui.Button) -> None:
         await interaction.response.send_modal(KoppelFormulier(self.koppel))
+
+
+class LandingFormulier(KoppelFormulier, title="Regels accepteren"):
+    """Zelfde formulier met een verplicht RSN-veld; versturen betekent akkoord met de regels."""
+
+    bij_fout = "Dat lukte even niet. Klik zo nog eens op de knop, of maak een ticket aan."
+
+
+class LandingKnoppen(discord.ui.View):
+    """Blijft werken na een herstart. Een knop met een link heeft geen custom_id nodig."""
+
+    def __init__(self, accepteer: Callable[[discord.abc.User, str], Awaitable[str]],
+                 ticket_url: str | None = None) -> None:
+        super().__init__(timeout=None)
+        self.accepteer = accepteer
+        if ticket_url:
+            self.add_item(discord.ui.Button(label="Ticket aanmaken", emoji="📩", url=ticket_url))
+
+    @discord.ui.button(label="Ik accepteer de regels", emoji="✅", style=discord.ButtonStyle.success,
+                       custom_id=LANDING_ID)
+    async def openen(self, interaction: discord.Interaction, knop: discord.ui.Button) -> None:
+        await interaction.response.send_modal(LandingFormulier(self.accepteer))
 
 
 class MeedoenKnop(discord.ui.DynamicItem[discord.ui.Button],

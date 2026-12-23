@@ -49,6 +49,10 @@ class Instellingen:
     actieve_server: int | None = None
     event_staff_vanaf_rol: int | None = None  # drop-events: deze rol en hoger = staff (leeg = rol "Captain")
     bingo_staff_vanaf_rol: int | None = None  # teamkanalen: deze rol en hoger kijkt mee (leeg = rol "General")
+    # Landingsbericht (/landing): rol na het accepteren van de regels, rol voor wie niet in de clan zit, ticketkanaal.
+    rol_akkoord: int | None = None
+    rol_vrienden: int | None = None
+    ticket_kanaal: int | None = None
     storing_dm: int | None = None         # Discord-ID dat storingen ook als DM krijgt
     last_wom_sync: str | None = None
     features: dict[str, bool] = field(default_factory=lambda: {k: True for k in FEATURES})
@@ -104,6 +108,8 @@ def uit_rijen(rijen: dict[str, Any]) -> Instellingen:
     i.storing_dm = _int_of_none(rijen.get("storing_dm_discord_id"))
     i.event_staff_vanaf_rol = _int_of_none(rijen.get("event_staff_vanaf_rol"))
     i.bingo_staff_vanaf_rol = _int_of_none(rijen.get("bingo_staff_vanaf_rol"))
+    for veld in ("rol_akkoord", "rol_vrienden", "ticket_kanaal"):
+        setattr(i, veld, _int_of_none(rijen.get(f"landing_{veld}")))
     for feature in FEATURES:
         waarde = rijen.get(f"feature_{feature}")
         if isinstance(waarde, bool):

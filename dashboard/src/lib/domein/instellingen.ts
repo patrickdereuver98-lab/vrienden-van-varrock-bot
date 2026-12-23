@@ -8,6 +8,13 @@ export const AI_FEATURE = "ai_teksten";
 export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms", "koppelen"] as const;
 export const FEATURES_EVENTS = ["events", "bingo"] as const;
 
+/** Landingsbericht (/landing in Discord): rollen en het ticketkanaal. `soort` bepaalt de keuzelijst. */
+export const LANDING = [
+  { sleutel: "landing_rol_akkoord", soort: "rol", label: "Rol na accepteren", uitleg: "Zet in Discord de rest van de kanalen achter deze rol" },
+  { sleutel: "landing_rol_vrienden", soort: "rol", label: "Extra rol voor vrienden", uitleg: "Voor wie niet in de clan zit; gaat eraf zodra die erbij komt" },
+  { sleutel: "landing_ticket_kanaal", soort: "kanaal", label: "Ticketkanaal", uitleg: "De ticketknop gaat naar dit kanaal (Ticket Tool)" },
+] as const;
+
 export type GetalInstelling = {
   sleutel: string; label: string; uitleg: string; naam: string; min: number; max: number; standaard?: number;
 };
@@ -22,11 +29,11 @@ export const EVENT_GETALLEN: GetalInstelling[] = [
 ];
 
 /** Onderwerpen met één bewaarknop. `naam` staat in het logboek. */
-type Onderdeel = { naam: string; schakelaars?: readonly string[]; kanalen?: readonly string[]; getallen?: GetalInstelling[] };
+type Onderdeel = { naam: string; schakelaars?: readonly string[]; kanalen?: readonly string[]; getallen?: GetalInstelling[]; ids?: readonly { sleutel: string }[] };
 export const ONDERDELEN: Record<string, Onderdeel> = {
   algemeen: { naam: "algemeen", schakelaars: ["test_mode"], getallen: TIJDEN },
   kanalen: { naam: "kanalen", kanalen: Object.keys(KANALEN) },
-  leden: { naam: "berichten aan leden", schakelaars: FEATURES_LEDEN },
+  leden: { naam: "berichten aan leden", schakelaars: FEATURES_LEDEN, ids: LANDING },
   server: { naam: "staff en server" },
   events: { naam: "events", schakelaars: FEATURES_EVENTS, getallen: EVENT_GETALLEN },
 };
