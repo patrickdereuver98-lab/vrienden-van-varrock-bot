@@ -2,7 +2,7 @@
 // De bot (`GeminiWriter.schrijf_bericht`) krijgt alles kant-en-klaar en rekent of raadt zelf niets.
 
 import { eigenNaam } from "./emoji";
-import { prijzenUit } from "./events";
+import { prijsRegels, prijzenUit } from "./events";
 import { BOSSES, metricLabel, SKILLS } from "./osrs";
 import { bouwStemBericht, emojiSleutel, groepeer, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie } from "./stemevent";
 import { isEmoji, MAX_REACTIES } from "./templates";
@@ -151,7 +151,7 @@ export function invoerVanEvent(e: EventGegevens, keuzes: StemOptie[]): BerichtIn
     ...LEGE_INVOER, soort_event: TYPE_SOORT[e.type] ?? "Clan-event", titel: e.title,
     opties: optie ? [{ groep: optie.groep, naam: optie.naam, emoji: optie.emoji, metric: e.metric }] : [],
     wanneer: utcNaarLokaalVeld(e.starts_at), einde: utcNaarLokaalVeld(e.ends_at),
-    prijzen: prijzenUit(e.prijzen).map((p, i) => `${i + 1}. ${p}`).join(", "),
+    prijzen: prijsRegels(prijzenUit(e.prijzen)).map((p) => `${p.plek}. ${p.prijs}`).join(", "),
   };
 }
 

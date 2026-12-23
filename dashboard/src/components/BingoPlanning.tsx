@@ -1,4 +1,5 @@
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { PrijsVeldenLos } from "@/components/PrijsVelden";
 import { utcNaarLokaalVeld } from "@/lib/domein/tijd";
 
 /** Optionele start, einde en prijzen van een bingo; bij aanmaken en in stap Kaart. */
@@ -17,12 +18,7 @@ export function BingoPlanning({ start, eind, prijzen = [] }: { start?: string | 
       </div>
       <fieldset>
         <legend className="label">Prijzen per team (optioneel)</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {Array.from({ length: Math.max(3, lijst.length) }, (_, i) => (
-            <input key={i} name="prijs" maxLength={60} defaultValue={lijst[i] ?? ""} aria-label={`Prijs ${i + 1}e plek`}
-              placeholder={`${i + 1}e plek`} className="veld" />
-          ))}
-        </div>
+        <PrijsVeldenLos key={lijst.join("|")} begin={lijst} teams />
       </fieldset>
     </>
   );

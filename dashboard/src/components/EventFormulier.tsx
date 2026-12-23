@@ -6,10 +6,11 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
 import { PingKiezer } from "@/components/PingKiezer";
+import { beginPrijzen, PrijsVelden } from "@/components/PrijsVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
-import { metSoort, prijzenUitVelden } from "@/lib/domein/events";
+import { metSoort, prijsRegels, prijzenUitVelden } from "@/lib/domein/events";
 import { SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
 
@@ -48,17 +49,13 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
-  const [prijzen, setPrijzen] = useState(() => {
-    const oud = begin?.prijzen ?? [];
-    return Array.from({ length: Math.max(3, oud.length) }, (_, i) => oud[i] ?? "");
-  });
+  const [prijzen, setPrijzen] = useState(() => beginPrijzen(begin?.prijzen));
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   const [aankondiging, setAankondiging] = useState("");
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
-  // De prijzen gaan als één regel naar de actie, net als voorheen.
-  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join("\n");
+  const gekozenPrijzen = prijzenUitVelden(doel.trim() ? prijzen.slice(0, 1) : prijzen);
   const vorige = metric ? anderen.filter((a) => a.metric === metric).sort((a, b) => b.start.localeCompare(a.start))[0] : undefined;
   // Een leeg of half ingevuld datumveld geeft geen hint (en mag de pagina niet laten vallen).
   const heel = datumTekst(periode.start) && datumTekst(periode.eind);
@@ -68,7 +65,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
 
   const vraag = () => ({
     soort_event: los ? "Clan-event" : type === "BOTW" ? "Boss of the Week" : "Skill of the Week",
-    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel.replaceAll("\n", ", "),
+    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegels(gekozenPrijzen).map((p) => `${p.plek}. ${p.prijs}`).join(", "),
     feiten: doel.trim() ? [`Doel: ${doel.trim()} ${eenheidNaam}`] : [],
   });
 
@@ -112,16 +109,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
           )}
         </Stap>
         <Stap nummer={4} titel="Prijzen (optioneel)">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {(doel.trim() ? prijzen.slice(0, 1) : prijzen).map((prijs, i) => (
-              <div key={i}>
-                <label className="label" htmlFor={`prijs-${i}`}>{doel.trim() ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
-                <input id={`prijs-${i}`} maxLength={100} className="veld" value={prijs} placeholder={i === 0 ? "bv. 10M gp" : "optioneel"}
-                  onChange={(e) => setPrijzen(prijzen.map((x, j) => (j === i ? e.target.value : x)))} />
-              </div>
-            ))}
-          </div>
-          <input type="hidden" name="prijzen" value={prijsRegel} />
+          <PrijsVelden prijzen={prijzen} onPrijzen={setPrijzen} enkel={!!doel.trim()} />
         </Stap>
         <Stap nummer={5} titel="Aankondiging">
           <Schrijfveld id="aankondiging" name="aankondiging" label="Jouw tekst" required rows={9} serverEmojis={serverEmojis}
@@ -146,10 +134,10 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
             <div><dt className="font-semibold text-white">Einde</dt><dd>{datumTekst(periode.eind) ?? "Kies een datum"}</dd></div>
           </dl>
           {doel.trim() && metric && <p className="mt-3">🎯 Doel: {doel.trim()} {eenheidNaam}</p>}
-          {prijsRegel && (
+          {gekozenPrijzen.length > 0 && (
             <div className="mt-3">
               <p className="font-semibold text-white">🎁 Prijzen</p>
-              <ol>{prijzenUitVelden(prijsRegel.split("\n")).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
+              <ol>{prijsRegels(gekozenPrijzen).map((p) => <li key={p.plek}>{p.plek}. {p.prijs}</li>)}</ol>
             </div>
           )}
         </div>
