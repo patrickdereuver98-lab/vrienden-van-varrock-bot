@@ -8,6 +8,7 @@ import { gpTekst, leesGp, parseItems, parseNakijkItems, regelsUit, valideerDropE
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { bewaarLes, lesMelding } from "@/lib/ai-les";
 import { metEmojis } from "@/lib/emoji-tekst";
+import { pingVelden } from "@/lib/ping";
 import { db } from "@/lib/supabase/admin";
 
 // Drop-events (bv. het Barrows-event): plannen vanuit een template en screenshots nakijken.
@@ -98,7 +99,7 @@ export async function maakDropEvent(_: ActieResultaat, fd: FormData): Promise<Ac
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type: "DROP", title: titel, metric: "", starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`,
-      wachtwoord, inlever_kanaal_id: kanaal, regels, teksten,
+      wachtwoord, inlever_kanaal_id: kanaal, regels, teksten, ...(await pingVelden(fd)),
     }).select("id").single());
     nieuwId = event.id;
 

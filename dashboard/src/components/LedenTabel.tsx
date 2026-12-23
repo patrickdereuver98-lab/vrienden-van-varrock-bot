@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { BulkLeden } from "@/components/BulkLeden";
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
@@ -38,6 +39,13 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
   const [filter, setFilter] = useState(begin);
   const [sort, setSort] = useState(sortBegin);
   const [toon, setToon] = useState(PER_KEER);
+  // null = niet aan het selecteren.
+  const [keuze, setKeuze] = useState<Set<string> | null>(null);
+  const wissel = (id: string) => setKeuze((k) => {
+    const n = new Set(k);
+    if (!n.delete(id)) n.add(id);
+    return n;
+  });
 
   const parameters = (f: LedenFilter, s: string | undefined) => {
     const p = new URLSearchParams();
@@ -137,7 +145,12 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
         <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
           <span><span className="font-medium text-tekst">{gefilterd.length}</span> {gefilterd.length === 1 ? "lid" : "leden"}</span>
           {ietsActief && <button type="button" onClick={() => zet({ q: "", status: "", rank: "", discord: "", aandacht: "" })} className="text-merk hover:underline">Filters wissen</button>}
-          {gefilterd.length > 0 && <button type="button" onClick={download} className="ml-auto text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
+          {gefilterd.length > 0 && (
+            <button type="button" onClick={() => setKeuze(keuze ? null : new Set())} aria-pressed={!!keuze} className="ml-auto text-tekst-2 hover:text-merk hover:underline">
+              {keuze ? "Selecteren stoppen" : "Meerdere aanpassen"}
+            </button>
+          )}
+          {gefilterd.length > 0 && <button type="button" onClick={download} className=" text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
           {filter.aandacht === "stil" && (
             <span className="flex w-full flex-wrap items-center gap-3 text-hulp text-tekst-3">
               {xpBekend && onbekend > 0 && <span className="w-full">{onbekend} {onbekend === 1 ? "lid heeft" : "leden hebben"} geen cijfers bij Wise Old Man en {onbekend === 1 ? "staat" : "staan"} niet in deze lijst.</span>}
@@ -154,12 +167,21 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
         </p>
       </div>
 
+      {keuze && (
+        <BulkLeden ids={gefilterd.filter((r) => keuze.has(r.id)).map((r) => r.id)} totaal={gefilterd.length}
+          onAlles={() => setKeuze(new Set(gefilterd.map((r) => r.id)))} onGeen={() => setKeuze(new Set())} />
+      )}
+
       <Kaart>
         <Tabel compact koppen={smal ? ["RSN", "Rank", "Niveau", "Dagen"] : ["RSN", "Rank", "Volgende rank", "Discord", "Niveau", "Dagen", ...(metStatus ? ["Status"] : [])]}
           leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
           {gesorteerd.slice(0, toon).map((r) => (
             <tr key={r.id} className={r.id === gekozenId ? "bg-goud-zacht" : undefined}>
-              <td>
+              <td className={keuze ? "whitespace-nowrap" : undefined}>
+                {keuze && (
+                  <input type="checkbox" checked={keuze.has(r.id)} onChange={() => wissel(r.id)} aria-label={`${r.rsn ?? "lid"} aanvinken`}
+                    className="mr-3 size-4 align-middle accent-merk" />
+                )}
                 <Link href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</Link>
                 {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
               </td>

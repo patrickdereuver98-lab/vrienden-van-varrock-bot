@@ -7,6 +7,7 @@ import { VernieuwLijsten } from "@/components/VernieuwLijsten";
 import { GetalRij, Groep, Onderwerpen, Rij } from "@/components/Onderwerpen";
 import { Kaart, kiesTab, PaginaKop, Schakelaar } from "@/components/ui";
 import { slaInstellingenOp, slaServerOp } from "@/lib/acties";
+import { slaStoringDmOp } from "@/lib/acties-leden";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import { INSTELLING_TABS } from "@/lib/domein/instelling-tabs";
 import * as data from "@/lib/data";
@@ -27,6 +28,7 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
     data.instellingen(), data.serverRollen(), data.serverKanalen(), data.botStatus(), huidigeToegang(),
   ]);
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
+  const eigenaar = toegang.soort === "toegang" && toegang.eigenaar;
   const s = (k: string) => (inst[k] == null ? "" : String(inst[k]));
   const verborgen = typeof inst.server_kanalen_verborgen === "number" ? inst.server_kanalen_verborgen : 0;
   const rolOpties: DiscordOptie[] = rollen.map((r) => ({ id: r.id, naam: r.naam }));
@@ -134,10 +136,32 @@ export default async function InstellingenPagina({ searchParams }: { searchParam
               </ActieFormulier>
             </div>
             <ServerKaart status={status} admin={admin} />
+            {eigenaar && <StoringDm leden={await data.leden()} gekozen={String(inst.storing_dm_discord_id ?? "")} />}
           </>
         )}
       </Onderwerpen>
     </>
+  );
+}
+
+/** Storingen ook als DM; alleen de eigenaar stelt dit in. */
+function StoringDm({ leden, gekozen }: { leden: Awaited<ReturnType<typeof data.leden>>; gekozen: string }) {
+  const opties = leden.filter((l) => l.discord_id && l.status !== "verlaten")
+    .sort((a, b) => (a.rsn ?? "").localeCompare(b.rsn ?? ""));
+  return (
+    <Kaart titel="Storingen als DM" uitleg="Een storingsmelding gaat naar #bot-logs. Kies je hier iemand, dan krijgt die ook een DM van de bot.">
+      <ActieFormulier actie={slaStoringDmOp} className="flex flex-wrap items-end gap-3">
+        <div className="min-w-60 flex-1">
+          <label className="label" htmlFor="storing_dm">DM naar</label>
+          <select id="storing_dm" name="storing_dm" defaultValue={gekozen} className="veld">
+            <option value="">Niemand</option>
+            {gekozen && !opties.some((l) => l.discord_id === gekozen) && <option value={gekozen}>Huidige keuze ({gekozen})</option>}
+            {opties.map((l) => <option key={l.id} value={l.discord_id!}>{l.rsn}{l.discord_name ? ` (${l.discord_name})` : ""}</option>)}
+          </select>
+        </div>
+        <Knop variant="secundair">Opslaan</Knop>
+      </ActieFormulier>
+    </Kaart>
   );
 }
 

@@ -20,10 +20,11 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 
 /** "Nieuw event": kies de soort, en bij een boss- of skillweek welke. Titel en tijd blijven staan als je wisselt. */
-export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal }: {
+export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal, rollen }: {
   voorstel: EventVoorstel; anderen: AnderEvent[];
   templates: EventTemplate[]; template: EventTemplate | null;
   stemOpties: StemOptie[]; serverEmojis: string[]; bingoKanaal: boolean; dropKanaal: string;
+  rollen: { id: string; naam: string }[];
 }) {
   const uitLink = keuzeUitLink(voorstel);
   const [keuze, setKeuze] = useState<Keuze | null>(uitLink);
@@ -88,13 +89,13 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
       {keuze && klaarVoorStap2 && (
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
-            <EventFormulier key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
+            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
               periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
               <Kaart>
-                <DropEventFormulier key={keuze.item ?? ""} serverEmojis={serverEmojis} templates={keuze.item ? [] : templates}
+                <DropEventFormulier rollen={rollen} key={keuze.item ?? ""} serverEmojis={serverEmojis} templates={keuze.item ? [] : templates}
                   gekozen={keuze.item ? null : template} basisHref="/events/nieuw?soort=DROP" items={keuze.item ? [keuze.item] : undefined}
                   standaardKanaal={dropKanaal} titel={titel} onTitel={setTitel} periode={periode} onPeriode={setPeriode} />
               </Kaart>

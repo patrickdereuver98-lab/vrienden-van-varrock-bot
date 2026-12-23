@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { LidStaf } from "@/components/LidStaf";
 import { LidStats } from "@/components/LidStats";
 import { NIVEAU_LABEL, NiveauBadge } from "@/components/Niveau";
 import { KoppelNurse, OntkoppelNurse } from "@/components/NurseKoppeling";
@@ -137,6 +138,8 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
           Een nieuwe rank komt in de rankgeschiedenis en de bot zet de Discord-rol binnen een minuut om. Ken hem ook in-game toe.
         </p>
       </Blok>
+
+      <LidStaf id={lid.id} rsn={rsn} notitie={lid.notes} kanDm={!!lid.discord_id && lid.status !== "verlaten"} />
 
       <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
 

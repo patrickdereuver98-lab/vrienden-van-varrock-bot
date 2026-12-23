@@ -6,14 +6,17 @@ voert hem uit en schrijft het resultaat terug (en in het logboek).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import time
+from datetime import datetime, timezone
 
 import discord
 from discord.ext import commands, tasks
 
 from src.bot.vvv_bot import VvvBot
+from src.cogs.dms import DMS_DICHT, MAX_PER_RONDE, PAUZE
 from src.db.repository import event_uit_rij
 from src.services.ai_voorbeelden import Voorbeeld, nieuwe_aankondigingen, voorbeeld_uit_rij
 from src.services.bot_rechten import ontbrekend
@@ -39,6 +42,7 @@ OPDRACHT_LABELS = {
     "bingo_kanalen": "teamkanalen van de bingo",
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
+    "lid_dm": "DM aan een lid",
 }
 
 
@@ -70,8 +74,23 @@ class Taken(commands.Cog):
             for opdracht in await self.bot.repo.wachtende_opdrachten():
                 if await self.bot.repo.claim_opdracht(opdracht["id"]):
                     await self._voer_uit(opdracht)
+            await self._verstuur_dms()
         except Exception:
             log.exception("Takenronde mislukt")
+
+    async def _verstuur_dms(self) -> None:
+        """Staff-DM's rustig aan en na de rest: hooguit een paar per ronde, met de pauze van de Dms-cog."""
+        dms = self.bot.get_cog("Dms")
+        nu = datetime.now(timezone.utc)
+        if dms is not None and dms.afkoelt(nu):
+            return
+        for i, opdracht in enumerate(await self.bot.repo.wachtende_opdrachten("lid_dm", MAX_PER_RONDE)):
+            if i:
+                await asyncio.sleep(PAUZE)
+            if await self.bot.repo.claim_opdracht(opdracht["id"]):
+                await self._voer_uit(opdracht)
+            if dms is not None and dms.afkoelt(nu):
+                return
 
     @ronde.before_loop
     async def _wacht(self) -> None:
@@ -118,6 +137,8 @@ class Taken(commands.Cog):
             log.exception("Opdracht %s mislukt", soort)
             resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
         await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
+        if soort == "lid_dm":  # de tekst hoeft niet bewaard te blijven
+            await self.bot.repo.wis_dm_tekst(opdracht["id"], str((opdracht.get("payload") or {}).get("member_id") or ""))
         await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
                                 door=door, actie=f"taak.{soort}")
 
@@ -256,6 +277,28 @@ class Taken(commands.Cog):
             await self.bot.repo.bewaar_aankondigingen(nieuw, door)
         return f"{len(nieuw)} nieuwe voorbeelden uit #{kanaal.name} ({len(teksten)} berichten gelezen)."
 
+    async def _dm_lid(self, member_id: str, tekst: str, inst) -> str:
+        """DM die staff in het dashboard schreef. In testmodus krijgen leden geen DM's."""
+        if inst.test_mode:
+            raise RuntimeError("testmodus staat aan: leden krijgen geen DM's")
+        lid = await self.bot.repo.lid(member_id)
+        if not lid or not lid.get("discord_id") or lid.get("status") == "verlaten":
+            raise RuntimeError("dit lid is niet (meer) aan Discord gekoppeld")
+        if not tekst.strip():
+            raise RuntimeError("lege tekst")
+        rsn = (await self.bot.repo.primaire_rsns([member_id])).get(member_id, "dit lid")
+        try:
+            gebruiker = await self.bot.fetch_user(int(lid["discord_id"]))
+            await gebruiker.send(tekst[:2000], allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException as fout:
+            if fout.code == DMS_DICHT:
+                return f"Geen DM naar {rsn}: DM's staan dicht."
+            dms = self.bot.get_cog("Dms")
+            if fout.status != 400 and dms is not None:
+                dms.koel_af(datetime.now(timezone.utc))
+            raise RuntimeError(f"DM naar {rsn} geweigerd door Discord (code {fout.code})") from fout
+        return f"DM verstuurd aan {rsn}."
+
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
@@ -272,6 +315,8 @@ class Taken(commands.Cog):
                                                      payload.get("van") or None, inst)
         if soort == "rankcheck":
             return await progressie.rankcheck(inst)
+        if soort == "lid_dm":
+            return await self._dm_lid(str(payload.get("member_id") or ""), str(payload.get("tekst") or ""), inst)
         if soort == "commands_sync":
             return f"{await self.bot.sync_commands()} slash-commands geregistreerd."
         if soort == "voorbeelden_lezen":

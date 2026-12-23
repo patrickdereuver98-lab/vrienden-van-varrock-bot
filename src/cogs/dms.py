@@ -37,6 +37,13 @@ class Dms(commands.Cog):
     def cog_unload(self) -> None:
         self.ronde.cancel()
 
+    def afkoelt(self, nu: datetime) -> bool:
+        return bool(self._pauze_tot and nu < self._pauze_tot)
+
+    def koel_af(self, nu: datetime) -> None:
+        """Discord weigerde een DM om een andere reden dan dichte DM's: even niets versturen."""
+        self._pauze_tot = nu + AFKOELEN
+
     @tasks.loop(minutes=1)
     async def ronde(self) -> None:
         try:

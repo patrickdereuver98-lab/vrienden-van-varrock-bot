@@ -12,6 +12,7 @@ from discord.ext import commands
 
 from src.config import Config
 from src.db.repository import Repository
+from src.services.event_engine import met_ping
 from src.services.demper import Demper
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
@@ -179,7 +180,7 @@ class VvvBot(commands.Bot):
     async def stuur(self, soort: str, inhoud: str | None = None, embed: discord.Embed | None = None,
                     instellingen: Instellingen | None = None,
                     bestand: discord.File | None = None,
-                    view: discord.ui.View | None = None) -> discord.Message | None:
+                    view: discord.ui.View | None = None, ping_rol: str = "") -> discord.Message | None:
         """Stuur een bericht naar het kanaal voor `soort` (testmodus-routing inbegrepen)."""
         inst = instellingen or await self.instellingen()
         kanaal = await self._kanaal(inst.kanaal_voor(soort))
@@ -188,10 +189,15 @@ class VvvBot(commands.Bot):
             return None
         if inst.test_mode and soort != "bot_logs" and inhoud:
             inhoud = f"🧪 *[testmodus → #{soort}]*\n{inhoud}"[:2000]
+        # Alleen de gekozen rol mag gepingd worden, en in testmodus niemand.
+        rollen: bool | list[discord.Object] = False
+        if ping_rol.isdigit() and not inst.test_mode:
+            inhoud = met_ping(inhoud or "", ping_rol)
+            rollen = [discord.Object(id=int(ping_rol))]
         try:
             return await kanaal.send(
                 content=inhoud, embed=embed, file=bestand, view=view,
-                allowed_mentions=discord.AllowedMentions(users=not inst.test_mode, roles=False, everyone=False),
+                allowed_mentions=discord.AllowedMentions(users=not inst.test_mode, roles=rollen, everyone=False),
             )
         except discord.HTTPException as fout:
             log.error("Versturen naar '%s' mislukt: %s", soort, fout)

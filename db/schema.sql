@@ -290,7 +290,7 @@ alter table public.bot_log        enable row level security;
 -- Takenwachtrij: het dashboard zet een opdracht klaar, de bot voert hem uit.
 create table if not exists public.bot_opdrachten (
     id                 bigint generated always as identity primary key,
-    soort              text not null check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht')),
+    soort              text not null, -- toegestane waarden: zie de check onderaan
     status             text not null default 'wachtend' check (status in ('wachtend', 'bezig', 'klaar', 'fout')),
     aangevraagd_door   text,
     resultaat          text,
@@ -314,9 +314,6 @@ create table if not exists public.bot_status (
 
 -- Opdrachten met extra gegevens (bv. event_bericht: {"event_id": ..., "wens": ...}).
 alter table public.bot_opdrachten add column if not exists payload jsonb not null default '{}'::jsonb;
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht'));
 
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;
@@ -390,10 +387,6 @@ create index if not exists verzonden_berichten_created_idx on public.verzonden_b
 alter table public.bericht_templates   enable row level security;
 alter table public.verzonden_berichten enable row level security;
 
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync'));
 
 -- Standaardtemplates (van Patrick, 18-12-2026). Bestaan ze al, dan blijven ze ongemoeid.
 insert into public.bericht_templates (naam, soort, volgorde, reacties, inhoud) values
@@ -574,11 +567,6 @@ alter table public.bingos add column if not exists achtergrond_kop boolean not n
 -- Voorstel voor de tegels dat Gemini uit het kaartplaatje las (opdracht bingo_lezen).
 alter table public.bingos add column if not exists voorstel text;
 
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen'));
 
 -- Itemlijst van de OSRS Wiki voor de zoekbalk in de bingo-editor (cache: weinig wiki-verzoeken).
 -- bron 'ge' = uit de prijzen-mapping (alle verhandelbare items), 'drop' = uit een droptabel
@@ -669,11 +657,6 @@ alter table public.verzonden_berichten add column if not exists uitslag_op times
 -- Stemming door staff afgesloten in het dashboard (telt niet meer als lopend; Discord verandert niet).
 alter table public.verzonden_berichten add column if not exists afgesloten_op timestamptz;
 
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen', 'stem_uitslag'));
 
 -- Startlijst uit Patricks voorbeeldberichten (18-12-2026). Bestaat een optie al, dan blijft hij ongemoeid.
 insert into public.stem_opties (groep, naam, emoji, metric, volgorde) values
@@ -952,11 +935,6 @@ alter table public.ai_voorbeelden
 -- server_lijsten: dashboard vraagt de bot de kanalen en rollen opnieuw op te halen.
 -- event_bijwerken: een bewerkt BOTW/SOTW ook in Discord bijwerken (aankondiging en agenda).
 -- 'ai_concept' komt uit de AI-concepten (PR 38) en blijft erin staan.
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken'));
 
 -- ---------------------------------------------------------------------
 -- Losse events (22-12): type LOS (zie events_type_check bij de drop-events), met een eigen naam. metric is leeg als er geen boss of skill bij hoort.
@@ -989,7 +967,7 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen', 'voorbeelden_lezen'));
+                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm'));
 
 -- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)
@@ -1011,3 +989,7 @@ alter table public.bingos add column if not exists aankondiging text
 
 -- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
 alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';
+
+-- Rol die bij de aankondiging van een event gepingd wordt (leeg = geen ping).
+alter table public.events add column if not exists ping_rol_id text
+  check (ping_rol_id ~ '^[0-9]{5,25}$');

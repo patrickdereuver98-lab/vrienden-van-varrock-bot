@@ -71,7 +71,8 @@ def als_sql(rapport: ImportRapport) -> str:
         v = lid_velden(lid)
         kolommen = ", ".join(v)
         waarden = ", ".join(_sql_waarde(x) for x in v.values())
-        updates = ", ".join(f"{k} = {_sql_waarde(x)}" for k, x in v.items())
+        # Notities bewerkt staff in het dashboard: een nieuwe import laat ze staan.
+        updates = ", ".join(f"{k} = {_sql_waarde(x)}" for k, x in v.items() if k != "notes")
         norm = _sql_waarde(lid.rsn_normalized)
         delen.append(
             f"with acc as (select member_id from public.member_accounts where rsn_normalized = {norm}),\n"
@@ -113,6 +114,7 @@ async def schrijf(rapport: ImportRapport) -> dict:
         velden = lid_velden(lid)
         acc = per_rsn.get(lid.rsn_normalized)
         if acc:
+            velden.pop("notes")
             ander = per_discord.get(lid.discord_id) if lid.discord_id else None
             if ander and ander["id"] != acc["member_id"]:
                 velden["discord_id"] = None  # zou botsen met ander lid; laat ongekoppeld

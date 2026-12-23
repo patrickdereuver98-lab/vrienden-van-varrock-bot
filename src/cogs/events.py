@@ -352,7 +352,8 @@ class Events(commands.Cog):
             if discord_event_id:
                 await self.bot.repo.werk_event_bij(ev.id, {"discord_event_id": str(discord_event_id)})
         aankondiging = await self._aankondiging(ev, inst)
-        bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst)
+        bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst,
+                                      **({"ping_rol": ev.ping_rol_id} if ev.ping_rol_id else {}))
         if bericht:
             await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
             await self._bewaar_aankondiging(ev, aankondiging.description)

@@ -24,6 +24,7 @@ from discord.ext import commands, tasks
 
 from src.bot.commando import is_staff
 from src.bot.vvv_bot import VvvBot, embed
+from src.services.event_engine import met_ping
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
 from src.services.drop_event_engine import (
     AFGEKEURD,
@@ -372,6 +373,8 @@ class DropEvents(commands.Cog):
     async def _start_bijwerken(self, event: dict, regels: DropRegels, inst: Instellingen) -> None:
         """Wachtwoord, tijd of tekst tijdens het event aangepast in het dashboard: startbericht meebewerken."""
         sleutel = self._start_tekst(event, regels, inst)
+        if not inst.test_mode:  # anders haalt het bijwerken de ping weer weg
+            sleutel = met_ping(sleutel, str(event.get("ping_rol_id") or ""))
         if self._start_gecontroleerd.get(str(event["id"])) == sleutel:
             return
         kanaal = await self.bot._kanaal(inst.kanaal_voor("events"))
@@ -394,7 +397,8 @@ class DropEvents(commands.Cog):
         if not await self.bot.repo.claim_melding("drop_start", sleutel, event_id=event["id"]):
             return
         tekst = self._start_tekst(event, regels, inst)
-        bericht = await self.bot.stuur("events", tekst, instellingen=inst)
+        bericht = await self.bot.stuur("events", tekst, instellingen=inst,
+                                       **({"ping_rol": str(event["ping_rol_id"])} if event.get("ping_rol_id") else {}))
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             return
