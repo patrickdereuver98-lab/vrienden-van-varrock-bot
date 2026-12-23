@@ -8,6 +8,7 @@ import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
 import type { Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
+import type { DiscordLid, KoppelVoorstel, KoppelVooraf } from "@/lib/domein/koppelen";
 import type { Teller } from "@/lib/domein/menu";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
@@ -107,6 +108,42 @@ export async function mainKoppelingen(): Promise<Map<string, string> | null> {
   if (res.error?.code === "42703") return null; // kolom bestaat pas na de migratie
   const rijen = check<{ id: string; main_member_id: string }[]>(res);
   return new Map(rijen.map((r) => [r.id, r.main_member_id]));
+}
+
+const GEEN_TABEL = ["42P01", "PGRST205"]; // bestaat pas na de migratie
+const PAGINA = 1000; // Supabase geeft hooguit 1000 rijen per verzoek
+/** Iedereen in de Discord-server (de bot houdt dit bij). null = de tabel bestaat nog niet. */
+export const discordLeden = cache(async (): Promise<DiscordLid[] | null> => {
+  const rijen: DiscordLid[] = [];
+  for (;;) {
+    const res = await db().from("discord_leden").select("discord_id,naam,weergavenaam,server_sinds")
+      .order("discord_id").range(rijen.length, rijen.length + PAGINA - 1);
+    if (GEEN_TABEL.includes(res.error?.code ?? "")) return null;
+    const deel = check<DiscordLid[]>(res);
+    rijen.push(...deel);
+    if (deel.length < PAGINA) return rijen;
+  }
+});
+
+/** Suggesties van de bot die nog openstaan, beste eerst. */
+export async function koppelVoorstellen(): Promise<KoppelVoorstel[]> {
+  const res = await db().from("koppel_voorstellen").select("member_id,discord_id,score,reden")
+    .is("afgewezen_op", null).order("score", { ascending: false }).limit(PAGINA);
+  return GEEN_TABEL.includes(res.error?.code ?? "") ? [] : check<KoppelVoorstel[]>(res);
+}
+
+/** Nieuwe leden van de laatste twee weken die nog op een koppeling wachten (hetzelfde als de open berichten in Discord). */
+export async function aantalNieuwTeKoppelen(): Promise<number> {
+  const sinds = new Date(Date.now() - 14 * 864e5).toISOString();
+  const { count, error } = await db().from("koppel_meldingen").select("member_id,members!inner(id)", { count: "exact", head: true })
+    .eq("status", "open").gte("created_at", sinds).is("members.discord_id", null).neq("members.status", "verlaten");
+  return error ? 0 : count ?? 0;
+}
+
+/** RSN's die staff vast invulde bij iemand die nog niet in de clan zit. */
+export async function koppelVooraf(): Promise<KoppelVooraf[]> {
+  const res = await db().from("koppel_vooraf").select("discord_id,rsn,door,created_at").order("created_at").limit(PAGINA);
+  return GEEN_TABEL.includes(res.error?.code ?? "") ? [] : check<KoppelVooraf[]>(res);
 }
 
 export type LidKaart = {

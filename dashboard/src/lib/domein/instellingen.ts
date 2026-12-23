@@ -5,7 +5,7 @@ export const KANALEN: Record<string, string> = gedeeld.kanalen;
 /** De AI-schakelaar hoort bij de AI-instellingen (alleen de eigenaar), niet bij de gewone functies. */
 export const AI_FEATURE = "ai_teksten";
 /** Schakelaars per plek in het dashboard: berichten aan leden en events. */
-export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms"] as const;
+export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms", "koppelen"] as const;
 export const FEATURES_EVENTS = ["events", "bingo"] as const;
 
 export type GetalInstelling = {

@@ -118,15 +118,16 @@ class Koppelen(commands.Cog):
 
     # ------------------------------------------------------------------ staff
     @commands.hybrid_command(name="koppellid", aliases=["koppel_lid"], description="(Staff) Koppel lid aan RSN")
+    @app_commands.describe(lid="Wie in Discord", rsn="Kies uit wie nog geen Discord heeft, of typ zelf een RSN")
     @staff
     async def koppel_lid(self, ctx: commands.Context, lid: discord.Member, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
-        uitkomst = await koppel_service.koppel(self.bot.repo, str(lid.id), lid.display_name, rsn)
-        await ctx.send(uitkomst.boodschap.replace("Je bent", f"{lid.display_name} is"),
-                                        ephemeral=True)
+        uitkomst = await koppel_service.koppel_door_staff(self.bot.repo, str(lid.id), lid.display_name, rsn,
+                                                          f"discord:{ctx.author.display_name}")
+        await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {ctx.author.display_name} koppelde {lid.display_name} aan `{rsn}`.")
+            await self.bot.log_staff(f"🔗 {ctx.author.display_name}: {uitkomst.boodschap}")
 
     @koppel_lid.autocomplete("rsn")
     async def _koppellid_rsn(self, interaction: discord.Interaction, huidig: str):

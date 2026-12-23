@@ -13,6 +13,7 @@ export type ZoekTreffer = {
 export const VASTE_TREFFERS: ZoekTreffer[] = [
   { soort: "pagina", titel: "Overzicht", href: "/", extra: ["home", "start", "nu nodig"] },
   { soort: "pagina", titel: "Leden", href: "/leden", extra: ["rsn", "clan"] },
+  { soort: "pagina", titel: "Koppelen", uitleg: "Leden", href: "/leden?tab=koppelen", extra: ["discord", "rsn", "match", "suggestie"] },
   { soort: "pagina", titel: "Niveaus", uitleg: "Leden", href: "/leden?tab=niveaus", extra: ["beginner", "midgame", "endgame"] },
   { soort: "pagina", titel: "Naamwijzigingen", uitleg: "Leden", href: "/leden?tab=namen", extra: ["oude naam", "rsn"] },
   { soort: "pagina", titel: "Ranks", href: "/rankups", extra: ["rank-ups", "afvinken", "promotie", "te hoog", "nurse"] },

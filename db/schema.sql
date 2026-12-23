@@ -1010,3 +1010,49 @@ create table if not exists public.event_deelnemers (
   primary key (event_id, discord_id)
 );
 alter table public.event_deelnemers enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Discord aan RSN koppelen met suggesties (23-12)
+-- ---------------------------------------------------------------------
+-- Wie er nu in de Discord-server zit (geen bots). De bot houdt dit bij; wie weggaat, verdwijnt.
+create table if not exists public.discord_leden (
+  discord_id    text primary key,
+  naam          text not null,          -- gebruikersnaam
+  weergavenaam  text not null,          -- bijnaam in de server
+  server_sinds  timestamptz
+);
+alter table public.discord_leden enable row level security;
+
+-- Suggesties die de bot uitrekent (services/koppel_match.py). Afgewezen paren blijven staan en komen niet terug.
+create table if not exists public.koppel_voorstellen (
+  member_id       uuid not null references public.members(id) on delete cascade,
+  discord_id      text not null,
+  score           integer not null default 0,
+  reden           text not null default '',
+  afgewezen_op    timestamptz,
+  afgewezen_door  text,
+  primary key (member_id, discord_id)
+);
+alter table public.koppel_voorstellen enable row level security;
+
+-- Het ene bericht per nieuw clanlid; discord_id = wie er nu in dat bericht wordt voorgesteld.
+create table if not exists public.koppel_meldingen (
+  member_id   uuid primary key references public.members(id) on delete cascade,
+  discord_id  text,
+  kanaal_id   text,
+  bericht_id  text unique,
+  status      text not null default 'open' check (status in ('open', 'klaar')),
+  created_at  timestamptz not null default now()
+);
+alter table public.koppel_meldingen enable row level security;
+
+-- RSN die staff vast bij een Discord-lid zet terwijl die nog niet in de clan zit (vriend, of eerder in Discord).
+-- Zodra Wise Old Man de RSN in de clan ziet, koppelt de bot en verdwijnt de rij.
+create table if not exists public.koppel_vooraf (
+  discord_id      text primary key,
+  rsn             text not null,
+  rsn_normalized  text not null unique,
+  door            text,
+  created_at      timestamptz not null default now()
+);
+alter table public.koppel_vooraf enable row level security;

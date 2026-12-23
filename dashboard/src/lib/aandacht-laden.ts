@@ -11,13 +11,14 @@ export const KANALEN_NODIG = ["events", "ranks", "gz", "bot_logs"];
 
 /** Haalt alles op wat Overzicht en Verbindingen nodig hebben om "wat vraagt aandacht" te tonen. */
 export async function laadAandacht(admin: boolean) {
-  const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, prijzen, gewijzigd] = await Promise.all([
+  const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, prijzen, gewijzigd, teKoppelen] = await Promise.all([
     data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
     admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
     data.aantalTeBeoordelen().catch(() => 0), // tabel bestaat pas na de bingo-migratie
     data.bingoMetTwijfel(), data.dropTwijfelPerEvent(),
     data.aantalRankupsAfTeVinken(), data.aantalPrijzenOpen(),
     data.recenteRankWijzigingen().catch(() => new Set<string>()),
+    data.aantalNieuwTeKoppelen(),
   ]);
   const vandaag = vandaagLokaal();
   const teLaat = leden.filter((l) => l.status !== "verlaten")
@@ -43,6 +44,7 @@ export async function laadAandacht(admin: boolean) {
     dropTeBeoordelen: drops,
     rankupsAfvinken: afvinken,
     prijzenOpen: prijzen,
+    teKoppelen,
     // Stil tenzij er iets nieuws is: alleen wie deze week een andere rank kreeg. De hele lijst staat bij Ranks.
     teHoog: leden.filter((l) => gewijzigd.has(l.id) && teHogeRank(l, tiers, vandaag)).length,
   });

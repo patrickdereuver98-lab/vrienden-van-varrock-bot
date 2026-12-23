@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.events",
         "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls",
         "src.cogs.bingo", "src.cogs.bewaking", "src.cogs.drop_events", "src.cogs.snelmenu",
-        "src.cogs.dms")
+        "src.cogs.dms", "src.cogs.koppelvoorstel")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 

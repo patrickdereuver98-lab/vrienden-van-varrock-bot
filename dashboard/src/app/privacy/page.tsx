@@ -26,8 +26,12 @@ export default function PrivacyPagina() {
       <Blok titel="Welke gegevens de bot bewaart">
         <ul className={lijst}>
           <li>
-            <strong className="text-tekst">Discord:</strong> je Discord-ID, je gebruikers- of weergavenaam en je
+            <strong className="text-tekst">Discord:</strong> je Discord-ID, je gebruikers- en weergavenaam en je
             rollen in de server. Die zijn nodig om je te herkennen, je te kunnen noemen en om te weten wie staff is.
+            Van iedereen in de server bewaart de bot ook de datum van binnenkomst, om te kunnen voorstellen welke RSN
+            bij je hoort. Verlaat je de server, dan verdwijnt je naam uit die lijst. Staff kan alvast een RSN bij je
+            Discord-account zetten als die nog niet in de clan zit, en aangeven dat een voorgestelde RSN niet klopt.
+            Die twee gaan 30 dagen na het invullen weg als je dan niet meer in de server zit.
           </li>
           <li>
             <strong className="text-tekst">RuneScape:</strong> je RSN (en eventuele alts), eerdere RSN&apos;s, de
@@ -108,8 +112,8 @@ export default function PrivacyPagina() {
 
       <Blok titel="Hoe lang we ze bewaren">
         <p>
-          De bot verwijdert gegevens niet automatisch. Ze blijven staan zolang de clan ze nodig heeft voor ranks,
-          diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
+          Behalve de gegevens voor het voorstellen van een RSN (hierboven) verwijdert de bot gegevens niet automatisch.
+          Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
           zodat je diensttijd klopt als je terugkomt. Wil je dat ze eerder weg zijn, vraag het ons.
         </p>

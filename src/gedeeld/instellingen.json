@@ -4,6 +4,7 @@
     "welkom": "Welkomstbericht voor nieuwe leden",
     "felicitaties": "Felicitaties voor 99's en max",
     "rankups": "Automatische rank-ups",
+    "koppelen": "Bericht voor staff bij een nieuw clanlid, met ✅ en ❌ om de Discord te koppelen",
     "dms": "DM naar een lid bij een doorgevoerde rank of eventwinst",
     "events": "Eventmeldingen en live top 10 (BOTW, SOTW en losse events)",
     "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
@@ -15,6 +16,7 @@
     "ranks": "#ranks (rank-ups voor staff)",
     "welkom": "#welkom (als DM's dicht staan)",
     "bingo": "#bingo (screenshots en kaarten)",
+    "koppelen": "#koppelen (nieuwe leden, voor staff; leeg = #bot-logs)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"
   },
