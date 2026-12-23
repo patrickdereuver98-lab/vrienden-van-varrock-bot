@@ -19,7 +19,7 @@ export type Toegang =
  * Supabase Auth (`getUser()`, niet alleen de cookie) opgehaald kan worden. Pas als allebei kloppen, mag je erin.
  * Toegang krijg je via de toegangslijst in DASHBOARD_ADMIN_EMAILS (altijd admin) of
  * via een goedgekeurde aanvraag in `dashboard_gebruikers`. Elk verzoek kijkt opnieuw,
- * dus intrekken werkt direct. Oude Auth-accounts zonder aanvraag komen er niet in.
+ * dus intrekken werkt direct (een open tabblad kan al opgehaalde pagina's nog hooguit 30 s tonen). Oude Auth-accounts zonder aanvraag komen er niet in.
  *
  * Eigenaar: adressen in DASHBOARD_ADMIN_EMAILS en accounts met `eigenaar = true`. Alleen de
  * eigenaar ziet en wijzigt de AI-instellingen; dat zet je alleen in de database, niet via het dashboard.
