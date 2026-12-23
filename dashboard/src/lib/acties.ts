@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
-import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { leesDoel, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";

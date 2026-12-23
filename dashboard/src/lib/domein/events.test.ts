@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { doelVan, eenheid, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijzenUit, statusNu } from "./events";
+import { doelVan, eenheid, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijzenUit, scoreTekst, staffKiestWinnaar, statusNu } from "./events";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "./tijd";
 
 describe("prijzen", () => {
@@ -70,5 +70,18 @@ describe("tijd terug naar een invoerveld", () => {
   it("is het omgekeerde van lokaalNaarUtc, ook in de zomer", () => {
     expect(utcNaarLokaalVeld("2026-12-20T19:00:00Z")).toBe("2026-12-20T20:00");
     expect(utcNaarLokaalVeld(lokaalNaarUtc("2026-07-05T20:00"))).toBe("2026-07-05T20:00");
+  });
+});
+
+describe("eigen event met prijzen", () => {
+  it("staff kiest de winnaar alleen zonder boss of skill en met prijzen", () => {
+    expect(staffKiestWinnaar({ type: "LOS", metric: "", prijzen: ["10M gp"] })).toBe(true);
+    expect(staffKiestWinnaar({ type: "LOS", metric: "", prijzen: [] })).toBe(false);
+    expect(staffKiestWinnaar({ type: "LOS", metric: "callisto", prijzen: ["10M gp"] })).toBe(false);
+    expect(staffKiestWinnaar({ type: "BOTW", metric: "callisto", prijzen: ["10M gp"] })).toBe(false);
+  });
+  it("toont geen score als er niets te tellen viel", () => {
+    expect(scoreTekst("LOS", "", 0)).toBe("—");
+    expect(scoreTekst("LOS", "callisto", 12)).toBe("12 kc");
   });
 });

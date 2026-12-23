@@ -7,14 +7,14 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
-import { PeriodeVelden } from "@/components/PeriodeVelden";
+import { DUUR_ACTIVITEIT, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Kaart, LegeStaat, PaginaKop, Plek, Tabel, Melding } from "@/components/ui";
 import { SnelLink } from "@/components/SnelLink";
 import { annuleerEvent } from "@/lib/acties";
-import { bewerkEvent } from "@/lib/acties-events";
+import { bewerkEvent, slaWinnaarsOp } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
 import { invoerVanEvent, onderwerpen } from "@/lib/domein/bericht";
-import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, MAX_PRIJZEN, prijzenUit, statusNu } from "@/lib/domein/events";
+import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, MAX_LOCATIE, MAX_PRIJZEN, prijzenUit, staffKiestWinnaar, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
@@ -22,18 +22,21 @@ import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
 export type EventTab = "stand" | "berichten" | "aanpassen";
 
 /** Detail van een BOTW, SOTW of los event: stand of uitslag, wat de bot plaatst, berichten en aanpassen. */
-export function WeekEvent({ net, detail, tab, standInterval, herinnering, serverEmojis }: {
+export function WeekEvent({ net, detail, tab, standInterval, herinnering, serverEmojis, namen }: {
   /** Net aangemaakt: zeg wat er nu gebeurt. */
   net?: boolean;
   detail: WeekEventDetail; tab: EventTab; standInterval: number; herinnering: number;
   serverEmojis: string[];
+  /** RSN's om uit te kiezen bij de winnaars. */
+  namen: string[];
 }) {
-  const { event: e, winnaars } = detail;
+  const { event: e, winnaars, deelnemers } = detail;
+  const zelfKiezen = staffKiestWinnaar(e);
   const nu = statusNu(e); // op basis van de tijden; e.status loopt achter
   const open = ["gepland", "actief", "uitslag"].includes(nu);
   const begonnen = nu === "actief" || nu === "uitslag";
   const prijzen = prijzenUit(e.prijzen);
-  const opnieuw = `/events/nieuw?${new URLSearchParams({ soort: e.type, metric: e.metric, titel: e.title })}`;
+  const opnieuw = `/events/nieuw?${new URLSearchParams({ van: e.id, soort: e.type, metric: e.metric, titel: e.title })}`;
   const actief = open ? tab : "stand";
   const basis = `/events/${e.id}`;
   const moment = eventMoment(nu, e.starts_at, e.ends_at, STATUS_LABELS[nu] ?? e.status);
@@ -42,11 +45,11 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
   const vraag = {
     soort_event: e.type === "BOTW" ? "Boss of the Week" : e.type === "SOTW" ? "Skill of the Week" : "Clan-event",
     titel: e.title, onderwerp: e.metric ? metricLabel(e.metric) : "", wanneer: utcNaarLokaalVeld(e.starts_at),
-    einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", "),
+    einde: utcNaarLokaalVeld(e.ends_at), prijzen: prijzen.join(", "), locatie: e.locatie ?? "",
   };
   const van = invoerVanEvent(e, onderwerpen([]));
   const berichtBasis = {
-    soort_event: van.soort_event, titel: van.titel, onderwerp: van.opties[0]?.naam, wanneer: van.wanneer, einde: van.einde, prijzen: van.prijzen,
+    soort_event: van.soort_event, titel: van.titel, onderwerp: van.opties[0]?.naam, wanneer: van.wanneer, einde: van.einde, prijzen: van.prijzen, locatie: e.locatie ?? "",
   };
   const stappen = botStappen({
     status: nu, start: e.starts_at, eind: e.ends_at, metric: e.metric, aangekondigd: !!e.announce_message_id,
@@ -56,7 +59,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
   return (
     <>
       <PaginaKop titel={e.title} soort={e.type} terug={{ href: "/events", label: "Alle events" }}
-        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), moment].filter(Boolean).join(" · ")}
+        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment].filter(Boolean).join(" · ")}
         tabs={open ? [
           { href: basis, label: "Stand", actief: actief === "stand" },
           { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
@@ -82,10 +85,45 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
       {actief === "stand" && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           {!e.metric ? (
-            <Kaart titel="Over dit event">
-              <p className="text-sm text-tekst-2">Er hoort geen boss of skill bij, dus er is geen stand en geen uitslag.</p>
-              <p className="mt-3 text-hulp text-tekst-3">Van {toonTijd(e.starts_at, "kort")} tot {toonTijd(e.ends_at, "kort")}.</p>
-            </Kaart>
+            <div className="space-y-6">
+              {zelfKiezen && nu === "afgelopen" && (
+                <Kaart titel="Wie heeft er gewonnen?">
+                  <ActieFormulier actie={slaWinnaarsOp} className="space-y-3" bewaak>
+                    <input type="hidden" name="id" value={e.id} />
+                    <datalist id="winnaar-namen">{namen.map((n) => <option key={n} value={n} />)}</datalist>
+                    {prijzen.map((p, i) => (
+                      <div key={i}>
+                        <label className="label" htmlFor={`winnaar-${i}`}>{i + 1}e plek: {p}</label>
+                        <input id={`winnaar-${i}`} name="winnaar" list="winnaar-namen" maxLength={12} autoComplete="off" placeholder="RSN"
+                          defaultValue={winnaars.find((w) => w.positie === i + 1)?.rsn ?? ""} className="veld max-w-sm" />
+                      </div>
+                    ))}
+                    <Knop>Winnaars opslaan</Knop>
+                  </ActieFormulier>
+                </Kaart>
+              )}
+              {zelfKiezen && nu === "afgelopen" && winnaars.length > 0 && (
+                <Kaart titel="Uitslag in Discord zetten" uitleg="Gemini kent de winnaars en de prijzen. Er gaat niets vanzelf naar Discord.">
+                  <BerichtOpsteller serverEmojis={serverEmojis} basis={{
+                    ...berichtBasis, feiten: [`Het event is afgelopen, dit is de uitslag. Winnaars: ${winnaars.map((w) => `${w.positie}. ${w.rsn}${w.prijs ? ` (${w.prijs})` : ""}`).join(", ")}`],
+                  }} />
+                </Kaart>
+              )}
+              {e.meedoen ? (
+                <Kaart titel={`Doen mee (${deelnemers.length})`}>
+                  {deelnemers.length ? (
+                    <ul className="flex flex-wrap gap-2 text-sm">
+                      {deelnemers.map((n, i) => <li key={i} className="rounded-full border border-paneel-rand px-3 py-1">{n}</li>)}
+                    </ul>
+                  ) : <LegeStaat>Nog niemand klikte op &quot;Ik doe mee&quot;.</LegeStaat>}
+                </Kaart>
+              ) : !(zelfKiezen && nu === "afgelopen") && (
+                <Kaart titel="Over dit event">
+                  <p className="text-sm text-tekst-2">Van {toonTijd(e.starts_at, "kort")} tot {toonTijd(e.ends_at, "kort")}.</p>
+                  {zelfKiezen && <p className="mt-2 text-sm text-tekst-2">Na afloop vul je hier de winnaars in.</p>}
+                </Kaart>
+              )}
+            </div>
           ) : e.status === "afgelopen" ? (
             <Kaart titel="Uitslag">
               <Tabel koppen={["Plek", "RSN", "Score", "Prijs"]} leeg={!winnaars.length} leegTekst="De bot heeft (nog) geen uitslag opgeslagen.">
@@ -153,11 +191,23 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
                 <input id="bewerk-titel" name="titel" required maxLength={90} defaultValue={e.title} className="veld" />
               </div>
               {e.status === "gepland" ? (
-                <PeriodeVelden start={utcNaarLokaalVeld(e.starts_at)} eind={utcNaarLokaalVeld(e.ends_at)} idVoorvoegsel="bewerk-" />
+                <PeriodeVelden duren={e.type === "LOS" ? DUUR_ACTIVITEIT : undefined} start={utcNaarLokaalVeld(e.starts_at)} eind={utcNaarLokaalVeld(e.ends_at)} idVoorvoegsel="bewerk-" />
               ) : (
                 <div>
                   <DatumTijdVeld id="bewerk-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={utcNaarLokaalVeld(e.ends_at)} />
                 </div>
+              )}
+              {e.type === "LOS" && (
+                <>
+                  <div>
+                    <label className="label" htmlFor="bewerk-locatie">Waar? (optioneel)</label>
+                    <input id="bewerk-locatie" name="locatie" maxLength={MAX_LOCATIE} defaultValue={e.locatie ?? ""} className="veld" />
+                  </div>
+                  <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                    <input type="checkbox" name="meedoen" value="ja" defaultChecked={!!e.meedoen} className="size-5 accent-schild" />
+                    Knop &quot;Ik doe mee&quot; onder het bericht
+                  </label>
+                </>
               )}
               <fieldset>
                 <legend className="label">Prijzen (optioneel)</legend>

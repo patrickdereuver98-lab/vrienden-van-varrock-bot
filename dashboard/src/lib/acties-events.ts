@@ -1,10 +1,10 @@
 "use server";
 
-import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
-import { metSoort, prijzenUit, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { MAX_LOCATIE, metSoort, prijzenUit, staffKiestWinnaar, statusNu, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -25,9 +25,9 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
     type Rij = { type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
       prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null; aankondiging: string | null;
-      teksten: Record<string, unknown> | null };
+      locatie: string | null; meedoen: boolean; teksten: Record<string, unknown> | null };
     const e = await schrijf<Rij | null>(db().from("events")
-      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging,teksten").eq("id", id).maybeSingle());
+      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging,teksten,locatie,meedoen").eq("id", id).maybeSingle());
     if (!e || e.type === "DROP") return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const titel = tekst(fd, "titel");
@@ -61,9 +61,11 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     }
     // Vergelijken per veld: de database geeft de sleutels niet altijd in dezelfde volgorde terug.
     const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
-    const nieuw = { ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(prijsVelden) };
+    // Een leeg veld is null in de database, zodat "niets veranderd" klopt. De velden staan alleen bij een eigen event.
+    const eigen = e.type === "LOS" ? { locatie: knip(tekst(fd, "locatie"), MAX_LOCATIE) || null, meedoen: fd.get("meedoen") === "ja" } : {};
+    const nieuw = { ...eigen, ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(prijsVelden) };
     const veranderd = wijzigingen(
-      { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen) },
+      { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen), ...(e.type === "LOS" ? { locatie: e.locatie, meedoen: e.meedoen } : {}) },
       nieuw);
     if (!Object.keys(veranderd).length && !tekstenAnders) return ok("Er was niets veranderd.");
     const rijen = await schrijf<unknown[]>(db().from("events").update(tekstenAnders ? { ...nieuw, teksten } : nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
@@ -74,9 +76,37 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
     await log(`Event aangepast: ${metSoort(e.type, titel)}: ${[veranderd.aankondiging ? "aankondiging aangepast" : "", tekstenAnders ? "latere berichten aangepast" : "", wijzigingTekst(
-        Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde" })].filter(Boolean).join(", ")}`,
+        Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde", locatie: "waar", meedoen: "knop Ik doe mee" })].filter(Boolean).join(", ")}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
+  });
+}
+
+/** Winnaars van een eigen event zonder KC of XP: staff vult na afloop per prijs een naam in. Opnieuw opslaan verbetert de lijst. */
+export async function slaWinnaarsOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  const id = tekst(fd, "id");
+  return beveiligd(`/events/${id}`, async (door) => {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
+    const e = await schrijf<{ type: string; metric: string; title: string; status: string; starts_at: string; ends_at: string; prijzen: unknown } | null>(
+      db().from("events").select("type,metric,title,status,starts_at,ends_at,prijzen").eq("id", id).maybeSingle());
+    if (!e || !staffKiestWinnaar(e)) return fout("Bij dit event vul je geen winnaars in.");
+    if (statusNu(e) !== "afgelopen") return fout("Het event is nog niet afgelopen.");
+    const namen = fd.getAll("winnaar").map((n) => String(n).trim());
+    const rijen = prijzenUit(e.prijzen).flatMap((prijs, i) => (namen[i]
+      ? [{ event_id: id, positie: i + 1, rsn: namen[i], rsn_normalized: normaliseerRsn(namen[i]), gained: 0, prijs }] : []));
+    if (!rijen.length) return fout("Vul minstens één winnaar in.", "winnaar");
+    if (rijen.some((r) => r.rsn.length > 12 || !r.rsn_normalized)) return fout("Een RSN is maximaal 12 tekens.", "winnaar");
+    if (new Set(rijen.map((r) => r.rsn_normalized)).size !== rijen.length) return fout("Dezelfde naam staat er twee keer in.", "winnaar");
+    const oud = await schrijf<{ rsn: string; rsn_normalized: string; prijs: string | null; prijs_uitgekeerd: boolean }[]>(
+      db().from("event_winners").select("rsn,rsn_normalized,prijs,prijs_uitgekeerd").eq("event_id", id));
+    // Een uitgekeerde prijs mag niet stil verdwijnen of een andere prijs worden.
+    const vast = oud.find((o) => o.prijs_uitgekeerd && !rijen.some((r) => r.rsn_normalized === o.rsn_normalized && r.prijs === o.prijs));
+    if (vast) return fout(`De prijs van ${vast.rsn} is al uitgekeerd. Zet dat eerst terug bij Prijzen.`, "winnaar");
+    await schrijf(db().from("event_winners").upsert(rijen, { onConflict: "event_id,rsn_normalized" }));
+    const weg = oud.filter((o) => !rijen.some((r) => r.rsn_normalized === o.rsn_normalized)).map((o) => o.rsn_normalized);
+    if (weg.length) await schrijf(db().from("event_winners").delete().eq("event_id", id).in("rsn_normalized", weg));
+    await log(`Winnaars van ${e.title}: ${rijen.map((r) => `${r.rsn} (${r.prijs})`).join(", ")}`, door, "info", { actie: "event.winnaars" });
+    return ok("Opgeslagen. De winnaars staan ook bij Prijzen.");
   });
 }
 

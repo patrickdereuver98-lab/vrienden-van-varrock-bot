@@ -36,7 +36,7 @@ export async function eventRegels() {
     const winnaar = winnaars.find((w) => w.event_id === e.id && w.positie === 1);
     const prijzenOpen = winnaars.filter((w) => w.event_id === e.id && w.prijs && !w.prijs_uitgekeerd).length;
     const klaar = status === "afgelopen" || weg;
-    const winnaarNodig = klaar && !weg && !winnaar && staffKiestWinnaar(e);
+    const winnaarNodig = klaar && !weg && staffKiestWinnaar(e) && !winnaars.some((w) => w.event_id === e.id);
     regels.push({
       sleutel: e.id, soort: e.type, titel: e.title, href: `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
       groep: open || winnaarNodig || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
