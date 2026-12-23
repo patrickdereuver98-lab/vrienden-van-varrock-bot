@@ -23,7 +23,9 @@ export default async function StemmenPagina() {
   return (
     <>
       <PaginaKop titel="Stemmen" terug={{ href: "/events", label: "Alle events" }}
-        uitleg="Laat leden kiezen wat het volgende event wordt. De bot zet zelf één reactie per optie onder het stembericht; leden hoeven alleen te klikken. Wint een boss of skill, dan plan je hem met één klik." />
+        uitleg="Laat leden kiezen wat het volgende event wordt. De bot zet zelf één reactie per optie onder het stembericht; leden hoeven alleen te klikken. Wint een boss of skill, dan plan je hem met één klik.">
+        <Link href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</Link>
+      </PaginaKop>
 
       {stemevents.length > 0 && (
         <Kaart titel="Laatste stemevents" className="mb-6">
@@ -56,8 +58,7 @@ export default async function StemmenPagina() {
           </Tabel>
         </Kaart>
       )}
-
-      <Link href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</Link>
+      {!stemevents.length && <p className="text-sm text-tekst-3">Nog geen stemmingen.</p>}
     </>
   );
 }

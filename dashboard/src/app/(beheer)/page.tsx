@@ -184,7 +184,8 @@ export default async function OverzichtPagina() {
                   <SoortIcoon soort={l.soort} klein />
                   <span className="min-w-0 flex-1" title={l.stand}>
                     <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{l.titel}</span>
-                    <span className="sr-only">{soortNaam(l.soort)}. {l.stand}</span>
+                    <span className="sr-only">{soortNaam(l.soort)}. </span>
+                    <span className="block truncate text-hulp text-tekst-3">{l.stand}</span>
                   </span>
                   <span className="shrink-0 text-hulp text-tekst-3">{l.tijd}</span>
                 </Link>
