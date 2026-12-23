@@ -57,6 +57,9 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const meedoen = fd.get("meedoen") === "ja";
     const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
     if (legePlekTussen(prijsVelden)) return fout("Er zit een lege plek tussen de prijzen. Vul hem in of schuif de prijzen zelf op.", "prijs");
+    if (fd.get("te_winnen") === "ja" && !metric && !prijsVelden.some(Boolean)) {
+      return fout("Vul minstens één prijs in, of zet \"Er valt iets te winnen\" uit.", "prijs");
+    }
     const { count } = await db().from("events").select("id", { count: "exact", head: true })
       .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");

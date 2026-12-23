@@ -19,7 +19,7 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
   // "Nog een keer": alles van het oude event, behalve de datum en de tekst (die schrijf je opnieuw).
   const oud = p.van ? events.find((e) => e.id === p.van) : undefined;
   const voorstel = oud ? {
-    type: oud.type, metric: oud.metric, titel: oud.title, locatie: oud.locatie ?? "", doel: oud.doel ? String(oud.doel) : "",
+    type: oud.type, metric: oud.metric, titel: oud.title, locatie: oud.locatie ?? "", meedoen: oud.type === "LOS" ? !!oud.meedoen : undefined, doel: oud.doel ? String(oud.doel) : "",
     winnaars: oud.doel_winnaars ? String(oud.doel_winnaars) : "", prijzen: prijzenUit(oud.prijzen),
   } : { type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) };
   // Een drop-event begint leeg; een template vult pas iets in als je hem zelf aanklikt.

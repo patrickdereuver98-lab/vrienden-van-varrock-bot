@@ -88,7 +88,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
           {!e.metric ? (
             <div className="space-y-6">
               {zelfKiezen && nu === "afgelopen" && (
-                <Kaart titel="Wie heeft er gewonnen?">
+                <Kaart titel="Wie heeft er gewonnen?" uitleg="Kijk de namen even na: staan DM's aan, dan krijgen de winnaars meteen een berichtje.">
                   <ActieFormulier actie={slaWinnaarsOp} className="space-y-3" bewaak>
                     <input type="hidden" name="id" value={e.id} />
                     <datalist id="winnaar-namen">{namen.map((n) => <option key={n} value={n} />)}</datalist>

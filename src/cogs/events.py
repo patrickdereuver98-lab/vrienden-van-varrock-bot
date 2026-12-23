@@ -316,6 +316,10 @@ class Events(commands.Cog):
         return e
 
     # ------------------------------------------------------------------ meedoen
+    def _slot(self, event_id: str) -> asyncio.Lock:
+        """Eén tegelijk aan de aankondiging: klikken, aanpassen en annuleren overschrijven elkaar anders."""
+        return self._meedoen_sloten.setdefault(event_id, asyncio.Lock())
+
     async def _deelnemers_veld(self, event_id: str) -> tuple[str, str]:
         namen_ = [discord.utils.escape_markdown(discord.utils.escape_mentions(n))
                   for n in await self.bot.repo.deelnemers(event_id)]
@@ -326,7 +330,7 @@ class Events(commands.Cog):
 
         Eén klik tegelijk per event, zodat het bericht altijd de laatste lijst toont.
         """
-        async with self._meedoen_sloten.setdefault(event_id, asyncio.Lock()):
+        async with self._slot(event_id):
             rij = await self.bot.repo.event(event_id)
             if not rij or not rij.get("meedoen") or rij["status"] in ("annuleren", "geannuleerd"):
                 return "Aanmelden kan niet meer voor dit event."
@@ -335,7 +339,12 @@ class Events(commands.Cog):
                 return "Dit event is al voorbij."
             doet_mee = await self.bot.repo.wissel_deelname(
                 event_id, str(interaction.user.id), interaction.user.display_name)
-            bericht = interaction.message
+            try:
+                # Opnieuw ophalen: tijdens het wachten kan de aankondiging aangepast zijn.
+                bericht = await interaction.message.fetch() if interaction.message else None
+            except discord.HTTPException as fout:
+                log.warning("Aankondiging van %s niet opgehaald: %s", ev.title, fout)
+                bericht = None
             if bericht and bericht.embeds:
                 kop, tekst = await self._deelnemers_veld(event_id)
                 e = bericht.embeds[0]
@@ -450,6 +459,10 @@ class Events(commands.Cog):
         await self.bot.repo.log(f"❌ Event geannuleerd: {met_soort(rij['type'], rij['title'])}")
 
     async def werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
+        async with self._slot(str(rij["id"])):
+            return await self._werk_discord_bij(rij, inst)
+
+    async def _werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
         """Na een wijziging in het dashboard (titel, tijden, prijzen): het agenda-item en de aankondiging
         bijwerken. Geen nieuw bericht en geen nieuwe AI-tekst; de live stand volgt bij de volgende update."""
         ev = event_uit_rij(rij)
@@ -607,7 +620,8 @@ class Events(commands.Cog):
             inst = await self.bot.instellingen()
             # Annuleren is opruimen en gebeurt altijd, ook als eventmeldingen uit staan.
             for rij in await self.bot.repo.te_annuleren_events():
-                await self._annuleer(rij, inst)
+                async with self._slot(rij["id"]):
+                    await self._annuleer(rij, inst)
             if not inst.aan("events"):
                 return
             nu = datetime.now(timezone.utc)

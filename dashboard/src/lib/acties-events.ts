@@ -104,7 +104,12 @@ export async function slaWinnaarsOp(_: ActieResultaat, fd: FormData): Promise<Ac
     if (vast) return fout(`De prijs van ${vast.rsn} is al uitgekeerd. Zet dat eerst terug bij Prijzen.`, "winnaar");
     await schrijf(db().from("event_winners").upsert(rijen, { onConflict: "event_id,rsn_normalized" }));
     const weg = oud.filter((o) => !rijen.some((r) => r.rsn_normalized === o.rsn_normalized)).map((o) => o.rsn_normalized);
-    if (weg.length) await schrijf(db().from("event_winners").delete().eq("event_id", id).in("rsn_normalized", weg));
+    if (weg.length) {
+      // Intussen door een collega op uitgekeerd gezet: laten staan en melden.
+      const gewist = await schrijf<unknown[]>(db().from("event_winners").delete().eq("event_id", id).in("rsn_normalized", weg)
+        .eq("prijs_uitgekeerd", false).select("rsn"));
+      if (gewist.length < weg.length) return fout("Een oude winnaar kreeg intussen de prijs al. Ververs de pagina en kijk de lijst na.", "winnaar");
+    }
     await log(`Winnaars van ${e.title}: ${rijen.map((r) => `${r.rsn} (${r.prijs})`).join(", ")}`, door, "info", { actie: "event.winnaars" });
     return ok("Opgeslagen. De winnaars staan ook bij Prijzen.");
   });

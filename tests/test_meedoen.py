@@ -56,6 +56,14 @@ def _cog(repo, bot=None):
     return cog
 
 
+class Bericht:
+    def __init__(self, embed):
+        self.embeds = [embed]
+
+    async def fetch(self):
+        return self
+
+
 class Klik:
     def __init__(self, uid, naam, bericht):
         self.user = SimpleNamespace(id=uid, display_name=naam)
@@ -78,7 +86,7 @@ def test_telling_en_namen_passen_in_een_veld():
 async def test_klikken_meldt_aan_en_weer_af_en_telt_mee():
     repo = Repo(_rij())
     cog = _cog(repo)
-    bericht = SimpleNamespace(embeds=[discord.Embed(title="x").add_field(name="Start", value="nu")])
+    bericht = Bericht(discord.Embed(title="x").add_field(name="Start", value="nu"))
     assert "je doet mee" in await cog.wissel_deelname(Klik(1, "Ana_B", bericht), ID)
     await cog.wissel_deelname(Klik(2, "@everyone", bericht), ID)
     velden = bericht.embeds[0].fields

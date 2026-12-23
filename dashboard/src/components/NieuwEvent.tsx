@@ -56,7 +56,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
 
   // Van soort wisselen: de gekozen boss of skill blijft alleen staan als hij er ook bij hoort.
   const kiesSoort = (nieuw: EventKeuze) => setKeuze((oud) => ({
-    soort: nieuw, metric: oud && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
+    soort: nieuw, metric: oud && nieuw !== "LOS" && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
   }));
   const metrics = soort ? metricsVoor(soort) : [];
   const klaarVoorStap2 = !!keuze && (keuze.metric !== "" || (soort !== "BOTW" && soort !== "SOTW"));
@@ -90,7 +90,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
       {keuze && klaarVoorStap2 && (
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
-            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen, locatie: voorstel.locatie }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
+            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen, locatie: voorstel.locatie, meedoen: voorstel.meedoen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
               periode={periode ?? (soort === "LOS" ? { start: standaard.start, eind: veldPlusMinuten(standaard.start, 120) ?? standaard.eind } : standaard)} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (

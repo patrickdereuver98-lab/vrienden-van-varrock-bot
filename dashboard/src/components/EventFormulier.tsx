@@ -31,7 +31,7 @@ export function plusZevenDagen(lokaal: string): string {
 export type EventVoorstel = {
   type?: string; metric?: string; titel?: string; start?: string; item?: string;
   /** Van een eerder event ("Nog een keer"). */
-  locatie?: string; doel?: string; winnaars?: string; prijzen?: string[];
+  locatie?: string; meedoen?: boolean; doel?: string; winnaars?: string; prijzen?: string[];
 };
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
@@ -57,7 +57,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   const [telt, setTelt] = useState(beginMetric);
   const metric = !los ? beginMetric : teWinnen ? telt : "";
   const [locatie, setLocatie] = useState(begin?.locatie ?? "");
-  const [meedoen, setMeedoen] = useState(los);
+  const [meedoen, setMeedoen] = useState(los && (begin?.meedoen ?? true));
   const [prijzen, setPrijzen] = useState(() => beginPrijzen(begin?.prijzen));
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
@@ -141,6 +141,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
               Er valt iets te winnen
             </label>
           )}
+          {los && teWinnen && <input type="hidden" name="te_winnen" value="ja" />}
           {teWinnen && (
             <div className={los ? "mt-3 space-y-4" : ""}>
               <PrijsVelden prijzen={prijzen} onPrijzen={setPrijzen} enkel={!!doelNu} />
