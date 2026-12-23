@@ -3,6 +3,7 @@
 
 import { emojiId, isEmoji, MAX_REACTIES } from "./templates";
 import { datumTekst } from "./tijd";
+import type { VeldBasis } from "./veldtekst";
 
 /** Ruimte voor de uitslag die de bot later onder het bericht zet. */
 export const MAX_STEMBERICHT = 1800;
@@ -23,13 +24,36 @@ export type StemInvoer = {
   opties: StemOptie[];
 };
 
-export const STANDAARD_TEKST = {
-  aanhef: "Hoi Vrienden <:VVV:1081190829416263740>",
-  intro: "Het is weer tijd voor een gezamenlijk event! Ook deze keer bepalen jullie wat we gaan doen. "
-    + "Breng je stem uit door onder dit bericht te reageren met het bijbehorende icoontje.",
-  extra: "",
-  slot: "De activiteit met de meeste stemmen wordt gekozen voor het event.\n\nTot dan! <:OSRSwave:1084568006912385185>",
-} as const;
+/** Vaste regels om de tekst van een stemming heen. */
+const STEM_AANHEF = "Hoi Vrienden <:VVV:1081190829416263740>";
+const STEM_SLOT = "De optie met de meeste stemmen wint! <:OSRSwave:1084568006912385185>";
+export const STEM_INTRO = "Wat gaan we doen? Stem mee: klik onder dit bericht op het icoontje van jouw keuze.";
+
+/** Een stemming is een poll: tekst met een oproep om te stemmen, en de opties. */
+export function bouwStemming(intro: string, opties: StemOptie[]): string {
+  return [
+    STEM_AANHEF, intro.trim(), opties.map((o) => `${o.emoji.trim()} ${o.naam.trim()}`).join("\n"), STEM_SLOT,
+  ].filter(Boolean).join("\n\n");
+}
+
+/** Vaste aanwijzing voor Gemini bij de tekst van een stemming. */
+export const STEM_STIJL = "Opdracht: schrijf alleen de tekst boven een poll, 2 tot 4 zinnen of langer als de staff dat vraagt, hooguit 900 tekens. "
+  + "Speel in op de stemopties, maar maak er geen lijst van: die staat er al onder. "
+  + "Eindig met een oproep om te stemmen door onder het bericht op het icoontje te klikken. Geen aanhef of afsluiting.";
+export const STEM_AANPASSEN = "Houd de tekst herkenbaar en verwerk de stemopties en de aanvullende informatie erin.";
+
+/** Wat Gemini over de stemming weet: de opties en wat staff erbij typt. */
+export function stemVraag(extra: string, opties: StemOptie[]): VeldBasis {
+  const namen = opties.map((o) => o.naam.trim()).filter(Boolean).join(", ");
+  return {
+    soort_event: "Stemming over het volgende event", titel: "Stemming",
+    feiten: [
+      STEM_STIJL,
+      ...(namen ? [`Stemopties: ${namen}`] : []),
+      ...(extra.trim() ? [`Aanvullende informatie of wens van de staff: ${extra.trim()}`] : []),
+    ],
+  };
+}
 
 /** Vergelijkbare vorm van een emoji: eigen emoji op id, gewone zonder variantteken (zoals de bot). */
 export function emojiSleutel(tekst: string): string {
@@ -49,16 +73,6 @@ export function normaliseerEmoji(invoer: string, serverEmojis: string[]): string
   return serverEmojis.find((e) => /:([A-Za-z0-9_]+):/.exec(e)?.[1].toLowerCase() === lager) ?? t;
 }
 
-/** Server-emoji die op de zoekterm lijken, voor suggesties onder het emojiveld. */
-export function zoekServerEmoji(invoer: string, serverEmojis: string[], max = 8): string[] {
-  const q = invoer.trim().replace(/^:|:$/g, "").toLowerCase();
-  if (q.length < 2 || isEmoji(invoer.trim())) return [];
-  const naam = (e: string) => /:([A-Za-z0-9_]+):/.exec(e)?.[1].toLowerCase() ?? "";
-  return serverEmojis.filter((e) => naam(e).includes(q))
-    .sort((a, b) => Number(!naam(a).startsWith(q)) - Number(!naam(b).startsWith(q)) || naam(a).localeCompare(naam(b)))
-    .slice(0, max);
-}
-
 /** Opties per groep, groepen in de volgorde waarin ze voor het eerst voorkomen. */
 export function groepeer(opties: StemOptie[]): { groep: string; opties: StemOptie[] }[] {
   const groepen: { groep: string; opties: StemOptie[] }[] = [];
@@ -70,7 +84,7 @@ export function groepeer(opties: StemOptie[]): { groep: string; opties: StemOpti
   return groepen;
 }
 
-/** Het bericht zoals het in Discord komt. Lege velden vallen weg, zodat er nooit [Placeholder] blijft staan. */
+/** Vaste tekst van een los bericht (`bericht.ts`). Lege velden vallen weg, zodat er nooit [Placeholder] blijft staan. */
 export function bouwStemBericht(i: StemInvoer): string {
   const blokken: string[] = [];
   if (i.aanhef.trim()) blokken.push(i.aanhef.trim());
