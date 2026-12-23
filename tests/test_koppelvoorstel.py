@@ -8,7 +8,7 @@ import src.cogs.koppelvoorstel as mod
 from src.cogs.koppelvoorstel import KoppelVoorstel
 from src.services import koppel_voorstel_service as kv
 from src.services.instellingen import Instellingen
-from src.services.koppel_service import koppel_door_staff
+from src.services.koppel_service import koppel_door_staff, koppel_zelf
 from src.services.osrs import normaliseer_rsn
 
 NU = datetime(2026, 12, 23, 20, 0, tzinfo=timezone.utc)
@@ -73,6 +73,8 @@ class Repo:
     async def verwijder_vooraf(self, d): self.voor.pop(d, None)
 
     async def zet_vooraf(self, d, rsn, norm, door):
+        if any(v["rsn_normalized"] == norm and k != d for k, v in self.voor.items()):
+            return False
         self.voor[d] = {"discord_id": d, "rsn": rsn, "rsn_normalized": norm, "door": door,
                         "created_at": NU.isoformat()}
         return True
@@ -122,7 +124,11 @@ def opstelling(monkeypatch, repo, *mensen, staff=True):
 
     cog = KoppelVoorstel.__new__(KoppelVoorstel)
     cog._slot = asyncio.Lock()
+    cog.clanlid_geworden = []
+
+    async def ruim_vrienden_op(clanleden, _inst): cog.clanlid_geworden = sorted(clanleden)
     cog.bot = SimpleNamespace(repo=repo, guild=lambda: guild, guild_id=lambda: 1, stuur=stuur, _kanaal=kanaal,
+                              get_cog=lambda _n: SimpleNamespace(ruim_vrienden_op=ruim_vrienden_op),
                               instellingen=instellingen, user=None)
     monkeypatch.setattr(mod, "is_staff", lambda *_: staff)
     return cog, berichten
@@ -215,7 +221,11 @@ async def test_onbekende_rsn_wordt_genoteerd_en_later_gekoppeld(monkeypatch):
     assert repo.voor
     repo.leden[B] = clanlid(B, "Nog_niet lid")
     await ronde(cog)
-    assert repo.leden[B]["discord_id"] == "1" and not repo.voor and berichten == []
+    assert repo.leden[B]["discord_id"] == "1" and not repo.voor
+    assert len(berichten) == 1 and "kreeg deze RSN al van staff" in berichten[0].tekst and berichten[0].reacties == []
+    assert cog.clanlid_geworden == ["1"]
+    await ronde(cog)
+    assert len(berichten) == len(cog.clanlid_geworden) == 1
 
 
 async def test_nurse_krijgt_geen_suggestie(monkeypatch):
@@ -272,3 +282,23 @@ async def test_vast_ingevulde_rsn_gaat_weg_na_vertrek_uit_discord(monkeypatch):
     assert repo.voor
     await ronde(cog, NU + timedelta(days=31))
     assert not repo.voor
+
+
+async def test_zelf_opgeven_koppelt_meteen_of_later():
+    repo = Repo(clanlid(A, "RimRidder69"))
+    assert (await koppel_zelf(repo, "1", "Rim", "rimridder69")).ok and repo.leden[A]["discord_id"] == "1"
+    assert not (await koppel_zelf(repo, "2", "Ander", "RimRidder69")).ok  # al van iemand anders
+    assert not (await koppel_zelf(repo, "1", "Rim", "Tweede")).ok and not repo.voor  # zelf al gekoppeld
+    later = await koppel_zelf(repo, "2", "Ander", "Nog Niet")
+    assert later.ok and later.wacht and repo.voor["2"]["door"] == "zelf"
+    assert not (await koppel_zelf(repo, "3", "Derde", "nog_niet")).ok
+    # Wat staff invulde gaat voor, en een streepje erachter omzeilt de controle niet
+    repo.voor["5"] = {"discord_id": "5", "rsn": "Van Staff", "rsn_normalized": "van staff", "door": "Patrick"}
+    staff = await koppel_zelf(repo, "5", "Vijf", "Iets Anders")
+    assert staff.wacht and "Van Staff" in staff.boodschap and repo.voor["5"]["rsn"] == "Van Staff"
+    assert not (await koppel_zelf(repo, "6", "Zes", "RimRidder69-")).ok
+
+
+async def test_rsn_van_een_oud_lid_blijft_van_die_persoon():
+    repo = Repo(clanlid(A, "Oud Lid", status="verlaten", discord_id="1"))
+    assert not (await koppel_zelf(repo, "2", "Ander", "Oud Lid")).ok and not repo.voor

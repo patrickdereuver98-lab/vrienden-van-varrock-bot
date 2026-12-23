@@ -27,6 +27,12 @@ T = TypeVar("T", bound=Callable)
 RECHTEN_ATTR = "__vvv_rechten__"
 
 
+def staffdrempel(guild: discord.Guild, inst: Instellingen) -> discord.Role | None:
+    """De laagste rol die als staff telt: de keuze uit het dashboard, anders "Captain"."""
+    drempel = guild.get_role(inst.event_staff_vanaf_rol) if inst.event_staff_vanaf_rol else None
+    return drempel or discord.utils.find(lambda r: r.name.strip().lower() == "captain", guild.roles)
+
+
 def is_staff(lid: discord.Member, inst: Instellingen) -> bool:
     """Staff = de gekozen rol (dashboard) of hoger, standaard "Captain" en hoger.
 
@@ -36,9 +42,7 @@ def is_staff(lid: discord.Member, inst: Instellingen) -> bool:
         return True
     if inst.staff_role_id and any(r.id == inst.staff_role_id for r in lid.roles):
         return True
-    drempel = lid.guild.get_role(inst.event_staff_vanaf_rol) if inst.event_staff_vanaf_rol else None
-    if drempel is None:
-        drempel = discord.utils.find(lambda r: r.name.strip().lower() == "captain", lid.guild.roles)
+    drempel = staffdrempel(lid.guild, inst)
     if drempel is None or drempel.is_default():
         return False  # @everyone als drempel zou iedereen staff maken
     # Rollen van bots en Server Booster tellen niet mee, ook als ze hoger staan dan de drempel.

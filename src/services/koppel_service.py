@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 class Uitkomst:
     ok: bool
     boodschap: str
+    wacht: bool = False  # genoteerd: koppelt pas als de RSN in de clan komt
 
 
 async def koppel(repo: Any, discord_id: str, discord_naam: str, rsn: str,
@@ -61,7 +62,40 @@ async def koppel(repo: Any, discord_id: str, discord_naam: str, rsn: str,
     return Uitkomst(True, f"Gelukt! **{account['rsn']}** is nu gekoppeld aan je Discord. Welkom! 👋")
 
 
-_RSN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,11}")
+ZELF = "zelf"  # koppel_vooraf.door als het lid de RSN zelf opgaf
+_RSN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,10}[A-Za-z0-9])?")
+
+
+def _nog_niet_in_clan(account: dict[str, Any] | None) -> bool:
+    """Een oud-lid telt als "nog niet in de clan": de bot koppelt als die terugkomt."""
+    return account is None or (account.get("members") or {}).get("status") == "verlaten"
+
+
+async def koppel_zelf(repo: Any, discord_id: str, discord_naam: str, rsn: str) -> Uitkomst:
+    """Het lid geeft zijn eigen RSN op. Zit die nog niet in de clan, dan noteert de bot hem en koppelt hij later."""
+    norm = normaliseer_rsn(rsn)
+    account = await repo.account_op_rsn(norm) if norm else None
+    if not norm or not _nog_niet_in_clan(account):
+        return await koppel(repo, discord_id, discord_naam, rsn)
+    eigenaar = (account.get("members") or {}).get("discord_id") if account else None
+    if eigenaar and str(eigenaar) != discord_id:  # een oud-lid houdt zijn koppeling
+        return Uitkomst(False, "Die RSN is al aan iemand anders gekoppeld. Vraag staff om hulp.")
+    naam = " ".join(rsn.split())
+    if not _RSN.fullmatch(naam):
+        return Uitkomst(False, "Een RSN is hooguit 12 letters, cijfers, spaties of streepjes.")
+    bestaand = await repo.lid_op_discord(discord_id)
+    if bestaand:
+        huidig = next((a["rsn"] for a in bestaand.get("member_accounts") or []), "een andere RSN")
+        return Uitkomst(False, f"Je bent al gekoppeld aan **{huidig}**. "
+                               "Gebruik eerst `/ontkoppel` als je wilt wisselen.")
+    al = next((v for v in await repo.vooraf() if v["discord_id"] == discord_id), None)
+    if al and al.get("door") != ZELF:  # wat staff invulde gaat voor
+        return Uitkomst(True, f"Staff heeft je al genoteerd als **{al['rsn']}**. Zodra die RSN in de clan zit, koppel "
+                              "ik je vanzelf. Klopt de naam niet? Laat het staff weten.", wacht=True)
+    if not await repo.zet_vooraf(discord_id, naam, norm, ZELF):
+        return Uitkomst(False, f"**{naam}** is al door iemand anders opgegeven. Vraag staff om hulp.")
+    return Uitkomst(True, f"Genoteerd: **{naam}**. Die zie ik nog niet in de clan. Zodra je erin zit, koppel ik je "
+                          "vanzelf. Typfout? Geef je RSN dan gewoon opnieuw door.", wacht=True)
 
 
 async def koppel_door_staff(repo: Any, discord_id: str, discord_naam: str, rsn: str, door: str) -> Uitkomst:
@@ -69,8 +103,7 @@ async def koppel_door_staff(repo: Any, discord_id: str, discord_naam: str, rsn: 
     clan, of iemand die eerder in Discord zat. De koppeling volgt dan vanzelf zodra Wise Old Man die RSN ziet."""
     norm = normaliseer_rsn(rsn)
     account = await repo.account_op_rsn(norm) if norm else None
-    # Een oud-lid telt als "nog niet in de clan": de bot koppelt als die terugkomt.
-    if not norm or (account and (account.get("members") or {}).get("status") != "verlaten"):
+    if not norm or not _nog_niet_in_clan(account):
         uitkomst = await koppel(repo, discord_id, discord_naam, rsn)
         if uitkomst.ok and uitkomst.boodschap.startswith("Gelukt"):
             return Uitkomst(True, f"**{rsn.strip()}** is nu gekoppeld aan {discord_naam}.")
@@ -84,7 +117,7 @@ async def koppel_door_staff(repo: Any, discord_id: str, discord_naam: str, rsn: 
     if not await repo.zet_vooraf(discord_id, naam, norm, door):
         return Uitkomst(False, f"**{naam}** is al genoteerd bij iemand anders. Haal dat eerst weg in het dashboard.")
     return Uitkomst(True, f"**{naam}** zit nu niet in de clan. Ik heb hem bij {discord_naam} genoteerd "
-                          "en koppel vanzelf zodra die RSN in de clan komt.")
+                          "en koppel vanzelf zodra die RSN in de clan komt.", wacht=True)
 
 
 async def ontkoppel(repo: Any, discord_id: str) -> Uitkomst:

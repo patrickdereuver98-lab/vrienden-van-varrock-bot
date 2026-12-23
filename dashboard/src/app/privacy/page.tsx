@@ -29,7 +29,7 @@ export default function PrivacyPagina() {
             <strong className="text-tekst">Discord:</strong> je Discord-ID, je gebruikers- en weergavenaam en je
             rollen in de server. Die zijn nodig om je te herkennen, je te kunnen noemen en om te weten wie staff is.
             Van iedereen in de server bewaart de bot ook de datum van binnenkomst, om te kunnen voorstellen welke RSN
-            bij je hoort. Verlaat je de server, dan verdwijnt je naam uit die lijst. Staff kan alvast een RSN bij je
+            bij je hoort. Verlaat je de server, dan verdwijnt je naam uit die lijst. Jij of staff kan alvast een RSN bij je
             Discord-account zetten als die nog niet in de clan zit, en aangeven dat een voorgestelde RSN niet klopt.
             Die twee gaan 30 dagen na het invullen weg als je dan niet meer in de server zit.
           </li>
@@ -59,7 +59,7 @@ export default function PrivacyPagina() {
         </ul>
         <p>
           De bot leest berichten in de server om commando&apos;s en ingeleverde screenshots te herkennen. Gewone
-          chatberichten slaat hij niet op. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
+          chatberichten slaat hij niet op. Accepteer je de regels, dan krijg je een rol en bewaart hij je RSN. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
         </p>
       </Blok>
 

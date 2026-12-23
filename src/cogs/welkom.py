@@ -50,6 +50,22 @@ class Welkom(commands.Cog):
         except Exception:
             log.exception("Welkomstbericht voor %s mislukt", lid.id)
 
+    async def _dm(self, lid: discord.abc.User, guild: discord.Guild | None, inst: Instellingen,
+                  teksten: dict[str, str], waarden: dict[str, str],
+                  ) -> tuple[str, discord.Embed | None, discord.ui.View | None, str | None]:
+        """Tekst, regels, knop en landingslink. Met een landingsbericht staan de regels en het RSN-veld daar;
+        de DM wijst dan alleen de weg."""
+        landing = self.bot.get_cog("Landing")
+        link = await landing.link(guild) if landing and guild else None
+        tekst = await self.bot.gemini.schrijf_welkom(
+            vul_in(tekst_of_standaard("welkom_landing" if link else "welkom_dm", teksten), waarden),
+            lid.display_name, waarden["server"], ai=inst.aan("ai_teksten"), prompts=teksten)
+        if not link:
+            return tekst, regels_embed(tekst_of_standaard("clanregels", teksten)), self._koppel_knop(), None
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Naar de regels", emoji="📜", url=link))
+        return tekst, None, view, link
+
     async def _verwelkom(self, lid: discord.Member, inst: Instellingen) -> None:
         # Eén welkom per lid per dag: een dubbel join-event of snelle rejoin geeft geen tweede bericht.
         dag = lokale_datum(datetime.now(timezone.utc), inst.timezone).isoformat()
@@ -59,21 +75,22 @@ class Welkom(commands.Cog):
 
         teksten = await self.bot.teksten()
         waarden = {"mention": lid.mention, "naam": lid.display_name, "server": lid.guild.name}
-        dm_tekst = await self.bot.gemini.schrijf_welkom(
-            vul_in(tekst_of_standaard("welkom_dm", teksten), waarden), lid.display_name, lid.guild.name,
-            ai=inst.aan("ai_teksten"), prompts=teksten)
-        regels = regels_embed(tekst_of_standaard("clanregels", teksten))
+        dm_tekst, regels, knop, link = await self._dm(lid, lid.guild, inst, teksten, waarden)
 
         if inst.test_mode:
             # Testmodus: geen DM naar echte leden, wel een voorbeeld in het testkanaal.
             bericht = await self.bot.stuur("welkom", f"Voorbeeld welkomst-DM voor {lid.display_name}:\n\n{dm_tekst}",
-                                           embed=regels, instellingen=inst, view=self._koppel_knop())
+                                           embed=regels, instellingen=inst, view=knop)
             route = "testkanaal"
         else:
             try:
-                bericht = await lid.send(dm_tekst, embed=regels, view=self._koppel_knop())
+                bericht = await lid.send(dm_tekst, embed=regels, view=knop)
                 route = "DM"
             except discord.HTTPException:
+                if link:  # het lid ziet het landingskanaal toch al: geen extra bericht (les 19)
+                    await self.bot.repo.log(f"👋 {lid.display_name} is binnen. Een DM lukte niet, "
+                                            "het landingskanaal staat klaar.")
+                    return
                 # DM's dicht (Forbidden) of een andere fout: dan in het welkomstkanaal.
                 kanaal_tekst = vul_in(tekst_of_standaard("welkom_kanaal", teksten), waarden)
                 bericht = await self.bot.stuur("welkom", kanaal_tekst, instellingen=inst, view=self._koppel_knop())
@@ -101,11 +118,8 @@ class Welkom(commands.Cog):
         waarden = {"mention": lid.mention, "naam": lid.display_name,
                    "server": ctx.guild.name if ctx.guild else "de server"}
         try:
-            dm_tekst = await self.bot.gemini.schrijf_welkom(
-                vul_in(tekst_of_standaard("welkom_dm", teksten), waarden), lid.display_name, waarden["server"],
-                ai=inst.aan("ai_teksten"), prompts=teksten)
-            await lid.send(dm_tekst, embed=regels_embed(tekst_of_standaard("clanregels", teksten)),
-                           view=self._koppel_knop())
+            dm_tekst, regels, knop, _ = await self._dm(lid, ctx.guild, inst, teksten, waarden)
+            await lid.send(dm_tekst, embed=regels, view=knop)
             antwoord = "Verstuurd, kijk in je DM's."
         except discord.HTTPException:
             antwoord = "Ik kan je geen DM sturen. Staan je DM's voor deze server uit?"

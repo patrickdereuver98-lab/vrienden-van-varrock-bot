@@ -13,7 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from src.services.koppel_match import ClanLid, DiscordLid, Voorstel, maak_voorstellen
-from src.services.koppel_service import koppel
+from src.services.koppel_service import ZELF, koppel
 
 # Begin van de berichten (bot_settings): wie al in de clan zat, krijgt geen bericht (alleen het dashboard).
 VANAF = "koppel_meldingen_vanaf"
@@ -46,6 +46,8 @@ class Stand:
 
     leden: dict[str, dict[str, Any]] = field(default_factory=dict)
     voorstellen: dict[str, list[Voorstel]] = field(default_factory=lambda: defaultdict(list))
+    # Net gekoppeld op een vooraf opgegeven RSN: member_id → gaf het lid hem zelf op?
+    net_gekoppeld: dict[str, bool] = field(default_factory=dict)
 
 
 async def bewaar_discord_leden(repo: Any, rijen: list[dict[str, Any]]) -> None:
@@ -62,9 +64,12 @@ async def bewaar_discord_leden(repo: Any, rijen: list[dict[str, Any]]) -> None:
     await repo.verwijder_discord_leden([i for i in oud if i not in nieuw])
 
 
-async def koppel_vooraf(repo: Any, namen: dict[str, str], nu: datetime) -> set[str]:
-    """Koppel wie staff vooraf een RSN gaf en nu in de clan zit. Geeft terug wie nog wacht."""
+async def koppel_vooraf(repo: Any, namen: dict[str, str], nu: datetime) -> tuple[set[str], dict[str, bool]]:
+    """Koppel wie vooraf een RSN opgaf (of kreeg van staff) en nu in de clan zit.
+
+    Geeft terug wie nog wacht (discord_id) en wie nu gekoppeld is (member_id → gaf het lid hem zelf op?)."""
     wacht: set[str] = set()
+    gekoppeld: dict[str, bool] = {}
     for v in await repo.vooraf():
         discord_id = v["discord_id"]
         if discord_id not in namen:
@@ -79,11 +84,13 @@ async def koppel_vooraf(repo: Any, namen: dict[str, str], nu: datetime) -> set[s
         else:
             uitkomst = await koppel(repo, discord_id, namen[discord_id], v["rsn"])
             await repo.verwijder_vooraf(discord_id)
+            if uitkomst.ok:
+                gekoppeld[account["member_id"]] = v.get("door") == ZELF
             await repo.log(f"🔗 {v['rsn']} is in de clan en gekoppeld aan {namen[discord_id]} (vooraf ingevuld)."
                            if uitkomst.ok else f"⚠️ {v['rsn']} stond klaar voor {namen[discord_id]}, "
                            "maar is al aan iemand anders gekoppeld.",
                            "info" if uitkomst.ok else "waarschuwing", door=v.get("door"), actie="lid.koppelen")
-    return wacht
+    return wacht, gekoppeld
 
 
 async def ververs(repo: Any, rijen: list[dict[str, Any]], zone: str, nu: datetime) -> Stand:
@@ -93,7 +100,7 @@ async def ververs(repo: Any, rijen: list[dict[str, Any]], zone: str, nu: datetim
     """
     tz = ZoneInfo(zone)
     await bewaar_discord_leden(repo, rijen)
-    genoteerd = await koppel_vooraf(repo, {r["discord_id"]: r["weergavenaam"] for r in rijen}, nu)
+    genoteerd, gekoppeld = await koppel_vooraf(repo, {r["discord_id"]: r["weergavenaam"] for r in rijen}, nu)
     alle = await repo.alle_leden()
     _, historie = await repo.rsn_kandidaten()
     bestaand = await repo.koppel_voorstellen()
@@ -126,7 +133,7 @@ async def ververs(repo: Any, rijen: list[dict[str, Any]], zone: str, nu: datetim
     for member_id, discord_id in open_.keys() - doel.keys():
         await repo.verwijder_koppel_voorstel(member_id, discord_id)
 
-    stand = Stand(leden={lid["id"]: lid for lid in alle})
+    stand = Stand(leden={lid["id"]: lid for lid in alle}, net_gekoppeld=gekoppeld)
     for v in nieuw:
         stand.voorstellen[v.member_id].append(v)
     return stand
@@ -163,6 +170,12 @@ def tekst_open(rsn: str, wie: str | None, reden: str | None) -> str:
 
 def tekst_gekoppeld(rsn: str, wie: str, door: str | None = None) -> str:
     return f"🔗 **{rsn}** is gekoppeld aan **{wie}**{f' door {door}' if door else ''}."
+
+
+def tekst_vanzelf(rsn: str, wie: str, zelf: bool) -> str:
+    reden = "gaf deze RSN zelf op" if zelf else "kreeg deze RSN al van staff"
+    return (f"🟢 **Nieuw in de clan:** {rsn}\n🔗 Vanzelf gekoppeld aan **{wie}**: die {reden}. "
+            "Klopt het niet? Ontkoppelen kan op de ledenkaart in het dashboard.")
 
 
 def tekst_weg(rsn: str) -> str:

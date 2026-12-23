@@ -124,7 +124,7 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
   const onderdeel = tekst(fd, "onderdeel");
   return beveiligd("*", async (door) => {
     if (!isOnderdeel(onderdeel)) return fout("Onbekend onderdeel.");
-    const { naam, schakelaars = [], kanalen = [], getallen = [] } = ONDERDELEN[onderdeel];
+    const { naam, schakelaars = [], kanalen = [], getallen = [], ids = [] } = ONDERDELEN[onderdeel];
     const waarden: Record<string, unknown> = {};
 
     // Een uitgevinkt vakje stuurt niets mee: elke schakelaar van dit onderwerp krijgt dus een waarde.
@@ -133,6 +133,10 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       waarden[sleutel] = fd.get(sleutel) === "on";
     }
     for (const k of kanalen) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
+    for (const { sleutel } of ids) waarden[sleutel] = opVeld(sleutel, () => parseDiscordId(tekst(fd, sleutel)));
+    if (waarden.landing_rol_akkoord && waarden.landing_rol_akkoord === waarden.landing_rol_vrienden) {
+      return fout("Kies hier een andere rol dan bij Rol na accepteren.", "landing_rol_vrienden");
+    }
     for (const g of getallen) waarden[g.sleutel] = opVeld(g.sleutel, () => geheelGetal(fd.get(g.sleutel), g.min, g.max, g.naam));
 
     if (onderdeel === "algemeen") {

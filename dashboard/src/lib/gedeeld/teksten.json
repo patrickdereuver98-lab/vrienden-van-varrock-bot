@@ -4,7 +4,7 @@
     {
       "key": "welkom_dm",
       "titel": "Welkomstbericht (DM)",
-      "uitleg": "Gaat per DM naar elk nieuw lid. De clanregels komen er automatisch onder te staan.",
+      "uitleg": "Gaat per DM naar elk nieuw lid, zolang er geen landingsbericht staat. De clanregels komen er automatisch onder te staan.",
       "placeholders": [
         "mention",
         "naam",
@@ -26,9 +26,29 @@
       "groep": "bericht"
     },
     {
+      "key": "landing",
+      "titel": "Landingsbericht (kanaal)",
+      "uitleg": "Staat met /landing in een kanaal, boven de clanregels en de knoppen. Aangepast? Typ /landing daar opnieuw.",
+      "placeholders": [],
+      "standaard": "**Welkom bij Vrienden van Varrock!** 👋\n\nLees de regels hieronder, klik op **Ik accepteer de regels** en vul je RSN in. Daarna zie je de rest van de server. Zit je nog niet in de clan? Vul je RSN dan ook in, dan word je vanzelf gekoppeld zodra je erbij komt.\n\nKom je er niet uit of wil je iets aan staff vragen? Maak een ticket aan.",
+      "groep": "bericht"
+    },
+    {
+      "key": "welkom_landing",
+      "titel": "Welkomstbericht (DM, met landingsbericht)",
+      "uitleg": "Gaat per DM naar elk nieuw lid als er een landingsbericht staat, met een knop naar dat kanaal.",
+      "placeholders": [
+        "mention",
+        "naam",
+        "server"
+      ],
+      "standaard": "Welkom bij Vrienden van Varrock, {naam}! 👋\n\nKlik op de knop hieronder, accepteer de regels en vul je RSN in. Dan zie je de rest van de server.\n\nLukt het niet? Maak in de server een ticket aan, dan helpt staff je.",
+      "groep": "bericht"
+    },
+    {
       "key": "clanregels",
       "titel": "Clanregels",
-      "uitleg": "Staan onder het welkomstbericht en zijn op te vragen met /regels.",
+      "uitleg": "Staan in het landingsbericht of de welkomst-DM en zijn op te vragen met /regels. Aangepast? Typ /landing opnieuw in het landingskanaal.",
       "placeholders": [],
       "standaard": "1. Doe normaal en heb respect voor elkaar.\n2. Geen scams, lures of gebedel.\n3. Houd de chat gezellig; discussies los je in DM of met staff op.\n4. Koppel je OSRS-naam met `/koppel` zodat je rank klopt.\n5. Ranks gaan op diensttijd; vraag staff als iets niet klopt.",
       "groep": "bericht"

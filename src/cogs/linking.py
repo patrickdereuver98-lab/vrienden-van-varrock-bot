@@ -53,12 +53,20 @@ class Koppelen(commands.Cog):
         return KoppelKnop(self.koppel_via_knop)
 
     async def koppel_via_knop(self, gebruiker: discord.abc.User, rsn: str) -> str:
-        """Formulier achter de knop "Koppel je RSN": zelfde regels als /koppel."""
-        uitkomst = await koppel_service.koppel(self.bot.repo, str(gebruiker.id), gebruiker.display_name, rsn)
-        if uitkomst.ok:
+        return (await self.geef_rsn_op(gebruiker, rsn)).boodschap
+
+    async def geef_rsn_op(self, gebruiker: discord.abc.User, rsn: str) -> koppel_service.Uitkomst:
+        """RSN die een lid zelf opgeeft: via de knop, het landingsbericht of /koppel."""
+        guild = self.bot.guild()
+        lid = guild.get_member(gebruiker.id) if guild else None
+        naam = (lid or gebruiker).display_name  # in een DM kent Discord de bijnaam uit de server niet
+        uitkomst = await koppel_service.koppel_zelf(self.bot.repo, str(gebruiker.id), naam, rsn)
+        if uitkomst.wacht:
+            await self.bot.repo.log(f"📝 {naam} gaf RSN {rsn} op; koppelt zodra die in de clan komt.")
+        elif uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {gebruiker.display_name} koppelde RSN `{rsn}` (via de knop).")
-        return uitkomst.boodschap
+            await self.bot.log_staff(f"🔗 {naam} koppelde RSN `{rsn}`.")
+        return uitkomst
 
     async def rank_inhoud(self, gebruiker: discord.abc.User) -> dict:
         """Voor het snelmenu: hetzelfde antwoord als /mijnrank."""
@@ -73,12 +81,7 @@ class Koppelen(commands.Cog):
     @app_commands.describe(rsn="Je in-game naam; begin te typen en kies uit de lijst")
     async def koppel(self, ctx: commands.Context, *, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
-        uitkomst = await koppel_service.koppel(self.bot.repo, str(ctx.author.id),
-                                               ctx.author.display_name, rsn)
-        await ctx.send(uitkomst.boodschap, ephemeral=True)
-        if uitkomst.ok:
-            self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {ctx.author.display_name} koppelde RSN `{rsn}`.")
+        await ctx.send(await self.koppel_via_knop(ctx.author, rsn), ephemeral=True)
 
     @koppel.autocomplete("rsn")
     async def _koppel_rsn(self, interaction: discord.Interaction, huidig: str):
