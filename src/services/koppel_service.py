@@ -7,6 +7,7 @@ een Nederlandse boodschap terug die de cog letterlijk kan tonen.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -40,6 +41,9 @@ async def koppel(repo: Any, discord_id: str, discord_naam: str, rsn: str,
         return Uitkomst(True, f"**{account['rsn']}** is al aan jou gekoppeld.")
     if eigenaar.get("discord_id"):
         return Uitkomst(False, f"**{account['rsn']}** is al aan iemand anders gekoppeld. Vraag staff om hulp.")
+    if eigenaar.get("status") == "verlaten":
+        return Uitkomst(False, f"**{account['rsn']}** zit nu niet in de clan. "
+                               "Net terug? Probeer het over een uur opnieuw.")
 
     bestaand = await repo.lid_op_discord(discord_id)
     if bestaand:
@@ -52,10 +56,35 @@ async def koppel(repo: Any, discord_id: str, discord_naam: str, rsn: str,
         await repo.werk_account_bij(account["id"], {"member_id": bestaand["id"], "is_primary": False})
         return Uitkomst(True, f"**{account['rsn']}** is als extra account gekoppeld.")
 
-    await repo.werk_lid_bij(eigenaar["id"], {
-        "discord_id": discord_id, "discord_name": discord_naam, "status": "actief",
-    })
+    if not await repo.koppel_lid(eigenaar["id"], discord_id, discord_naam):
+        return Uitkomst(False, f"**{account['rsn']}** is net door iemand anders gekoppeld of gewijzigd.")
     return Uitkomst(True, f"Gelukt! **{account['rsn']}** is nu gekoppeld aan je Discord. Welkom! 👋")
+
+
+_RSN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,11}")
+
+
+async def koppel_door_staff(repo: Any, discord_id: str, discord_naam: str, rsn: str, door: str) -> Uitkomst:
+    """Als `koppel`, maar staff mag ook een RSN invullen die (nog) niet in de clan zit: een vriend van de
+    clan, of iemand die eerder in Discord zat. De koppeling volgt dan vanzelf zodra Wise Old Man die RSN ziet."""
+    norm = normaliseer_rsn(rsn)
+    account = await repo.account_op_rsn(norm) if norm else None
+    # Een oud-lid telt als "nog niet in de clan": de bot koppelt als die terugkomt.
+    if not norm or (account and (account.get("members") or {}).get("status") != "verlaten"):
+        uitkomst = await koppel(repo, discord_id, discord_naam, rsn)
+        if uitkomst.ok and uitkomst.boodschap.startswith("Gelukt"):
+            return Uitkomst(True, f"**{rsn.strip()}** is nu gekoppeld aan {discord_naam}.")
+        return Uitkomst(uitkomst.ok, uitkomst.boodschap.replace("Je bent", f"{discord_naam} is")
+                        .replace("aan jou gekoppeld", f"aan {discord_naam} gekoppeld"))
+    naam = " ".join(rsn.split())
+    if not _RSN.fullmatch(naam):
+        return Uitkomst(False, "Een RSN is hooguit 12 letters, cijfers, spaties of streepjes.")
+    if await repo.lid_op_discord(discord_id):
+        return Uitkomst(False, f"{discord_naam} is al gekoppeld aan een andere RSN.")
+    if not await repo.zet_vooraf(discord_id, naam, norm, door):
+        return Uitkomst(False, f"**{naam}** is al genoteerd bij iemand anders. Haal dat eerst weg in het dashboard.")
+    return Uitkomst(True, f"**{naam}** zit nu niet in de clan. Ik heb hem bij {discord_naam} genoteerd "
+                          "en koppel vanzelf zodra die RSN in de clan komt.")
 
 
 async def ontkoppel(repo: Any, discord_id: str) -> Uitkomst:

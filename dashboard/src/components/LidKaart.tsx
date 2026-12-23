@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { KoppelVeld } from "@/components/Koppelen";
 import { LidStaf } from "@/components/LidStaf";
 import { LidStats } from "@/components/LidStats";
 import { NIVEAU_LABEL, NiveauBadge } from "@/components/Niveau";
@@ -60,12 +61,14 @@ function Voortgang({ dagen, volgende, tiers, rank, vandaag }: {
 }
 
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
-export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }: {
+export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, kanKoppelen }: {
   kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
   /** Alle leden en nurse → main, voor het blok over nurses (null = database nog niet bijgewerkt). */
   leden: Lid[]; koppelingen: MainKoppelingen | null;
   /** Link naar een andere ledenkaart, met behoud van tab en filters. */
   kaartHref: (id: string) => string;
+  /** De bot heeft de Discord-leden doorgegeven, dus staff kan hier iemand kiezen. */
+  kanKoppelen: boolean;
 }) {
   const { lid, ranks, namen, winsten, bingoTeam } = kaart;
   const rsn = lid.rsn ?? "Onbekend";
@@ -187,6 +190,11 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref }
               }}>Ontkoppelen</Knop>
             </ActieFormulier>
           </div>
+        ) : kanKoppelen && lid.status !== "verlaten" && lid.rsn ? (
+          <>
+            <p className="mb-3 text-sm text-tekst-2">Niet gekoppeld. Wie in Discord is dit?</p>
+            <KoppelVeld rsn={lid.rsn} />
+          </>
         ) : (
           <p className="text-sm text-tekst-2">Niet gekoppeld. Het lid koppelt zich met <code>/koppel</code>, of staff met <code>/koppellid</code>.</p>
         )}

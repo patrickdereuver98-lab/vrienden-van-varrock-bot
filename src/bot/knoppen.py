@@ -3,6 +3,7 @@
 - `DeelKnop`: een antwoord dat eerst alleen voor jou is, met een knop "Delen in kanaal".
 - `Snelmenu`: het menu van /vvv; elke knop geeft een antwoord dat alleen jij ziet.
 - `MeedoenKnop`: blijvende knop "Ik doe mee" onder een aankondiging; het event staat in de custom_id.
+- `KiesKnop`: blijvende knop "Zelf kiezen" onder het bericht over een nieuw clanlid (staff kiest wie het is).
 - `KoppelKnop`: blijvende knop "Koppel je RSN" onder het welkomstbericht; opent een formulier.
 
 Inhoud komt als dict met `content`, `embed` en/of `file` (een `Inhoud`). Bestanden worden per keer
@@ -180,4 +181,53 @@ class MeedoenKnop(discord.ui.DynamicItem[discord.ui.Button],
 def meedoen_view(event_id: str) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
     view.add_item(MeedoenKnop(event_id))
+    return view
+
+
+class KiesKnop(discord.ui.DynamicItem[discord.ui.Button],
+               template=r"vvv:koppelkies:(?P<lid>[0-9a-f-]{36})"):
+    """Blijft werken na een herstart. De cog KoppelVoorstel doet het werk en controleert of je staff bent."""
+
+    def __init__(self, member_id: str) -> None:
+        super().__init__(discord.ui.Button(label="Zelf kiezen", emoji="🔎", style=discord.ButtonStyle.secondary,
+                                           custom_id=f"vvv:koppelkies:{member_id}"))
+        self.member_id = member_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item,
+                             match: re.Match[str], /) -> KiesKnop:
+        return cls(match["lid"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cog = interaction.client.get_cog("KoppelVoorstel")  # type: ignore[attr-defined]
+        if cog is None or not await cog.mag_kiezen(interaction.user):
+            await interaction.response.send_message("Alleen staff kan leden koppelen.", ephemeral=True)
+            return
+        await interaction.response.send_message("Wie in Discord is dit? Typ een naam om te zoeken.",
+                                                view=KiesLid(cog.kies, self.member_id), ephemeral=True)
+
+
+class KiesLid(discord.ui.View):
+    """Zoekveld met iedereen in de server; alleen zichtbaar voor wie op "Zelf kiezen" klikte."""
+
+    def __init__(self, kies: Callable[[discord.abc.User, str, discord.abc.User], Awaitable[str]],
+                 member_id: str) -> None:
+        super().__init__(timeout=300)
+        self.kies = kies
+        self.member_id = member_id
+
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder="Zoek een Discord-lid")
+    async def gekozen(self, interaction: discord.Interaction, keuze: discord.ui.UserSelect) -> None:
+        await interaction.response.defer()
+        try:
+            boodschap = await self.kies(interaction.user, self.member_id, keuze.values[0])
+        except Exception:  # noqa: BLE001 - staff krijgt een nette melding, de fout gaat naar de log
+            log.exception("Zelf kiezen bij koppelen mislukt")
+            boodschap = "Koppelen lukte even niet. Probeer het zo opnieuw."
+        await interaction.edit_original_response(content=boodschap, view=None, allowed_mentions=GEEN_MENTIONS)
+
+
+def kies_view(member_id: str) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    view.add_item(KiesKnop(member_id))
     return view

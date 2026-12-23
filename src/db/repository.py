@@ -10,6 +10,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from postgrest.exceptions import APIError
 from supabase import AsyncClient, acreate_client
 
 from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
@@ -147,6 +148,18 @@ class Repository:
 
     async def werk_lid_bij(self, member_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("members").update(velden).eq("id", member_id).execute()
+
+    async def koppel_lid(self, member_id: str, discord_id: str, discord_naam: str) -> bool:
+        """Alleen als het lid nog vrij is en in de clan zit; False = net door iemand anders gewijzigd."""
+        try:
+            res = await (self.db.table("members")
+                         .update({"discord_id": discord_id, "discord_name": discord_naam, "status": "actief"})
+                         .eq("id", member_id).is_("discord_id", "null").neq("status", "verlaten").execute())
+        except APIError as fout:
+            if fout.code == "23505":  # dit Discord-account hangt al aan een ander lid
+                return False
+            raise
+        return bool(res.data)
 
     async def maak_account(self, velden: dict[str, Any]) -> dict[str, Any]:
         res = await self.db.table("member_accounts").insert(velden).execute()
@@ -671,6 +684,97 @@ class Repository:
         if rijen:
             await (self.db.table("rsn_historie")
                    .upsert(rijen, on_conflict="sleutel", ignore_duplicates=True).execute())
+
+    # ------------------------------------------------------------------ suggesties voor koppelen
+    async def lid_met_accounts(self, member_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("members").select("*, member_accounts(*)").eq("id", member_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def discord_leden(self) -> list[dict[str, Any]]:
+        rijen: list[dict[str, Any]] = []
+        while True:  # Supabase geeft hooguit 1000 rijen per verzoek
+            res = await (self.db.table("discord_leden").select("discord_id,naam,weergavenaam,server_sinds")
+                         .order("discord_id").range(len(rijen), len(rijen) + 999).execute())
+            rijen += res.data
+            if len(res.data) < 1000:
+                return rijen
+
+    async def zet_discord_leden(self, rijen: list[dict[str, Any]]) -> None:
+        for i in range(0, len(rijen), 500):
+            await self.db.table("discord_leden").upsert(rijen[i:i + 500]).execute()
+
+    async def verwijder_discord_leden(self, ids: list[str]) -> None:
+        for i in range(0, len(ids), 100):
+            await self.db.table("discord_leden").delete().in_("discord_id", ids[i:i + 100]).execute()
+
+    async def koppel_voorstellen(self, member_id: str | None = None) -> list[dict[str, Any]]:
+        """Suggesties, beste eerst; ook de afgewezen paren (die komen niet terug)."""
+        rijen: list[dict[str, Any]] = []
+        while True:
+            vraag = self.db.table("koppel_voorstellen").select("*")
+            if member_id:
+                vraag = vraag.eq("member_id", member_id)
+            res = await (vraag.order("score", desc=True).order("member_id").order("discord_id")
+                         .range(len(rijen), len(rijen) + 999).execute())
+            rijen += res.data
+            if len(res.data) < 1000:
+                return rijen
+
+    async def zet_koppel_voorstellen(self, rijen: list[dict[str, Any]]) -> None:
+        """Schrijft alleen score en reden, dus een afwijzing van staff blijft staan."""
+        if rijen:
+            await self.db.table("koppel_voorstellen").upsert(rijen, on_conflict="member_id,discord_id").execute()
+
+    async def verwijder_afwijzing(self, member_id: str, discord_id: str) -> None:
+        await (self.db.table("koppel_voorstellen").delete().eq("member_id", member_id)
+               .eq("discord_id", discord_id).execute())
+
+    async def verwijder_koppel_voorstel(self, member_id: str, discord_id: str) -> None:
+        await (self.db.table("koppel_voorstellen").delete().eq("member_id", member_id)
+               .eq("discord_id", discord_id).is_("afgewezen_op", "null").execute())
+
+    async def wijs_koppel_voorstel_af(self, member_id: str, discord_id: str, door: str) -> None:
+        await self.db.table("koppel_voorstellen").upsert(
+            {"member_id": member_id, "discord_id": discord_id, "afgewezen_op": _nu_iso(), "afgewezen_door": door},
+            on_conflict="member_id,discord_id").execute()
+
+    async def vooraf(self) -> list[dict[str, Any]]:
+        """RSN's die staff vast invulde bij een Discord-lid, terwijl ze nog niet in de clan zitten."""
+        return (await self.db.table("koppel_vooraf").select("*").limit(1000).execute()).data
+
+    async def zet_vooraf(self, discord_id: str, rsn: str, rsn_normalized: str, door: str) -> bool:
+        """False als deze RSN al bij iemand anders genoteerd staat."""
+        bezet = await (self.db.table("koppel_vooraf").select("discord_id").eq("rsn_normalized", rsn_normalized)
+                       .neq("discord_id", discord_id).limit(1).execute())
+        if bezet.data:
+            return False
+        await self.db.table("koppel_vooraf").upsert({"discord_id": discord_id, "rsn": rsn,
+                                                     "rsn_normalized": rsn_normalized, "door": door}).execute()
+        return True
+
+    async def verwijder_vooraf(self, discord_id: str) -> None:
+        await self.db.table("koppel_vooraf").delete().eq("discord_id", discord_id).execute()
+
+    async def koppel_meldingen(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("koppel_meldingen").select("*")
+                     .order("created_at", desc=True).limit(1000).execute())
+        return res.data
+
+    async def koppel_melding_op_bericht(self, bericht_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("koppel_meldingen").select("*").eq("bericht_id", bericht_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def claim_koppel_melding(self, member_id: str) -> bool:
+        """True als dit lid nog geen bericht had."""
+        res = await (self.db.table("koppel_meldingen")
+                     .upsert({"member_id": member_id}, on_conflict="member_id", ignore_duplicates=True).execute())
+        return bool(res.data)
+
+    async def verwijder_koppel_melding(self, member_id: str) -> None:
+        await self.db.table("koppel_meldingen").delete().eq("member_id", member_id).execute()
+
+    async def werk_koppel_melding_bij(self, member_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("koppel_meldingen").update(velden).eq("member_id", member_id).execute()
 
     # ------------------------------------------------------------------ bewaking
     async def vorige_hartslag(self) -> datetime | None:

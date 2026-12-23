@@ -31,6 +31,7 @@ export type AandachtInvoer = {
   dropTeBeoordelen?: DropTeBeoordelen[]; // drop-screenshots met 🔎, per event
   rankupsAfvinken?: number; // rank-ups in Discord die nog in-game gegeven moeten worden
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
+  teKoppelen?: number; // nieuwe leden zonder Discord-koppeling
   teHoog?: number; // leden met een rank waarvoor de dagen niet gehaald zijn
 };
 
@@ -91,6 +92,13 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       titel: `${i.rankupsAfvinken} rank-up${i.rankupsAfvinken === 1 ? " wacht" : "s wachten"} op afvinken`,
       uitleg: "Geef de rank in-game en vink hem daarna af.",
       actie: { soort: "link", href: "/rankups", label: "Afvinken" },
+    });
+  }
+  if (i.teKoppelen) {
+    taak({
+      id: "koppelen", ernst: "info",
+      titel: `${i.teKoppelen} ${i.teKoppelen === 1 ? "nieuw lid" : "nieuwe leden"} nog koppelen aan Discord`,
+      actie: { soort: "link", href: "/leden?tab=koppelen", label: "Koppelen" },
     });
   }
   if (i.prijzenOpen) {

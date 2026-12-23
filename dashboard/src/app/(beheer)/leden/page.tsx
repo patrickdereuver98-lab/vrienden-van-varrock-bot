@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { DiscordLijst, Koppelen } from "@/components/Koppelen";
 import { LedenTabel } from "@/components/LedenTabel";
 import { LidKaart } from "@/components/LidKaart";
 import { NiveauBadge } from "@/components/Niveau";
@@ -11,6 +12,7 @@ import { LidPaneel } from "@/components/LidPaneel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { filterUitParams, type LidRij } from "@/lib/domein/ledenfilter";
+import { koppelRijen, vrijeDiscord, zoektKoppeling } from "@/lib/domein/koppelen";
 import { mainProbleem, mogelijkeMains, nurseRijen, type NurseRij } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
@@ -24,14 +26,14 @@ type Zoek = {
   lid?: string; bewerk?: string;
 };
 
-const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
+const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "koppelen", label: "Koppelen" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
   const gekozenId = p.lid ?? p.bewerk;
   const tab = kiesTab(TABS, p.tab);
   const cijfersNodig = tab === "leden" || tab === "niveaus" || !!gekozenId;
-  const [leden, tiers, stats, wom, namen, kaart, mains] = await Promise.all([
+  const [leden, tiers, stats, wom, namen, kaart, mains, discord, voorstellen, vooraf] = await Promise.all([
     data.leden(), data.rankTiers(),
     // Stats en WOM-cijfers zijn het zwaarst; Nurses en Naamwijzigingen tonen ze niet (een ledenkaart wel).
     cijfersNodig ? data.lidStats() : Promise.resolve([]),
@@ -39,7 +41,12 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     data.naamwijzigingen().catch(() => [] as data.Naamwijziging[]), // tabel bestaat pas na de migratie
     gekozenId ? data.lidKaart(gekozenId) : Promise.resolve(null),
     data.mainKoppelingen(),
+    // De ledenkaart heeft de lijst nodig om zelf iemand te kunnen kiezen.
+    tab === "koppelen" || gekozenId ? data.discordLeden() : Promise.resolve(null),
+    data.koppelVoorstellen(),
+    tab === "koppelen" ? data.koppelVooraf() : Promise.resolve([]),
   ]);
+  const vrij = vrijeDiscord(discord ?? [], leden);
   const koppelingen = mains ?? new Map<string, string>();
   const nurses = nurseRijen(leden, koppelingen);
   const niveaus = new Map(kandidaten(stats, wom.waarden, [], true).map((k) => [k.member_id, k]));
@@ -71,9 +78,12 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const sluitHref = `/leden${Object.keys({ ...tabParams, ...filterParams }).length ? `?${new URLSearchParams({ ...tabParams, ...filterParams })}` : ""}`;
 
   const zonderMain = mains ? nurses.filter((r) => !r.main).length : 0;
+  const zoekend = new Set(leden.filter(zoektKoppeling).map((l) => l.id));
+  const metSuggestie = new Set(voorstellen.map((v) => v.member_id).filter((id) => zoekend.has(id))).size;
   // Andere weergaven van dezelfde leden; filteren doe je in de lijst zelf.
   const chips = [
     { label: "Leden", href: "/leden", actief: tab === "leden" },
+    { label: metSuggestie ? `Koppelen (${metSuggestie})` : "Koppelen", href: "/leden?tab=koppelen", actief: tab === "koppelen" },
     { label: zonderMain ? `Nurses (${zonderMain})` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
   ];
   // Die je zelden nodig hebt staan er klein naast.
@@ -83,7 +93,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   ];
   return (
     <>
-      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de ledenkaart." />
+      <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, koppel dan bij Koppelen, of met /koppellid in Discord. Klik op een naam voor de ledenkaart." />
 
       <nav aria-label="Welke leden" className="mb-4 flex gap-2 overflow-x-auto sm:mb-6 sm:flex-wrap sm:overflow-visible">
         {chips.map((c) => (
@@ -102,9 +112,13 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
       {(tab === "nurses" || kaart) && <MainsLijst namen={mogelijkeMains(leden, koppelingen).map((l) => l.rsn!)} />}
 
+      {/* Op het tabblad Koppelen staat deze lijst er al. */}
+      {kaart && tab !== "koppelen" && <DiscordLijst vrij={vrij} />}
+
       <div className={kaart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]" : undefined}>
       <div className="min-w-0">
       {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref} />}
+      {tab === "koppelen" && <Koppelen rijen={koppelRijen(leden, voorstellen, vrij)} vrij={vrij} vooraf={vooraf} discord={discord} kaartHref={kaartHref} />}
       {tab === "nurses" && <Nurses rijen={nurses} klaar={!!mains} kaartHref={kaartHref} />}
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (
@@ -115,7 +129,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {kaart && (
         <LidPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref}>
           <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null}
-            leden={leden} koppelingen={mains} kaartHref={kaartHref} />
+            leden={leden} koppelingen={mains} kaartHref={kaartHref} kanKoppelen={vrij.length > 0} />
         </LidPaneel>
       )}
       </div>
