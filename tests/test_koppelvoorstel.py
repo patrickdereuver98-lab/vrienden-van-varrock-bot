@@ -129,7 +129,8 @@ def opstelling(monkeypatch, repo, *mensen, staff=True):
     async def na_koppelen(_i): pass
     async def ruim_vrienden_op(clanleden, _inst): cog.clanlid_geworden = sorted(clanleden)
     cog.bot = SimpleNamespace(repo=repo, guild=lambda: guild, guild_id=lambda: 1, stuur=stuur, _kanaal=kanaal,
-                              get_cog=lambda _n: SimpleNamespace(ruim_vrienden_op=ruim_vrienden_op, na_koppelen=na_koppelen),
+                              get_cog=lambda _n: SimpleNamespace(ruim_vrienden_op=ruim_vrienden_op,
+                                                                na_koppelen=na_koppelen),
                               instellingen=instellingen, user=None)
     monkeypatch.setattr(mod, "is_staff", lambda *_: staff)
     return cog, berichten
