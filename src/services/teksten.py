@@ -9,6 +9,7 @@ blijven letterlijk staan, zodat een typfout nooit een crash geeft.
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
 
 from src.gedeeld import laad
@@ -17,6 +18,7 @@ MAX_LENGTE = 1900  # berichttekst: ruim onder de Discord-limiet van 2000 tekens
 MAX_LENGTE_EMBED = 4000  # clanregels staan in een embed (limiet 4096)
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_VERSIE = re.compile(r"^\s*---\s*$", re.M)
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,14 @@ def vul_in(sjabloon: str, waarden: dict[str, object], limiet: int = MAX_LENGTE) 
         return str(waarden[naam]) if naam in waarden and waarden[naam] is not None else m.group(0)
 
     return _PLACEHOLDER.sub(vervang, sjabloon)[:limiet]
+
+
+def kies_versie(sjabloon: str, sleutel: str) -> str:
+    """Staan er meerdere versies in (gescheiden door een regel `---`), kies er dan één.
+
+    Dezelfde sleutel geeft altijd dezelfde versie, zodat een nieuwe poging niets verandert."""
+    versies = [v.strip() for v in _VERSIE.split(sjabloon) if v.strip()]
+    return versies[zlib.crc32(sleutel.encode()) % len(versies)] if versies else ""
 
 
 def onbekende_placeholders(key: str, tekst: str) -> list[str]:

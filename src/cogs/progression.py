@@ -32,7 +32,7 @@ from src.services.rank_engine import (
     rankup_dag_tekst,
     rankup_dag_titel,
 )
-from src.services.teksten import tekst_of_standaard, vul_in
+from src.services.teksten import kies_versie, tekst_of_standaard, vul_in
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
@@ -220,18 +220,17 @@ class Progressie(commands.Cog):
         if not await self.bot.repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=nm.member_id,
                                                  payload={"skill": m.skill, "rsn": nm.rsn}):
             return
-        mention = f"<@{nm.discord_id}>" if nm.discord_id else None
         if m.soort == "max":
             tekst = await self.bot.gemini.schrijf_max(
-                FeitenMax(nm.rsn, mention, m.aantal_99s),
+                FeitenMax(nm.rsn, m.aantal_99s),
                 sjabloon=tekst_of_standaard("felicitatie_max", teksten), ai=inst.aan("ai_teksten"), prompts=teksten)
             e = embed(f"🏆 {nm.rsn} is MAX!", tekst)
         else:
             tekst = await self.bot.gemini.schrijf_99(
-                Feiten99(nm.rsn, mention, m.skill or "", m.aantal_99s),
+                Feiten99(nm.rsn, m.skill or "", m.aantal_99s),
                 sjabloon=tekst_of_standaard("felicitatie_99", teksten), ai=inst.aan("ai_teksten"), prompts=teksten)
             e = embed(f"🎉 99 {metric_label(m.skill or '')} voor {nm.rsn}!", tekst)
-        bericht = await self.bot.stuur("gz", mention, embed=e, instellingen=inst)
+        bericht = await self.bot.stuur("gz", None, embed=e, instellingen=inst)
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(m.dedupe_sleutel)
             return
@@ -266,10 +265,8 @@ class Progressie(commands.Cog):
                                                      payload={"van": b.van_rank, "naar": b.naar_rank,
                                                               "dagen": b.dagen_in_clan}):
                 continue
-            discord_id = k.member.get("discord_id")
-            regels.append(vul_in(tekst_of_standaard("rankup", teksten), {
-                "rsn": k.rsn or "onbekend", "wie": f"<@{discord_id}>" if discord_id else "(niet in Discord)",
-                "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
+            regels.append(vul_in(kies_versie(tekst_of_standaard("rankup", teksten), sleutel), {
+                "rsn": k.rsn or "onbekend", "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
             }).strip())
             geclaimd.append((k, sleutel))
         if not geclaimd:
@@ -382,15 +379,17 @@ class Progressie(commands.Cog):
         nieuw = tiers.get(naar or "")
         if guild is None or nieuw is None or not nieuw.discord_role_id:
             return
+        bekend = guild.get_member(discord_id)
+        wie = bekend.display_name if bekend else f"Discord-lid {discord_id}"  # geen tag, ook niet in #bot-logs
         try:
-            lid = guild.get_member(discord_id) or await guild.fetch_member(discord_id)
+            lid = bekend or await guild.fetch_member(discord_id)
             rol = guild.get_role(int(nieuw.discord_role_id))
             if rol is None:
                 await self._waarschuw(f"Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst)
                 return
             if rol >= guild.me.top_role:
                 await self._waarschuw(
-                    f"Kan {rol.mention} niet geven aan {lid.mention}: mijn rol staat te laag in de lijst.", inst)
+                    f"Kan rol {rol.name} niet geven aan {lid.display_name}: mijn rol staat te laag in de lijst.", inst)
                 return
             oud = tiers.get(van or "")
             if oud and oud.discord_role_id:
@@ -401,9 +400,9 @@ class Progressie(commands.Cog):
         except discord.NotFound:
             await self._waarschuw(f"Discord-lid {discord_id} niet gevonden voor rank-up naar {naar}.", inst)
         except discord.Forbidden:
-            await self._waarschuw(f"Geen rechten om rollen aan te passen voor <@{discord_id}> ({naar}).", inst)
+            await self._waarschuw(f"Geen rechten om rollen aan te passen voor {wie} ({naar}).", inst)
         except discord.HTTPException as fout:
-            await self._waarschuw(f"Rol toekennen mislukt voor <@{discord_id}>: {fout}", inst)
+            await self._waarschuw(f"Rol toekennen mislukt voor {wie}: {fout}", inst)
 
     async def _waarschuw(self, tekst: str, inst: Instellingen) -> None:
         await self.bot.log_staff(f"⚠️ {tekst}", inst, niveau="waarschuwing")

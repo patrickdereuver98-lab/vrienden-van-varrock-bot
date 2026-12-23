@@ -36,37 +36,37 @@
     {
       "key": "felicitatie_99",
       "titel": "Felicitatie 99 (zonder AI)",
-      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
+      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert. {wie} is de naam, zonder tag. {grap} is een woordgrap die bij de skill past. Meerdere versies scheid je met een regel ---.",
       "placeholders": [
         "wie",
         "skill",
-        "aantal_99s"
+        "aantal_99s",
+        "grap"
       ],
-      "standaard": "GZ {wie} met 99 {skill}! Die cape staat je goed. 🎉",
+      "standaard": "{grap}\n---\n{grap}\n---\nGefeliciteerd {wie} met 99 {skill}! Echt goed gedaan, die cape heb je dik verdiend. 🎉\n---\nLekker bezig, {wie}! 99 {skill} is binnen en daar mag je best trots op zijn. Nice! 🔥",
       "groep": "bericht"
     },
     {
       "key": "felicitatie_max",
       "titel": "Felicitatie max (zonder AI)",
-      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert.",
+      "uitleg": "Wordt gebruikt als AI-teksten uit staan of Gemini niet reageert. {wie} is de naam, zonder tag. Meerdere versies scheid je met een regel ---.",
       "placeholders": [
         "wie"
       ],
-      "standaard": "🎉 MAX! {wie} heeft alle skills op 99 en mag de Max cape omhangen! Al die uren grinden hebben zich uitbetaald. Namens heel Vrienden van Varrock: enorm gefeliciteerd!",
+      "standaard": "🏆 {wie} is MAX! Alle skills op 99, dus de smoes \"ik moet nog even trainen\" werkt vanaf vandaag niet meer. Gefeliciteerd namens heel Vrienden van Varrock, en welkom terug in de bewoonde wereld.\n---\n🏆 MAX! {wie} heeft alles op 99 en mag de Max cape omhangen. Echt geweldig gedaan, hier gaat ontzettend veel tijd in zitten. Namens heel Vrienden van Varrock: dikke gz!\n---\n🏆 {wie} is MAX! Er valt officieel niks meer te levelen. Sterkte met dat zwarte gat, en gefeliciteerd namens heel Vrienden van Varrock. Die cape is meer dan verdiend.",
       "groep": "bericht"
     },
     {
       "key": "rankup",
       "titel": "Rank-up-regel (dagbericht in #ranks)",
-      "uitleg": "Eén regel per rank-up. De bot zet alle rank-ups van een dag in één bericht in #ranks; komt er later die dag nog iemand bij, dan wordt dat bericht aangevuld.",
+      "uitleg": "Eén regel per rank-up. De bot zet alle rank-ups van een dag in één bericht in #ranks; komt er later die dag nog iemand bij, dan wordt dat bericht aangevuld. Niemand wordt getagd. Meerdere versies scheid je met een regel ---.",
       "placeholders": [
         "rsn",
-        "wie",
         "dagen",
         "van",
         "naar"
       ],
-      "standaard": "**{rsn}** {wie}: {van} → **{naar}** ({dagen} dagen in de clan)",
+      "standaard": "**{rsn}**: {van} → **{naar}**. Al {dagen} dagen in de clan en nog steeds niet gekickt, knap hoor.\n---\n**{rsn}**: {van} → **{naar}**. {dagen} dagen erbij en we zijn er nog steeds blij mee. Lekker bezig!\n---\n**{rsn}**: {van} → **{naar}**. Hier was geen talent voor nodig, alleen {dagen} dagen blijven zitten. Gz!\n---\n**{rsn}**: {van} → **{naar}**. Na {dagen} dagen dik verdiend, gefeliciteerd!",
       "groep": "bericht"
     },
     {
@@ -77,7 +77,7 @@
         "rsn",
         "naar"
       ],
-      "standaard": "Gz {rsn}, je bent nu **{naar}** bij Vrienden van Varrock! 🎉 Je rank staat ook in-game klaar. Leuk dat je erbij bent.\n---\nLevel up, {rsn}! Vanaf nu ben je **{naar}** in de clan. ⬆️ Log in en laat die nieuwe rank even zien in de clanchat.\n---\nHé {rsn}, goed nieuws: staff heeft je rank bijgewerkt en je bent nu **{naar}**. Dik verdiend, gz! 🥳",
+      "standaard": "Gz {rsn}, je bent nu **{naar}** bij Vrienden van Varrock! 🎉 Je rank staat ook in-game klaar. Leuk dat je erbij bent.\n---\nLevel up, {rsn}! Vanaf nu ben je **{naar}** in de clan. ⬆️ Je hoefde er alleen maar niet voor weg te lopen, en zelfs dat is je gelukt.\n---\nHé {rsn}, goed nieuws: je bent nu **{naar}**. Dik verdiend, gz! 🥳 Naast je schoenen lopen mag, maar alleen vandaag.",
       "groep": "bericht"
     },
     {
@@ -91,7 +91,7 @@
         "score",
         "prijs"
       ],
-      "standaard": "Gz {rsn}! 🏆 Je bent {plek}e geworden bij **{event}** met {score}.\n🎁 Je prijs: **{prijs}**. Staff geeft hem je in-game.\n---\nLekker gespeeld, {rsn}! Plek {plek} bij **{event}**, met {score}. 🏆\n🎁 Daar hoort **{prijs}** bij. Staff geeft hem je in-game.",
+      "standaard": "Gz {rsn}! 🏆 Je bent {plek}e geworden bij **{event}** met {score}. Echt goed gedaan.\n🎁 Je prijs: **{prijs}**. Staff geeft hem je in-game.\n---\nLekker gespeeld, {rsn}! Plek {plek} bij **{event}**, met {score}. 🏆 Je mag nu weer gaan slapen.\n🎁 Daar hoort **{prijs}** bij. Staff geeft hem je in-game.",
       "groep": "bericht"
     },
     {
@@ -111,19 +111,20 @@
       "titel": "AI: schrijfstijl (geldt voor alle AI-berichtjes)",
       "uitleg": "Algemene instructie voor Gemini: toon, taal en regels. Geldt voor elk AI-bericht.",
       "placeholders": [],
-      "standaard": "Je schrijft korte Discord-berichtjes voor de Nederlandse Old School RuneScape-clan Vrienden van Varrock.\nToon: gezellig, warm en een tikje grappig, zoals een clanmaat die het echt leuk voor je vindt. Natuurlijk spreektaal-Nederlands; OSRS-termen (99, max, cape, grind, KC, XP, boss, gz) mogen gewoon.\nRegels:\n- Gebruik ALLEEN de feiten die je krijgt. Verzin geen getallen, namen, ranks of gebeurtenissen.\n- Kort en krachtig: houd je aan het gevraagde aantal zinnen.\n- Geen AI-clichés (\"in de wereld van\", \"een reis\", \"niet zomaar\", \"laten we\"), geen kopjes, geen opsommingen.\n- Hooguit 2 emoji's.\n- Schrijf Discord-mentions (zoals <@123>) en commando's (zoals /koppel) letterlijk over.\n- Geen aanhalingstekens rond het hele bericht.",
+      "standaard": "Je schrijft korte Discord-berichtjes voor de Nederlandse Old School RuneScape-clan Vrienden van Varrock.\nToon: zoals clanmaten onder elkaar: grappig, een beetje plagerig en gemeend. Een woordspeling op de skill, de boss of de prestatie is altijd raak. Plagen mag, gemeen niet: nooit over uiterlijk, afkomst, geloof, gezondheid of familie. Natuurlijk spreektaal-Nederlands; OSRS-termen (99, max, cape, grind, KC, XP, boss, gz) mogen gewoon.\nRegels:\n- Gebruik ALLEEN de feiten die je krijgt. Verzin geen getallen, namen, ranks of gebeurtenissen. Een duidelijke grap of overdrijving mag wel.\n- Kort en krachtig: houd je aan het gevraagde aantal zinnen.\n- Geen AI-clichés (\"in de wereld van\", \"een reis\", \"niet zomaar\", \"laten we\"), geen kopjes, geen opsommingen.\n- Hooguit 2 emoji's.\n- Tag niemand: zet geen @ voor een naam en gebruik geen <@...>. Schrijf namen precies zoals je ze krijgt.\n- Schrijf commando's (zoals /koppel) letterlijk over.\n- Geen aanhalingstekens rond het hele bericht.",
       "groep": "ai"
     },
     {
       "key": "ai_99",
       "titel": "AI: felicitatie 99",
-      "uitleg": "Opdracht voor Gemini bij een level 99. Valt terug op 'Felicitatie 99 (zonder AI)'.",
+      "uitleg": "Opdracht voor Gemini bij een level 99. Valt terug op 'Felicitatie 99 (zonder AI)'. {toon} vult de bot zelf in: de ene keer plagend met een woordgrap, de andere keer gewoon aardig.",
       "placeholders": [
         "wie",
         "skill",
-        "aantal_99s"
+        "aantal_99s",
+        "toon"
       ],
-      "standaard": "Schrijf een korte felicitatie (1 of 2 zinnen) voor {wie}, die net 99 {skill} heeft gehaald. Dit is 99 nummer {aantal_99s} voor deze speler; noem dat alleen als het er meer dan 1 is.",
+      "standaard": "Schrijf een korte felicitatie (1 tot 3 korte zinnen) voor {wie}, die net 99 {skill} heeft gehaald. Noem de naam {wie} precies zo, en noem 99 {skill}. Dit is 99 nummer {aantal_99s} voor deze speler; noem dat alleen als het er meer dan 1 is en het de tekst leuker maakt.\nToon van dit bericht: {toon}",
       "groep": "ai"
     },
     {
@@ -133,7 +134,7 @@
       "placeholders": [
         "wie"
       ],
-      "standaard": "Schrijf een extra feestelijke felicitatie (3 tot 4 zinnen) voor {wie}, die zojuist MAX is: alle skills op 99 en de Max cape verdiend. Maak er een feestje van.",
+      "standaard": "Schrijf een extra feestelijke felicitatie (3 tot 4 zinnen) voor {wie}, die zojuist MAX is: alle skills op 99 en de Max cape verdiend. Noem de naam {wie} precies zo. Plaag {wie} een beetje met alle tijd die erin zit of met het zwarte gat dat nu komt, en eindig met een gemeende felicitatie namens de hele clan.",
       "groep": "ai"
     },
     {
@@ -148,7 +149,7 @@
         "koplopers",
         "stand"
       ],
-      "standaard": "Schrijf de einduitslag (2 of 3 zinnen) van {type} \"{titel}\" op {doel} ({eenheid}). Winnaar(s): {koplopers}. Feliciteer de winnaar(s), noem hooguit de top 3 en bedank iedereen voor het meedoen.\nStand:\n{stand}",
+      "standaard": "Schrijf de einduitslag (2 of 3 zinnen) van {type} \"{titel}\" op {doel} ({eenheid}). Winnaar(s): {koplopers}. Feliciteer de winnaar(s) met een woordspeling op {doel} of een plagerijtje, noem hooguit de top 3 en bedank iedereen voor het meedoen.\nStand:\n{stand}",
       "groep": "ai"
     },
     {
@@ -196,7 +197,7 @@
         "minuten",
         "leider"
       ],
-      "standaard": "Schrijf een korte, opzwepende melding (1 of 2 zinnen): nog {minuten} minuten in \"{titel}\" ({doel}). {leider} staat nu bovenaan. Tijd voor de eindsprint!",
+      "standaard": "Schrijf een korte, opzwepende melding (1 of 2 zinnen): nog {minuten} minuten in \"{titel}\" ({doel}). {leider} staat nu bovenaan. Daag de rest uit om {leider} nog in te halen; een beetje stoken mag.",
       "groep": "ai"
     },
     {

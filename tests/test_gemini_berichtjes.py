@@ -33,13 +33,13 @@ def test_elke_ai_soort_heeft_een_prompt_en_stijl():
 
 
 def test_prompt_en_stijl_komen_uit_de_teksten():
-    nep = NepGemini("Gz <@1>, mooie cape!")
+    nep = NepGemini("Gz @Jan, mooie cape!")
     w = GeminiWriter(api_key=None, client=nep)
     eigen = {"ai_99": "Kort: {wie} heeft 99 {skill}.", "ai_stijl": "Praat als een piraat."}
-    tekst = run(w.schrijf_99(Feiten99("Jan", "<@1>", "woodcutting", 1), prompts=eigen))
-    assert tekst == "Gz <@1>, mooie cape!"
+    tekst = run(w.schrijf_99(Feiten99("Jan", "woodcutting", 1), prompts=eigen))
+    assert tekst == "Gz Jan, mooie cape!"  # nooit een tag
     opdracht, stijl = nep.opdrachten[0]
-    assert opdracht == "Kort: <@1> (Jan) heeft 99 Woodcutting." and stijl == "Praat als een piraat."
+    assert opdracht == "Kort: Jan heeft 99 Woodcutting." and stijl == "Praat als een piraat."
 
 
 def test_standaardprompt_als_er_geen_eigen_is():
@@ -50,10 +50,10 @@ def test_standaardprompt_als_er_geen_eigen_is():
     assert "Zulrah-week" in opdracht and stijl == PER_KEY["ai_stijl"].standaard
 
 
-def test_ai_die_de_mention_vergeet_wordt_afgekeurd():
-    w = GeminiWriter(api_key=None, client=NepGemini("Gz Jan!"))
-    tekst = run(w.schrijf_99(Feiten99("Jan", "<@1>", "woodcutting", 1), sjabloon="vast {wie}"))
-    assert tekst == "vast <@1> (Jan)"
+def test_ai_die_de_naam_vergeet_wordt_afgekeurd():
+    w = GeminiWriter(api_key=None, client=NepGemini("Gz maat!"))
+    tekst = run(w.schrijf_99(Feiten99("Jan", "woodcutting", 1), sjabloon="vast {wie}"))
+    assert tekst == "vast Jan"
 
 
 def test_welkom_behoudt_commandos_anders_vaste_tekst():
