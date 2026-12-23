@@ -81,7 +81,7 @@ class Welkom(commands.Cog):
 
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
-            await self.bot.log_staff(f"⚠️ Welkomstbericht voor {lid.mention} niet verstuurd: geen DM "
+            await self.bot.log_staff(f"⚠️ Welkomstbericht voor {lid.display_name} niet verstuurd: geen DM "
                                      "mogelijk en geen welkomstkanaal ingesteld.", inst, niveau="waarschuwing")
             return
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)

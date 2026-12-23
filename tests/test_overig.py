@@ -62,9 +62,9 @@ def test_los_event_heet_zoals_staff_het_noemt():
 def test_gemini_zonder_key_valt_terug():
     w = GeminiWriter(api_key=None)
     assert not w.actief
-    tekst = asyncio.run(w.schrijf_99(Feiten99("Jan", "<@1>", "woodcutting", 3)))
-    assert "<@1>" in tekst and "Woodcutting" in tekst
-    assert "MAX" in asyncio.run(w.schrijf_max(FeitenMax("Jan", None, 23)))
+    tekst = asyncio.run(w.schrijf_99(Feiten99("Jan", "woodcutting", 3)))
+    assert "Jan" in tekst and "<@" not in tekst and "Woodcutting" in tekst
+    assert "MAX" in asyncio.run(w.schrijf_max(FeitenMax("Jan", 23)))
 
 
 def test_gemini_fout_valt_terug():

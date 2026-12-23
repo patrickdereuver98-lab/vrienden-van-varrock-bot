@@ -23,8 +23,9 @@ from typing import Any
 from src.services.ai_budget import AiBudget
 from src.services.ai_voorbeelden import Voorbeeld, blok_voor, kies, tekst_blok
 from src.services.event_engine import Stand, eenheid, formatteer_getal
+from src.services.felicitaties import AARDIG, PLAGEND, grap_99, plagend
 from src.services.osrs import metric_label
-from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
+from src.services.teksten import PER_KEY, kies_versie, tekst_of_standaard, vul_in
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +44,6 @@ def commandos_in(tekst: str) -> set[str]:
 @dataclass(frozen=True)
 class Feiten99:
     rsn: str
-    mention: str | None
     skill: str
     aantal_99s: int
 
@@ -51,7 +51,6 @@ class Feiten99:
 @dataclass(frozen=True)
 class FeitenMax:
     rsn: str
-    mention: str | None
     aantal_99s: int
 
 
@@ -73,10 +72,6 @@ class FeitenAankondiging:
     titel: str
     metric: str
     wens: str | None = None  # optionele wens van staff over toon of inhoud
-
-
-def _wie(mention: str | None, rsn: str) -> str:
-    return f"{mention} ({rsn})" if mention else rsn
 
 
 AANKONDIGING_ZONDER_DOEL = (
@@ -105,16 +100,19 @@ def stand_tekst(f: FeitenStand, top: int = 10) -> str:
 # Fallbacks (verzorgd, zonder AI)
 # ---------------------------------------------------------------------------
 
+def _vul_99(sjabloon: str, f: Feiten99) -> str:
+    waarden = {"wie": f.rsn, "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s}
+    return vul_in(sjabloon, {**waarden, "grap": vul_in(grap_99(f.skill, f.rsn), waarden)})
+
+
 def fallback_99(f: Feiten99, sjabloon: str | None = None) -> str:
-    """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_99`."""
-    return vul_in(sjabloon or PER_KEY["felicitatie_99"].standaard, {
-        "wie": _wie(f.mention, f.rsn), "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s,
-    })
+    """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_99`; per speler en skill één versie."""
+    return _vul_99(kies_versie(sjabloon or PER_KEY["felicitatie_99"].standaard, f"{f.rsn}:{f.skill}"), f)
 
 
 def fallback_max(f: FeitenMax, sjabloon: str | None = None) -> str:
     """Vaste felicitatie op basis van de (bewerkbare) tekst `felicitatie_max`."""
-    return vul_in(sjabloon or PER_KEY["felicitatie_max"].standaard, {"wie": _wie(f.mention, f.rsn)})
+    return vul_in(kies_versie(sjabloon or PER_KEY["felicitatie_max"].standaard, f"{f.rsn}:max"), {"wie": f.rsn})
 
 
 def fallback_aankondiging(f: FeitenAankondiging) -> str:
@@ -406,15 +404,18 @@ class GeminiWriter:
     # ------------------------------------------------------------------ per berichtsoort
     async def schrijf_99(self, f: Feiten99, sjabloon: str | None = None, ai: bool = True,
                          prompts: Mapping[str, str] | None = None) -> str:
-        waarden = {"wie": _wie(f.mention, f.rsn), "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s}
-        return await self.schrijf("99", waarden, fallback_99(f, sjabloon), ai=ai, prompts=prompts,
-                                  moet_bevatten={f.mention} if f.mention else set())
+        """Felicitatie zonder tag: de naam moet als gewone tekst in het bericht staan."""
+        waarden = {"wie": f.rsn, "skill": metric_label(f.skill), "aantal_99s": f.aantal_99s,
+                   "toon": _vul_99(PLAGEND if plagend(f.rsn, f.skill) else AARDIG, f)}
+        tekst = await self.schrijf("99", waarden, fallback_99(f, sjabloon), ai=ai, prompts=prompts,
+                                   moet_bevatten={f.rsn})
+        return tekst.replace(f"@{f.rsn}", f.rsn)
 
     async def schrijf_max(self, f: FeitenMax, sjabloon: str | None = None, ai: bool = True,
                           prompts: Mapping[str, str] | None = None) -> str:
-        return await self.schrijf("max", {"wie": _wie(f.mention, f.rsn)}, fallback_max(f, sjabloon), ai=ai,
-                                  prompts=prompts, max_tokens=400,
-                                  moet_bevatten={f.mention} if f.mention else set())
+        tekst = await self.schrijf("max", {"wie": f.rsn}, fallback_max(f, sjabloon), ai=ai,
+                                   prompts=prompts, max_tokens=400, moet_bevatten={f.rsn})
+        return tekst.replace(f"@{f.rsn}", f.rsn)
 
     async def schrijf_stand(self, f: FeitenStand, ai: bool = True, prompts: Mapping[str, str] | None = None) -> str:
         waarden = {

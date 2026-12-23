@@ -86,7 +86,7 @@ class Admin(commands.Cog):
                  if aan else
                  "✅ Testmodus staat **uit**: meldingen gaan naar de echte kanalen en rollen worden toegekend.")
         await ctx.send(tekst, ephemeral=True)
-        await self.bot.log_staff(f"{ctx.author.mention} zette de testmodus {'aan' if aan else 'uit'}.")
+        await self.bot.log_staff(f"{ctx.author.display_name} zette de testmodus {'aan' if aan else 'uit'}.")
 
     # ------------------------------------------------------------------ /config
     @commands.hybrid_group(name="config", description="(Beheer) Instellingen")
@@ -160,7 +160,7 @@ class Admin(commands.Cog):
         await self.bot.repo.zet_instelling("bot_prefix", prefix)
         self.bot.prefix = prefix
         await ctx.send(f"De prefix is nu `{prefix}`. Probeer `{prefix}help`.", ephemeral=True)
-        await self.bot.log_staff(f"{ctx.author.mention} zette de prefix op `{prefix}`.")
+        await self.bot.log_staff(f"{ctx.author.display_name} zette de prefix op `{prefix}`.")
 
     @config.command(name="bijnaam", description="Bijnaam van de bot")
     @app_commands.describe(naam="Nieuwe bijnaam; laat leeg om de bijnaam weg te halen")
@@ -173,7 +173,7 @@ class Admin(commands.Cog):
         await self.bot.repo.zet_instelling("bot_bijnaam", naam or None)
         await self.bot.pas_identiteit_toe(await self.bot.instellingen())
         await ctx.send(f"Mijn bijnaam is nu **{naam}**." if naam else "Bijnaam weggehaald.", ephemeral=True)
-        await self.bot.log_staff(f"{ctx.author.mention} zette de bijnaam van de bot op '{naam or '—'}'.")
+        await self.bot.log_staff(f"{ctx.author.display_name} zette de bijnaam van de bot op '{naam or '—'}'.")
 
     # ------------------------------------------------------------------ /help
     @commands.hybrid_command(name="help", description="Alle commands")

@@ -11,7 +11,6 @@ Elke DM heeft een vaste sleutel, zodat dezelfde DM nooit twee keer gaat (les 2).
 from __future__ import annotations
 
 import re
-import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -19,14 +18,13 @@ from datetime import datetime, timedelta
 from src.services.event_engine import eenheid as event_eenheid
 from src.services.event_engine import formatteer_getal
 from src.services.rank_engine import RankTier
-from src.services.teksten import PER_KEY, tekst_of_standaard, vul_in
+from src.services.teksten import PER_KEY, kies_versie, tekst_of_standaard, vul_in
 
 # Staff kan een verkeerde klik nog herstellen voordat de DM gaat.
 BEDENKTIJD = timedelta(minutes=1)
 # Zo lang na een eventwinst hoort een nieuwe speciale rank bij die winst.
 WINST_TELT = timedelta(days=30)
 
-_VARIANT = re.compile(r"^\s*---\s*$", re.MULTILINE)
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
@@ -140,10 +138,6 @@ def schrijf_dm(dm: Dm, teksten: Mapping[str, str]) -> str:
 
 
 def _vul(dm: Dm, sjabloon: str) -> str:
-    versies = [v.strip() for v in _VARIANT.split(sjabloon) if v.strip()]
-    if not versies:
-        return ""
-    versie = versies[zlib.crc32(dm.sleutel.encode()) % len(versies)]
-    regels = [r for r in versie.splitlines()
+    regels = [r for r in kies_versie(sjabloon, dm.sleutel).splitlines()
               if not any(dm.waarden.get(p) == "" for p in _PLACEHOLDER.findall(r))]
     return vul_in("\n".join(regels), dm.waarden).strip()

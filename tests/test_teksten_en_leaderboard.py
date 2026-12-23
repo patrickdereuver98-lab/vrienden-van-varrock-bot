@@ -56,11 +56,11 @@ def test_onbekende_placeholders():
 
 
 def test_felicitatie_volgt_sjabloon_zonder_ai():
-    f = Feiten99("Jan", "<@1>", "woodcutting", 3)
-    assert fallback_99(f, "{wie} heeft 99 {skill} ({aantal_99s})") == "<@1> (Jan) heeft 99 Woodcutting (3)"
+    f = Feiten99("Jan", "woodcutting", 3)
+    assert fallback_99(f, "{wie} heeft 99 {skill} ({aantal_99s})") == "Jan heeft 99 Woodcutting (3)"
     w = GeminiWriter(api_key=None)
     assert asyncio.run(w.schrijf_99(f, sjabloon="gz {skill}", ai=False)) == "gz Woodcutting"
-    assert asyncio.run(w.schrijf_max(FeitenMax("Jan", None, 23), sjabloon="max {wie}", ai=False)) == "max Jan"
+    assert asyncio.run(w.schrijf_max(FeitenMax("Jan", 23), sjabloon="max {wie}", ai=False)) == "max Jan"
 
 
 # ------------------------------------------------------------------ features

@@ -57,7 +57,7 @@ class Koppelen(commands.Cog):
         uitkomst = await koppel_service.koppel(self.bot.repo, str(gebruiker.id), gebruiker.display_name, rsn)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {gebruiker.mention} koppelde RSN `{rsn}` (via de knop).")
+            await self.bot.log_staff(f"🔗 {gebruiker.display_name} koppelde RSN `{rsn}` (via de knop).")
         return uitkomst.boodschap
 
     async def rank_inhoud(self, gebruiker: discord.abc.User) -> dict:
@@ -78,7 +78,7 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde RSN `{rsn}`.")
+            await self.bot.log_staff(f"🔗 {ctx.author.display_name} koppelde RSN `{rsn}`.")
 
     @koppel.autocomplete("rsn")
     async def _koppel_rsn(self, interaction: discord.Interaction, huidig: str):
@@ -94,7 +94,7 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"✂️ {ctx.author.mention} heeft zich ontkoppeld.")
+            await self.bot.log_staff(f"✂️ {ctx.author.display_name} heeft zich ontkoppeld.")
 
     @commands.hybrid_command(name="mijnrank", aliases=["rank"], description="Je rank en de volgende")
     async def mijnrank(self, ctx: commands.Context) -> None:
@@ -122,11 +122,11 @@ class Koppelen(commands.Cog):
     async def koppel_lid(self, ctx: commands.Context, lid: discord.Member, rsn: str) -> None:
         await ctx.defer(ephemeral=True)
         uitkomst = await koppel_service.koppel(self.bot.repo, str(lid.id), lid.display_name, rsn)
-        await ctx.send(uitkomst.boodschap.replace("Je bent", f"{lid.mention} is"),
+        await ctx.send(uitkomst.boodschap.replace("Je bent", f"{lid.display_name} is"),
                                         ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            await self.bot.log_staff(f"🔗 {ctx.author.mention} koppelde {lid.mention} aan `{rsn}`.")
+            await self.bot.log_staff(f"🔗 {ctx.author.display_name} koppelde {lid.display_name} aan `{rsn}`.")
 
     @koppel_lid.autocomplete("rsn")
     async def _koppellid_rsn(self, interaction: discord.Interaction, huidig: str):
@@ -140,7 +140,7 @@ class Koppelen(commands.Cog):
         uitkomst = await koppel_service.zet_joindatum(self.bot.repo, rsn, datum)
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
-            await self.bot.log_staff(f"📅 {ctx.author.mention}: {uitkomst.boodschap}")
+            await self.bot.log_staff(f"📅 {ctx.author.display_name}: {uitkomst.boodschap}")
 
     @zet_joindatum.autocomplete("rsn")
     async def _joindatum_rsn(self, interaction: discord.Interaction, huidig: str):
@@ -155,7 +155,7 @@ class Koppelen(commands.Cog):
         uitkomst = await koppel_service.zet_rank(self.bot.repo, rsn, rank, vastzetten, str(ctx.author.id))
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
-            await self.bot.log_staff(f"🎖️ {ctx.author.mention}: {uitkomst.boodschap}")
+            await self.bot.log_staff(f"🎖️ {ctx.author.display_name}: {uitkomst.boodschap}")
 
     @zet_rank.autocomplete("rsn")
     async def _zetrank_rsn(self, interaction: discord.Interaction, huidig: str):
