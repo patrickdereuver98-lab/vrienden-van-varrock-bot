@@ -1,6 +1,5 @@
 import { ArrowUp } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { AandachtLijst } from "@/components/Aandacht";
@@ -9,6 +8,7 @@ import { SoortIcoon, soortNaam } from "@/components/SoortIcoon";
 import { StatusLabel } from "@/components/StatusLabel";
 import { LidZoekKnop } from "@/components/Zoekpalet";
 import { Badge, Kaart, KaartLink, PaginaKop } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { vinkRankupsAf } from "@/lib/acties-rankups";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
@@ -78,7 +78,7 @@ function MutatieRegel({ m }: { m: Mutatie }) {
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className={`w-3 shrink-0 text-center font-semibold ${erbij ? "text-goed" : "text-fout"}`}>{erbij ? "+" : "−"}</span>
         {m.id
-          ? <Link href={`/leden?lid=${m.id}`} className="truncate font-medium hover:text-merk hover:underline">{m.rsn}</Link>
+          ? <SnelLink href={`/leden?lid=${m.id}`} className="truncate font-medium hover:text-merk hover:underline">{m.rsn}</SnelLink>
           : <span className="truncate font-medium">{m.rsn}</span>}
         <span className="shrink-0 text-hulp text-tekst-3">{erbij ? (m.terug ? "terug" : "nieuw") : "weg"}</span>
       </span>
@@ -124,10 +124,10 @@ export default async function OverzichtPagina() {
     <>
       <PaginaKop titel={`${begroeting()}, ${naam}`}>
         <Suspense fallback={<Badge>Status laden…</Badge>}><StatusLabel /></Suspense>
-        {inst.test_mode !== false && <Link href="/instellingen" className="rounded-full"><Badge soort="waarschuwing">Testmodus</Badge></Link>}
-        <Link href="/leden" className="text-sm text-kop-tekst hover:text-white">
+        {inst.test_mode !== false && <SnelLink href="/instellingen" className="rounded-full"><Badge soort="waarschuwing">Testmodus</Badge></SnelLink>}
+        <SnelLink href="/leden" className="text-sm text-kop-tekst hover:text-white">
           {inClan.length} leden, {gekoppeld} op Discord
-        </Link>
+        </SnelLink>
         <LidZoekKnop />
       </PaginaKop>
 
@@ -141,10 +141,10 @@ export default async function OverzichtPagina() {
             <ul className={LIJST}>
               {wijzigingen.map((w) => (
                 <li key={w.id}>
-                  <Link href={`/logboek?${new URLSearchParams({ wie: w.door ?? "", regel: String(w.id) })}#regel-${w.id}`} title={w.bericht} className="group block px-5 py-1">
+                  <SnelLink href={`/logboek?${new URLSearchParams({ wie: w.door ?? "", regel: String(w.id) })}#regel-${w.id}`} title={w.bericht} className="group block px-5 py-1">
                     <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{w.bericht}</span>
                     <span className="block text-hulp text-tekst-3">{w.door}, {geleden(w.created_at)}</span>
-                  </Link>
+                  </SnelLink>
                 </li>
               ))}
             </ul>
@@ -160,7 +160,7 @@ export default async function OverzichtPagina() {
               <li key={m.id} className={RIJ}>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   {m.member_id
-                    ? <Link href={`/leden?lid=${m.member_id}`} className="min-w-0 truncate text-sm font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</Link>
+                    ? <SnelLink href={`/leden?lid=${m.member_id}`} className="min-w-0 truncate text-sm font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</SnelLink>
                     : <span className="min-w-0 truncate text-sm font-semibold">{m.rsn ?? "Onbekend lid"}</span>}
                   <span className="flex shrink-0 items-center gap-1 text-hulp">
                     <span className="sr-only">van {m.van ?? "?"} naar</span>
@@ -185,7 +185,7 @@ export default async function OverzichtPagina() {
               <ul>
                 {aankomend.slice(0, rankups.open.length ? 2 : 3).map((a) => (
                   <li key={a.id} className="flex justify-between gap-3">
-                    <Link href={`/leden?lid=${a.id}`} className="truncate hover:text-merk hover:underline">{a.rsn ?? "Onbekend lid"} → {a.rank}</Link>
+                    <SnelLink href={`/leden?lid=${a.id}`} className="truncate hover:text-merk hover:underline">{a.rsn ?? "Onbekend lid"} → {a.rank}</SnelLink>
                     <span className="shrink-0">{toonTijd(`${a.datum}T12:00:00Z`, "datum")}</span>
                   </li>
                 ))}
@@ -198,7 +198,7 @@ export default async function OverzichtPagina() {
           <ul className={LIJST}>
             {lopend.slice(0, 5).map((l) => (
               <li key={l.sleutel}>
-                <Link href={l.href} className={`${RIJ} group`}>
+                <SnelLink href={l.href} className={`${RIJ} group`}>
                   <SoortIcoon soort={l.soort} klein />
                   <span className="min-w-0 flex-1" title={l.stand}>
                     <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{l.titel}</span>
@@ -206,7 +206,7 @@ export default async function OverzichtPagina() {
                     <span className="block truncate text-hulp text-tekst-3">{l.stand}</span>
                   </span>
                   <span className="shrink-0 text-hulp text-tekst-3">{l.tijd}</span>
-                </Link>
+                </SnelLink>
               </li>
             ))}
             {!lopend.length && <li className={`${RIJ} text-sm text-tekst-3`}>Er loopt nu niets en er is niets gepland.</li>}

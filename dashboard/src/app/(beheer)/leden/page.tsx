@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { LedenTabel } from "@/components/LedenTabel";
 import { LidKaart } from "@/components/LidKaart";
 import { NiveauBadge } from "@/components/Niveau";
 import { KoppelNurse, MainsLijst, OntkoppelNurse } from "@/components/NurseKoppeling";
 import { Badge, Kaart, PaginaKop, Tabel, kiesTab, type Tab } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { WomVernieuwKnop } from "@/components/WomVernieuwKnop";
 import { LidPaneel } from "@/components/LidPaneel";
 import { vereisBeheerder } from "@/lib/auth";
@@ -87,15 +87,15 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
       <nav aria-label="Welke leden" className="mb-6 flex flex-wrap gap-2">
         {chips.map((c) => (
-          <Link key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
+          <SnelLink key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
             className={`flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-vlak ${
-              c.actief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{c.label}</Link>
+              c.actief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{c.label}</SnelLink>
         ))}
         <div className="ml-auto flex items-center gap-1">
           {extra.map((c) => (
-            <Link key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
+            <SnelLink key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
               className={`flex min-h-10 items-center px-2 text-sm underline-offset-4 hover:text-merk hover:underline ${
-                c.actief ? "font-semibold text-merk underline" : "text-tekst-2"}`}>{c.label}</Link>
+                c.actief ? "font-semibold text-merk underline" : "text-tekst-2"}`}>{c.label}</SnelLink>
           ))}
         </div>
       </nav>
@@ -171,7 +171,7 @@ function Niveaus({ lijst, leden, kaartHref }: {
             const l = perLid.get(k.member_id);
             return (
               <tr key={k.member_id}>
-                <td><Link href={kaartHref(k.member_id)} scroll={false} className="font-medium text-merk hover:underline">{l?.rsn ?? k.naam}</Link></td>
+                <td><SnelLink href={kaartHref(k.member_id)} scroll={false} className="font-medium text-merk hover:underline">{l?.rsn ?? k.naam}</SnelLink></td>
                 <td><NiveauBadge niveau={k.niveau} eigen={!!k.eigen} /></td>
                 <td className="max-w-xs text-hulp text-tekst-3">{k.eigen ? `eigen keuze (berekend: ${k.berekend})` : k.reden}</td>
                 <td className="tabular-nums">{k.combat}</td>
@@ -201,9 +201,9 @@ function Nurses({ rijen, klaar, kaartHref }: { rijen: NurseRij<data.Lid>[]; klaa
           const n = { id: nurse.id, rsn: nurse.rsn ?? "Onbekend" };
           return (
             <tr key={nurse.id}>
-              <td><Link href={kaartHref(nurse.id)} scroll={false} className="font-medium text-merk hover:underline">{n.rsn}</Link></td>
+              <td><SnelLink href={kaartHref(nurse.id)} scroll={false} className="font-medium text-merk hover:underline">{n.rsn}</SnelLink></td>
               <td>{main
-                ? <Link href={kaartHref(main.id)} scroll={false} className="text-merk hover:underline">{main.rsn ?? "?"}</Link>
+                ? <SnelLink href={kaartHref(main.id)} scroll={false} className="text-merk hover:underline">{main.rsn ?? "?"}</SnelLink>
                 : <span className="text-tekst-3">nog geen main</span>}</td>
               <td>{main ? (mainProbleem(main) ? <Badge soort="waarschuwing">{mainProbleem(main)}</Badge> : main.current_rank ?? "—") : "—"}</td>
               <td>{klaar ? <KoppelNurse nurse={n} main={main?.rsn} /> : "—"}</td>
@@ -234,7 +234,7 @@ function Namen({ namen, leden, kaartHref }: {
             <td className="text-tekst-2">{n.oude_rsn}</td>
             <td className="font-medium text-tekst">{n.nieuwe_rsn}</td>
             <td>{huidig.get(n.member_id)
-              ? <Link href={kaartHref(n.member_id)} scroll={false} className="text-merk hover:underline">{huidig.get(n.member_id)}</Link>
+              ? <SnelLink href={kaartHref(n.member_id)} scroll={false} className="text-merk hover:underline">{huidig.get(n.member_id)}</SnelLink>
               : "—"}</td>
             <td className="text-hulp text-tekst-3">{NAAM_BRON[n.bron] ?? n.bron}</td>
           </tr>

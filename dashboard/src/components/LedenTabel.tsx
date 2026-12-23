@@ -1,13 +1,13 @@
 "use client";
 
 import { Lock, Search, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useState, useTransition, type ReactNode } from "react";
 
 import { KolomKeuze, useIndeling } from "@/components/KolomKeuze";
 import { BulkLeden } from "@/components/BulkLeden";
 import { NiveauBadge } from "@/components/Niveau";
+import { SnelLink } from "@/components/SnelLink";
 import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
 import { haalActiviteit } from "@/lib/acties-wom";
@@ -170,7 +170,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
           <input type="checkbox" checked={keuze.has(r.id)} onChange={() => wissel(r.id)} aria-label={`${r.rsn ?? "lid"} aanvinken`}
             className="mr-3 size-4 align-middle accent-merk" />
         )}
-        <Link href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</Link>
+        <SnelLink href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</SnelLink>
         {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
       </>
     ),

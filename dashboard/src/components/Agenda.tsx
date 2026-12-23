@@ -1,7 +1,7 @@
-import Link from "next/link";
 
 import { SoortIcoon, soortNaam } from "@/components/SoortIcoon";
 import { Kaart } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { AGENDA_DAGEN, balken } from "@/lib/domein/agenda";
 import { dagenTussen, plusDagen } from "@/lib/domein/tijd";
 
@@ -27,8 +27,8 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
     <Kaart titel="Agenda" uitleg={`${DATUM.format(alsDatum(start))} tot en met ${DATUM.format(alsDatum(dagen.at(-1)!))}`}
       actie={
         <div className="flex gap-1">
-          <Link href={eerder} scroll={false} className="knop-secundair">Eerder</Link>
-          <Link href={later} scroll={false} className="knop-secundair">Later</Link>
+          <SnelLink href={eerder} scroll={false} className="knop-secundair">Eerder</SnelLink>
+          <SnelLink href={later} scroll={false} className="knop-secundair">Later</SnelLink>
         </div>
       }>
       <div className="relative overflow-x-auto" tabIndex={0} role="group" aria-label="Agenda, scrol opzij op een klein scherm">
@@ -44,11 +44,11 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
           <ul className="mt-1 grid gap-y-1" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${regels}, 2rem)` }}>
             {rij.map((b) => (
               <li key={b.sleutel} className="min-w-0 px-0.5" style={{ gridColumn: `${b.begin + 1} / span ${b.lengte}`, gridRow: b.regel + 1 }}>
-                <Link href={b.href} title={`${b.titel} (${soortNaam(b.soort)})`}
+                <SnelLink href={b.href} title={`${b.titel} (${soortNaam(b.soort)})`}
                   className={`flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-white hover:opacity-90 ${VLAK[b.soort] ?? VLAK.LOS}`}>
                   <span className="truncate">{b.titel}</span>
                   <span className="sr-only">, {soortNaam(b.soort)}, {DATUM.format(alsDatum(b.van))} tot en met {DATUM.format(alsDatum(b.tot))}</span>
-                </Link>
+                </SnelLink>
               </li>
             ))}
           </ul>
@@ -69,16 +69,16 @@ export function EventRegel({ soort, titel, href, knopHref, wanneer, stand, knop,
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:flex-nowrap">
       <SoortIcoon soort={soort} />
       <div className="min-w-0 flex-1 sm:flex-[2]">
-        <Link href={href} className="block truncate font-semibold hover:text-merk hover:underline">{titel}</Link>
+        <SnelLink href={href} className="block truncate font-semibold hover:text-merk hover:underline">{titel}</SnelLink>
         <span className="block text-hulp text-tekst-3">{soortNaam(soort)}</span>
       </div>
       <div className="w-full text-sm sm:w-auto sm:flex-[2]">{wanneer}</div>
       <div className="min-w-0 flex-1 text-sm text-tekst-2 sm:flex-[3]">{stand}</div>
       {/* Vaste breedte, zodat de kolommen in elke rij recht onder elkaar staan. */}
       <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:w-80">
-        <Link href={knopHref} className={primair ? "knop-primair" : "knop-secundair"}>
+        <SnelLink href={knopHref} className={primair ? "knop-primair" : "knop-secundair"}>
           {knop}<span className="sr-only">: {titel}</span>
-        </Link>
+        </SnelLink>
         {actie}
       </div>
     </li>

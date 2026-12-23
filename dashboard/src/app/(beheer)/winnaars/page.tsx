@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PrijzenVinklijst } from "@/components/PrijzenVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { resetLeaderboard, zetPrijsUitgekeerd } from "@/lib/acties-events";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -104,7 +104,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             {hallOfFame(winnaars).map((r) => (
               <tr key={r.rsn}>
                 <td><Plek positie={r.positie} /></td>
-                <td className="font-medium"><Link href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-merk hover:underline">{r.rsn}</Link></td>
+                <td className="font-medium"><SnelLink href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-merk hover:underline">{r.rsn}</SnelLink></td>
                 <td>{r.winsten}</td><td>{r.podiums}</td>
               </tr>
             ))}
@@ -119,7 +119,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td>{metSoort(w.event_type, w.event_titel)}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
                 <td className="font-medium">{w.event_type === "BINGO" ? w.rsn /* teamnaam */
-                  : <Link href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</Link>}</td>
+                  : <SnelLink href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</SnelLink>}</td>
                 <td>{formatteerGetal(w.gained)} {eenheid(w.event_type, w.metric)}</td>
               </tr>
             ))}

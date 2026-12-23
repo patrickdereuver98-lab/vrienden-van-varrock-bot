@@ -1,8 +1,8 @@
 "use client";
 
 import { CalendarPlus, ChevronDown, Megaphone, Plus, Vote, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { SnelLink } from "@/components/SnelLink";
 
 type Keuze = { href: string; label: string; uitleg: string; icoon: LucideIcon };
 
@@ -47,14 +47,14 @@ export function NieuwMenu({ compact = false }: { compact?: boolean }) {
         <ul id={id} className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-xl border border-paneel-rand bg-paneel p-1 shadow-xl right-0`}>
           {NIEUW.map(({ href, label, uitleg, icoon: Icoon }) => (
             <li key={href}>
-              <Link href={href} onClick={() => setOpen(false)}
+              <SnelLink href={href} onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-tekst-2 hover:bg-tekst/5 focus-visible:bg-tekst/5">
                 <Icoon aria-hidden className="size-4 shrink-0 text-merk" />
                 <span className="min-w-0">
                   <span className="block font-medium text-tekst">{label}</span>
                   <span className="block truncate text-hulp text-tekst-3">{uitleg}</span>
                 </span>
-              </Link>
+              </SnelLink>
             </li>
           ))}
         </ul>

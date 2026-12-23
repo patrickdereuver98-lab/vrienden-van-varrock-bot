@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
-import Link from "next/link";
-import { Children, cloneElement, isValidElement, type DragEvent, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type CSSProperties, type DragEvent, type ReactElement, type ReactNode } from "react";
 
 import { KopTitel } from "@/components/KopTitel";
+import { SnelLink } from "@/components/SnelLink";
 import { MIN_BREEDTE } from "@/lib/domein/kolommen";
 
 // Bouwstenen van het designsysteem. Kleuren en tekstniveaus staan als tokens in globals.css.
@@ -30,11 +30,11 @@ export function PaginaKop({ titel, uitleg, terug, soort, tabs, children }: {
             <ul className="relative flex flex-wrap gap-1 rounded-xl bg-black/20 p-1">
               {tabs.map((t) => (
                 <li key={t.href} className="shrink-0">
-                  <Link href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}
+                  <SnelLink href={t.href} scroll={false} aria-current={t.actief ? "page" : undefined}
                     className={`flex min-h-10 items-center rounded-[0.5625rem] px-3.5 text-[0.9375rem] font-medium transition md:min-h-9 ${
                       t.actief ? "bg-white text-tekst" : "text-kop-tekst hover:text-white"}`}>
                     {t.label}{!!t.teller && <span className="ml-2 rounded-full bg-goud px-1.5 text-xs font-bold leading-[1.125rem] text-tekst">{t.teller}<span className="sr-only"> open</span></span>}
-                  </Link>
+                  </SnelLink>
                 </li>
               ))}
             </ul>
@@ -71,7 +71,7 @@ export function Kaart({ titel, uitleg, children, className = "", actie, id, lijs
 
 /** Kleine link rechtsboven in een kaart, bv. "Alle events". */
 export function KaartLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="text-sm text-tekst-3 transition hover:text-tekst">{children} →</Link>;
+  return <SnelLink href={href} className="text-sm text-tekst-3 transition hover:text-tekst">{children} →</SnelLink>;
 }
 
 export function Kerncijfer({ label, waarde, toelichting, icoon: Icoon, children }: {
@@ -161,7 +161,7 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
       <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}${vast ? " tabel-vast" : ""}`}
-        style={vast && { width: koppen.reduce((som, k) => som + vast[k]!, 0) }}>
+        style={vast && { "--tabelbreedte": `${koppen.reduce((som, k) => som + vast[k]!, 0)}px` } as CSSProperties}>
         <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr role="row">
             {koppen.map((k, i) => {
@@ -172,11 +172,11 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
                   aria-sort={s?.actief === "oplopend" ? "ascending" : s?.actief === "aflopend" ? "descending" : undefined}
                   className="relative whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
                   {s ? (
-                    <Link href={s.href} draggable={false} scroll={false} prefetch={s.kies ? false : undefined}
+                    <SnelLink href={s.href} draggable={false} scroll={false} prefetch={s.kies ? false : undefined}
                       onClick={s.kies && ((e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); s.kies!(); })} className={`inline-flex items-center gap-1 hover:text-tekst ${s.actief ? "text-merk" : ""}`}>
                       {k}
                       <span aria-hidden className="text-[0.625rem]">{s.actief === "oplopend" ? "▲" : s.actief === "aflopend" ? "▼" : "↕"}</span>
-                    </Link>
+                    </SnelLink>
                   ) : k || <span className="sr-only">Acties</span>}
                   {indeling && <BreedteGreep kop={k} indeling={indeling} />}
                 </th>
@@ -295,7 +295,7 @@ export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen
           const isActief = t.sleutel === actief;
           return (
             <li key={t.sleutel}>
-              <Link href={href} aria-current={isActief ? "page" : undefined} scroll={false}
+              <SnelLink href={href} aria-current={isActief ? "page" : undefined} scroll={false}
                 className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium shadow-vlak transition sm:min-h-9 ${
                   isActief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>
                 {t.label}
@@ -304,7 +304,7 @@ export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen
                     {t.teller}<span className="sr-only"> open</span>
                   </span>
                 )}
-              </Link>
+              </SnelLink>
             </li>
           );
         })}

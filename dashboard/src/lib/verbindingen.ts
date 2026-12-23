@@ -64,13 +64,28 @@ export function rechtenCheck(status: { ontbrekende_rechten?: string[] | null } |
     : { naam, staat: "ok", detail: "De bot heeft de rechten die hij in de server nodig heeft." };
 }
 
+/** Laatste geslaagde controle van buiten, per serverproces. Een storing bewaren we niet: die wil je live zien. */
+const onlangs = new Map<string, { tot: number; check: Check }>();
+const BEWAAR_MS = 5 * 60_000;
+
+async function metGeheugen(sleutel: string, live: boolean, controleer: () => Promise<Check>): Promise<Check> {
+  const eerder = onlangs.get(sleutel);
+  if (!live && eerder && eerder.tot > Date.now()) return eerder.check;
+  const check = await controleer();
+  if (check.staat === "ok") onlangs.set(sleutel, { tot: Date.now() + BEWAAR_MS, check });
+  else onlangs.delete(sleutel);
+  return check;
+}
+
 /**
  * Alle koppelingen in één lijst: live gecontroleerd door het dashboard (Supabase, WOM, Wiki)
  * en wat de bot zelf ziet (hartslag, Gemini, storingen). Voor de startpagina en Status.
+ * Met `live: false` mogen WOM en de Wiki tot 5 minuten geleden gecontroleerd zijn (het label op Overzicht).
  */
-export async function laadChecks(inst: data.Instellingen, status: data.BotStatus | null): Promise<Check[]> {
+export async function laadChecks(inst: data.Instellingen, status: data.BotStatus | null, live = true): Promise<Check[]> {
+  const groep = Number(inst.wom_group_id) || 24359;
   const [supabase, wom, wiki, bot, fouten] = await Promise.all([
-    checkSupabase(), checkWom(Number(inst.wom_group_id) || 24359), checkWiki(),
+    checkSupabase(), metGeheugen(`wom:${groep}`, live, () => checkWom(groep)), metGeheugen("wiki", live, checkWiki),
     data.koppelingStatus().catch(() => ({} as Record<string, data.KoppelingStatus>))
       .then((rijen) => Object.fromEntries(Object.entries(rijen).map(([k, v]) => [k, actueel(v)]))),
     data.dashboardFouten(24).catch(() => ({ aantal: 0, laatste: null })),

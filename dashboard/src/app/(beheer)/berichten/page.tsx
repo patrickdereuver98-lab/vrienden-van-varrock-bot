@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -7,6 +6,7 @@ import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
 import { Zoekbalk } from "@/components/Zoekbalk";
+import { SnelLink } from "@/components/SnelLink";
 import { verstuurOpnieuw } from "@/lib/acties-concept";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -41,9 +41,9 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
     <>
       <PaginaKop titel="Berichten" uitleg="Kies een kanaal, typ je bericht of laat Gemini het uitschrijven, en verstuur.">
         {wachtend > 0 && (
-          <Link href="/berichten?tab=geplaatst" className="rounded-full">
+          <SnelLink href="/berichten?tab=geplaatst" className="rounded-full">
             <Badge soort="waarschuwing">{wachtend} {wachtend === 1 ? "wacht" : "wachten"} op plaatsen</Badge>
-          </Link>
+          </SnelLink>
         )}
       </PaginaKop>
 
@@ -55,7 +55,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
 
       {geplaatstTab && (
       <Kaart titel="Geplaatste berichten">
-        <p className="mb-3 text-sm text-tekst-2">Stemmingen staan bij <Link href="/events/stemmen" className="font-semibold text-merk underline">Events &gt; Stemmen</Link>.</p>
+        <p className="mb-3 text-sm text-tekst-2">Stemmingen staan bij <SnelLink href="/events/stemmen" className="font-semibold text-merk underline">Events &gt; Stemmen</SnelLink>.</p>
         <Zoekbalk placeholder="Zoek op titel, tekst of wie" waarden={geplaatstWaarden} aantal={geplaatst.length}
           totaal={berichten.length} eenheid="berichten" />
         <Tabel koppen={["Wanneer", "Bericht", "Kanaal", "Status", "Stemmen", ""]} leeg={!geplaatst.length}
