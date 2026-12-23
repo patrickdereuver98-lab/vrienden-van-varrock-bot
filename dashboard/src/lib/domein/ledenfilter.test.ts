@@ -24,3 +24,28 @@ describe("ledenfilter", () => {
     expect(namen(rijen, { aandacht: "binnenkort" })).toEqual(["Jad"]);
   });
 });
+
+describe("zoekvelden per kolom", () => {
+  const rijen = [
+    lid({ rsn: "Zezima", discord: "zez", dagen: 400, niveau: "endgame", volgendeRank: "Sentry", volgendeDatum: "2026-12-01" }),
+    lid({ rsn: "Woox", discord: "wx", dagen: 20, niveau: "midgame", volgendeRank: "Guardian", volgendeDatum: "2027-05-01" }),
+  ];
+  it("combineert naam, discord, niveau en volgende rank", () => {
+    expect(namen(rijen, { naam: "zez" })).toEqual(["Zezima"]);
+    expect(namen(rijen, { dnaam: "wx", niveau: "midgame" })).toEqual(["Woox"]);
+    expect(namen(rijen, { volgende: "nu" })).toEqual(["Zezima"]);
+    expect(namen(rijen, { volgende: "Guardian" })).toEqual(["Woox"]);
+  });
+  it("zoekt op het begin van wat je typt", () => {
+    expect(namen(rijen, { niveau: "mid" })).toEqual(["Woox"]);
+    expect(namen(rijen, { volgende: "guar" })).toEqual(["Woox"]);
+    expect(namen(rijen, { volgende: "Nu" })).toEqual(["Zezima"]);
+  });
+  it("leest dagen als minimum of maximum en negeert halve invoer", () => {
+    expect(namen(rijen, { dagen: "100" })).toEqual(["Zezima"]);
+    expect(namen(rijen, { dagen: "<30" })).toEqual(["Woox"]);
+    expect(namen(rijen, { dagen: ">400" })).toEqual([]);
+    expect(namen(rijen, { dagen: "400" })).toEqual(["Zezima"]);
+    expect(namen(rijen, { dagen: ">" })).toEqual(["Zezima", "Woox"]);
+  });
+});

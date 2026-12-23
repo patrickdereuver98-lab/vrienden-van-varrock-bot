@@ -1,9 +1,10 @@
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
-import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type CSSProperties, type DragEvent, type ReactElement, type ReactNode } from "react";
 
 import { KopTitel } from "@/components/KopTitel";
 import { SnelLink } from "@/components/SnelLink";
+import { MIN_BREEDTE } from "@/lib/domein/kolommen";
 
 // Bouwstenen van het designsysteem. Kleuren en tekstniveaus staan als tokens in globals.css.
 
@@ -143,42 +144,106 @@ export type KolomSortering = {
   kies?: () => void;
 };
 
-export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact }: {
+export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact, filters, indeling }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
   /** Per kop (zelfde tekst als in `koppen`) een link om op die kolom te sorteren. */
   sorteer?: Record<string, KolomSortering>;
   /** Op een telefoon één regel per rij met alleen de eerste kolom, Rank en Dagen. */
   compact?: boolean;
+  /** Zoekveld per kolom, in de volgorde van `koppen`. Op een telefoon (geen kopregel) niet zichtbaar. */
+  filters?: ReactNode[];
+  /** Zelf in te delen: koppen verslepen en de breedte aanpassen. */
+  indeling?: Indeelbaar;
 }) {
-  if (leeg) return <LegeStaat>{leegTekst}</LegeStaat>;
+  const vast = indeling && koppen.every((k) => indeling.breedtes[k]) ? indeling.breedtes : undefined;
+  // Met zoekvelden blijft de tabel staan, anders kun je een te strenge zoekterm niet meer weghalen.
+  if (leeg && !filters) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}`}>
+      <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}${vast ? " tabel-vast" : ""}`}
+        style={vast && { "--tabelbreedte": `${koppen.reduce((som, k) => som + vast[k]!, 0)}px` } as CSSProperties}>
         <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr role="row">
             {koppen.map((k, i) => {
               const s = sorteer?.[k];
               return (
-                <th key={`${k}-${i}`} scope="col" role="columnheader"
+                <th key={`${k}-${i}`} scope="col" role="columnheader" style={vast && { width: vast[k] }}
+                  data-kop={k} {...(indeling && sleep(indeling, k))}
                   aria-sort={s?.actief === "oplopend" ? "ascending" : s?.actief === "aflopend" ? "descending" : undefined}
-                  className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
+                  className="relative whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">
                   {s ? (
-                    <SnelLink href={s.href} scroll={false} prefetch={s.kies ? false : undefined}
+                    <SnelLink href={s.href} draggable={false} scroll={false} prefetch={s.kies ? false : undefined}
                       onClick={s.kies && ((e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); s.kies!(); })} className={`inline-flex items-center gap-1 hover:text-tekst ${s.actief ? "text-merk" : ""}`}>
                       {k}
                       <span aria-hidden className="text-[0.625rem]">{s.actief === "oplopend" ? "▲" : s.actief === "aflopend" ? "▼" : "↕"}</span>
                     </SnelLink>
                   ) : k || <span className="sr-only">Acties</span>}
+                  {indeling && <BreedteGreep kop={k} indeling={indeling} />}
                 </th>
               );
             })}
           </tr>
+          {filters && (
+            <tr role="row">
+              {koppen.map((k, i) => <td key={`${k}-${i}`} role="cell" className="px-3 pb-3 align-top font-normal first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">{filters[i]}</td>)}
+            </tr>
+          )}
         </thead>
         <tbody role="rowgroup" className="divide-y divide-paneel-rand/70 [&_td]:px-3 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 sm:[&_td:first-child]:pl-6 sm:[&_td:last-child]:pr-6 [&_tr]:transition-colors [&_tr:hover]:bg-tekst/5">
           {metLabels(children, koppen)}
         </tbody>
       </table>
+      {leeg && <LegeStaat>{leegTekst}</LegeStaat>}
     </div>
+  );
+}
+
+export type Indeelbaar = {
+  /** Per kop de breedte in pixels; pas met een breedte voor elke kop staat de tabel vast. */
+  breedtes: Record<string, number | undefined>;
+  onBreedtes: (breedtes: Record<string, number>) => void;
+  onVerplaats: (van: string, naar: string) => void;
+};
+
+const SLEEPTYPE = "text/x-kolom";
+
+function sleep(indeling: Indeelbaar, kop: string) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent) => { e.dataTransfer.setData(SLEEPTYPE, kop); e.dataTransfer.effectAllowed = "move" as const; },
+    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(SLEEPTYPE)) e.preventDefault(); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); indeling.onVerplaats(e.dataTransfer.getData(SLEEPTYPE), kop); },
+  };
+}
+
+/** Sleeprand rechts van een kop. Bij de eerste keer worden alle kolommen op hun huidige breedte vastgezet. */
+function BreedteGreep({ kop, indeling }: { kop: string; indeling: Indeelbaar }) {
+  const meet = (greep: HTMLElement) => {
+    const koppen = [...greep.closest("tr")!.querySelectorAll<HTMLElement>("th")];
+    return Object.fromEntries(koppen.map((th) => [th.dataset.kop!, th.offsetWidth]));
+  };
+  return (
+    <span role="separator" aria-orientation="vertical" aria-label={`Breedte van ${kop}`} tabIndex={0}
+      className="absolute inset-y-1 right-0 w-2 cursor-col-resize touch-none border-r-2 border-transparent hover:border-merk focus-visible:border-merk"
+      onPointerDown={(e) => {
+        e.preventDefault(); // anders begint de browser de kolom te verslepen
+        const greep = e.currentTarget;
+        const begin = meet(greep);
+        const startX = e.clientX;
+        greep.setPointerCapture(e.pointerId);
+        const beweeg = (m: globalThis.PointerEvent) =>
+          indeling.onBreedtes({ ...begin, [kop]: Math.min(800, Math.max(MIN_BREEDTE, begin[kop] + m.clientX - startX)) });
+        const klaar = () => { greep.removeEventListener("pointermove", beweeg); greep.removeEventListener("lostpointercapture", klaar); };
+        greep.addEventListener("pointermove", beweeg);
+        greep.addEventListener("lostpointercapture", klaar);
+      }}
+      onKeyDown={(e) => {
+        const stap = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+        if (!stap) return;
+        e.preventDefault();
+        const nu = meet(e.currentTarget);
+        indeling.onBreedtes({ ...nu, [kop]: Math.min(800, Math.max(MIN_BREEDTE, nu[kop] + stap)) });
+      }} />
   );
 }
 

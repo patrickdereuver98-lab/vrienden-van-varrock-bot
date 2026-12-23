@@ -1,24 +1,26 @@
 "use client";
 
 import { Lock, Search, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useState, useTransition, type ReactNode } from "react";
 
+import { KolomKeuze, useIndeling } from "@/components/KolomKeuze";
 import { BulkLeden } from "@/components/BulkLeden";
 import { NiveauBadge } from "@/components/Niveau";
+import { SnelLink } from "@/components/SnelLink";
 import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
 import { haalActiviteit } from "@/lib/acties-wom";
 import { maakCsv } from "@/lib/domein/csv";
-import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
+import { KOLOMMEN, verplaats, type KolomId } from "@/lib/domein/kolommen";
+import { filterLeden, filterUitParams, FILTER_KEUZES, LEEG_FILTER, STATUS_LABEL, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
 
-const STATUS: Record<string, { label: string; soort: "goed" | "neutraal" }> = {
-  actief: { label: "actief", soort: "goed" },
-  koppeling_nodig: { label: "geen Discord", soort: "neutraal" },
-  verlaten: { label: "vertrokken", soort: "neutraal" },
+const STATUS_SOORT: Record<string, "goed" | "neutraal"> = { actief: "goed", koppeling_nodig: "neutraal", verlaten: "neutraal" };
+/** Welk zoekveld bij welke kolom hoort; een verborgen kolom filtert niet stiekem door. */
+const KOLOM_FILTER: Record<KolomId, keyof LedenFilter> = {
+  rsn: "naam", rank: "rank", volgende: "volgende", discord: "dnaam", niveau: "niveau", dagen: "dagen", join: "join", status: "stand",
 };
 
 /** Kolom → sorteersleutel. Diensttijd en join-datum zijn dezelfde volgorde, andersom. */
@@ -26,7 +28,8 @@ const SORTEER_KOLOM: Record<string, { sleutel: keyof LidRij; eerstAflopend?: boo
   RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveauVolgorde", eerstAflopend: true }, Rank: { sleutel: "rankVolgorde", eerstAflopend: true },
   "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgendeDatum" },
 };
-const PER_KEER = 100;
+const PER_KEER = 50;
+const NIVEAUS = ["beginner", "midgame", "endgame"];
 
 /** De ledenlijst filtert in de browser: elke toetsaanslag werkt meteen op de tabel. De URL loopt mee, zodat je kunt delen. */
 export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag, xpBekend, xpVers }: {
@@ -68,14 +71,23 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
       setSort(p.sort);
     }
   }
-  const onthoud = (f: LedenFilter, s: string | undefined) => {
-    const p = parameters(f, s);
-    setOnderweg((w) => [...w, p.toString()].slice(-50));
-    // Een open ledenkaart blijft in de URL, anders sluit hij bij het opslaan.
-    if (gekozenId) p.set("lid", gekozenId);
-    const qs = p.toString();
-    window.history.replaceState(null, "", qs ? `/leden?${qs}` : "/leden");
-  };
+  // Pas na een korte pauze in de URL: zo hoeft typen niet op de router te wachten.
+  const [teSchrijven, onthoudStaat] = useState<{ f: LedenFilter; s: string | undefined }>();
+  const onthoud = (f: LedenFilter, s: string | undefined) => onthoudStaat({ f, s });
+  useEffect(() => {
+    if (!teSchrijven) return;
+    const wacht = window.setTimeout(() => {
+      if (window.location.pathname !== "/leden") return;
+      const p = parameters(teSchrijven.f, teSchrijven.s);
+      setOnderweg((w) => [...w, p.toString()].slice(-50));
+      // Een open ledenkaart blijft in de URL, anders sluit hij bij het opslaan.
+      const lid = new URLSearchParams(window.location.search).get("lid");
+      if (lid) p.set("lid", lid);
+      const qs = p.toString();
+      window.history.replaceState(null, "", qs ? `/leden?${qs}` : "/leden");
+    }, 200);
+    return () => window.clearTimeout(wacht);
+  }, [teSchrijven]);
   const zet = (wijziging: Partial<LedenFilter>) => {
     const nieuw = { ...filter, ...wijziging };
     setFilter(nieuw);
@@ -83,7 +95,9 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
     onthoud(nieuw, sort);
   };
 
-  const gefilterd = filterLeden(rijen, filter, vandaag);
+  // Het invoerveld reageert meteen; de tabel volgt zodra de browser tijd heeft.
+  const traag = useDeferredValue(filter);
+  const gefilterd = filterLeden(rijen, traag, vandaag);
   // Zoek je iemand die vertrokken is, dan zeg dat in plaats van "niet gevonden".
   const vertrokkenOok = filter.q && !filter.status ? filterLeden(rijen, { ...filter, status: "vertrokken" }, vandaag).length : 0;
   const onbekend = filter.aandacht === "stil" ? filterLeden(rijen, { ...filter, aandacht: "" }, vandaag).filter((r) => r.xp30 == null).length : 0;
@@ -121,6 +135,61 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
     URL.revokeObjectURL(a.href);
   };
 
+  const [indeling, bewaarIndeling] = useIndeling();
+  // Naast een open ledenkaart is er weinig ruimte; op status filteren zet de statuskolom erbij.
+  const kolommen: KolomId[] = smal ? ["rsn", "rank", "niveau", "dagen"]
+    : indeling.volgorde.filter((k) => !indeling.verborgen.includes(k) || (k === "status" && metStatus));
+  const koppen = kolommen.map((k) => KOLOMMEN[k]);
+  const idVan = (kop: string) => kolommen.find((k) => KOLOMMEN[k] === kop);
+
+  // Elk veld is typbaar; `keuzes` verschijnen als suggesties.
+  const veld = (id: KolomId, label: string, hint: string, keuzes?: string[]) => {
+    const naam = KOLOM_FILTER[id];
+    return (
+      <>
+        <input type="search" value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} placeholder={hint}
+          autoComplete="off" list={keuzes && `keuzes-${naam}`} className={`veld !min-h-9 !py-1 text-hulp ${id === "dagen" ? "w-20" : "w-full min-w-24"} [table.tabel-vast_&]:!w-full [table.tabel-vast_&]:!min-w-0`} />
+        {keuzes && <datalist id={`keuzes-${naam}`}>{keuzes.map((k) => <option key={k} value={k} />)}</datalist>}
+      </>
+    );
+  };
+  const VELDEN: Record<KolomId, () => ReactNode> = {
+    rsn: () => veld("rsn", "Zoek op RSN", "Zoek…"),
+    rank: () => veld("rank", "Zoek op rank", "Alle", ranks),
+    volgende: () => veld("volgende", "Zoek op volgende rank (of typ nu)", "Alle", ["nu", ...ranks]),
+    discord: () => veld("discord", "Zoek op Discord-naam", "Zoek…"),
+    niveau: () => veld("niveau", "Zoek op niveau", "Alle", NIVEAUS),
+    dagen: () => veld("dagen", "Filter op dagen in de clan (bijvoorbeeld >100 of <30)", ">100"),
+    join: () => veld("join", "Zoek op join-datum (dd-mm-jjjj)", "2026"),
+    status: () => veld("status", "Zoek op status", "Alle", Object.values(STATUS_LABEL)),
+  };
+  const CELLEN: Record<KolomId, (r: LidRij) => ReactNode> = {
+    rsn: (r) => (
+      <>
+        {keuze && (
+          <input type="checkbox" checked={keuze.has(r.id)} onChange={() => wissel(r.id)} aria-label={`${r.rsn ?? "lid"} aanvinken`}
+            className="mr-3 size-4 align-middle accent-merk" />
+        )}
+        <SnelLink href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</SnelLink>
+        {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
+      </>
+    ),
+    rank: (r) => (
+      <>
+        {r.rank ?? "—"}{r.vast && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}
+        {r.teHoog && <span className="ml-2"><Badge soort="waarschuwing">te hoog</Badge></span>}
+      </>
+    ),
+    volgende: (r) => r.volgendeRank
+      ? (r.volgendeDatum! <= vandaag ? `${r.volgendeRank} nu` : `${r.volgendeRank} op ${toonTijd(`${r.volgendeDatum}T12:00:00Z`, "datum")}`) : "—",
+    discord: (r) => r.discord ?? "—",
+    niveau: (r) => (r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"),
+    dagen: (r) => r.dagen ?? "—",
+    join: (r) => (r.join ? toonTijd(`${r.join}T12:00:00Z`, "datum") : "—"),
+    status: (r) => <Badge soort={STATUS_SOORT[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Badge>,
+  };
+  const CEL_STIJL: Partial<Record<KolomId, string>> = { volgende: "whitespace-nowrap text-tekst-2", discord: "text-tekst-2", join: "whitespace-nowrap text-tekst-2" };
+
   return (
     <>
       <div className="mb-4 space-y-3">
@@ -136,19 +205,28 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
           </div>
           <div className="flex flex-wrap gap-2">
             {FILTER_KEUZES.map((k) => (
-              <FilterPil key={k.naam} label={k.label} leeg={k.naam === "status" ? k.leeg : undefined}
+              // Op een groot scherm staat de rankkeuze onder de kolomkop.
+              <span key={k.naam} className={k.naam === "rank" ? "sm:hidden" : "contents"}><FilterPil key={k.naam} label={k.label} leeg={k.naam === "status" ? k.leeg : undefined}
                 opties={k.naam === "rank" ? ranks.map((r) => ({ waarde: r, label: r })) : k.opties}
-                waarde={filter[k.naam]} onKies={(v) => zet({ [k.naam]: v })} />
+                waarde={filter[k.naam]} onKies={(v) => zet({ [k.naam]: v })} /></span>
             ))}
           </div>
         </div>
-        <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
           <span><span className="font-medium text-tekst">{gefilterd.length}</span> {gefilterd.length === 1 ? "lid" : "leden"}</span>
-          {ietsActief && <button type="button" onClick={() => zet({ q: "", status: "", rank: "", discord: "", aandacht: "" })} className="text-merk hover:underline">Filters wissen</button>}
+          {ietsActief && <button type="button" onClick={() => zet(LEEG_FILTER)} className="text-merk hover:underline">Filters wissen</button>}
           {gefilterd.length > 0 && (
             <button type="button" onClick={() => setKeuze(keuze ? null : new Set())} aria-pressed={!!keuze} className="ml-auto text-tekst-2 hover:text-merk hover:underline">
               {keuze ? "Selecteren stoppen" : "Meerdere aanpassen"}
             </button>
+          )}
+          {!smal && (
+            <span className={gefilterd.length > 0 ? undefined : "ml-auto"}>
+              <KolomKeuze indeling={indeling} onKies={(i, weg) => {
+                bewaarIndeling(i);
+                if (weg) zet({ [KOLOM_FILTER[weg]]: "" });
+              }} />
+            </span>
           )}
           {gefilterd.length > 0 && <button type="button" onClick={download} className=" text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
           {filter.aandacht === "stil" && (
@@ -164,7 +242,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
               {vertrokkenOok} vertrokken {vertrokkenOok === 1 ? "lid past" : "leden passen"} ook
             </button>
           )}
-        </p>
+        </div>
       </div>
 
       {keuze && (
@@ -173,30 +251,24 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
       )}
 
       <Kaart>
-        <Tabel compact koppen={smal ? ["RSN", "Rank", "Niveau", "Dagen"] : ["RSN", "Rank", "Volgende rank", "Discord", "Niveau", "Dagen", ...(metStatus ? ["Status"] : [])]}
-          leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
+        <Tabel compact koppen={koppen} leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan."
+          sorteer={kolomSortering} filters={kolommen.map((k) => VELDEN[k]())}
+          indeling={smal ? undefined : {
+            // Is er iets versteld, dan krijgt een later aangezette kolom een gewone breedte.
+            breedtes: Object.fromEntries(kolommen.map((k) => [KOLOMMEN[k],
+              indeling.breedtes[k] ?? (Object.keys(indeling.breedtes).length ? 150 : undefined)])),
+            onBreedtes: (b) => bewaarIndeling({ ...indeling, breedtes: { ...indeling.breedtes,
+              ...Object.fromEntries(Object.entries(b).map(([kop, px]) => [idVan(kop), px])) } }),
+            onVerplaats: (van, naar) => {
+              const [a, b] = [idVan(van), idVan(naar)];
+              if (a && b) bewaarIndeling({ ...indeling, volgorde: verplaats(indeling.volgorde, a, b) });
+            },
+          }}>
           {gesorteerd.slice(0, toon).map((r) => (
             <tr key={r.id} className={r.id === gekozenId ? "bg-goud-zacht" : undefined}>
-              <td className={keuze ? "whitespace-nowrap" : undefined}>
-                {keuze && (
-                  <input type="checkbox" checked={keuze.has(r.id)} onChange={() => wissel(r.id)} aria-label={`${r.rsn ?? "lid"} aanvinken`}
-                    className="mr-3 size-4 align-middle accent-merk" />
-                )}
-                <Link href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</Link>
-                {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
-              </td>
-              <td>{r.rank ?? "—"}{r.vast && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}
-                {r.teHoog && <span className="ml-2"><Badge soort="waarschuwing">te hoog</Badge></span>}</td>
-              {/* Losse voorwaarden, geen fragment: de tabel telt de cellen om ze op een telefoon te benoemen. */}
-              {!smal && (
-                <td className="whitespace-nowrap text-tekst-2">
-                  {r.volgendeRank ? (r.volgendeDatum! <= vandaag ? `${r.volgendeRank} nu` : `${r.volgendeRank} op ${toonTijd(`${r.volgendeDatum}T12:00:00Z`, "datum")}`) : "—"}
-                </td>
-              )}
-              {!smal && <td className="text-tekst-2">{r.discord ?? "—"}</td>}
-              <td>{r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"}</td>
-              <td>{r.dagen ?? "—"}</td>
-              {!smal && metStatus && <td><Badge soort={STATUS[r.status]?.soort}>{STATUS[r.status]?.label ?? r.status}</Badge></td>}
+              {kolommen.map((k) => (
+                <td key={k} className={k === "rsn" && keuze ? "whitespace-nowrap" : CEL_STIJL[k]}>{CELLEN[k](r)}</td>
+              ))}
             </tr>
           ))}
         </Tabel>
