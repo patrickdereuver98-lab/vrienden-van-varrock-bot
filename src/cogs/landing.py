@@ -23,7 +23,7 @@ from src.services.teksten import MAX_LENGTE_EMBED, tekst_of_standaard
 
 log = logging.getLogger(__name__)
 
-VRIENDEN = "landing_vrienden"  # bot_settings: Discord-ID's die de vriendenrol van de bot kregen
+VRIENDEN = "landing_vrienden"  # bot_settings: wie via de landing kwam en nog niet in de clan zit
 BERICHT = "landing_bericht"  # bot_settings: {"kanaal": id, "bericht": id}
 
 
@@ -93,7 +93,6 @@ class Landing(commands.Cog):
         if inst.test_mode:
             return f"{boodschap}\n🧪 Testmodus: ik geef nu geen rollen."
         vrienden, vrienden_fout = self._vriendenrol(lid.guild, inst)
-        had_vrienden = vrienden in lid.roles  # van staff gekregen: die halen we later niet weg
         rollen = [akkoord] + ([vrienden] if vrienden and not in_clan else [])
         try:
             await lid.add_roles(*rollen, reason="Regels geaccepteerd en RSN opgegeven")
@@ -102,7 +101,14 @@ class Landing(commands.Cog):
             return f"{boodschap}\nJe rol geven lukte niet. Klik zo nog eens op de knop, of maak een ticket aan."
         if not in_clan and inst.rol_vrienden and vrienden_fout:
             await self._waarschuw("vrienden", f"{lid.display_name} kreeg de vriendenrol niet. {vrienden_fout}", inst)
-        if vrienden and not in_clan and not had_vrienden:
+        if in_clan:
+            clanlid = bestaand or await self.bot.repo.lid_op_discord(str(lid.id)) or {}
+            try:
+                if rank := await self._geef_rank(lid, clanlid.get("current_rank"), inst):
+                    boodschap += f"\nJe rank in Discord is **{rank}**."
+            except discord.HTTPException as f:
+                await self._waarschuw("rol", f"Rank-rol geven aan {lid.display_name} mislukt: {f}", inst)
+        else:
             await self._noteer_vriend(lid.id)
         await self.bot.repo.log(f"📜 {lid.display_name} accepteerde de regels "
                                 f"({'clanlid' if in_clan else 'nog niet in de clan'}).")
@@ -114,11 +120,33 @@ class Landing(commands.Cog):
             if str(discord_id) not in nu:
                 await self.bot.repo.zet_instelling(VRIENDEN, [*nu, str(discord_id)])
 
-    async def ruim_vrienden_op(self, clanleden: set[str], inst: Instellingen) -> None:
-        """Wie via de landing "vriend" werd en nu gekoppeld in de clan zit, raakt die rol weer kwijt.
+    async def _geef_rank(self, lid: discord.Member, rank: str | None, inst: Instellingen) -> str | None:
+        """De rank-rol voor een clanlid dat er nog geen heeft (nieuw = Protector). Geeft de naam van de rol terug.
 
-        Alleen rollen die de bot zelf gaf: een vriendenrol die staff uitdeelde blijft altijd staan.
-        Draait elke koppelronde (5 minuten), dus een mislukte poging komt vanzelf terug."""
+        Alleen ranks op diensttijd: de RSN is zelf opgegeven, dus een hogere rank zoals Captain geeft staff."""
+        tiers = sorted(await self.bot.repo.rank_tiers(), key=lambda t: t.sort_order)
+        auto = [t for t in tiers if t.is_auto]
+        tier = next((t for t in tiers if t.name == rank), None) or (auto[0] if auto else None)
+        heeft = {str(r.id) for r in lid.roles}
+        if tier is None or tier.discord_role_id in heeft or any(t.discord_role_id in heeft for t in auto):
+            return None
+        if not tier.is_auto:
+            await self._waarschuw(f"rank:{lid.id}", f"{lid.display_name} is in-game {tier.name}. Die rol geef ik niet "
+                                                    "vanzelf; geef hem zelf als het klopt.", inst)
+            return None
+        rol, fout = self._rol(lid.guild, int(tier.discord_role_id) if tier.discord_role_id else None,
+                              f"rank {tier.name}", inst)
+        if rol is None:
+            await self._waarschuw("rank", f"{lid.display_name} kreeg geen rank-rol. {fout}", inst)
+            return None
+        await lid.add_roles(rol, reason="Regels geaccepteerd en RSN zit in de clan")
+        return rol.name
+
+    async def ruim_vrienden_op(self, clanleden: dict[str, str | None], inst: Instellingen) -> None:
+        """Wie via de landing "vriend" werd en nu gekoppeld in de clan zit: rank-rol erbij, vriendenrol eraf.
+
+        `clanleden`: Discord-ID → rank. Alleen wie zelf via de landing binnenkwam; andere leden raakt de bot niet
+        aan. Draait elke koppelronde (5 minuten), dus een mislukte poging komt vanzelf terug."""
         guild = self.bot.guild()
         if guild is None or inst.test_mode:
             return
@@ -129,21 +157,20 @@ class Landing(commands.Cog):
                 lid = guild.get_member(int(discord_id))
                 if lid is None:
                     continue  # weg uit de server, en daarmee ook de rol
-                if discord_id not in clanleden or not await self._geen_vriend_meer(lid, inst):
+                if discord_id not in clanleden or not await self._word_clanlid(lid, clanleden[discord_id], inst):
                     blijft.append(discord_id)
             if blijft != nu:
                 await self.bot.repo.zet_instelling(VRIENDEN, blijft)
 
-    async def _geen_vriend_meer(self, lid: discord.Member, inst: Instellingen) -> bool:
-        rol, _ = self._vriendenrol(lid.guild, inst)
-        if rol is None:
-            return False
+    async def _word_clanlid(self, lid: discord.Member, rank: str | None, inst: Instellingen) -> bool:
         try:
-            if rol in lid.roles:
-                await lid.remove_roles(rol, reason="Zit nu in de clan")
+            await self._geef_rank(lid, rank, inst)
+            vrienden, _ = self._vriendenrol(lid.guild, inst)
+            if vrienden is not None and vrienden in lid.roles:
+                await lid.remove_roles(vrienden, reason="Zit nu in de clan")
             return True
         except discord.HTTPException:
-            log.warning("Vriendenrol weghalen bij %s mislukt", lid.id, exc_info=True)
+            log.warning("Rollen bijwerken voor nieuw clanlid %s mislukt", lid.id, exc_info=True)
             return False
 
     # ------------------------------------------------------------------ welkomst-DM

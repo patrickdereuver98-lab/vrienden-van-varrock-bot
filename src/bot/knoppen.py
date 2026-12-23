@@ -169,7 +169,7 @@ class LandingKnoppen(discord.ui.View):
         super().__init__(timeout=None)
         self.accepteer = accepteer
         if ticket_url:
-            self.add_item(discord.ui.Button(label="Ticket aanmaken", emoji="📩", url=ticket_url))
+            self.add_item(discord.ui.Button(label="Problemen? Maak een ticket aan", emoji="📩", url=ticket_url))
 
     @discord.ui.button(label="Ik accepteer de regels", emoji="✅", style=discord.ButtonStyle.success,
                        custom_id=LANDING_ID)

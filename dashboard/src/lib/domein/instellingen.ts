@@ -11,7 +11,7 @@ export const FEATURES_EVENTS = ["events", "bingo"] as const;
 /** Landingsbericht (/landing in Discord): rollen en het ticketkanaal. `soort` bepaalt de keuzelijst. */
 export const LANDING = [
   { sleutel: "landing_rol_akkoord", soort: "rol", label: "Rol na accepteren", uitleg: "Zet in Discord de rest van de kanalen achter deze rol" },
-  { sleutel: "landing_rol_vrienden", soort: "rol", label: "Extra rol voor vrienden", uitleg: "Voor wie niet in de clan zit; gaat eraf zodra die erbij komt" },
+  { sleutel: "landing_rol_vrienden", soort: "rol", label: "Extra rol voor vrienden", uitleg: "Voor wie niet in de clan zit; komt die erbij, dan volgt de rank-rol" },
   { sleutel: "landing_ticket_kanaal", soort: "kanaal", label: "Ticketkanaal", uitleg: "De ticketknop gaat naar dit kanaal (Ticket Tool)" },
 ] as const;
 

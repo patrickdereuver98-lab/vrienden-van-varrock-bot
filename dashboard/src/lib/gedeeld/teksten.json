@@ -30,7 +30,7 @@
       "titel": "Landingsbericht (kanaal)",
       "uitleg": "Staat met /landing in een kanaal, boven de clanregels en de knoppen. Aangepast? Typ /landing daar opnieuw.",
       "placeholders": [],
-      "standaard": "**Welkom bij Vrienden van Varrock!** 👋\n\nLees de regels hieronder, klik op **Ik accepteer de regels** en vul je RSN in. Daarna zie je de rest van de server. Zit je nog niet in de clan? Vul je RSN dan ook in, dan word je vanzelf gekoppeld zodra je erbij komt.\n\nKom je er niet uit of wil je iets aan staff vragen? Maak een ticket aan.",
+      "standaard": "**Welkom bij Vrienden van Varrock!** 👋\n\nLees de regels hieronder, klik op **Ik accepteer de regels** en vul je RSN in. Daarna zie je de rest van de server en krijg je vanzelf je rank.\n\nZit je nog niet in de clan? Vul je RSN dan ook in. Zodra je erbij komt, krijg je je rank alsnog.\n\nProblemen of een vraag aan staff? Maak een ticket aan.",
       "groep": "bericht"
     },
     {
