@@ -11,6 +11,10 @@ export const DUUR_EVENT: DuurKeuze[] = [
   { label: "1 dag", minuten: 1440 }, { label: "3 dagen", minuten: 3 * 1440 },
   { label: "1 week", minuten: 7 * 1440 }, { label: "2 weken", minuten: 14 * 1440 },
 ];
+export const DUUR_ACTIVITEIT: DuurKeuze[] = [
+  { label: "1 uur", minuten: 60 }, { label: "2 uur", minuten: 120 }, { label: "3 uur", minuten: 180 },
+  { label: "1 dag", minuten: 1440 }, { label: "1 week", minuten: 7 * 1440 },
+];
 export const DUUR_DROP: DuurKeuze[] = [
   { label: "1 uur", minuten: 60 }, { label: "2 uur", minuten: 120 }, { label: "1 dag", minuten: 1440 },
 ];

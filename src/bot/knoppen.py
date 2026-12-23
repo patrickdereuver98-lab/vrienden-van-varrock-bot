@@ -2,6 +2,7 @@
 
 - `DeelKnop`: een antwoord dat eerst alleen voor jou is, met een knop "Delen in kanaal".
 - `Snelmenu`: het menu van /vvv; elke knop geeft een antwoord dat alleen jij ziet.
+- `MeedoenKnop`: blijvende knop "Ik doe mee" onder een aankondiging; het event staat in de custom_id.
 - `KoppelKnop`: blijvende knop "Koppel je RSN" onder het welkomstbericht; opent een formulier.
 
 Inhoud komt als dict met `content`, `embed` en/of `file` (een `Inhoud`). Bestanden worden per keer
@@ -12,6 +13,7 @@ opnieuw gemaakt, want Discord kan een `discord.File` maar één keer versturen. 
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -146,3 +148,36 @@ class KoppelKnop(discord.ui.View):
     @discord.ui.button(label="Koppel je RSN", emoji="🔗", style=discord.ButtonStyle.primary, custom_id=KOPPEL_ID)
     async def openen(self, interaction: discord.Interaction, knop: discord.ui.Button) -> None:
         await interaction.response.send_modal(KoppelFormulier(self.koppel))
+
+
+class MeedoenKnop(discord.ui.DynamicItem[discord.ui.Button],
+                  template=r"vvv:meedoen:(?P<event>[0-9a-f-]{36})"):
+    """Blijft werken na een herstart (`bot.add_dynamic_items`). De cog Events doet het werk."""
+
+    def __init__(self, event_id: str) -> None:
+        super().__init__(discord.ui.Button(label="Ik doe mee", emoji="🙋", style=discord.ButtonStyle.success,
+                                           custom_id=f"vvv:meedoen:{event_id}"))
+        self.event_id = event_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Item,
+                             match: re.Match[str], /) -> MeedoenKnop:
+        return cls(match["event"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()
+        cog = interaction.client.get_cog("Events")  # type: ignore[attr-defined]
+        try:
+            if cog is None:
+                raise RuntimeError("cog Events is niet geladen")
+            boodschap = await cog.wissel_deelname(interaction, self.event_id)
+        except Exception:  # noqa: BLE001 - het lid krijgt een nette melding, de fout gaat naar de log
+            log.exception("Aanmelden voor event %s mislukt", self.event_id)
+            boodschap = "Dat lukte even niet. Probeer het zo opnieuw."
+        await interaction.followup.send(boodschap, ephemeral=True, allowed_mentions=GEEN_MENTIONS)
+
+
+def meedoen_view(event_id: str) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    view.add_item(MeedoenKnop(event_id))
+    return view

@@ -1,5 +1,5 @@
 import { leesGp } from "./drop";
-import { BOSSES, SKILLS, metricLabel } from "./osrs";
+import { BOSSES, SKILLS, formatteerGetal, metricLabel } from "./osrs";
 
 /** LOS = los event met een eigen naam; de boss of skill is daar optioneel (geen = geen stand en geen uitslag). */
 export type EventType = "BOTW" | "SOTW" | "LOS";
@@ -35,6 +35,16 @@ export function valideerEvent(
   if (eind.getTime() - start.getTime() > MAX_DUUR_DAGEN * 86_400_000) return "Een event mag maximaal 31 dagen duren.";
   return null;
 }
+
+/** Een los event met prijzen maar zonder KC of XP: de bot kan geen winnaar bepalen, dus staff vult hem in. */
+export const staffKiestWinnaar = (e: { type: string; metric: string; prijzen: unknown }) =>
+  e.type === "LOS" && !e.metric && prijzenUit(e.prijzen).length > 0;
+
+/** "12 kc", of niets als er geen score is (winnaar gekozen door staff). */
+export const scoreTekst = (type: string, metric: string, score: number) =>
+  (type === "LOS" && !metric ? "—" : `${formatteerGetal(score)} ${eenheid(type, metric)}`);
+
+export const MAX_LOCATIE = 120;
 
 export const STATUS_LABELS: Record<string, string> = {
   gepland: "Gepland", actief: "Loopt", uitslag: "Uitslag volgt", afgelopen: "Afgelopen", annuleren: "Wordt geannuleerd", geannuleerd: "Geannuleerd",

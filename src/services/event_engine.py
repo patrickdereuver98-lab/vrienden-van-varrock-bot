@@ -36,6 +36,8 @@ class EventInfo:
     # Eigen teksten voor later: "herinnering_start", "herinnering_einde", "uitslag"; ontbreekt = de bot schrijft.
     teksten: Mapping[str, str] = field(default_factory=dict)
     ping_rol_id: str = ""               # rol die bij de aankondiging gepingd wordt; leeg = geen
+    locatie: str = ""                   # waar we verzamelen, bv. "world 444, Callisto"
+    meedoen: bool = False               # knop "Ik doe mee" onder de aankondiging
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")
@@ -342,3 +344,24 @@ def met_ping(inhoud: str, ping_rol: str) -> str:
     if not ping_rol.isdigit():
         return inhoud
     return (f"<@&{ping_rol}>" + (f"\n{inhoud}" if inhoud else ""))[:2000]
+
+
+# ---------------------------------------------------------------------------
+# Meedoen
+# ---------------------------------------------------------------------------
+
+MEEDOEN_KOP = "🙋 Doen mee"
+MAX_VELD = 1024  # grens van Discord voor één embedveld
+
+
+def deelnemers_veld(namen: list[str]) -> tuple[str, str]:
+    """Kop met de telling en de namen eronder. Past het niet, dan "en nog 12"."""
+    if not namen:
+        return f"{MEEDOEN_KOP} (0)", "Nog niemand. Wie is de eerste?"
+    kop = f"{MEEDOEN_KOP} ({len(namen)})"
+    tekst = ", ".join(namen)
+    zichtbaar = len(namen)
+    while len(tekst) > MAX_VELD:
+        zichtbaar -= 1
+        tekst = f"{', '.join(namen[:zichtbaar])} en nog {len(namen) - zichtbaar}"
+    return kop, tekst

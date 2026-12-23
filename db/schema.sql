@@ -993,3 +993,20 @@ alter table public.bot_status add column if not exists ontbrekende_rechten text[
 -- Rol die bij de aankondiging van een event gepingd wordt (leeg = geen ping).
 alter table public.events add column if not exists ping_rol_id text
   check (ping_rol_id ~ '^[0-9]{5,25}$');
+
+-- ---------------------------------------------------------------------
+-- Eigen events (23-12): waar we verzamelen en de knop "Ik doe mee"
+-- ---------------------------------------------------------------------
+alter table public.events add column if not exists locatie text
+  check (char_length(locatie) <= 120);
+-- Staat de knop "Ik doe mee" onder de aankondiging?
+alter table public.events add column if not exists meedoen boolean not null default false;
+
+create table if not exists public.event_deelnemers (
+  event_id    uuid not null references public.events(id) on delete cascade,
+  discord_id  text not null,
+  naam        text not null,          -- weergavenaam in Discord op het moment van aanmelden
+  created_at  timestamptz not null default now(),
+  primary key (event_id, discord_id)
+);
+alter table public.event_deelnemers enable row level security;

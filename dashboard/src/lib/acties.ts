@@ -53,6 +53,8 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
+    const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
+    const meedoen = fd.get("meedoen") === "ja";
     const { count } = await db().from("events").select("id", { count: "exact", head: true })
       .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
@@ -60,6 +62,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
       prijzen: prijzenUitVelden(tekst(fd, "prijzen").split("\n")), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
