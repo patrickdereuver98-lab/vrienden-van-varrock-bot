@@ -6,10 +6,11 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { DUUR_ACTIVITEIT, PeriodeVelden } from "@/components/PeriodeVelden";
 import { PingKiezer } from "@/components/PingKiezer";
+import { beginPrijzen, PrijsVelden } from "@/components/PrijsVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
-import { MAX_LOCATIE, metSoort, prijzenUitVelden } from "@/lib/domein/events";
+import { MAX_LOCATIE, metSoort, prijsRegels, prijzenUitVelden } from "@/lib/domein/events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { UITWERKEN } from "@/lib/domein/veldtekst";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
@@ -57,10 +58,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   const metric = !los ? beginMetric : teWinnen ? telt : "";
   const [locatie, setLocatie] = useState(begin?.locatie ?? "");
   const [meedoen, setMeedoen] = useState(los);
-  const [prijzen, setPrijzen] = useState(() => {
-    const oud = begin?.prijzen ?? [];
-    return Array.from({ length: Math.max(3, oud.length) }, (_, i) => oud[i] ?? "");
-  });
+  const [prijzen, setPrijzen] = useState(() => beginPrijzen(begin?.prijzen));
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   const [aankondiging, setAankondiging] = useState("");
@@ -68,8 +66,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   const doelNu = metric ? doel.trim() : "";
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
-  // De prijzen gaan als één regel naar de actie, net als voorheen.
-  const prijsRegel = !teWinnen ? "" : (doelNu ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join("\n");
+  const gekozenPrijzen = !teWinnen ? [] : prijzenUitVelden(doelNu ? prijzen.slice(0, 1) : prijzen);
   const vorige = metric ? anderen.filter((a) => a.metric === metric).sort((a, b) => b.start.localeCompare(a.start))[0] : undefined;
   // Een leeg of half ingevuld datumveld geeft geen hint (en mag de pagina niet laten vallen).
   const heel = datumTekst(periode.start) && datumTekst(periode.eind);
@@ -79,7 +76,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
 
   const vraag = () => ({
     soort_event: los ? "Clan-event" : type === "BOTW" ? "Boss of the Week" : "Skill of the Week",
-    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel.replaceAll("\n", ", "),
+    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegels(gekozenPrijzen).map((p) => `${p.plek}. ${p.prijs}`).join(", "),
     locatie,
     feiten: [
       doelNu ? `Doel: ${doelNu} ${eenheidNaam}` : "",
@@ -146,16 +143,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
           )}
           {teWinnen && (
             <div className={los ? "mt-3 space-y-4" : ""}>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {(doelNu ? prijzen.slice(0, 1) : prijzen).map((prijs, i) => (
-                  <div key={i}>
-                    <label className="label" htmlFor={`prijs-${i}`}>{doelNu ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
-                    <input id={`prijs-${i}`} maxLength={100} className="veld" value={prijs} placeholder={i === 0 ? "bv. 10M gp" : "optioneel"}
-                      onChange={(e) => setPrijzen(prijzen.map((x, j) => (j === i ? e.target.value : x)))} />
-                  </div>
-                ))}
-              </div>
-              <input type="hidden" name="prijzen" value={prijsRegel} />
+              <PrijsVelden prijzen={prijzen} onPrijzen={setPrijzen} enkel={!!doelNu} />
               {los && (
                 <div className="grid items-start gap-3 sm:grid-cols-2">
                   <div>
@@ -207,10 +195,10 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
           </dl>
           {los && locatie.trim() && <p className="mt-3"><span className="font-semibold text-white">📍 Waar</span><br />{locatie.trim()}</p>}
           {doelNu && <p className="mt-3">🎯 Doel: {doelNu} {eenheidNaam}</p>}
-          {prijsRegel && (
+          {gekozenPrijzen.length > 0 && (
             <div className="mt-3">
               <p className="font-semibold text-white">🎁 Prijzen</p>
-              <ol>{prijzenUitVelden(prijsRegel.split("\n")).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
+              <ol>{prijsRegels(gekozenPrijzen).map((p) => <li key={p.plek}>{p.plek}. {p.prijs}</li>)}</ol>
             </div>
           )}
           {meedoen && (

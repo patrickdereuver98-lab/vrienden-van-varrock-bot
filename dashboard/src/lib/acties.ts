@@ -7,7 +7,7 @@ import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";
@@ -55,13 +55,15 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
     const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
     const meedoen = fd.get("meedoen") === "ja";
+    const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
+    if (legePlekTussen(prijsVelden)) return fout("Er zit een lege plek tussen de prijzen. Vul hem in of schuif de prijzen zelf op.", "prijs");
     const { count } = await db().from("events").select("id", { count: "exact", head: true })
       .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
-      prijzen: prijzenUitVelden(tekst(fd, "prijzen").split("\n")), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      prijzen: prijzenUitVelden(prijsVelden), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
       ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}),
     }).select("id").single());
     nieuwId = event.id;

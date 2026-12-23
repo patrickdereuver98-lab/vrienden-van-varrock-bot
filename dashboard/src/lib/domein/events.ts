@@ -75,9 +75,10 @@ export function doelVan(e: { type: string; metric: string }): string {
   return e.type === "DROP" || !e.metric ? SOORT_LABELS[e.type] ?? e.type : metricLabel(e.metric);
 }
 
-export const MAX_PRIJZEN = 10;
+/** Net zoveel als de bot bij de uitslag ophaalt (MAX_PRIJZEN in event_engine.py). */
+export const MAX_PRIJZEN = 50;
 
-/** "10M gp, 5M gp, 2M gp" of één prijs per regel → ["10M gp", "5M gp", "2M gp"] (max 10, elk max 60 tekens). */
+/** "10M gp, 5M gp, 2M gp" of één prijs per regel → ["10M gp", "5M gp", "2M gp"] (max 50, elk max 60 tekens). */
 export function parsePrijzen(tekst: string): string[] {
   const delen = tekst.split(/[\n,;]/).map((p) => p.trim().slice(0, 60)).filter(Boolean);
   return delen.slice(0, MAX_PRIJZEN);
@@ -86,6 +87,23 @@ export function parsePrijzen(tekst: string): string[] {
 /** Losse prijsvelden: elk veld is één prijs (een komma hoort bij de prijs), lege velden vallen weg. */
 export function prijzenUitVelden(velden: string[]): string[] {
   return velden.map((p) => p.trim().slice(0, 60)).filter(Boolean).slice(0, MAX_PRIJZEN);
+}
+
+/** Zit er een leeg veld tussen de prijzen? Dan zouden de prijzen erna een plek opschuiven. */
+export function legePlekTussen(velden: string[]): boolean {
+  return velden.some((p, i) => !p.trim() && velden.slice(i + 1).some((x) => x.trim()));
+}
+
+/** Eén regel per plek; vanaf plek 4 samen als de prijs gelijk is ("4 t/m 10"). Houd gelijk met prijs_regels in de bot. */
+export function prijsRegels(prijzen: string[]): { plek: string; prijs: string }[] {
+  const uit: { plek: string; prijs: string }[] = [];
+  for (let i = 0; i < prijzen.length;) {
+    let eind = i + 1;
+    while (i >= 3 && eind < prijzen.length && prijzen[eind] === prijzen[i]) eind++;
+    if (prijzen[i]) uit.push({ plek: eind === i + 1 ? `${i + 1}` : `${i + 1} t/m ${eind}`, prijs: prijzen[i] });
+    i = eind;
+  }
+  return uit;
 }
 
 /** Prijzen uit de database (jsonb) als lijst teksten; alles wat geen tekst is valt weg. */

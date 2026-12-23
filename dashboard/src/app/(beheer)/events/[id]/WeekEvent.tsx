@@ -1,5 +1,6 @@
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
+import { PrijsVeldenLos } from "@/components/PrijsVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
 
@@ -14,7 +15,7 @@ import { annuleerEvent } from "@/lib/acties";
 import { bewerkEvent, slaWinnaarsOp } from "@/lib/acties-events";
 import type { WeekEventDetail } from "@/lib/data";
 import { invoerVanEvent, onderwerpen } from "@/lib/domein/bericht";
-import { SOORT_LABELS, STATUS_LABELS, eenheid, liveStandUit, MAX_LOCATIE, MAX_PRIJZEN, prijzenUit, staffKiestWinnaar, statusNu } from "@/lib/domein/events";
+import { eenheid, liveStandUit, MAX_LOCATIE, prijsRegels, prijzenUit, SOORT_LABELS, staffKiestWinnaar, STATUS_LABELS, statusNu } from "@/lib/domein/events";
 import { formatteerGetal, metricLabel } from "@/lib/domein/osrs";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import { botStappen, eventMoment } from "@/lib/domein/tijdlijn";
@@ -162,8 +163,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
             {prijzen.length > 0 && (
               <Kaart titel="Prijzen" lijst>
                 <ul className="divide-y divide-paneel-rand text-sm">
-                  {prijzen.map((p, i) => (
-                    <li key={i} className="flex justify-between gap-4 px-5 py-3"><span className="text-tekst-3">{i + 1}e</span><span className="font-semibold">{p}</span></li>
+                  {prijsRegels(prijzen).map((p) => (
+                    <li key={p.plek} className="flex justify-between gap-4 px-5 py-3"><span className="text-tekst-3">{p.plek}e</span><span className="font-semibold">{p.prijs}</span></li>
                   ))}
                 </ul>
               </Kaart>
@@ -211,16 +212,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
               )}
               <fieldset>
                 <legend className="label">Prijzen (optioneel)</legend>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {/* Met een doel krijgt elke winnaar dezelfde prijs; anders altijd een vak over, tot de grens van 10. */}
-                  {Array.from({ length: e.doel ? 1 : Math.min(MAX_PRIJZEN, Math.max(3, prijzen.length + 1)) }, (_, i) => (
-                    <div key={i}>
-                      <label className="text-hulp text-tekst-3" htmlFor={`bewerk-prijs-${i}`}>{e.doel ? "Prijs per winnaar" : `${i + 1}e plek`}</label>
-                      <input id={`bewerk-prijs-${i}`} name="prijs" maxLength={60} defaultValue={prijzen[i] ?? ""}
-                        placeholder={i === 0 ? "bv. 10M gp" : "optioneel"} className="veld" />
-                    </div>
-                  ))}
-                </div>
+                <PrijsVeldenLos begin={prijzen} id="bewerk-prijs" enkel={!!e.doel} />
               </fieldset>
               <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
                 begin={e.aankondiging ?? ""} rows={8}
