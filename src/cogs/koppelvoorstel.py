@@ -83,8 +83,9 @@ class KoppelVoorstel(commands.Cog):
                 await self._werk_bij(m, stand)
         landing = self.bot.get_cog("Landing")
         if landing is not None:
-            await landing.ruim_vrienden_op({str(lid["discord_id"]) for lid in stand.leden.values()
-                                            if lid.get("discord_id") and lid["status"] != "verlaten"}, inst)
+            clanleden = {str(lid["discord_id"]): lid.get("current_rank") for lid in stand.leden.values()
+                         if lid.get("discord_id") and lid["status"] != "verlaten"}
+            await landing.ruim_vrienden_op(clanleden, inst)
         sinds = await kv.vanaf(self.bot.repo, inst.aan("koppelen"), nu)
         if sinds is None:
             return

@@ -9,6 +9,7 @@ from src.cogs.landing import Landing
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.koppel_service import Uitkomst
 from src.services.landing import RolInfo, controle_tekst, rol_probleem
+from src.services.rank_engine import RankTier
 
 
 def test_rol_probleem():
@@ -43,6 +44,9 @@ class Lid(discord.Member):
     __slots__ = ()
 
 
+PROT, TEMPLAR = Rol(5, "Protector", 1.5), Rol(6, "Templar", 1.8)
+TIERS = [RankTier("Protector", 10, 0, True, False, "5"), RankTier("Templar", 80, 1095, True, True, "6"),
+         RankTier("Captain", 170, None, False, True, "3")]
 AKKOORD, VRIEND, STAF = Rol(1, "Akkoord regels", 1), Rol(2, "Vrienden", 2), Rol(3, "Captain", 3)
 HOOG = Rol(4, "Jarig", 4)  # zonder rechten, maar boven Captain telt een rol als staff
 
@@ -52,7 +56,7 @@ def opstelling():
     def maak(uitkomst=None, bestaand=None, akkoord=1, test_mode=False, stuk=False, rollen=()):
         gebeurd, meldingen = [], []
         lid = Lid.__new__(Lid)
-        rol = {r.id: r for r in (AKKOORD, VRIEND, STAF, HOOG)}
+        rol = {r.id: r for r in (AKKOORD, VRIEND, STAF, HOOG, PROT, TEMPLAR)}
         guild = SimpleNamespace(get_role=rol.get, roles=list(rol.values()),
                                 me=SimpleNamespace(top_role=Rol(9, "Bot", 9)),
                                 get_member=lambda _i: lid)
@@ -67,6 +71,7 @@ def opstelling():
         async def log(*_a, **_k): pass
         async def lid_op_discord(_i): return bestaand
         async def instellingen(): return inst
+        async def rank_tiers(): return TIERS
         async def geef_rsn_op(_lid, rsn):
             gebeurd.append(("rsn", rsn))
             return uitkomst
@@ -83,19 +88,32 @@ def opstelling():
         cog.opgeslagen, cog.inst = opgeslagen, inst
         cog.bot = SimpleNamespace(
             guild=lambda: guild, instellingen=instellingen, log_staff=log_staff,
-            repo=SimpleNamespace(lid_op_discord=lid_op_discord, log=log, instelling=instelling,
+            repo=SimpleNamespace(rank_tiers=rank_tiers, lid_op_discord=lid_op_discord, log=log, instelling=instelling,
                                  zet_instelling=zet_instelling),
             get_cog=lambda _n: SimpleNamespace(geef_rsn_op=geef_rsn_op))
         return cog, lid, gebeurd, meldingen
     return maak
 
 
-async def test_clanlid_krijgt_akkoord(opstelling):
-    cog, lid, gebeurd, _ = opstelling(Uitkomst(True, "Gelukt"), rollen=[VRIEND])
-    assert "Regels geaccepteerd" in await cog.accepteer(lid, "Iron Piet")
-    assert gebeurd == [("rsn", "Iron Piet"), ("+", ["Akkoord regels"])]
-    await cog.ruim_vrienden_op({"7"}, cog.inst)
-    assert len(gebeurd) == 2  # een vriendenrol van staff blijft staan
+async def test_clanlid_krijgt_akkoord_en_protector(opstelling):
+    cog, lid, gebeurd, _ = opstelling(Uitkomst(True, "Gelukt"))
+    antwoord = await cog.accepteer(lid, "Iron Piet")
+    assert "Regels geaccepteerd" in antwoord and "**Protector**" in antwoord
+    assert gebeurd == [("rsn", "Iron Piet"), ("+", ["Akkoord regels"]), ("+", ["Protector"])]
+    assert "landing_vrienden" not in cog.opgeslagen
+
+
+async def test_hogere_rank_wel_op_diensttijd_maar_nooit_staff(opstelling):
+    lid_ = {"status": "actief", "member_accounts": [{"rsn": "Piet"}]}
+    cog, lid, gebeurd, _ = opstelling(bestaand={**lid_, "current_rank": "Templar"})
+    await cog.accepteer(lid, "Piet")
+    assert gebeurd[-1] == ("+", ["Templar"])
+    cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Captain"})
+    await cog.accepteer(lid, "Piet")
+    assert gebeurd == [("+", ["Akkoord regels"])] and "in-game Captain" in meldingen[0]
+    cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Templar"}, rollen=[PROT])
+    await cog.accepteer(lid, "Piet")
+    assert gebeurd == [("+", ["Akkoord regels"])] and not meldingen  # heeft al een rank-rol
 
 
 async def test_vriend_tot_hij_in_de_clan_zit(opstelling):
@@ -103,17 +121,17 @@ async def test_vriend_tot_hij_in_de_clan_zit(opstelling):
     await cog.accepteer(lid, "Iron Piet")
     assert gebeurd[-1] == ("+", ["Akkoord regels", "Vrienden"]) and cog.opgeslagen["landing_vrienden"] == ["7"]
     type(lid).roles = [AKKOORD, VRIEND]
-    await cog.ruim_vrienden_op(set(), cog.inst)
-    assert gebeurd[-1][0] == "+"
-    await cog.ruim_vrienden_op({"7"}, cog.inst)
-    assert gebeurd[-1] == ("-", ["Vrienden"]) and cog.opgeslagen["landing_vrienden"] == []
+    await cog.ruim_vrienden_op({}, cog.inst)
+    assert len(gebeurd) == 2
+    await cog.ruim_vrienden_op({"7": "Protector"}, cog.inst)
+    assert gebeurd[2:] == [("+", ["Protector"]), ("-", ["Vrienden"])] and cog.opgeslagen["landing_vrienden"] == []
 
 
 async def test_twee_keer_dezelfde_rol_geeft_geen_vriendenrol(opstelling):
     cog, lid, gebeurd, meldingen = opstelling(Uitkomst(True, "Genoteerd", wacht=True), akkoord=2)
     await cog.accepteer(lid, "Piet")
     assert gebeurd[-1] == ("+", ["Vrienden"]) and "twee verschillende" in meldingen[0]
-    assert "landing_vrienden" not in cog.opgeslagen
+    assert cog.opgeslagen["landing_vrienden"] == ["7"]
 
 
 async def test_zonder_goede_rsn_geen_rol(opstelling):
@@ -123,7 +141,8 @@ async def test_zonder_goede_rsn_geen_rol(opstelling):
 
 
 async def test_al_gekoppeld_hoeft_niet_opnieuw(opstelling):
-    cog, lid, gebeurd, _ = opstelling(bestaand={"status": "actief", "member_accounts": [{"rsn": "Piet"}]})
+    cog, lid, gebeurd, _ = opstelling(bestaand={"status": "actief", "member_accounts": [{"rsn": "Piet"}]},
+                                      rollen=[PROT])
     assert "al gekoppeld aan **Piet**" in await cog.accepteer(lid, "Iets")
     assert gebeurd == [("+", ["Akkoord regels"])]
     cog, lid, gebeurd, _ = opstelling(bestaand={"status": "verlaten", "member_accounts": [{"rsn": "Piet"}]})
@@ -192,7 +211,7 @@ async def test_command_plaatst_en_werkt_daarna_bij(monkeypatch):
                           send=antwoord)
     await Landing.landing.callback(cog, ctx)
     knoppen = verstuurd[0]["view"].children
-    assert [k.label for k in knoppen] == ["Ik accepteer de regels", "Ticket aanmaken"]
+    assert [k.label for k in knoppen] == ["Ik accepteer de regels", "Problemen? Maak een ticket aan"]
     assert knoppen[1].url == "https://discord.com/channels/1/33" and verstuurd[0]["view"].is_persistent()
     assert opgeslagen["landing_bericht"] == {"kanaal": "10", "bericht": "500"}
     assert "geplaatst" in antwoorden[0] and "#chat" in antwoorden[0] and "1 mensen" not in antwoorden[0]
