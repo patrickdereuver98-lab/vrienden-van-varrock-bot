@@ -22,7 +22,8 @@ export default async function NieuwEventPagina({ searchParams }: { searchParams:
     type: oud.type, metric: oud.metric, titel: oud.title, doel: oud.doel ? String(oud.doel) : "",
     winnaars: oud.doel_winnaars ? String(oud.doel_winnaars) : "", prijzen: prijzenUit(oud.prijzen),
   } : { type: p.soort?.toUpperCase(), metric: p.metric, titel: p.titel, start: p.start, item: p.item?.slice(0, 80) };
-  const gekozen = p.template === "leeg" ? null : templates.find((t) => t.id === p.template) ?? templates[0] ?? null;
+  // Een drop-event begint leeg; een template vult pas iets in als je hem zelf aanklikt.
+  const gekozen = templates.find((t) => t.id === p.template) ?? null;
 
   return (
     <>
