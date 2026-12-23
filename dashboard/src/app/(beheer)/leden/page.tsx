@@ -31,7 +31,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const gekozenId = p.lid ?? p.bewerk;
   const tab = kiesTab(TABS, p.tab);
   const [leden, tiers, stats, wom, namen, kaart, mains] = await Promise.all([
-    data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS]),
+    data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS, "xp_30d"]),
     data.naamwijzigingen().catch(() => [] as data.Naamwijziging[]), // tabel bestaat pas na de migratie
     gekozenId ? data.lidKaart(gekozenId) : Promise.resolve(null),
     data.mainKoppelingen(),
@@ -43,6 +43,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const oudeNamen = new Map<string, data.Naamwijziging[]>();
   for (const n of namen) oudeNamen.set(n.member_id, [...(oudeNamen.get(n.member_id) ?? []), n]);
   const vandaag = vandaagLokaal();
+  const xp = wom.waarden.xp_30d;
   const teHoog = new Set(leden.filter((l) => teHogeRank(l, tiers, vandaag)).map((l) => l.id));
   const rankVolgorde = new Map(tiers.map((t, i) => [t.name, i]));
   const niveauVolgorde = new Map<string, number>(NIVEAUS.map((n, i) => [n.niveau, NIVEAUS.length - i]));
@@ -57,6 +58,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       niveau: niveau?.niveau ?? null, niveauEigen: !!niveau?.eigen, niveauVolgorde: niveauVolgorde.get(niveau?.niveau ?? "") ?? null,
       join: l.joined_clan_at, dagen: l.joined_clan_at ? dagenTussen(l.joined_clan_at, vandaag) : null,
       volgendeRank: volgende?.rank ?? null, volgendeDatum: volgende?.datum ?? null,
+      xp30: xp?.[String(l.womId)] ?? null,
     };
   });
   const filterParams = Object.fromEntries(Object.entries(p).filter(([k, v]) => !["bewerk", "lid", "tab"].includes(k) && v)) as Record<string, string>;
@@ -103,7 +105,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (
         <LedenTabel rijen={rijen} ranks={tiers.map((t) => t.name)} begin={filterUitParams(p)}
-          sortBegin={p.sort} gekozenId={kaart?.lid.id} vandaag={vandaag} />
+          sortBegin={p.sort} gekozenId={kaart?.lid.id} vandaag={vandaag} xpBekend={!!xp} xpVers={wom.vers.has("xp_30d")} />
       )}
       </div>
       {kaart && (

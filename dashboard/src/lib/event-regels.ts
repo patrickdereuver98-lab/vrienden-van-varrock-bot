@@ -10,6 +10,8 @@ export type Regel = {
   sleutel: string; soort: string; titel: string; href: string; wanneer: string; stand?: string; zoek: string;
   groep: "wacht" | "loopt" | "klaar"; knop: string; primair?: boolean; van: string; tot: string; inAgenda: boolean;
   volgorde: number;
+  /** Link die het nieuwe-eventformulier vult met dit event. */
+  opnieuw?: string;
   /** Wat je vanuit de lijst met een lopend of gepland event kunt doen (zie RegelActie). */
   weg?: "annuleer" | "bingo-stop" | "bingo-verwijder" | "stem-verwijder";
 };
@@ -48,6 +50,7 @@ export async function eventRegels() {
             : status === "gepland" ? (e.announce_message_id ? "aangekondigd" : "nog niet aangekondigd")
               : eerste && e.type !== "DROP" ? `${eerste.rsn} eerste met ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type, e.metric)}` : "loopt",
       weg: status === "gepland" || status === "actief" ? "annuleer" : undefined,
+      opnieuw: klaar && ["LOS", "BOTW", "SOTW"].includes(e.type) ? `/events/nieuw?van=${e.id}` : undefined,
       knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
       volgorde: Date.parse(klaar ? e.ends_at : status === "gepland" ? e.starts_at : e.ends_at),
     });

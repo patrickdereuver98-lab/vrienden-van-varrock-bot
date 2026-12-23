@@ -7,6 +7,7 @@ import { AandachtLijst } from "@/components/Aandacht";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { SoortIcoon, soortNaam } from "@/components/SoortIcoon";
 import { StatusLabel } from "@/components/StatusLabel";
+import { LidZoekKnop } from "@/components/Zoekpalet";
 import { Badge, Kaart, KaartLink, PaginaKop } from "@/components/ui";
 import { laadAandacht } from "@/lib/aandacht-laden";
 import { vinkRankupsAf } from "@/lib/acties-rankups";
@@ -14,7 +15,7 @@ import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { eenheid, liveStandUit } from "@/lib/domein/events";
 import { volgendeRankup } from "@/lib/domein/ranks";
-import { mutatieLijst, telMutaties, type Mutatie } from "@/lib/domein/statistiek";
+import { mutatieLijst, mutatiesPerMaand, telMutaties, type Mutatie } from "@/lib/domein/statistiek";
 import { uitslag } from "@/lib/domein/templates";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -23,7 +24,6 @@ export const metadata: Metadata = { title: "Overzicht" };
 // Het overzicht is een startpunt, geen rapport: wat wacht er op je, wat veranderde er, welke rank-ups
 // moeten nog en wat loopt er nu? Aanmaken en zoeken doe je in de balk; de rest staat op de eigen pagina's.
 
-const MAX_RANKUPS = 5;
 const RIJ = "compact flex min-h-11 items-center gap-3 px-5 py-1";
 const LIJST = "divide-y divide-paneel-rand";
 
@@ -95,7 +95,7 @@ export default async function OverzichtPagina() {
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const [{ punten, inst, leden, tiers, komendeEvents, online }, rankups, syncs, bingo, wijzigingen, berichten] = await Promise.all([
     laadAandacht(admin), data.rankupMeldingen().catch(() => ({ open: [], afgevinkt: [] })),
-    data.ledenSyncs(30).catch(() => null),
+    data.ledenSyncs(92).catch(() => null),
     data.lopendeBingo().catch(() => null),
     data.laatsteWijzigingen().catch(() => null),
     data.verzondenBerichten().catch(() => []),
@@ -104,16 +104,20 @@ export default async function OverzichtPagina() {
   const vandaag = vandaagLokaal();
   const grens = plusDagen(vandaag, 14);
   const inClan = leden.filter((l) => l.status !== "verlaten");
-  const binnenkort = inClan.filter((l) => {
-    const d = volgendeRankup(l, tiers)?.datum;
-    return d && d > vandaag && d <= grens;
-  }).length;
+  const aankomend = inClan.flatMap((l) => {
+    const v = volgendeRankup(l, tiers);
+    return v && v.datum > vandaag && v.datum <= grens ? [{ id: l.id, rsn: l.rsn, ...v }] : [];
+  }).sort((a, b) => a.datum.localeCompare(b.datum));
   const gekoppeld = inClan.filter((l) => l.discord_id).length;
   const mutaties30 = syncs && telMutaties(syncs, 30);
   const mutaties7 = syncs && telMutaties(syncs, 7);
-  const mutaties = syncs ? mutatieLijst(syncs) : [];
+  const alleMutaties = syncs ? mutatieLijst(syncs) : [];
+  const maandenTerug = mutatiesPerMaand(syncs ?? [], 3);
+  const mutaties = alleMutaties.filter((m) => m.op >= `${plusDagen(vandaag, -30)}`);
   // Testmodus staat als label in de kop en rank-ups hebben hun eigen blok; in de lijst zouden ze dubbel staan.
   const nodig = punten.filter((p) => p.id !== "test" && p.id !== "afvinken");
+  // Met een lijstje "Binnenkort" eronder passen er minder rank-ups in het blok.
+  const maxRankups = aankomend.length ? 3 : 5;
   const lopend = lopendeZaken(bingo, komendeEvents, berichten);
 
   return (
@@ -124,6 +128,7 @@ export default async function OverzichtPagina() {
         <Link href="/leden" className="text-sm text-kop-tekst hover:text-white">
           {inClan.length} leden, {gekoppeld} op Discord
         </Link>
+        <LidZoekKnop />
       </PaginaKop>
 
       <div className="eenscherm grid gap-x-6 gap-y-8 lg:grid-cols-3 lg:gap-y-4">
@@ -149,9 +154,9 @@ export default async function OverzichtPagina() {
         </Kaart>
 
         <Kaart lijst titel={rankups.open.length ? `Rank-ups (${rankups.open.length})` : "Rank-ups"}
-          actie={<KaartLink href="/rankups?weergave=komend">{binnenkort} binnenkort, alles</KaartLink>}>
+          actie={<KaartLink href="/rankups?weergave=komend">{aankomend.length} binnenkort, alles</KaartLink>}>
           <ul className={LIJST}>
-            {rankups.open.slice(0, MAX_RANKUPS).map((m) => (
+            {rankups.open.slice(0, maxRankups).map((m) => (
               <li key={m.id} className={RIJ}>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   {m.member_id
@@ -170,10 +175,23 @@ export default async function OverzichtPagina() {
               </li>
             ))}
             {!rankups.open.length && <li className={`${RIJ} text-sm text-tekst-3`}>Niets af te vinken.</li>}
-            {rankups.open.length > MAX_RANKUPS && (
-              <li className={`${RIJ} text-sm text-tekst-3`}>En nog {rankups.open.length - MAX_RANKUPS} af te vinken.</li>
+            {rankups.open.length > maxRankups && (
+              <li className={`${RIJ} text-sm text-tekst-3`}>En nog {rankups.open.length - maxRankups} af te vinken.</li>
             )}
           </ul>
+          {aankomend.length > 0 && (
+            <div className="border-t border-paneel-rand bg-paneel-hoog px-5 py-2 text-hulp text-tekst-2">
+              <h3 className="font-semibold text-tekst-3">Binnenkort</h3>
+              <ul>
+                {aankomend.slice(0, rankups.open.length ? 2 : 3).map((a) => (
+                  <li key={a.id} className="flex justify-between gap-3">
+                    <Link href={`/leden?lid=${a.id}`} className="truncate hover:text-merk hover:underline">{a.rsn ?? "Onbekend lid"} → {a.rank}</Link>
+                    <span className="shrink-0">{toonTijd(`${a.datum}T12:00:00Z`, "datum")}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Kaart>
 
         <Kaart lijst titel="Nu bezig" actie={<KaartLink href="/events">Alle events</KaartLink>}>
@@ -184,7 +202,8 @@ export default async function OverzichtPagina() {
                   <SoortIcoon soort={l.soort} klein />
                   <span className="min-w-0 flex-1" title={l.stand}>
                     <span className="block truncate text-sm font-semibold group-hover:text-merk group-hover:underline">{l.titel}</span>
-                    <span className="sr-only">{soortNaam(l.soort)}. {l.stand}</span>
+                    <span className="sr-only">{soortNaam(l.soort)}. </span>
+                    <span className="block truncate text-hulp text-tekst-3">{l.stand}</span>
                   </span>
                   <span className="shrink-0 text-hulp text-tekst-3">{l.tijd}</span>
                 </Link>
@@ -200,6 +219,16 @@ export default async function OverzichtPagina() {
               ? <>30 dagen <b>+{mutaties30.erbij}</b> en <b>−{mutaties30.weg}</b>, deze week <b>+{mutaties7.erbij}</b> en <b>−{mutaties7.weg}</b></>
               : "Erbij en weg is nu niet te laden."}
           </p>
+          {syncs && (
+            <dl className="grid grid-cols-3 divide-x divide-paneel-rand border-b border-paneel-rand text-center">
+              {[...maandenTerug].reverse().map((x) => (
+                <div key={x.maand} className="py-1.5">
+                  <dt className="text-hulp text-tekst-3">{x.maand}</dt>
+                  <dd className="text-sm font-semibold"><span className="text-goed">+{x.erbij}</span> <span className="text-fout">−{x.weg}</span></dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {mutaties.length > 0 ? (
             <ul aria-label="Wie erbij en wie weg" className={LIJST}>
               {mutaties.slice(0, MUTATIES_ZICHTBAAR).map((m) => <MutatieRegel key={`${m.op}-${m.soort}-${m.rsn}`} m={m} />)}

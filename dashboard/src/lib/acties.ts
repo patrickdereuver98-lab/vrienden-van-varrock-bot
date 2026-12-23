@@ -7,7 +7,7 @@ import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, metSoort, parsePrijzen, valideerEvent } from "@/lib/domein/events";
+import { leesDoel, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";
@@ -58,7 +58,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
-      prijzen: parsePrijzen(tekst(fd, "prijzen")), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      prijzen: prijzenUitVelden(tekst(fd, "prijzen").split("\n")), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);

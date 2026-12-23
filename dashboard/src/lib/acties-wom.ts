@@ -12,6 +12,7 @@ import { db } from "@/lib/supabase/admin";
 
 const WOM = "https://api.wiseoldman.net/v2";
 
+const XP30 = "xp_30d";
 const MAX_BOSSES = 8; // + ehb, ehp en 6 raids = max. 16 verzoeken; WOM staat zonder API-key ~20 per minuut toe
 
 function headers(): HeadersInit {
@@ -68,6 +69,35 @@ export async function haalWomWaarden(bosses: string[]): Promise<{ waarden: WomWa
   return { waarden: bekend.waarden, fout, opgehaald };
 }
 
+
+/** XP van de laatste 30 dagen per lid (één WOM-verzoek per 500 leden), voor het filter op Leden. */
+export async function haalActiviteit(): Promise<{ fout?: string }> {
+  await vereisBeheerder();
+  const groep = Number((await data.instellingen()).wom_group_id ?? 0);
+  if (!groep) return { fout: "Er is geen WOM-groep ingesteld (Instellingen)." };
+  try {
+    const rijen: { wom_player_id: number; waarde: number }[] = [];
+    for (let offset = 0; offset < 2000; offset += 500) {
+      const url = `${WOM}/groups/${groep}/gained?metric=overall&period=month&limit=500&offset=${offset}`;
+      const res = await fetch(url, { headers: headers(), signal: AbortSignal.timeout(20_000), cache: "no-store" });
+      if (res.status === 429) return { fout: "Wise Old Man vraagt om even te wachten. Probeer het over een minuut opnieuw." };
+      if (!res.ok) return { fout: `Wise Old Man gaf ${res.status}.` };
+      const pagina = (await res.json()) as { player?: { id?: number }; data?: { gained?: number } }[];
+      for (const r of pagina) {
+        if (typeof r.player?.id === "number") rijen.push({ wom_player_id: r.player.id, waarde: Math.max(0, Number(r.data?.gained) || 0) });
+      }
+      if (pagina.length < 500) break;
+    }
+    if (!rijen.length) return { fout: "Wise Old Man gaf geen leden terug." };
+    const nu = new Date().toISOString();
+    const { error } = await db().from("wom_hiscores").upsert(rijen.map((r) => ({ ...r, metric: XP30, opgehaald_op: nu })));
+    if (error) return { fout: "Opslaan mislukt." };
+    await db().from("wom_hiscores").delete().eq("metric", XP30).lt("opgehaald_op", nu); // wie uit de groep is
+    return {};
+  } catch {
+    return { fout: "Wise Old Man is nu niet bereikbaar." };
+  }
+}
 
 /** Stats van één speler voor de popup: skills, EHP/EHB en top 5 bosses (één WOM-verzoek). */
 export async function spelerStats(rsn: string): Promise<{ stats?: SpelerStats; fout?: string }> {

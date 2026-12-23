@@ -8,7 +8,7 @@ import { PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
-import { metSoort, parsePrijzen } from "@/lib/domein/events";
+import { metSoort, prijzenUitVelden } from "@/lib/domein/events";
 import { SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
 
@@ -25,7 +25,11 @@ export function plusZevenDagen(lokaal: string): string {
 }
 
 /** Waarden om mee te beginnen, bv. de winnaar van een stemevent. Alles blijft aan te passen. */
-export type EventVoorstel = { type?: string; metric?: string; titel?: string; start?: string; item?: string };
+export type EventVoorstel = {
+  type?: string; metric?: string; titel?: string; start?: string; item?: string;
+  /** Van een eerder event ("Nog een keer"). */
+  doel?: string; winnaars?: string; prijzen?: string[];
+};
 
 /** Wat er al gepland staat, voor de hints bij de boss en de datum. */
 export type AnderEvent = { titel: string; metric: string; start: string; eind: string };
@@ -33,7 +37,8 @@ export type AnderEvent = { titel: string; metric: string; start: string; eind: s
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis }: {
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis, begin }: {
+  begin?: EventVoorstel;
   serverEmojis: string[];
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
@@ -41,14 +46,17 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
-  const [prijzen, setPrijzen] = useState(["", "", ""]);
-  const [doel, setDoel] = useState("");
-  const [winnaars, setWinnaars] = useState("");
+  const [prijzen, setPrijzen] = useState(() => {
+    const oud = begin?.prijzen ?? [];
+    return Array.from({ length: Math.max(3, oud.length) }, (_, i) => oud[i] ?? "");
+  });
+  const [doel, setDoel] = useState(begin?.doel ?? "");
+  const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   const [aankondiging, setAankondiging] = useState("");
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
 
   // De prijzen gaan als één regel naar de actie, net als voorheen.
-  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join(", ");
+  const prijsRegel = (doel.trim() ? prijzen.slice(0, 1) : prijzen).map((x) => x.trim()).filter(Boolean).join("\n");
   const vorige = metric ? anderen.filter((a) => a.metric === metric).sort((a, b) => b.start.localeCompare(a.start))[0] : undefined;
   // Een leeg of half ingevuld datumveld geeft geen hint (en mag de pagina niet laten vallen).
   const heel = datumTekst(periode.start) && datumTekst(periode.eind);
@@ -58,7 +66,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
 
   const vraag = () => ({
     soort_event: los ? "Clan-event" : type === "BOTW" ? "Boss of the Week" : "Skill of the Week",
-    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel,
+    titel, onderwerp: metric ? metricLabel(metric) : "", wanneer: periode.start, einde: periode.eind, prijzen: prijsRegel.replaceAll("\n", ", "),
     feiten: doel.trim() ? [`Doel: ${doel.trim()} ${eenheidNaam}`] : [],
   });
 
@@ -138,7 +146,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
           {prijsRegel && (
             <div className="mt-3">
               <p className="font-semibold text-white">🎁 Prijzen</p>
-              <ol>{parsePrijzen(prijsRegel).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
+              <ol>{prijzenUitVelden(prijsRegel.split("\n")).map((x, i) => <li key={i}>{i + 1}. {x}</li>)}</ol>
             </div>
           )}
         </div>

@@ -6,6 +6,7 @@ een Nederlandse boodschap terug die de cog letterlijk kan tonen.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -13,6 +14,8 @@ from typing import Any
 from src.services.excel_import import parse_join_datum
 from src.services.osrs import normaliseer_rsn
 from src.services.rank_engine import dagen_in_clan, verdiende_rank, volgende_rank
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -92,10 +95,31 @@ async def zet_rank(repo: Any, rsn: str, rank: str, vastzetten: bool, door: str) 
     return Uitkomst(True, f"**{account['rsn']}** heeft nu rank **{naam}**{extra}.")
 
 
+def eventtekst(winnaars: list[dict[str, Any]]) -> str:
+    """Eigen resultaten voor /mijnrank; leeg zonder podiumplek. Zonder losse en drop-events, net als /top."""
+    telt = [w for w in winnaars if (w.get("events") or {}).get("type") not in ("LOS", "DROP")]
+    podium = [w for w in telt if w.get("positie", 99) <= 3]
+    if not podium:
+        return ""
+    gewonnen = sum(1 for w in podium if w["positie"] == 1)
+    return f"\nEvents: **{gewonnen}x** gewonnen, **{len(podium)}x** in de top 3."
+
+
 async def rank_overzicht(repo: Any, discord_id: str, vandaag: date) -> Uitkomst:
     lid = await repo.lid_op_discord(discord_id)
     if lid is None:
         return Uitkomst(False, "Je bent nog niet gekoppeld. Gebruik `/koppel <rsn>`.")
+    namen = [a["rsn_normalized"] for a in lid.get("member_accounts") or [] if a.get("rsn_normalized")]
+    try:
+        events = eventtekst(await repo.winsten_van(namen)) if namen else ""
+    except Exception as fout:  # een extraatje: je rank komt altijd
+        log.warning("Eventresultaten ophalen mislukt: %s", type(fout).__name__)
+        events = ""
+    uitkomst = await _rank_tekst(repo, lid, vandaag)
+    return Uitkomst(uitkomst.ok, uitkomst.boodschap + events)
+
+
+async def _rank_tekst(repo: Any, lid: dict[str, Any], vandaag: date) -> Uitkomst:
     tiers = await repo.rank_tiers()
     joined = date.fromisoformat(lid["joined_clan_at"]) if lid.get("joined_clan_at") else None
     dagen = dagen_in_clan(joined, vandaag)

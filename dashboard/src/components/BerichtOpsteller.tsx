@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
+import { useMenu } from "@/components/MenuContext";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import type { ActieResultaat } from "@/lib/actie-hulp";
 import { verstuurBericht } from "@/lib/acties-berichten";
@@ -20,6 +21,7 @@ export function BerichtOpsteller({ basis, serverEmojis }: {
   /** Wat Gemini al weet, bv. vanuit een event. */
   basis: VeldBasis; serverEmojis: string[];
 }) {
+  const { eigenaar } = useMenu();
   const [kanaal, setKanaal] = useState("events");
   const [tekst, setTekst] = useState("");
   const [vanGemini, setVanGemini] = useState("");
@@ -46,7 +48,7 @@ export function BerichtOpsteller({ basis, serverEmojis }: {
         vraag={basis} opdracht={UITWERKEN} leegMag={!!basis.titel} onGeschreven={setVanGemini} />
       <input type="hidden" name="ai_tekst" value={vanGemini} />
       {tekst.trim() && <DiscordTekst tekst={tekst} />}
-      {vanGemini && (
+      {eigenaar && vanGemini && (
         <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
           <input type="checkbox" name="leren" value="ja" defaultChecked className="size-4 accent-schild" />
           Leer de AI van mijn aanpassing

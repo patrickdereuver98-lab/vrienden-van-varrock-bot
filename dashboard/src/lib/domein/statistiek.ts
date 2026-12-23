@@ -102,13 +102,26 @@ export function mutatieLijst(runs: SyncRun[]): Mutatie[] {
  */
 export function telMutaties(runs: SyncRun[], dagen: number, nu: Date = new Date()): Mutaties {
   const grens = nu.getTime() - dagen * 86_400_000;
+  return tel(runs.filter((r) => new Date(r.started_at).getTime() >= grens));
+}
+
+function tel(runs: SyncRun[]): Mutaties {
   let erbij = 0;
   let weg = 0;
   for (const r of runs) {
-    if (new Date(r.started_at).getTime() < grens) continue;
     const d = r.details ?? {};
     erbij += getal(d.nieuw) + getal(d.teruggekeerd);
     weg += getal("vertrokken" in d ? d.vertrokken : d.niet_meer_in_wom);
   }
   return { erbij, weg };
+}
+
+/** Erbij en weg per kalendermaand (Nederlandse datum), nieuwste eerst. Telt de aantallen uit de syncs, ook die zonder namen. */
+export function mutatiesPerMaand(runs: SyncRun[], maanden: number, nu: Date = new Date()): (Mutaties & { maand: string })[] {
+  const [j, m] = vandaagLokaal(nu).split("-").map(Number);
+  return Array.from({ length: maanden }, (_, i) => {
+    const sleutel = new Date(Date.UTC(j, m - 1 - i, 1)).toISOString().slice(0, 7);
+    const vanMaand = runs.filter((r) => vandaagLokaal(new Date(r.started_at)).slice(0, 7) === sleutel);
+    return { maand: MAANDEN[Number(sleutel.slice(5, 7)) - 1], ...tel(vanMaand) };
+  });
 }

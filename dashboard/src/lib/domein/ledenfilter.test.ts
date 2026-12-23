@@ -4,7 +4,7 @@ import { filterLeden, filterUitParams, type LidRij } from "./ledenfilter";
 
 const lid = (over: Partial<LidRij>): LidRij => ({
   id: "1", rsn: "Eieren", oudeNamen: [], discord: null, gekoppeld: false, status: "actief", rank: "Sapphire", rankVolgorde: 0, vast: false,
-  teHoog: false, niveau: null, niveauEigen: false, niveauVolgorde: null, join: "2026-01-01", dagen: 300, volgendeRank: null, volgendeDatum: null, ...over,
+  teHoog: false, niveau: null, niveauEigen: false, niveauVolgorde: null, join: "2026-01-01", dagen: 300, volgendeRank: null, volgendeDatum: null, xp30: null, ...over,
 });
 const namen = (r: LidRij[], p: Record<string, string>) => filterLeden(r, filterUitParams(p), "2026-12-22").map((x) => x.rsn);
 

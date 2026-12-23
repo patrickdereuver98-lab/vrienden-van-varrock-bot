@@ -1,3 +1,6 @@
+"use client";
+
+import { useMenu } from "@/components/MenuContext";
 import { eisOmschrijving, itemsVan, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
 
 /** Voorselectie in "Tegel en item": wat de AI vond, of de hele tegel als die maar één item vraagt. */
@@ -55,13 +58,15 @@ export function BingoVelden({ inz, vakjes, teams }: { inz: Inzending; vakjes: Bi
 
 /** Reden en les staan ingeklapt: meestal is Goedkeuren of Afkeuren genoeg. */
 export function Toelichting({ reden }: { reden: string }) {
+  // Alleen de eigenaar leert de AI iets; de server controleert dat opnieuw.
+  const { eigenaar } = useMenu();
   return (
     <details>
-      <summary className="flex min-h-9 cursor-pointer items-center text-sm text-tekst-2 hover:text-tekst">+ Reden of les voor de AI toevoegen</summary>
+      <summary className="flex min-h-9 cursor-pointer items-center text-sm text-tekst-2 hover:text-tekst">{eigenaar ? "+ Reden of les voor de AI toevoegen" : "+ Reden toevoegen"}</summary>
       <div className="mt-2 space-y-2">
         <input name="reden" maxLength={200} placeholder={reden} aria-label="Reden bij afkeuren" className="veld" />
-        <input name="les" maxLength={500} placeholder="Les voor de AI, bv. kleine iconen in de kist tellen ook"
-          aria-label="Les voor de AI (optioneel)" className="veld" />
+        {eigenaar && <input name="les" maxLength={500} placeholder="Les voor de AI, bv. kleine iconen in de kist tellen ook"
+          aria-label="Les voor de AI (optioneel)" className="veld" />}
       </div>
     </details>
   );

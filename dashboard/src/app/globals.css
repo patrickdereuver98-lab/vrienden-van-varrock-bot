@@ -153,9 +153,9 @@ body {
   .knop-secundair {
     @apply knop border border-paneel-rand bg-paneel-hoog text-tekst hover:border-rand-veld;
   }
-  /* In een lijst: rustig, met rode tekst. Pas in de bevestiging een gevuld rood vlak (knop-gevaar-vol). */
+  /* In een lijst: alleen rode tekst, zodat de gewone actie ernaast voorgaat. Pas in de bevestiging een gevuld rood vlak. */
   .knop-gevaar {
-    @apply knop border border-fout/50 text-fout hover:border-fout hover:bg-fout/10;
+    @apply knop border border-transparent text-fout hover:border-fout/50 hover:bg-fout/10;
   }
   .knop-gevaar-vol {
     @apply knop bg-fout-vlak text-white hover:bg-fout-vlak/85;

@@ -10,6 +10,7 @@ import { KANAAL_KEUZES } from "@/lib/domein/templates";
 import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 import { serverEmojis } from "@/lib/data";
 import { metEmoji } from "@/lib/emoji-tekst";
+import { isEigenaar } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 /** Stemevents staan onder Events, hun berichten ook onder Berichten > Geplaatst: beide verversen. */
@@ -162,7 +163,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
       throw e;
     }
     const aiTekst = String(fd.get("ai_tekst") ?? "");
-    let geleerd = fd.get("leren") === "ja" && !!aiTekst && isCorrectie(aiTekst, inhoud);
+    let geleerd = fd.get("leren") === "ja" && !!aiTekst && isCorrectie(aiTekst, inhoud) && (await isEigenaar());
     if (geleerd) {
       // Het bericht is al onderweg: een mislukt voorbeeld mag dat niet als fout tonen.
       // Het begin "los bericht" herkent de bot (LOS_BERICHT in ai_voorbeelden.py).

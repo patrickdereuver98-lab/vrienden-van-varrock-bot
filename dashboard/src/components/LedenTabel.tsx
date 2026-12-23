@@ -2,12 +2,14 @@
 
 import { Lock, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useTransition } from "react";
 
 import { NiveauBadge } from "@/components/Niveau";
 import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
+import { haalActiviteit } from "@/lib/acties-wom";
+import { maakCsv } from "@/lib/domein/csv";
 import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
@@ -26,10 +28,12 @@ const SORTEER_KOLOM: Record<string, { sleutel: keyof LidRij; eerstAflopend?: boo
 const PER_KEER = 100;
 
 /** De ledenlijst filtert in de browser: elke toetsaanslag werkt meteen op de tabel. De URL loopt mee, zodat je kunt delen. */
-export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag }: {
+export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag, xpBekend, xpVers }: {
   rijen: LidRij[]; ranks: string[]; begin: LedenFilter; sortBegin?: string;
   /** Lid met een open ledenkaart. */
   gekozenId?: string; vandaag: string;
+  /** Is de XP van de laatste 30 dagen al eens opgehaald? */
+  xpBekend: boolean; xpVers: boolean;
 }) {
   const [filter, setFilter] = useState(begin);
   const [sort, setSort] = useState(sortBegin);
@@ -74,10 +78,13 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
   const gefilterd = filterLeden(rijen, filter, vandaag);
   // Zoek je iemand die vertrokken is, dan zeg dat in plaats van "niet gevonden".
   const vertrokkenOok = filter.q && !filter.status ? filterLeden(rijen, { ...filter, status: "vertrokken" }, vandaag).length : 0;
+  const onbekend = filter.aandacht === "stil" ? filterLeden(rijen, { ...filter, aandacht: "" }, vandaag).filter((r) => r.xp30 == null).length : 0;
   const sortering = leesSortering(sort, Object.values(SORTEER_KOLOM).map((k) => k.sleutel), { sleutel: "rsn", aflopend: false });
   const gesorteerd = sorteerOp(gefilterd, (r) => r[sortering.sleutel as keyof LidRij] as string | number | null, sortering.aflopend);
   const ietsActief = Object.values(filter).some(Boolean);
   const smal = !!gekozenId;
+  // Status is alleen nuttig als je op status filtert; in de gewone lijst is bijna iedereen actief.
+  const metStatus = !!filter.status;
   const kaartHref = (id: string) => `/leden?${new URLSearchParams([...parameters(filter, sort), ["lid", id]])}`;
   const kolomSortering = Object.fromEntries(Object.entries(SORTEER_KOLOM).map(([kop, k]) => {
     const volgende = volgendeSortering(sortering, k.sleutel, k.eerstAflopend);
@@ -88,6 +95,23 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
       kies: () => { setSort(volgende); onthoud(filter, volgende); },
     }];
   }));
+
+  const router = useRouter();
+  const [haalt, startHalen] = useTransition();
+  const [xpFout, setXpFout] = useState<string>();
+  const haalOp = () => startHalen(async () => {
+    setXpFout((await haalActiviteit()).fout);
+    router.refresh();
+  });
+  const download = () => {
+    const csv = maakCsv(["RSN", "Rank", "Niveau", "Join-datum", "Dagen", "Volgende rank", "Op", "Discord"],
+      gesorteerd.map((r) => [r.rsn, r.rank, r.niveau, r.join, r.dagen, r.volgendeRank, r.volgendeDatum, r.discord]));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `leden-${vandaag}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   return (
     <>
@@ -113,6 +137,15 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
         <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
           <span><span className="font-medium text-tekst">{gefilterd.length}</span> {gefilterd.length === 1 ? "lid" : "leden"}</span>
           {ietsActief && <button type="button" onClick={() => zet({ q: "", status: "", rank: "", discord: "", aandacht: "" })} className="text-merk hover:underline">Filters wissen</button>}
+          {gefilterd.length > 0 && <button type="button" onClick={download} className="ml-auto text-tekst-2 hover:text-merk hover:underline">Lijst downloaden</button>}
+          {filter.aandacht === "stil" && (
+            <span className="flex w-full flex-wrap items-center gap-3 text-hulp text-tekst-3">
+              {xpBekend && onbekend > 0 && <span className="w-full">{onbekend} {onbekend === 1 ? "lid heeft" : "leden hebben"} geen cijfers bij Wise Old Man en {onbekend === 1 ? "staat" : "staan"} niet in deze lijst.</span>}
+              {xpBekend ? `Volgens Wise Old Man${xpVers ? "" : ", cijfers van meer dan 6 uur oud"}. Wie daar niet is bijgewerkt, kan hier ten onrechte staan.` : "Haal eerst de XP van de laatste 30 dagen op bij Wise Old Man."}
+              <button type="button" onClick={haalOp} disabled={haalt} className="knop-secundair">{haalt ? "Bezig…" : xpBekend ? "Opnieuw ophalen" : "Activiteit ophalen"}</button>
+              {xpFout && <span role="alert" className="text-let-op">{xpFout}</span>}
+            </span>
+          )}
           {vertrokkenOok > 0 && (
             <button type="button" onClick={() => zet({ status: "vertrokken" })} className="text-merk hover:underline">
               {vertrokkenOok} vertrokken {vertrokkenOok === 1 ? "lid past" : "leden passen"} ook
@@ -122,7 +155,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
       </div>
 
       <Kaart>
-        <Tabel compact koppen={smal ? ["RSN", "Niveau", "Rank", "Dagen"] : ["RSN", "Niveau", "Rank", "Join-datum", "Dagen", "Volgende rank", "Discord", "Status"]}
+        <Tabel compact koppen={smal ? ["RSN", "Rank", "Niveau", "Dagen"] : ["RSN", "Rank", "Volgende rank", "Discord", "Niveau", "Dagen", ...(metStatus ? ["Status"] : [])]}
           leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
           {gesorteerd.slice(0, toon).map((r) => (
             <tr key={r.id} className={r.id === gekozenId ? "bg-goud-zacht" : undefined}>
@@ -130,18 +163,18 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag 
                 <Link href={kaartHref(r.id)} scroll={false} prefetch={false} className="font-medium text-merk hover:underline">{r.rsn ?? "?"}</Link>
                 {r.oudeNamen[0] && <div className="text-hulp text-tekst-3">was {r.oudeNamen[0]}</div>}
               </td>
-              <td>{r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"}</td>
               <td>{r.rank ?? "—"}{r.vast && <Lock role="img" aria-label="vastgezet" className="ml-1.5 inline size-3.5 text-tekst-3" />}
                 {r.teHoog && <span className="ml-2"><Badge soort="waarschuwing">te hoog</Badge></span>}</td>
-              {!smal && <td className="whitespace-nowrap">{r.join ? toonTijd(`${r.join}T12:00:00Z`, "datum") : "onbekend"}</td>}
-              <td>{r.dagen ?? "—"}</td>
-              {!smal && (<>
+              {/* Losse voorwaarden, geen fragment: de tabel telt de cellen om ze op een telefoon te benoemen. */}
+              {!smal && (
                 <td className="whitespace-nowrap text-tekst-2">
                   {r.volgendeRank ? (r.volgendeDatum! <= vandaag ? `${r.volgendeRank} nu` : `${r.volgendeRank} op ${toonTijd(`${r.volgendeDatum}T12:00:00Z`, "datum")}`) : "—"}
                 </td>
-                <td className="text-tekst-2">{r.discord ?? "—"}</td>
-                <td><Badge soort={STATUS[r.status]?.soort}>{STATUS[r.status]?.label ?? r.status}</Badge></td>
-              </>)}
+              )}
+              {!smal && <td className="text-tekst-2">{r.discord ?? "—"}</td>}
+              <td>{r.niveau ? <NiveauBadge niveau={r.niveau} eigen={r.niveauEigen} /> : "—"}</td>
+              <td>{r.dagen ?? "—"}</td>
+              {!smal && metStatus && <td><Badge soort={STATUS[r.status]?.soort}>{STATUS[r.status]?.label ?? r.status}</Badge></td>}
             </tr>
           ))}
         </Tabel>

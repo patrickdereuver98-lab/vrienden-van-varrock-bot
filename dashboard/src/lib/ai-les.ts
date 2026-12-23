@@ -1,6 +1,7 @@
 import "server-only";
 
 import { schrijf } from "@/lib/actie-hulp";
+import { isEigenaar } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 /**
@@ -12,7 +13,8 @@ import { db } from "@/lib/supabase/admin";
 export async function bewaarLes(soort: "bingo" | "drop_event", les: string, goed: boolean, door: string,
   eventType: string | null = null): Promise<"bewaard" | "geen" | "mislukt"> {
   const tekst = les.trim().slice(0, 1900);
-  if (!tekst) return "geen";
+  // Staff keurt wel, maar alleen de eigenaar leert de AI iets.
+  if (!tekst || !(await isEigenaar())) return "geen";
   try {
     await schrijf(db().from("ai_voorbeelden").insert({
       soort, event_type: eventType, tekst, oordeel: goed ? "goed" : "fout", bron: "staff", door,

@@ -94,7 +94,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           </Link>
         </nav>
       )}
-      <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent} className="space-y-4" bewaak={!!bewerk}>
+      <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent}
+        className={bewerk ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-8 lg:*:col-start-1"} bewaak={!!bewerk}>
         {bewerk && <input type="hidden" name="id" value={bewerk.id} />}
         <div>
           <label className="label" htmlFor="drop-titel">Titel</label>
@@ -147,7 +148,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
               "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
             behoud: ["{wachtwoord}", "{kanaal}"],
           })} />
-        <div>
+        {/* Op een groot scherm staat het voorbeeld rechts en schuift het mee. */}
+        <div className={bewerk ? undefined : "lg:sticky lg:top-20 lg:!col-start-2 lg:row-start-1 lg:row-span-[8] lg:self-start"}>
           <p className="label">Zo ziet het startbericht eruit</p>
           <DiscordTekst tekst={dropVoorbeeld(startTekst, { titel: titelNu, start: tijden.start, eind: tijden.eind, marge: regels.marge_minuten, pot: bedragen.pot, hoofdprijs: bedragen.hoofdprijs })} />
           <p className="mt-1 text-hulp text-tekst-3">Wachtwoord en kanaal staan hier als voorbeeld; de bot vult de echte in.</p>
@@ -210,13 +212,14 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         </div>}
           </div>
         </details>
-        {bewerk ? <Knop>Opslaan</Knop> : (
+        {/* De wrapper houdt de knop smal: als los rastervakje zou hij de hele kolom vullen. */}
+        <div>{bewerk ? <Knop>Opslaan</Knop> : (
           <Knop bevestig={{
             vraag: "Drop-event plannen?",
             uitleg: "Op de starttijd plaatst de bot jouw startbericht en het eisenbericht.",
             ja: "Plannen", nee: "Nog niet",
           }}>Drop-event plannen</Knop>
-        )}
+        )}</div>
       </ActieFormulier>
     </div>
   );

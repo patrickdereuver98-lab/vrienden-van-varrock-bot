@@ -88,12 +88,12 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
       {keuze && klaarVoorStap2 && (
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
-            <EventFormulier key={`${soort}-${keuze.metric}`} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
+            <EventFormulier key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
               periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
-              <Kaart className="max-w-3xl">
+              <Kaart>
                 <DropEventFormulier key={keuze.item ?? ""} serverEmojis={serverEmojis} templates={keuze.item ? [] : templates}
                   gekozen={keuze.item ? null : template} basisHref="/events/nieuw?soort=DROP" items={keuze.item ? [keuze.item] : undefined}
                   standaardKanaal={dropKanaal} titel={titel} onTitel={setTitel} periode={periode} onPeriode={setPeriode} />
