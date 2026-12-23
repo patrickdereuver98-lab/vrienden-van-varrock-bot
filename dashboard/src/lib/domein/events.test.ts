@@ -44,7 +44,7 @@ describe("los event", () => {
   it("heet precies zoals staff het noemt", () => {
     expect(metSoort("LOS", "Verstoppertje")).toBe("Verstoppertje");
     expect(metSoort("BOTW", "Zulrah-week")).toBe("[BOTW] Zulrah-week");
-    expect(doelVan({ type: "LOS", metric: "" })).toBe("Los event");
+    expect(doelVan({ type: "LOS", metric: "" })).toBe("Eigen event");
     expect(doelVan({ type: "LOS", metric: "zulrah" })).toBe("Zulrah");
   });
 });

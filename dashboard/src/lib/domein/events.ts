@@ -6,7 +6,7 @@ export type EventType = "BOTW" | "SOTW" | "LOS";
 export const EVENT_TYPES: readonly EventType[] = ["BOTW", "SOTW", "LOS"];
 
 export const SOORT_LABELS: Record<string, string> = {
-  LOS: "Los event", BOTW: "Boss of the Week", SOTW: "Skill of the Week", DROP: "Drop-event",
+  LOS: "Eigen event", BOTW: "Boss of the Week", SOTW: "Skill of the Week", DROP: "Drop-event",
 };
 /** Alle soorten als filterkeuze. */
 export const SOORT_OPTIES = Object.entries(SOORT_LABELS).map(([waarde, label]) => ({ waarde, label }));

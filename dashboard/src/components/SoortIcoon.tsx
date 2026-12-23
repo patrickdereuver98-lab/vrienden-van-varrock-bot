@@ -7,7 +7,7 @@ const SOORT: Record<string, { icoon: LucideIcon; vlak: string; naam: string }> =
   DROP: { icoon: Gem, vlak: "bg-soort-drop", naam: "Drop-event" },
   BINGO: { icoon: Grid3x3, vlak: "bg-soort-bingo", naam: "Bingo" },
   STEM: { icoon: Vote, vlak: "bg-soort-stem", naam: "Stemming" },
-  LOS: { icoon: Flag, vlak: "bg-soort-los", naam: "Los event" },
+  LOS: { icoon: Flag, vlak: "bg-soort-los", naam: "Eigen event" },
 };
 
 const soortVan = (soort: string) => SOORT[soort] ?? SOORT.LOS;

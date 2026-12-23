@@ -68,7 +68,7 @@ GEEN_EVENTS = "Er staan geen events gepland."
 SOORT_KEUZES = [
     app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
     app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
-    app_commands.Choice(name="Los event (eigen naam)", value="LOS"),
+    app_commands.Choice(name="Eigen event", value="LOS"),
 ]
 GEEN_DOEL = "geen"  # los event zonder boss of skill
 
