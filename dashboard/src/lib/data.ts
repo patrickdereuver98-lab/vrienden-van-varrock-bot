@@ -46,6 +46,7 @@ export type EventRij = {
   uitslag?: unknown; item_waarden?: Record<string, number> | null;
   doel?: number | null; doel_winnaars?: number | null;
   aankondiging?: string | null;
+  locatie?: string | null; meedoen?: boolean | null;
 };
 
 export type LogRegel = {
@@ -175,17 +176,20 @@ export async function aiVoorbeelden(): Promise<AiVoorbeeld[]> {
 export type WeekEventDetail = {
   event: EventRij;
   winnaars: { positie: number; rsn: string; gained: number; prijs: string | null; prijs_uitgekeerd: boolean }[];
+  /** Wie op "Ik doe mee" klikte, op volgorde van aanmelden (Discord-namen). */
+  deelnemers: string[];
 };
 
 /** Eén BOTW, SOTW of los event met de uitslag (als die er is). Drop-events hebben `dropEventDetail`. */
 export async function weekEventDetail(id: string): Promise<WeekEventDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const [event, { data }] = await Promise.all([
+  const [event, { data }, mee] = await Promise.all([
     db().from("events").select("*").eq("id", id).neq("type", "DROP").maybeSingle().then((r) => check<EventRij | null>(r)),
     db().from("event_winners").select("positie,rsn,gained,prijs,prijs_uitgekeerd").eq("event_id", id).order("positie").limit(50),
+    db().from("event_deelnemers").select("naam").eq("event_id", id).order("created_at").limit(1000),
   ]);
   if (!event) return null;
-  return { event, winnaars: (data ?? []) as WeekEventDetail["winnaars"] };
+  return { event, winnaars: (data ?? []) as WeekEventDetail["winnaars"], deelnemers: ((mee.data ?? []) as { naam: string }[]).map((d) => d.naam) };
 }
 
 /** Is dit event een drop-event? null = bestaat niet. */

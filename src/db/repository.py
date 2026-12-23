@@ -47,6 +47,8 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
         doel_winnaars=rij.get("doel_winnaars"),
         aankondiging=str(rij.get("aankondiging") or "").strip(),
         ping_rol_id=str(rij.get("ping_rol_id") or ""),
+        locatie=str(rij.get("locatie") or "").strip(),
+        meedoen=bool(rij.get("meedoen")),
         teksten={k: str(v).strip() for k, v in (rij.get("teksten") or {}).items() if str(v).strip()},
     )
 
@@ -386,6 +388,22 @@ class Repository:
 
     async def werk_verzonden_bericht_bij(self, bericht_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("verzonden_berichten").update(velden).eq("id", bericht_id).execute()
+
+    async def wissel_deelname(self, event_id: str, discord_id: str, naam: str) -> bool:
+        """Aanmelden, of afmelden als het lid al meedeed. True = doet nu mee."""
+        weg = await (self.db.table("event_deelnemers").delete()
+                     .eq("event_id", event_id).eq("discord_id", discord_id).execute())
+        if weg.data:
+            return False
+        await self.db.table("event_deelnemers").upsert(
+            {"event_id": event_id, "discord_id": discord_id, "naam": naam[:80]}).execute()
+        return True
+
+    async def deelnemers(self, event_id: str) -> list[str]:
+        """Namen van wie meedoet, op volgorde van aanmelden."""
+        res = await (self.db.table("event_deelnemers").select("naam").eq("event_id", event_id)
+                     .order("created_at").limit(1000).execute())
+        return [r["naam"] for r in res.data]
 
     async def te_annuleren_events(self) -> list[dict[str, Any]]:
         """Events die via het dashboard geannuleerd zijn en nog verwerkt moeten worden."""

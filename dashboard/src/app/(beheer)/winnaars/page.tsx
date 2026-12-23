@@ -10,8 +10,8 @@ import { resetLeaderboard, zetPrijsUitgekeerd } from "@/lib/acties-events";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { hallOfFame } from "@/lib/domein/leaderboard";
-import { formatteerGetal, metricLabel, normaliseerRsn } from "@/lib/domein/osrs";
-import { SOORT_OPTIES, doelVan, eenheid, metSoort } from "@/lib/domein/events";
+import { metricLabel, normaliseerRsn } from "@/lib/domein/osrs";
+import { SOORT_OPTIES, doelVan, metSoort, scoreTekst } from "@/lib/domein/events";
 import { LEADERBOARD_TABS } from "@/lib/domein/menu";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, eenVan, getalPast, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
@@ -120,7 +120,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
                 <td className="font-medium">{w.event_type === "BINGO" ? w.rsn /* teamnaam */
                   : <SnelLink href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</SnelLink>}</td>
-                <td>{formatteerGetal(w.gained)} {eenheid(w.event_type, w.metric)}</td>
+                <td>{scoreTekst(w.event_type, w.metric, w.gained)}</td>
               </tr>
             ))}
           </Tabel>

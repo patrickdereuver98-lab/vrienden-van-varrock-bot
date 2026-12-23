@@ -26,3 +26,6 @@ export const DROP_STARTTEKST =
 export type VeldBasis = Omit<VeldVraag, "wens" | "huidig">;
 export type VeldBron = VeldBasis | (() => VeldBasis);
 export const leesVeldBron = (bron: VeldBron): VeldBasis => (typeof bron === "function" ? bron() : bron);
+
+/** Opdracht als staff steekwoorden of een klad in het tekstveld zelf typt. */
+export const UITWERKEN = "Werk deze tekst uit tot een bericht: het kunnen steekwoorden zijn of een klad. Houd alle feiten erin en verzin niets.";

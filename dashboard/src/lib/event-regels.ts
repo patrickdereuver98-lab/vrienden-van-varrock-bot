@@ -2,7 +2,7 @@
 
 import * as data from "@/lib/data";
 import { winnaarTekst } from "@/lib/domein/bingo";
-import { doelVan, eenheid, liveStandUit, statusNu } from "@/lib/domein/events";
+import { doelVan, eenheid, liveStandUit, staffKiestWinnaar, statusNu } from "@/lib/domein/events";
 import { uitslag } from "@/lib/domein/templates";
 import { plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
@@ -36,14 +36,16 @@ export async function eventRegels() {
     const winnaar = winnaars.find((w) => w.event_id === e.id && w.positie === 1);
     const prijzenOpen = winnaars.filter((w) => w.event_id === e.id && w.prijs && !w.prijs_uitgekeerd).length;
     const klaar = status === "afgelopen" || weg;
+    const winnaarNodig = klaar && !weg && staffKiestWinnaar(e) && !winnaars.some((w) => w.event_id === e.id);
     regels.push({
       sleutel: e.id, soort: e.type, titel: e.title, href: `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
-      groep: open || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
+      groep: open || winnaarNodig || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
       wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}`
         : klaar ? `${toonTijd(e.starts_at, "datum")} t/m ${toonTijd(e.ends_at, "datum")}` : `tot ${toonTijd(e.ends_at, "kort")}`,
       stand: open ? nakijkTekst(open)
         : weg ? "geannuleerd"
           : status === "annuleren" ? "wordt geannuleerd"
+        : winnaarNodig ? "wie heeft er gewonnen?"
         : klaar ? prijzenOpen ? `${prijzenOpen} ${prijzenOpen === 1 ? "prijs" : "prijzen"} nog uitkeren`
           : winnaar ? `${winnaar.rsn} won` : undefined
           : status === "uitslag" ? "wacht op de uitslag"
@@ -51,7 +53,7 @@ export async function eventRegels() {
               : eerste && e.type !== "DROP" ? `${eerste.rsn} eerste met ${eerste.gained.toLocaleString("nl-NL")} ${eenheid(e.type, e.metric)}` : "loopt",
       weg: status === "gepland" || status === "actief" ? "annuleer" : undefined,
       opnieuw: klaar && ["LOS", "BOTW", "SOTW"].includes(e.type) ? `/events/nieuw?van=${e.id}` : undefined,
-      knop: open ? "Nakijken" : klaar && prijzenOpen ? "Uitkeren" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
+      knop: open ? "Nakijken" : winnaarNodig ? "Winnaar invullen" : klaar && prijzenOpen ? "Uitkeren" : "Openen", van: dag(e.starts_at), tot: dag(e.ends_at), inAgenda: !weg && status !== "annuleren",
       volgorde: Date.parse(klaar ? e.ends_at : status === "gepland" ? e.starts_at : e.ends_at),
     });
   }

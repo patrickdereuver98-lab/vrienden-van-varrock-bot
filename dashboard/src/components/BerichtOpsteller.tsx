@@ -12,9 +12,7 @@ import { verstuurBericht } from "@/lib/acties-berichten";
 import { maxBericht } from "@/lib/domein/bericht";
 import { KANALEN } from "@/lib/domein/instellingen";
 import { KANAAL_KEUZES } from "@/lib/domein/templates";
-import type { VeldBasis } from "@/lib/domein/veldtekst";
-
-const UITWERKEN = "Werk deze tekst uit tot een bericht: het kunnen steekwoorden zijn of een klad. Houd alle feiten erin en verzin niets.";
+import { UITWERKEN, type VeldBasis } from "@/lib/domein/veldtekst";
 
 /** Een bericht plaatsen: kanaal, tekst (zelf of via Gemini) en versturen. */
 export function BerichtOpsteller({ basis, serverEmojis }: {

@@ -48,6 +48,8 @@ def bouw_spec(event: EventInfo, tz_naam: str = "Europe/Amsterdam") -> GeplandEve
         "geüpdatet is vóór de start, anders telt je voortgang niet mee.\n\n"
         f"OSRS Wiki: {wiki_url(event.metric)}"
     )
+    if event.locatie:
+        locatie = event.locatie
     naam = met_soort(event.type, event.title)
     return GeplandEventSpec(
         naam=naam[:MAX_NAAM],

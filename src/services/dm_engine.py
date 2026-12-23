@@ -25,6 +25,7 @@ BEDENKTIJD = timedelta(minutes=1)
 # Zo lang na een eventwinst hoort een nieuwe speciale rank bij die winst.
 WINST_TELT = timedelta(days=30)
 
+_MET_SCORE = re.compile(r",?\s*met \{score\}")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
@@ -124,7 +125,9 @@ def winst_dms(winsten: Iterable[Winst]) -> list[Dm]:
                    else event_eenheid(w.event_type, w.metric))
         dm = Dm(f"dm:winst:{w.event_id}:{w.lid.member_id}", w.lid, "dm_winst", {
             "rsn": w.rsn, "event": w.titel, "plek": w.positie,
-            "score": f"{formatteer_getal(w.score)} {eenheid}", "prijs": w.prijs or "",
+            # Winnaar door staff gekozen (eigen event zonder KC of XP): er is geen score.
+            "score": "" if w.event_type == "LOS" and not w.metric else f"{formatteer_getal(w.score)} {eenheid}",
+            "prijs": w.prijs or "",
         })
         uit.setdefault(dm.sleutel, dm)
     return list(uit.values())
@@ -138,6 +141,8 @@ def schrijf_dm(dm: Dm, teksten: Mapping[str, str]) -> str:
 
 
 def _vul(dm: Dm, sjabloon: str) -> str:
+    if dm.waarden.get("score") == "":
+        sjabloon = _MET_SCORE.sub("", sjabloon)  # anders valt de hele regel weg
     regels = [r for r in kies_versie(sjabloon, dm.sleutel).splitlines()
               if not any(dm.waarden.get(p) == "" for p in _PLACEHOLDER.findall(r))]
     return vul_in("\n".join(regels), dm.waarden).strip()

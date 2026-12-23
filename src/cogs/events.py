@@ -9,6 +9,7 @@ bij 1 en 2. Annuleren bewerkt de aankondiging in plaats van een nieuw bericht.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import uuid
@@ -20,11 +21,12 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from src.bot.commando import keuze_waarde, staff
-from src.bot.knoppen import GeenInhoud
+from src.bot.knoppen import GeenInhoud, MeedoenKnop, meedoen_view
 from src.bot.vvv_bot import VvvBot, embed
 from src.db.repository import event_uit_rij
 from src.services.discord_events import bouw_spec
 from src.services.event_engine import (
+    MEEDOEN_KOP,
     Deelnemer,
     EventFout,
     EventInfo,
@@ -32,6 +34,7 @@ from src.services.event_engine import (
     TriggerSoort,
     bepaal_triggers,
     bereken_stand,
+    deelnemers_veld,
     doel_tekst,
     eenheid,
     formatteer_getal,
@@ -65,7 +68,7 @@ GEEN_EVENTS = "Er staan geen events gepland."
 SOORT_KEUZES = [
     app_commands.Choice(name="Boss of the Week (BOTW)", value="BOTW"),
     app_commands.Choice(name="Skill of the Week (SOTW)", value="SOTW"),
-    app_commands.Choice(name="Los event (eigen naam)", value="LOS"),
+    app_commands.Choice(name="Eigen event", value="LOS"),
 ]
 GEEN_DOEL = "geen"  # los event zonder boss of skill
 
@@ -105,7 +108,11 @@ class Events(commands.Cog):
         # Laatst opgehaalde stand per event, zodat een herinnering of /event stand vlak na
         # een live-update geen tweede WOM-verzoek kost.
         self._standen: dict[str, tuple[datetime, Stand]] = {}
+        self._meedoen_sloten: dict[str, asyncio.Lock] = {}
         self.ronde.start()
+
+    async def cog_load(self) -> None:
+        self.bot.add_dynamic_items(MeedoenKnop)
 
     def cog_unload(self) -> None:
         self.ronde.cancel()
@@ -297,6 +304,8 @@ class Events(commands.Cog):
         e = embed(f"📣 {met_soort(ev.type, ev.title)}", tekst)
         e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
         e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+        if ev.locatie:
+            e.add_field(name="📍 Waar", value=ev.locatie, inline=False)
         if ev.doel:
             e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
                         f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
@@ -305,6 +314,52 @@ class Events(commands.Cog):
         if ev.metric and not eigen:
             e.set_footer(text="Update je account op Wise Old Man vóór de start, anders telt je voortgang niet mee.")
         return e
+
+    # ------------------------------------------------------------------ meedoen
+    def _slot(self, event_id: str) -> asyncio.Lock:
+        """Eén tegelijk aan de aankondiging: klikken, aanpassen en annuleren overschrijven elkaar anders."""
+        return self._meedoen_sloten.setdefault(event_id, asyncio.Lock())
+
+    async def _deelnemers_veld(self, event_id: str) -> tuple[str, str]:
+        namen_ = [discord.utils.escape_markdown(discord.utils.escape_mentions(n))
+                  for n in await self.bot.repo.deelnemers(event_id)]
+        return deelnemers_veld(namen_)
+
+    async def wissel_deelname(self, interaction: discord.Interaction, event_id: str) -> str:
+        """Klik op "Ik doe mee": aan- of afmelden en de telling in de aankondiging bijwerken.
+
+        Eén klik tegelijk per event, zodat het bericht altijd de laatste lijst toont.
+        """
+        async with self._slot(event_id):
+            rij = await self.bot.repo.event(event_id)
+            if not rij or not rij.get("meedoen") or rij["status"] in ("annuleren", "geannuleerd"):
+                return "Aanmelden kan niet meer voor dit event."
+            ev = event_uit_rij(rij)
+            if nieuwe_status(ev, datetime.now(timezone.utc)) == "afgelopen":
+                return "Dit event is al voorbij."
+            doet_mee = await self.bot.repo.wissel_deelname(
+                event_id, str(interaction.user.id), interaction.user.display_name)
+            try:
+                # Opnieuw ophalen: tijdens het wachten kan de aankondiging aangepast zijn.
+                bericht = await interaction.message.fetch() if interaction.message else None
+            except discord.HTTPException as fout:
+                log.warning("Aankondiging van %s niet opgehaald: %s", ev.title, fout)
+                bericht = None
+            if bericht and bericht.embeds:
+                kop, tekst = await self._deelnemers_veld(event_id)
+                e = bericht.embeds[0]
+                plek = next((i for i, v in enumerate(e.fields) if (v.name or "").startswith(MEEDOEN_KOP)), None)
+                if plek is None:
+                    e.add_field(name=kop, value=tekst, inline=False)
+                else:
+                    e.set_field_at(plek, name=kop, value=tekst, inline=False)
+                try:
+                    await interaction.edit_original_response(embed=e)
+                except discord.HTTPException as fout:
+                    # De aanmelding staat; de volgende klik zet de telling weer goed.
+                    log.warning("Telling van %s niet bijgewerkt: %s", ev.title, fout)
+        return ("Top, je doet mee! Kun je toch niet? Klik dan nog een keer op de knop."
+                if doet_mee else "Je bent afgemeld. Bedenk je je, klik dan opnieuw.")
 
     async def _aankondiging(self, ev: EventInfo, inst: Instellingen, wens: str | None = None,
                             ai: bool | None = None) -> discord.Embed:
@@ -359,8 +414,12 @@ class Events(commands.Cog):
             if discord_event_id:
                 await self.bot.repo.werk_event_bij(ev.id, {"discord_event_id": str(discord_event_id)})
         aankondiging = await self._aankondiging(ev, inst)
-        bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst,
-                                      **({"ping_rol": ev.ping_rol_id} if ev.ping_rol_id else {}))
+        extra: dict = {"ping_rol": ev.ping_rol_id} if ev.ping_rol_id else {}
+        if ev.meedoen:
+            kop, tekst = await self._deelnemers_veld(ev.id)
+            aankondiging.add_field(name=kop, value=tekst, inline=False)
+            extra["view"] = meedoen_view(ev.id)
+        bericht = await self.bot.stuur("events", None, embed=aankondiging, instellingen=inst, **extra)
         if bericht:
             await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
             await self._bewaar_aankondiging(ev, aankondiging.description)
@@ -400,6 +459,10 @@ class Events(commands.Cog):
         await self.bot.repo.log(f"❌ Event geannuleerd: {met_soort(rij['type'], rij['title'])}")
 
     async def werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
+        async with self._slot(str(rij["id"])):
+            return await self._werk_discord_bij(rij, inst)
+
+    async def _werk_discord_bij(self, rij: dict, inst: Instellingen) -> str:
         """Na een wijziging in het dashboard (titel, tijden, prijzen): het agenda-item en de aankondiging
         bijwerken. Geen nieuw bericht en geen nieuwe AI-tekst; de live stand volgt bij de volgende update."""
         ev = event_uit_rij(rij)
@@ -434,12 +497,17 @@ class Events(commands.Cog):
                     e.clear_fields()
                     e.add_field(name="Start", value=lokale_tijd_tekst(ev.starts_at, inst.timezone))
                     e.add_field(name="Einde", value=lokale_tijd_tekst(ev.ends_at, inst.timezone))
+                    if ev.locatie:
+                        e.add_field(name="📍 Waar", value=ev.locatie, inline=False)
                     if ev.doel:
                         e.add_field(name="🎯 Doel", value=f"{formatteer_getal(ev.doel)} {eenheid(ev.type, ev.metric)}"
                                     f" ({wie_wint_bij_doel(ev.doel_winnaars)})", inline=False)
                     if ev.prijzen:
                         _prijzen_velden(e, prijzen_tekst(ev.type, list(ev.prijzen)))
-                    await bericht.edit(embed=e)
+                    if ev.meedoen:
+                        kop, tekst = await self._deelnemers_veld(ev.id)
+                        e.add_field(name=kop, value=tekst, inline=False)
+                    await bericht.edit(embed=e, view=meedoen_view(ev.id) if ev.meedoen else None)
                     gedaan.append("aankondiging")
                 except discord.HTTPException as fout:
                     log.warning("Aankondiging van %s niet bijgewerkt: %s", ev.title, fout)
@@ -456,7 +524,8 @@ class Events(commands.Cog):
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
             return False
         try:
-            bericht = await kanaal.get_partial_message(int(bericht_id)).edit(content=None, embed=e)
+            bericht = await kanaal.get_partial_message(int(bericht_id)).edit(
+                content=None, embed=e, **({"view": None} if losmaken else {}))
         except discord.HTTPException:
             return False
         if losmaken:
@@ -551,7 +620,8 @@ class Events(commands.Cog):
             inst = await self.bot.instellingen()
             # Annuleren is opruimen en gebeurt altijd, ook als eventmeldingen uit staan.
             for rij in await self.bot.repo.te_annuleren_events():
-                await self._annuleer(rij, inst)
+                async with self._slot(rij["id"]):
+                    await self._annuleer(rij, inst)
             if not inst.aan("events"):
                 return
             nu = datetime.now(timezone.utc)

@@ -71,15 +71,15 @@ export default async function EventDetail({ params, searchParams }: {
   await vereisBeheerder();
   const [{ id }, p] = await Promise.all([params, searchParams]);
   // Meestal is het geen drop-event; dan is alles in één ronde binnen.
-  const [type, week, inst, serverEmojis] = await Promise.all([
-    data.eventType(id), data.weekEventDetail(id), data.instellingen(), data.serverEmojis(),
+  const [type, week, inst, serverEmojis, leden] = await Promise.all([
+    data.eventType(id), data.weekEventDetail(id), data.instellingen(), data.serverEmojis(), data.leden().catch(() => []),
   ]);
   if (!type) notFound();
   if (type !== "DROP") {
     if (!week) notFound();
     return <WeekEvent net={p.nieuw === "1"} detail={week} standInterval={Number(inst.stand_interval_minuten ?? 60)}
       tab={p.tab === "berichten" || p.tab === "aanpassen" ? p.tab : "stand"} herinnering={Number(inst.reminder_minutes ?? 60)}
-      serverEmojis={serverEmojis} />;
+      serverEmojis={serverEmojis} namen={leden.flatMap((l) => (l.rsn && l.status !== "verlaten" ? [l.rsn] : [])).sort((a, b) => a.localeCompare(b, "nl"))} />;
   }
   const detail = await data.dropEventDetail(id);
   if (!detail) notFound();

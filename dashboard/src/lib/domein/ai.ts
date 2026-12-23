@@ -18,7 +18,7 @@ export const AI_SOORTEN = [
 export type AiSoort = (typeof AI_SOORTEN)[number]["soort"];
 export const EVENT_TYPES = ["BOTW", "SOTW", "LOS", "DROP"] as const;
 
-export const TYPE_LABEL: Record<string, string> = { BOTW: "Boss of the Week", SOTW: "Skill of the Week", LOS: "Los event", DROP: "Drop-event" };
+export const TYPE_LABEL: Record<string, string> = { BOTW: "Boss of the Week", SOTW: "Skill of the Week", LOS: "Eigen event", DROP: "Drop-event" };
 
 export type AiVoorbeeld = {
   id: string; soort: string; event_type: string | null; situatie: string | null; tekst: string;

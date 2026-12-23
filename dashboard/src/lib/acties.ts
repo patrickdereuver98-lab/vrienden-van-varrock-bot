@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
-import { lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
+import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, legePlekTussen, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
 } from "@/lib/domein/instellingen";
@@ -53,8 +53,13 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
+    const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
+    const meedoen = fd.get("meedoen") === "ja";
     const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
     if (legePlekTussen(prijsVelden)) return fout("Er zit een lege plek tussen de prijzen. Vul hem in of schuif de prijzen zelf op.", "prijs");
+    if (fd.get("te_winnen") === "ja" && !metric && !prijsVelden.some(Boolean)) {
+      return fout("Vul minstens één prijs in, of zet \"Er valt iets te winnen\" uit.", "prijs");
+    }
     const { count } = await db().from("events").select("id", { count: "exact", head: true })
       .eq("type", type).eq("title", titel).eq("starts_at", start.toISOString()).in("status", ["gepland", "actief"]);
     if (count) return fout("Dit event bestaat al: dezelfde naam en starttijd. Kijk bij Events.");
@@ -62,6 +67,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
       prijzen: prijzenUitVelden(prijsVelden), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);

@@ -17,7 +17,7 @@ import type { EventTemplate } from "@/lib/data";
 import { EVENT_KEUZES, type EventKeuze } from "@/lib/domein/eventkeuzes";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import type { StemOptie } from "@/lib/domein/stemevent";
-import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
+import { datumTekst, lokaalNaarUtc, veldPlusMinuten } from "@/lib/domein/tijd";
 
 /** "Nieuw event": kies de soort, en bij een boss- of skillweek welke. Titel en tijd blijven staan als je wisselt. */
 export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal, rollen }: {
@@ -39,7 +39,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
   const [titel, setTitel] = useState<string | null>(voorstel.titel ?? (voorstel.item ? `Haal de ${voorstel.item}` : null));
   // Een onleesbare ?start= uit een link telt niet.
   const [periode, setPeriode] = useState<Periode | null>(() => (voorstel.start && datumTekst(voorstel.start)
-    ? { start: voorstel.start, eind: plusZevenDagen(voorstel.start) } : null));
+    ? { start: voorstel.start, eind: voorstel.type === "LOS" ? veldPlusMinuten(voorstel.start, 120)! : plusZevenDagen(voorstel.start) } : null));
   // Een aangeklikte drop-template wint van wat er al stond. Leeg (null) = DropEventFormulier toont de naam en
   // tijden van de template zelf, zodat ze niet meeverhuizen naar een bingo of een ander soort event.
   const [vorigeTemplate, setVorigeTemplate] = useState(template?.id);
@@ -56,7 +56,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
 
   // Van soort wisselen: de gekozen boss of skill blijft alleen staan als hij er ook bij hoort.
   const kiesSoort = (nieuw: EventKeuze) => setKeuze((oud) => ({
-    soort: nieuw, metric: oud && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
+    soort: nieuw, metric: oud && nieuw !== "LOS" && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
   }));
   const metrics = soort ? metricsVoor(soort) : [];
   const klaarVoorStap2 = !!keuze && (keuze.metric !== "" || (soort !== "BOTW" && soort !== "SOTW"));
@@ -74,19 +74,14 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
             ))}
           </div>
           {keuze && <p className="mt-3 text-hulp text-tekst-3">{EVENT_KEUZES.find((k) => k.soort === soort)?.uitleg}</p>}
-          {keuze && metrics.length > 0 && (
+          {keuze && soort !== "LOS" && metrics.length > 0 && (
             <div className="mt-4 max-w-sm">
               <label className="label" htmlFor="kies-metric">
-                {soort === "BOTW" ? "Welke boss?" : soort === "SOTW" ? "Welke skill?" : "Boss of skill (optioneel)"}
+                {soort === "BOTW" ? "Welke boss?" : "Welke skill?"}
               </label>
               <select id="kies-metric" className="veld" value={keuze.metric} onChange={(e) => setKeuze({ ...keuze, metric: e.target.value })}>
-                <option value="">{soort === "LOS" ? "Geen" : "Kies…"}</option>
-                {soort === "LOS" ? (
-                  <>
-                    <optgroup label="Bosses">{BOSSES.map(metricOptie)}</optgroup>
-                    <optgroup label="Skills">{SKILLS.map(metricOptie)}</optgroup>
-                  </>
-                ) : metrics.map(metricOptie)}
+                <option value="">Kies…</option>
+                {metrics.map(metricOptie)}
               </select>
             </div>
           )}
@@ -95,8 +90,8 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
       {keuze && klaarVoorStap2 && (
         <div className="mt-7">
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
-            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
-              periode={periode ?? standaard} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
+            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen, locatie: voorstel.locatie, meedoen: voorstel.meedoen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
+              periode={periode ?? (soort === "LOS" ? { start: standaard.start, eind: veldPlusMinuten(standaard.start, 120) ?? standaard.eind } : standaard)} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
