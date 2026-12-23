@@ -605,10 +605,16 @@ class Repository:
     async def hartslag(self, velden: dict[str, Any]) -> None:
         await self.db.table("bot_status").upsert({"id": 1, "laatst_gezien": _nu_iso(), **velden}).execute()
 
-    async def wachtende_opdrachten(self) -> list[dict[str, Any]]:
-        res = await (self.db.table("bot_opdrachten").select("*").eq("status", "wachtend")
-                     .order("created_at").limit(10).execute())
+    async def wachtende_opdrachten(self, soort: str | None = None, max_: int = 10) -> list[dict[str, Any]]:
+        """Zonder `soort`: alles behalve DM's, die hebben een eigen tempo."""
+        vraag = self.db.table("bot_opdrachten").select("*").eq("status", "wachtend")
+        vraag = vraag.eq("soort", soort) if soort else vraag.neq("soort", "lid_dm")
+        res = await vraag.order("created_at").limit(max_).execute()
         return res.data
+
+    async def wis_dm_tekst(self, opdracht_id: int, member_id: str) -> None:
+        await self.db.table("bot_opdrachten").update(
+            {"payload": {"member_id": member_id}}).eq("id", opdracht_id).execute()
 
     async def claim_opdracht(self, opdracht_id: int) -> bool:
         """Atomisch: alleen gelukt als de opdracht nog 'wachtend' was."""
@@ -625,7 +631,11 @@ class Repository:
         """Na een herstart: opdrachten die op 'bezig' bleven hangen als mislukt markeren."""
         await self.db.table("bot_opdrachten").update(
             {"status": "fout", "resultaat": "Onderbroken door een herstart van de bot.", "klaar_op": _nu_iso()}
-        ).eq("status", "bezig").execute()
+        ).eq("status", "bezig").neq("soort", "lid_dm").execute()
+        await self.db.table("bot_opdrachten").update(
+            {"status": "fout", "resultaat": "Onderbroken door een herstart: de DM is mogelijk al verstuurd.",
+             "klaar_op": _nu_iso()}
+        ).eq("status", "bezig").eq("soort", "lid_dm").execute()
 
     # ------------------------------------------------------------------ sync-runs
     async def start_run(self, kind: str) -> int:

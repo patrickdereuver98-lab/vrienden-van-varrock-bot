@@ -335,3 +335,10 @@ def wie_wint_bij_doel(aantal: int | None) -> str:
         return "iedereen die dit haalt, krijgt de prijs"
     wie = "de hoogste score" if aantal == 1 else f"de {aantal} hoogste scores"
     return f"{wie} boven dit doel {'wint' if aantal == 1 else 'winnen'} de prijs"
+
+
+def met_ping(inhoud: str, ping_rol: str) -> str:
+    """Zet de ping van de gekozen rol boven een bericht, binnen de 2000 tekens van Discord."""
+    if not ping_rol.isdigit():
+        return inhoud
+    return (f"<@&{ping_rol}>" + (f"\n{inhoud}" if inhoud else ""))[:2000]

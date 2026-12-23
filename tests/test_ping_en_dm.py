@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.services.event_engine import met_ping
 from src.bot.vvv_bot import VvvBot
 from src.cogs.taken import Taken
 from src.services.instellingen import Instellingen
@@ -43,3 +44,9 @@ def test_geen_ping_in_testmodus():
 def test_geen_dm_in_testmodus():
     with pytest.raises(RuntimeError, match="testmodus"):
         asyncio.run(Taken._dm_lid(SimpleNamespace(), "id", "hallo", Instellingen(test_mode=True)))
+
+
+def test_ping_blijft_binnen_de_discordlimiet():
+    bericht = met_ping("x" * 2000, "123456789012345678")
+    assert bericht.startswith("<@&123456789012345678>\n") and len(bericht) == 2000
+    assert met_ping("tekst", "") == "tekst"

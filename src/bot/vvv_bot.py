@@ -12,6 +12,7 @@ from discord.ext import commands
 
 from src.config import Config
 from src.db.repository import Repository
+from src.services.event_engine import met_ping
 from src.services.demper import Demper
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
@@ -191,7 +192,7 @@ class VvvBot(commands.Bot):
         # Alleen de gekozen rol mag gepingd worden, en in testmodus niemand.
         rollen: bool | list[discord.Object] = False
         if ping_rol.isdigit() and not inst.test_mode:
-            inhoud = f"<@&{ping_rol}>" + (f"\n{inhoud}" if inhoud else "")
+            inhoud = met_ping(inhoud or "", ping_rol)
             rollen = [discord.Object(id=int(ping_rol))]
         try:
             return await kanaal.send(

@@ -32,16 +32,19 @@ async function zetDms(ids: string[], bericht: string, door: string): Promise<Act
   const { data, error } = await db().from("members").select("id,discord_id,status,member_accounts(rsn,is_primary)").in("id", ids);
   if (error) return fout("Leden laden mislukt.");
   type Rij = { id: string; discord_id: string | null; status: string; member_accounts: { rsn: string; is_primary: boolean }[] };
-  const bereikbaar = ((data ?? []) as Rij[]).filter((l) => l.discord_id && l.status !== "verlaten");
-  if (!bereikbaar.length) return fout("Geen van deze leden is aan Discord gekoppeld.");
+  // Staat er al een DM klaar voor een lid, dan geen tweede (twee tabbladen, twee staffleden).
+  const open = await db().from("bot_opdrachten").select("payload").eq("soort", "lid_dm").in("status", ["wachtend", "bezig"]);
+  const bezig = new Set(((open.data ?? []) as { payload: { member_id?: string } }[]).map((o) => o.payload.member_id));
+  const bereikbaar = ((data ?? []) as Rij[]).filter((l) => l.discord_id && l.status !== "verlaten" && !bezig.has(l.id));
+  if (!bereikbaar.length) return fout("Niemand om te DM'en: geen Discord-koppeling, of er staat al een DM klaar.");
   await schrijf(db().from("bot_opdrachten").insert(bereikbaar.map((l) => {
     const rsn = (l.member_accounts.find((a) => a.is_primary) ?? l.member_accounts[0])?.rsn ?? "daar";
     return { soort: "lid_dm", aangevraagd_door: door, payload: { member_id: l.id, tekst: bericht.replaceAll("{naam}", rsn) } };
   })));
   await log(`DM klaargezet voor ${bereikbaar.length} ${bereikbaar.length === 1 ? "lid" : "leden"}`, door, "info",
-    { actie: "lid.dm", details: { leden: bereikbaar.map((l) => l.id), tekst: bericht } });
+    { actie: "lid.dm", details: { leden: bereikbaar.map((l) => l.id) } });
   const over = ids.length - bereikbaar.length;
-  return ok(`${bereikbaar.length} DM${bereikbaar.length === 1 ? "" : "'s"} onderweg.${over ? ` ${over} zonder Discord overgeslagen.` : ""} De uitkomst staat bij Bot > Status.`);
+  return ok(`${bereikbaar.length} DM${bereikbaar.length === 1 ? "" : "'s"} onderweg.${over ? ` ${over} overgeslagen (geen Discord, of er staat al een DM klaar).` : ""} De uitkomst staat bij Bot > Status.`);
 }
 
 export async function stuurLidDm(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {

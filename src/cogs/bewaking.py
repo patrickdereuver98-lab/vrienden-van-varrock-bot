@@ -162,7 +162,7 @@ class Bewaking(commands.Cog):
         try:
             gebruiker = await self.bot.fetch_user(self._inst.storing_dm)
             await gebruiker.send(tekst[:2000], allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException as fout:
+        except Exception as fout:
             log.warning("Storings-DM versturen mislukt: %s", fout)
 
     async def _voer_uit(self, s: se.KoppelingStaat, actie: se.Actie) -> se.KoppelingStaat:

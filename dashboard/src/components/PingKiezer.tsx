@@ -10,6 +10,7 @@ export function PingKiezer({ rollen, label = "Ping bij de aankondiging" }: {
         <option value="">Niemand</option>
         {rollen.map((r) => <option key={r.id} value={r.id}>@{r.naam}</option>)}
       </select>
+      <p className="mt-1 text-hulp text-tekst-3">Krijgt niemand een melding? Laat in Discord iedereen deze rol vermelden, of geef de bot het recht om alle rollen te vermelden.</p>
     </div>
   );
 }
