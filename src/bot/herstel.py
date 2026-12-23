@@ -7,7 +7,7 @@ opnieuw post, zoekt hij in het kanaal naar zijn eigen bericht: zo verdwijnt er n
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -30,7 +30,8 @@ def bericht_tekst(bericht: Any) -> str:
 
 
 async def zoek_bericht(bot: Any, kanaal_id: int | None, sinds: datetime, bevat: Collection[str],
-                       behalve: Collection[str] = (), gedeeld: bool = False) -> discord.Message | None:
+                       behalve: Collection[str] = (), gedeeld: bool = False,
+                       past: Callable[[str], bool] | None = None) -> discord.Message | None:
     """Het eigen bericht van de bot na `sinds` waar alle stukken uit `bevat` in staan, of None.
 
     `gedeeld`: meerdere meldingen horen in één bericht (rank-ups per dag). Anders telt een bericht dat al bij een
@@ -43,7 +44,9 @@ async def zoek_bericht(bot: Any, kanaal_id: int | None, sinds: datetime, bevat: 
             if bot.user is None or m.author.id != bot.user.id or str(m.id) in behalve:
                 continue
             tekst = bericht_tekst(m)
-            if all(b in tekst for b in bevat) and (gedeeld or not await bot.repo.meldingen_op_bericht(str(m.id))):
+            if not all(b in tekst for b in bevat) or (past is not None and not past(tekst)):
+                continue
+            if gedeeld or not await bot.repo.meldingen_op_bericht(str(m.id)):
                 return m
     except discord.Forbidden as fout:
         raise Onbekend("geen recht om de geschiedenis te lezen") from fout

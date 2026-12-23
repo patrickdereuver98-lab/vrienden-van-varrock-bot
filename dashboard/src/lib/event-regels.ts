@@ -93,7 +93,7 @@ export async function eventRegels() {
       groep: klaar ? "klaar" : "loopt", wanneer: vanaf ? `gaat op ${toonTijd(vanaf, "kort")}` : `geplaatst ${toonTijd(b.created_at, "kort")}`,
       stand: vanaf ? "ingepland" : b.afgesloten_op && !b.uitslag_op ? "afgesloten" : !b.message_id ? "wacht op de bot" : u ? `${u.totaal} ${u.totaal === 1 ? "stem" : "stemmen"} geteld` : "nog niet geteld",
       weg: klaar ? undefined : "stem-verwijder",
-      knop: "Openen", van: dag(b.created_at), tot: klaar ? dag(b.uitslag_op ?? b.afgesloten_op ?? b.created_at) : vandaag, inAgenda: !klaar,
+      knop: "Openen", van: dag(b.created_at), tot: vanaf ? dag(vanaf) : klaar ? dag(b.uitslag_op ?? b.afgesloten_op ?? b.created_at) : vandaag, inAgenda: !klaar,
       volgorde: Date.parse(b.created_at),
     });
   }

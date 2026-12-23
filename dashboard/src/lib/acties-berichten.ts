@@ -115,6 +115,8 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     const { data, error } = await db().from("verzonden_berichten").insert({
       titel: `Stemevent: ${opties.map((o) => o.naam).join(", ")}`.slice(0, 120), soort: "poll", kanaal, inhoud,
       reacties: opties.map((o) => o.emoji), door,
+      // Ingepland: de datum is het moment van plaatsen, ook voor de sortering en de 14 dagen van een stemming.
+      ...(later.vanaf ? { created_at: later.vanaf.toISOString() } : {}),
       opties: opties.map((o) => ({ emoji: o.emoji, naam: o.naam, groep: o.groep, metric: o.metric ?? null })),
     }).select("id").single();
     if (error || !data?.id) return fout("Opslaan mislukt. Probeer het opnieuw.");
@@ -179,6 +181,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
     const titel = berichtTitel(inhoud);
     const bericht = await schrijf<{ id: string }>(db().from("verzonden_berichten").insert({
       titel, soort: "bericht", kanaal, inhoud, reacties: [], door,
+      ...(later.vanaf ? { created_at: later.vanaf.toISOString() } : {}),
     }).select("id").single());
     await zetVersturen(bericht.id, door, later.vanaf);
     const aiTekst = String(fd.get("ai_tekst") ?? "");

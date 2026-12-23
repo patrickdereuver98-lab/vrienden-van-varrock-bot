@@ -580,10 +580,11 @@ class DropEvents(commands.Cog):
                 if (u.prijs_van(s.sleutel, regels.hoofdprijs_gp) > 0 if met_geld else s.items == spelers[0].items)
             ])
             await self._werk_stand_bij(event, inst, eind=True, uitslag=u)
-            bericht = await self.bot.stuur("events", None, embed=e, instellingen=inst)
         except Exception:
             await self.bot.repo.geef_claim_vrij(sleutel)
             raise
+        # Buiten de try: bij een time-out kan het bericht er al staan. Dan kijkt `_herstel_hangende` eerst.
+        bericht = await self.bot.stuur("events", None, embed=e, instellingen=inst)
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             return
@@ -629,7 +630,7 @@ class DropEvents(commands.Cog):
         """Zelfde herstel als bij BOTW/SOTW: eerst kijken of het bericht er al staat, dan pas opnieuw plaatsen."""
         per_id = {str(r["id"]): r for r in rijen}
         soorten = ("start", "herinnering", "einde", "uitslag")
-        for claim in await self.bot.repo.hangende_claims([f"drop_{s}" for s in soorten], nu, WACHT):
+        for claim in await self.bot.repo.hangende_claims([f"drop_{s}" for s in soorten], nu, WACHT, dagen=30):
             event = per_id.get(str(claim.get("event_id")))
             if event is None:
                 continue
@@ -639,6 +640,9 @@ class DropEvents(commands.Cog):
                 bericht = await zoek_bericht(self.bot, inst.kanaal_voor("events"), _tijd(claim["created_at"]), [zoek],
                                              [str(event.get("stand_bericht_id"))])
             except Onbekend as reden:
+                if soort == "uitslag":  # anders blijft het event voorgoed open staan
+                    await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "afgelopen"})
+                    event["status"] = "afgelopen"
                 await geef_op(self.bot, claim, f"Melding ({soort}) van {event['title']}", reden)
                 continue
             except discord.HTTPException as fout:

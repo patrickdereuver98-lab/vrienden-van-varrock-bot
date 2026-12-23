@@ -133,3 +133,16 @@ def test_ingepland_te_laat():
     assert not te_laat(None, NU)
     assert not te_laat((NU - timedelta(hours=1)).isoformat(), NU)
     assert te_laat((NU - timedelta(hours=3)).isoformat(), NU)
+
+
+async def test_herstel_rankup_koppelt_niet_aan_een_naam_die_erop_lijkt():
+    teksten = {"rankup": "**{rsn}**: {van} → **{naar}**"}
+    ander = _bericht(3, "1 rank-up\n**Jantje**: Warden → **Captain**")
+    regel = Progressie._rankup_regel("k", {"rsn": "Jan", "van": "Warden", "naar": "Captain"}, teksten)
+
+    async def zoek():
+        return await zoek_bericht(_bot([ander]), 5, NU, ["rank-up"], gedeeld=True,
+                                  past=lambda t: f"\n{regel}\n" in f"\n{t}\n")
+    assert await zoek() is None
+    ander.content += "\n**Jan**: Warden → **Captain**"
+    assert (await zoek()).id == 3

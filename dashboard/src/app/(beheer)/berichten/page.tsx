@@ -11,6 +11,7 @@ import { annuleerIngepland } from "@/lib/acties-berichten";
 import { verstuurOpnieuw } from "@/lib/acties-concept";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { nogIngepland } from "@/lib/domein/inplannen";
 import { opnieuwKan } from "@/lib/domein/opnieuw";
 import { toonTijd } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
@@ -58,7 +59,7 @@ export default async function BerichtenPagina({ searchParams }: { searchParams: 
             {ingepland.map(({ opdrachtId, vanaf, bericht: b }) => (
               <li key={opdrachtId} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
                 <div className="min-w-0 flex-1 basis-52">
-                  <div className="font-semibold text-tekst">{toonTijd(vanaf, "kort")} <span className="font-normal text-tekst-3">in #{b.kanaal}</span></div>
+                  <div className="font-semibold text-tekst">{toonTijd(vanaf, "kort")} <span className="font-normal text-tekst-3">in #{b.kanaal}{nogIngepland(vanaf) ? "" : " · te laat, wacht op de bot"}</span></div>
                   <p className="truncate text-sm text-tekst-2">{b.opties?.length ? b.titel : b.inhoud}</p>
                 </div>
                 <ActieFormulier actie={annuleerIngepland}>

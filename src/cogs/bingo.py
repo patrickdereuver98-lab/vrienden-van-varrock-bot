@@ -272,6 +272,8 @@ class Bingo(commands.Cog):
                 return
             staat = await self.service.actieve()
             self._onthoud_inleverkanalen(staat)
+            if staat is None:  # niets gemist: een bingo die later start, haalt geen oude plaatjes op
+                self._ingehaald = True
             if staat is not None:
                 await self._haal_in(staat, inst)
                 await self.werk_teaminfo_bij(staat, inst)
@@ -306,6 +308,7 @@ class Bingo(commands.Cog):
         bijlagen = _afbeeldingen(bericht)
         if not bijlagen:
             return
+        self._behandeld.add(bericht.id)  # vóór de eerste await, zodat het inhalen hem niet ook pakt
         inst = await self.bot.instellingen()
         team_id = None if inst.test_mode else self._inlever.get(bericht.channel.id)
         if not inst.aan("bingo") or (team_id is None and bericht.channel.id != inst.kanaal_voor("bingo")):
@@ -313,7 +316,6 @@ class Bingo(commands.Cog):
         staat = await self.service.actieve()
         if staat is None:
             return
-        self._behandeld.add(bericht.id)
         await self._verwerk_bericht(bericht, bijlagen, staat, team_id, inst)
 
     async def _haal_in(self, staat: BingoStaat, inst: Instellingen) -> None:
@@ -323,6 +325,8 @@ class Bingo(commands.Cog):
         if self._ingehaald or weg_sinds is None or inst.test_mode:
             return
         sinds = max(weg_sinds - timedelta(minutes=2), terug - timedelta(days=1))
+        if start := staat.bingo.get("gestart_op"):  # nooit plaatjes van vóór de bingo
+            sinds = max(sinds, datetime.fromisoformat(str(start).replace("Z", "+00:00")))
         await self.bot.repo.ruim_hangende_inzendingen(bingo_id, terug)
         bekend = await self.bot.repo.bingo_bericht_ids(bingo_id, sinds - timedelta(minutes=5))
         gemist: list[tuple[discord.Message, str | None]] = []

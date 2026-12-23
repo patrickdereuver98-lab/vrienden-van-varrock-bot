@@ -286,16 +286,30 @@ class Progressie(commands.Cog):
             else:  # zonder Gemini: een herhaling mag het dagbudget niet opmaken
                 await self._plaats_mijlpaal(soort, sleutel, payload, inst, teksten, ai=False)
             return
+        # De hele regel vergelijken: op alleen de naam zou "Jan" ook bij "Jantje" passen.
+        regel = self._rankup_regel(sleutel, payload, teksten) if rsn else ""
         # Het dagbericht wordt aangevuld en kan dus eerder op de dag geplaatst zijn.
         bericht = await zoek_bericht(self.bot, inst.kanaal_voor("ranks"), sinds - timedelta(days=1),
-                                     ["rank-up", rsn, payload.get("naar") or ""], gedeeld=True) if rsn else None
+                                     ["rank-up"], gedeeld=True,
+                                     past=lambda t: f"\n{regel}\n" in f"\n{t}\n") if rsn else None
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             self._laatste_rankcheck = None  # deze ronde nog opnieuw
             return
         lid = await self.bot.repo.lid(claim["member_id"]) if claim.get("member_id") else None
-        if lid and not sleutel.startswith("test:") and lid.get("current_rank") == payload.get("van"):
-            await self._geef_rankup(lid["id"], lid.get("discord_id"), payload.get("van"), payload["naar"], tiers, inst)
+        if lid and not sleutel.startswith("test:"):
+            if lid.get("current_rank") == payload.get("van"):
+                await self._geef_rankup(lid["id"], lid.get("discord_id"), payload.get("van"), payload["naar"], tiers,
+                                        inst)
+            elif lid.get("current_rank") == payload.get("naar") and lid.get("discord_id"):
+                # Rank stond al goed, maar de rol kan er nog niet op zitten.
+                await self._zet_rol(int(lid["discord_id"]), payload.get("van"), payload["naar"], tiers, inst)
+        # Anders wist de volgende rank-up van vandaag deze regel weer uit het dagbericht.
+        opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
+        if isinstance(opgeslagen, dict) and str(opgeslagen.get("bericht")) == str(bericht.id) \
+                and regel not in opgeslagen.get("regels", []):
+            await self.bot.repo.zet_instelling(RANKUP_DAGBERICHT,
+                                               opgeslagen | {"regels": [*opgeslagen.get("regels", []), regel]})
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
 
     # ------------------------------------------------------------------ ranks
@@ -327,9 +341,8 @@ class Progressie(commands.Cog):
                                                      payload={"van": b.van_rank, "naar": b.naar_rank,
                                                               "dagen": b.dagen_in_clan, "rsn": k.rsn}):
                 continue
-            regels.append(vul_in(kies_versie(tekst_of_standaard("rankup", teksten), sleutel), {
-                "rsn": k.rsn or "onbekend", "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank,
-            }).strip())
+            regels.append(self._rankup_regel(sleutel, {
+                "rsn": k.rsn, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank}, teksten))
             geclaimd.append((k, sleutel))
         if not geclaimd:
             return 0
@@ -350,6 +363,12 @@ class Progressie(commands.Cog):
             except Exception:  # één lid mag de rest niet ophouden
                 log.exception("Rank-up %s afronden mislukt", sleutel)
         return len(geclaimd)
+
+    @staticmethod
+    def _rankup_regel(sleutel: str, p: dict, teksten: dict[str, str]) -> str:
+        return vul_in(kies_versie(tekst_of_standaard("rankup", teksten), sleutel), {
+            "rsn": p.get("rsn") or "onbekend", "dagen": p.get("dagen"), "van": p.get("van"), "naar": p.get("naar"),
+        }).strip()
 
     async def _geef_rankup(self, member_id: str, discord_id: str | None, van: str | None, naar: str, tiers: dict,
                            inst: Instellingen) -> None:

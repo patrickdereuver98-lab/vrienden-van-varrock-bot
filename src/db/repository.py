@@ -274,13 +274,14 @@ class Repository:
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
                .eq("id", melding_id).is_("afgevinkt_op", "null").execute())
 
-    async def hangende_claims(self, kinds: Sequence[str], nu: datetime, wacht: timedelta) -> list[dict[str, Any]]:
-        """Geclaimd maar nooit bevestigd (herstart, time-out of storing); hooguit 2 dagen oud."""
+    async def hangende_claims(self, kinds: Sequence[str], nu: datetime, wacht: timedelta,
+                             dagen: int = 2) -> list[dict[str, Any]]:
+        """Geclaimd maar nooit bevestigd (herstart, time-out of storing); hooguit `dagen` oud."""
         res = await (self.db.table("announcements_log")
                      .select("id,kind,dedupe_key,member_id,event_id,payload,created_at")
                      .in_("kind", list(kinds)).eq("posted", True).is_("message_id", "null")
                      .lt("created_at", (nu - wacht).isoformat())
-                     .gt("created_at", (nu - timedelta(days=2)).isoformat())
+                     .gt("created_at", (nu - timedelta(days=dagen)).isoformat())
                      .order("created_at").limit(100).execute())
         return res.data
 

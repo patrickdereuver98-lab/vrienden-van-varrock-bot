@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -591,7 +592,7 @@ class Events(commands.Cog):
                 except (discord.NotFound, discord.Forbidden):
                     bericht = None  # weggehaald: dan een nieuw bericht
                 except discord.HTTPException as fout:
-                    # Discord hapert even. Het bericht staat er nog; de volgende ronde bewerkt het alsnog.
+                    # Discord hapert even. Het bericht staat er nog: geen tweede plaatsen.
                     log.warning("Live stand %s niet bewerkt: %s", ev.title, fout)
                     await self.bot.repo.werk_event_bij(ev.id, {"live_stand": velden["live_stand"]})
                     return
@@ -651,7 +652,8 @@ class Events(commands.Cog):
     async def _herstel_hangende(self, rijen: list[dict], inst: Instellingen, nu: datetime) -> None:
         """Geclaimd maar niet bevestigd: staat het bericht er, dan afronden; anders komt het deze ronde opnieuw."""
         per_id = {str(r["id"]): r for r in rijen}
-        for claim in await self.bot.repo.hangende_claims([f"event_{s.value}" for s in TriggerSoort], nu, WACHT):
+        soorten = [f"event_{s.value}" for s in TriggerSoort]
+        for claim in await self.bot.repo.hangende_claims(soorten, nu, WACHT, dagen=30):
             rij = per_id.get(str(claim.get("event_id")))
             if rij is None:
                 continue
@@ -659,13 +661,16 @@ class Events(commands.Cog):
             soort = claim["dedupe_key"].rsplit(":", 1)[-1]
             # Een eigen tekst van staff noemt de titel niet altijd; dan zoeken op het begin van die tekst.
             eigen = ev.teksten.get(soort, "") if soort != TriggerSoort.EINDE.value else ""
-            zoek = eigen.split("{")[0].strip()[:40] or ev.title
+            # Het langste vaste stuk tussen de invulplekken.
+            zoek = max(re.split(r"\{[^}]*\}", eigen), key=len).strip()[:40] if eigen else ev.title
             if soort == TriggerSoort.EINDE.value:
                 zoek = f"Uitslag {ev.title}"
             elif not eigen and soort.startswith("herinnering"):
                 # Gemini noemt de titel niet altijd; het teken vooraan staat er wel altijd.
                 zoek = "⏰" if soort == TriggerSoort.HERINNERING_START.value else "🏁"
             try:
+                if len(zoek) < 4:
+                    raise Onbekend("de eigen tekst is te kort om terug te vinden")
                 bericht = await zoek_bericht(
                     self.bot, inst.kanaal_voor("events"), tijd_van(claim["created_at"]), [zoek],
                     [str(rij.get("stand_bericht_id"))])

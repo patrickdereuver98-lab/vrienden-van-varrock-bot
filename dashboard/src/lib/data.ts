@@ -448,11 +448,11 @@ export type Ingepland = { opdrachtId: number; vanaf: string; bericht: VerzondenB
 
 /** Berichten en stemmingen die nog op hun moment wachten, eerstvolgende eerst. */
 export const ingeplandeBerichten = cache(async (): Promise<Ingepland[]> => {
-  const res = await db().from("bot_opdrachten").select("id,payload,uitvoeren_vanaf").eq("soort", "bericht_sturen")
+  const res = await db().from("bot_opdrachten").select("id,status,payload,uitvoeren_vanaf").eq("soort", "bericht_sturen")
     .in("status", ["wachtend", "bezig"]).not("uitvoeren_vanaf", "is", null).order("uitvoeren_vanaf").limit(200);
   if (res.error) return []; // kolom bestaat pas na de migratie
-  const rijen = (res.data as { id: number; payload: { bericht_id?: string } | null; uitvoeren_vanaf: string }[])
-    .filter((r) => r.payload?.bericht_id && nogIngepland(r.uitvoeren_vanaf));
+  const rijen = (res.data as { id: number; status: string; payload: { bericht_id?: string } | null; uitvoeren_vanaf: string }[])
+    .filter((r) => r.payload?.bericht_id && (r.status === "wachtend" || nogIngepland(r.uitvoeren_vanaf)));
   if (!rijen.length) return [];
   const berichten = check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
     .in("id", rijen.map((r) => r.payload!.bericht_id!)).is("message_id", null));
