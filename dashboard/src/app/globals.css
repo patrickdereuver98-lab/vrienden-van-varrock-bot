@@ -208,3 +208,10 @@ body {
   .tabel-compact td::before { content: none; }
   .tabel-compact td[data-label="Dagen"]::after { content: " d"; }
 }
+
+/* Zelf ingestelde kolombreedtes: de inhoud past zich aan de kolom aan. */
+@media (min-width: 640px) {
+  .tabel-vast { table-layout: fixed; }
+  .tabel-vast th { overflow: hidden; text-overflow: ellipsis; }
+  .tabel-vast td { overflow: hidden; overflow-wrap: anywhere; white-space: normal !important; }
+}
