@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -12,6 +11,7 @@ import { SoortIcoon } from "@/components/SoortIcoon";
 import { Stap } from "@/components/Stap";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
 import { Kaart, Melding } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { maakBingo } from "@/lib/acties-bingo";
 import type { EventTemplate } from "@/lib/data";
 import { EVENT_KEUZES, type EventKeuze } from "@/lib/domein/eventkeuzes";
@@ -105,7 +105,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
             <Stap nummer={2} titel="Bingo instellen">
               {!bingoKanaal && (
                 <Melding soort="waarschuwing">
-                  Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <Link href="/instellingen?tab=kanalen" className="underline">Instellingen</Link> of
+                  Er is nog geen #bingo-kanaal ingesteld. Doe dat bij <SnelLink href="/instellingen?tab=kanalen" className="underline">Instellingen</SnelLink> of
                   in Discord met <code>/config kanaal bingo</code>.
                 </Melding>
               )}
@@ -127,7 +127,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
             <Stap nummer={2} titel="Waar mogen de leden op stemmen?">
               <Kaart>
                 <p className="mb-5 text-sm text-tekst-2">
-                  De uitslag komt bij <Link href="/events/stemmen" className="text-merk underline">Stemmen</Link>.
+                  De uitslag komt bij <SnelLink href="/events/stemmen" className="text-merk underline">Stemmen</SnelLink>.
                 </p>
                 <StemEventOpsteller catalogus={stemOpties} serverEmojis={serverEmojis}
                   beginWanneer={later?.start ?? ""} />

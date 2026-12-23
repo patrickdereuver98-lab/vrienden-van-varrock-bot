@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -6,6 +5,7 @@ import { EventRegel } from "@/components/Agenda";
 import { NieuwEventStart } from "@/components/NieuwEventStart";
 import { RegelActie } from "@/components/RegelActie";
 import { Kaart, LegeStaat, Melding, PaginaKop } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { isEigenaar, vereisBeheerder } from "@/lib/auth";
 import { eventRegels, type Regel } from "@/lib/event-regels";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
@@ -50,7 +50,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
       <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd." />
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">
-          Eventmeldingen staan uit bij <Link href="/instellingen?tab=events" className="underline">Instellingen</Link>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
+          Eventmeldingen staan uit bij <SnelLink href="/instellingen?tab=events" className="underline">Instellingen</SnelLink>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.
         </Melding>
       )}
 
@@ -61,7 +61,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
           actie={g.titel === "Historie" ? (
             <div className="flex items-center gap-3">
               {!p.alles && klaar.length > AFGELOPEN_ZICHTBAAR && (
-                <Link href={link({ alles: "1" })} scroll={false} className="whitespace-nowrap text-sm text-merk hover:underline">Alle {klaar.length} tonen</Link>
+                <SnelLink href={link({ alles: "1" })} scroll={false} className="whitespace-nowrap text-sm text-merk hover:underline">Alle {klaar.length} tonen</SnelLink>
               )}
               <form action="/events" role="search">
                 <input name="q" type="search" defaultValue={p.q} placeholder="Zoek in historie" aria-label="Zoek in historie" className="veld w-44 sm:w-64" />
@@ -75,7 +75,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
                 knop={r.knop} primair={g.titel === "Wacht op jou" && i === 0}
                 actie={g.titel === "Loopt en gepland" && r.weg ? <RegelActie soort={r.weg} id={r.sleutel} titel={r.titel} />
                   : g.titel === "Historie" && r.opnieuw ? (
-                    <Link href={r.opnieuw} className="knop-secundair whitespace-nowrap">Nog een keer<span className="sr-only">: {r.titel}</span></Link>
+                    <SnelLink href={r.opnieuw} className="knop-secundair whitespace-nowrap">Nog een keer<span className="sr-only">: {r.titel}</span></SnelLink>
                   ) : undefined} />
             ))}
           </ul>
@@ -86,7 +86,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         </div>
       )}
       {eigenaar && regels.length > 0 && (
-        <p className="mt-6 text-right"><Link href="/events/opruimen" className="text-sm text-tekst-3 hover:text-merk hover:underline">Testevents opruimen</Link></p>
+        <p className="mt-6 text-right"><SnelLink href="/events/opruimen" className="text-sm text-tekst-3 hover:text-merk hover:underline">Testevents opruimen</SnelLink></p>
       )}
     </>
   );

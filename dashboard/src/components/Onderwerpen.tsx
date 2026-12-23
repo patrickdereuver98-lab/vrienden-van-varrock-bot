@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { GetalVeld } from "@/components/GetalVeld";
+import { SnelLink } from "@/components/SnelLink";
 import type { GetalInstelling } from "@/lib/domein/instellingen";
 
 /** Instellingenpagina: onderwerpen links (op een telefoon bovenin), het gekozen onderwerp rechts. */
@@ -14,11 +14,11 @@ export function Onderwerpen({ items, actief, basis, children }: {
         <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col">
           {items.map((i) => (
             <li key={i.sleutel} className="shrink-0">
-              <Link href={`${basis}?tab=${i.sleutel}`} scroll={false} aria-current={i.sleutel === actief ? "page" : undefined}
+              <SnelLink href={`${basis}?tab=${i.sleutel}`} scroll={false} aria-current={i.sleutel === actief ? "page" : undefined}
                 className={`flex min-h-11 items-center rounded-xl px-4 text-[0.9375rem] font-medium transition ${
                   i.sleutel === actief ? "bg-paneel text-tekst shadow-vlak" : "text-tekst-2 hover:text-tekst"}`}>
                 {i.label}
-              </Link>
+              </SnelLink>
             </li>
           ))}
         </ul>

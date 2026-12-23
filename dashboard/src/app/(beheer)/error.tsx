@@ -1,10 +1,10 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
-import Link from "next/link";
 import { useEffect } from "react";
 
 import { PaginaKop } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 
 /** Foutscherm binnen het dashboard: het menu blijft staan, je kunt het opnieuw proberen. */
 export default function Fout({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -22,7 +22,7 @@ export default function Fout({ error, reset }: { error: Error & { digest?: strin
       {error.digest && <p className="mt-2 font-mono text-hulp text-tekst-3">Foutcode: {error.digest}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={reset} className="knop-primair"><RotateCw aria-hidden className="size-4" /> Opnieuw proberen</button>
-        <Link href="/verbindingen" className="knop-secundair">Naar Status</Link>
+        <SnelLink href="/verbindingen" className="knop-secundair">Naar Status</SnelLink>
       </div>
     </div>
     </>

@@ -4,9 +4,10 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 // Archivo (OFL, zie fonts/OFL.txt). Lokaal, zodat de build geen Google nodig heeft.
+// Ingekort tot de gewichten en breedtes die we gebruiken (400-800, 100-112%); het origineel is 90 KB.
 const archivo = localFont({
-  src: "./fonts/archivo.woff2", variable: "--font-archivo", weight: "100 900", display: "swap",
-  declarations: [{ prop: "font-stretch", value: "62% 125%" }],
+  src: "./fonts/archivo.woff2", variable: "--font-archivo", weight: "400 800", display: "swap",
+  declarations: [{ prop: "font-stretch", value: "100% 112%" }],
 });
 
 export const metadata: Metadata = {

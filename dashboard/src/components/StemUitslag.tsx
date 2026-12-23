@@ -1,7 +1,7 @@
-import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Emoji } from "@/components/DiscordTekst";
+import { SnelLink } from "@/components/SnelLink";
 import { telStemmen, zetStemAfgesloten, zetUitslag } from "@/lib/acties-berichten";
 import { BOSSES, SKILLS } from "@/lib/domein/osrs";
 import { eventSoort } from "@/lib/domein/stemevent";
@@ -42,7 +42,7 @@ export function Winnaar({ bericht }: { bericht: VerzondenBericht }) {
       <span className="text-tekst-2">
         {w ? <>Winnaar: <Emoji tekst={w.emoji} /> {w.naam}</> : `Gelijkspel: ${winnaars.map((o) => o.naam).join(", ")}`}
       </span>
-      {plan && <Link href={`/events?${plan}`} className="text-merk hover:underline">Plan als {soort}-event</Link>}
+      {plan && <SnelLink href={`/events?${plan}`} className="text-merk hover:underline">Plan als {soort}-event</SnelLink>}
     </div>
   );
 }

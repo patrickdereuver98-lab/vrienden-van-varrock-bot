@@ -1,14 +1,15 @@
 import { Check as Check_, CircleHelp, TriangleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, Kaart, PaginaKop, Tabel, type BadgeSoort } from "@/components/ui";
 import { startOpdracht } from "@/lib/acties";
-import { laadAandacht } from "@/lib/aandacht-laden";
-import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
+import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { totaal } from "@/lib/domein/koppelingen";
+import { botOnline } from "@/lib/status";
 import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
 export const metadata: Metadata = { title: "Status" };
@@ -61,8 +62,13 @@ function CheckRegel({ check }: { check: Check }) {
   );
 }
 
+async function CheckLijst({ checks }: { checks: Promise<Check[]> }) {
+  return <ul className="divide-y divide-paneel-rand/60">{(await checks).map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>;
+}
+
 /** Het antwoord op "werkt alles?", boven alles. */
-function Uitslag({ checks, online }: { checks: Check[]; online: boolean }) {
+async function Uitslag({ checks: onderweg, online }: { checks: Promise<Check[]>; online: boolean }) {
+  const checks = await onderweg;
   const stuk = checks.filter((c) => c.staat === "probleem");
   const uitslag = totaal(checks);
   const Icoon = { ok: Check_, "let-op": TriangleAlert, probleem: X }[uitslag];
@@ -87,18 +93,24 @@ function Uitslag({ checks, online }: { checks: Check[]; online: boolean }) {
 
 export default async function VerbindingenPagina() {
   await vereisBeheerder();
-  const toegang = await huidigeToegang();
-  const admin = toegang.soort === "toegang" && toegang.rol === "admin";
-  const [{ inst, status, runs, online }, opdrachten] = await Promise.all([laadAandacht(admin), data.opdrachten(15)]);
-  const checks = await laadChecks(inst, status);
+  const [inst, status, runs, opdrachten] = await Promise.all([
+    data.instellingen(), data.botStatus(), data.syncRuns(5), data.opdrachten(15),
+  ]);
+  const online = botOnline(status);
+  // Wise Old Man en de wiki antwoorden soms traag: de rest van de pagina wacht daar niet op.
+  const checks = laadChecks(inst, status);
 
   return (
     <>
       <PaginaKop titel="Status" uitleg="Werken alle koppelingen, en wat deed de bot? De bot controleert ze elke 10 minuten en meldt een storing één keer in #bot-logs. Taken zet je hier klaar; de bot voert ze binnen 30 seconden uit." />
-      <Uitslag checks={checks} online={online} />
+      <Suspense fallback={<div aria-hidden className="mb-8 h-24 animate-pulse rounded-2xl bg-paneel shadow-vlak motion-reduce:animate-none sm:h-26" />}>
+        <Uitslag checks={checks} online={online} />
+      </Suspense>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Kaart titel="Verbindingen">
-          <ul className="divide-y divide-paneel-rand/60">{checks.map((c) => <CheckRegel key={c.naam} check={c} />)}</ul>
+          <Suspense fallback={<p role="status" className="min-h-96 py-3 text-sm text-tekst-3">Verbindingen controleren…</p>}>
+            <CheckLijst checks={checks} />
+          </Suspense>
         </Kaart>
 
         <Kaart titel="Nu laten doen">

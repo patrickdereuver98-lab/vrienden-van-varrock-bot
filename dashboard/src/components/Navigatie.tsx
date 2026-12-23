@@ -2,13 +2,14 @@
 
 import { Bot, CalendarDays, Gauge, LogOut, Megaphone, Users, type LucideIcon } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { useMenu } from "@/components/MenuContext";
+import logo from "@/components/logo.webp";
+import { MenuTeller, useMenu } from "@/components/MenuContext";
 import { NieuwMenu } from "@/components/NieuwMenu";
-import { Teller } from "@/components/Teller";
 import { ZoekKnop, Zoekpalet } from "@/components/Zoekpalet";
+import { SnelLink } from "@/components/SnelLink";
 import { sectieTeller, type Sectie } from "@/lib/domein/menu";
 
 const ICOON: Record<Sectie["sleutel"], LucideIcon> = {
@@ -65,7 +66,19 @@ export function UitlogKnop() {
 export function Navigatie({ eigenaar, naam, rol, uitloggen }: {
   eigenaar: boolean; naam: string; rol: string; uitloggen: React.ReactNode;
 }) {
-  const { secties, huidig, tellers } = useMenu();
+  const { secties, huidig } = useMenu();
+  const router = useRouter();
+
+  // Eén keer na het openen, als de browser niets te doen heeft: de hoofdonderdelen alvast ophalen. Zo is ook op
+  // een telefoon (geen muis om mee aan te wijzen) de eerste tik meteen raak. Niet bij databesparing.
+  useEffect(() => {
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const haal = () => secties.filter((s) => s !== huidig).forEach((s) => router.prefetch(s.href, { kind: "full" }));
+    if (!("requestIdleCallback" in window)) { const t = setTimeout(haal, 1500); return () => clearTimeout(t); }
+    const id = window.requestIdleCallback(haal, { timeout: 3000 });
+    return () => window.cancelIdleCallback(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bewust alleen bij het openen
+  }, []);
 
   return (
     <>
@@ -73,10 +86,10 @@ export function Navigatie({ eigenaar, naam, rol, uitloggen }: {
 
       <header className="op-kop z-40 bg-schild text-white md:sticky md:top-0">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:px-6 md:h-16 lg:px-10">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg" aria-label="Vrienden van Varrock, naar het overzicht">
-            <Image src="/logo.png" alt="" width={138} height={160} className="h-8 w-auto md:h-9" priority />
+          <SnelLink href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg" aria-label="Vrienden van Varrock, naar het overzicht">
+            <Image src={logo} alt="" className="h-8 w-auto md:h-9" priority unoptimized />
             <span className="breed hidden text-sm xl:block">Vrienden van Varrock</span>
-          </Link>
+          </SnelLink>
           <span aria-hidden className="breed text-lg md:hidden">{huidig.label}</span>
           <nav aria-label="Hoofdmenu" className="ml-2 hidden md:block lg:ml-5">
             <ul className="flex items-center">
@@ -84,13 +97,13 @@ export function Navigatie({ eigenaar, naam, rol, uitloggen }: {
                 const actief = s === huidig;
                 return (
                   <li key={s.sleutel}>
-                    <Link href={s.href} aria-current={actief ? "page" : undefined}
+                    <SnelLink href={s.href} aria-current={actief ? "page" : undefined}
                       className={`relative flex h-16 items-center gap-2 px-2.5 text-[0.9375rem] font-medium transition lg:px-3.5 ${
                         actief ? "text-white" : "text-kop-tekst hover:text-white"}`}>
                       {s.label}
-                      <Teller aantal={sectieTeller(s, tellers)} />
+                      <MenuTeller tel={(t) => sectieTeller(s, t)} />
                       {actief && <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-1 rounded-t bg-goud lg:inset-x-3.5" />}
-                    </Link>
+                    </SnelLink>
                   </li>
                 );
               })}
@@ -114,16 +127,16 @@ export function Navigatie({ eigenaar, naam, rol, uitloggen }: {
             const actief = s === huidig;
             return (
               <li key={s.sleutel}>
-                <Link href={s.href} aria-current={actief ? "page" : undefined}
+                <SnelLink href={s.href} aria-current={actief ? "page" : undefined}
                   className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-xs transition ${
                     actief ? "font-semibold text-white" : "text-kop-tekst"}`}>
                   <span className="relative">
                     <Icoon aria-hidden className="size-5" />
-                    <span className="absolute -right-3 -top-1.5 flex"><Teller aantal={sectieTeller(s, tellers)} klein /></span>
+                    <span className="absolute -right-3 -top-1.5 flex"><MenuTeller tel={(t) => sectieTeller(s, t)} klein /></span>
                   </span>
                   {s.label}
                   {actief && <span aria-hidden className="absolute inset-x-1 bottom-0 h-1 rounded-t bg-goud" />}
-                </Link>
+                </SnelLink>
               </li>
             );
           })}

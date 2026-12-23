@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
@@ -7,6 +6,7 @@ import { RankupVinklijst } from "@/components/RankupVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Tabel } from "@/components/ui";
 import { SelecteerAlles } from "@/components/SelecteerAlles";
+import { SnelLink } from "@/components/SnelLink";
 import { rankKloptZo, rankVerlaagd, teHogeRanks } from "@/lib/acties-rankups";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
@@ -71,9 +71,9 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
         uitleg="Geef de rank in-game. Ziet Wise Old Man de nieuwe rank, dan vinkt de bot hem binnen een uur zelf af; met de hand afvinken kan ook. Rank-ups staan per dag in één bericht in Discord en krijgen ✅ als alles van die dag is afgevinkt. Leden zien hun eigen stand met /mijnrank en de lijst met /rankups." />
       <nav aria-label="Weergave" className="mb-6 flex flex-wrap gap-2">
         {WEERGAVEN.map(([sleutel, label, href]) => (
-          <Link key={sleutel} href={href} aria-current={weergave === sleutel ? "true" : undefined}
+          <SnelLink key={sleutel} href={href} aria-current={weergave === sleutel ? "true" : undefined}
             className={`flex min-h-10 items-center rounded-full px-4 text-sm font-semibold shadow-vlak ${
-              weergave === sleutel ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{label}</Link>
+              weergave === sleutel ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{label}</SnelLink>
         ))}
       </nav>
 
@@ -116,7 +116,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                         <input type="checkbox" form="te-hoog-bulk" name="lid" value={`${r.lid.id}|${r.lid.current_rank ?? ""}`}
                           aria-label={`${naam} aanvinken`} className="size-4 accent-schild" />
                       )}
-                      <Link href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</Link>
+                      <SnelLink href={`/leden?lid=${r.lid.id}`} className="w-40 truncate font-semibold hover:text-merk hover:underline">{naam}</SnelLink>
                       <span className="w-56">{r.lid.current_rank} <span aria-hidden>↓</span><span className="sr-only">hoort</span> <strong>{r.hoort ?? "geen rank"}</strong></span>
                       <span className="min-w-full text-tekst-3 sm:min-w-0 sm:flex-1">
                         {r.dagen} van {r.nodig} dagen, {r.lid.current_rank} mag vanaf {toonTijd(`${r.datum}T12:00:00Z`, "datum")}
@@ -157,7 +157,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
             {meldingen.afgevinkt.slice(0, 100).map((m) => (
               <tr key={m.id}>
                 <td className="font-medium">{m.member_id && m.rsn
-                  ? <Link href={`/leden?lid=${m.member_id}`} className="text-merk hover:underline">{m.rsn}</Link> : m.rsn ?? "—"}</td>
+                  ? <SnelLink href={`/leden?lid=${m.member_id}`} className="text-merk hover:underline">{m.rsn}</SnelLink> : m.rsn ?? "—"}</td>
                 <td>{m.naar ?? "—"}</td>
                 <td className="text-tekst-3">{(m.afgevinkt_door ?? "—").replace(/^(dashboard|discord):/, "")}</td>
                 <td className="text-tekst-3">{toonTijd(m.afgevinkt_op, "kort")}</td>
@@ -184,7 +184,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
             {komend.slice(0, 200).map((r) => (
               <tr key={r.lid.id}>
                 <td className="font-medium">
-                  <Link href={`/leden?lid=${r.lid.id}`} className="text-merk hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</Link>
+                  <SnelLink href={`/leden?lid=${r.lid.id}`} className="text-merk hover:underline">{r.lid.rsn ?? r.lid.discord_name ?? "—"}</SnelLink>
                 </td>
                 <td>{r.lid.current_rank ?? "—"}</td>
                 <td className="text-goud-diep">{r.rank}</td>

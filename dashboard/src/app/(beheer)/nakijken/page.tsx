@@ -1,6 +1,5 @@
 import { ImageOff } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoVelden } from "@/components/nakijken/BingoVelden";
@@ -8,6 +7,7 @@ import { DropVelden } from "@/components/nakijken/DropVelden";
 import { Toetsen } from "@/components/nakijken/Toetsen";
 import { SoortIcoon } from "@/components/SoortIcoon";
 import { LegeStaat, PaginaKop } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { beoordeel } from "@/lib/acties-bingo";
 import { beoordeelDrop } from "@/lib/acties-drop";
 import { vereisBeheerder } from "@/lib/auth";
@@ -42,14 +42,14 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
       {vorige && (
         <p className="mb-4 text-sm text-tekst-2">
           Laatst {vorige.goed ? "goedgekeurd" : "afgekeurd"}: <strong>{vorige.naam}</strong>.{" "}
-          <Link href={vorige.href} className="font-semibold text-merk underline">Verkeerd geklikt? Herzien</Link>
+          <SnelLink href={vorige.href} className="font-semibold text-merk underline">Verkeerd geklikt? Herzien</SnelLink>
         </p>
       )}
 
       {!open ? (
         <LegeStaat>
           {van && alles.length
-            ? <>Hier is alles nagekeken. <Link href="/nakijken" className="font-semibold underline">Nog {alles.length} bij andere events</Link></>
+            ? <>Hier is alles nagekeken. <SnelLink href="/nakijken" className="font-semibold underline">Nog {alles.length} bij andere events</SnelLink></>
             : "Alles is nagekeken. Twijfelt de bot over een screenshot, dan zie je die hier."}
         </LegeStaat>
       ) : (
@@ -58,7 +58,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
             <ul className="flex gap-2 p-1 lg:flex-col">
               {rij.map((i) => (
                 <li key={i.id} className="shrink-0">
-                  <Link href={href({ van, id: i.id })} scroll={false} aria-current={i.id === open.id ? "true" : undefined}
+                  <SnelLink href={href({ van, id: i.id })} scroll={false} aria-current={i.id === open.id ? "true" : undefined}
                     className={`flex w-56 items-center gap-3 rounded-2xl p-3 lg:w-auto ${i.id === open.id ? "bg-paneel shadow-vlak ring-2 ring-merk" : "hover:bg-paneel"}`}>
                     <SoortIcoon soort={i.soort} />
                     <span className="min-w-0 flex-1">
@@ -66,7 +66,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
                       <span className="block truncate text-hulp text-tekst-3">{i.kort}</span>
                     </span>
                     <span className="shrink-0 text-xs text-tekst-3">{geleden(i.created_at).replace(" geleden", "")}</span>
-                  </Link>
+                  </SnelLink>
                 </li>
               ))}
             </ul>
@@ -104,7 +104,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <div className="col-span-2 grid" data-toets="g"><Knop naam="besluit" waarde="goed">Goedkeuren</Knop></div>
                 <div className={`grid ${later ? "" : "col-span-2"}`} data-toets="a"><Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop></div>
-                {later && <div className="grid" data-toets="l"><Link href={href({ van, id: later.id })} scroll={false} className="knop-secundair">Later</Link></div>}
+                {later && <div className="grid" data-toets="l"><SnelLink href={href({ van, id: later.id })} scroll={false} className="knop-secundair">Later</SnelLink></div>}
               </div>
               <p className="mt-2 text-center text-hulp text-tekst-3 max-lg:hidden">Toetsen: G goedkeuren, A afkeuren{later ? ", L later" : ""}</p>
             </ActieFormulier>

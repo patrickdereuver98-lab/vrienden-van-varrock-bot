@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 
-import Link from "next/link";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { RegelActie } from "@/components/RegelActie";
 import { StemKnoppen, Stemmen, Winnaar } from "@/components/StemUitslag";
 import { Badge, Kaart, PaginaKop, Tabel } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { vereisBeheerder } from "@/lib/auth";
 import { verstuurOpnieuw } from "@/lib/acties-concept";
 import * as data from "@/lib/data";
@@ -24,7 +24,7 @@ export default async function StemmenPagina() {
     <>
       <PaginaKop titel="Stemmen" terug={{ href: "/events", label: "Alle events" }}
         uitleg="Laat leden kiezen wat het volgende event wordt. De bot zet zelf één reactie per optie onder het stembericht; leden hoeven alleen te klikken. Wint een boss of skill, dan plan je hem met één klik.">
-        <Link href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</Link>
+        <SnelLink href="/events/nieuw?soort=STEM" className="knop-primair">Nieuwe stemming</SnelLink>
       </PaginaKop>
 
       {stemevents.length > 0 && (

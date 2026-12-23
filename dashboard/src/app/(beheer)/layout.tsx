@@ -10,7 +10,8 @@ export default async function BeheerLayout({ children }: { children: React.React
   const admin = toegang.soort === "toegang" && toegang.rol === "admin";
   const eigenaar = toegang.soort === "toegang" && toegang.eigenaar;
   // Tellers in het menu: hetzelfde werk dat ook onder "Te doen" op het Overzicht staat.
-  const tellers = await menuTellers(admin);
+  // Niet op wachten: de pagina staat er al, de bolletjes schuiven er zo in.
+  const tellers = menuTellers(admin).catch(() => ({}));
 
   return (
     <MenuProvider admin={admin} eigenaar={eigenaar} tellers={tellers}>

@@ -64,6 +64,7 @@ export async function maakBingo(_: ActieResultaat, fd: FormData): Promise<ActieR
   if (error || !data) return fout("Opslaan mislukt. Probeer het opnieuw.");
   await db().from("bingo_teams").insert({ bingo_id: data.id, naam: STANDAARDTEAM });
   await log(`Bingo aangemaakt: ${titel}`, door);
+  revalidatePath("/", "layout"); // ook de pagina's die de browser nog bewaart
   redirect(`${pad(data.id)}?tab=opzet&stap=items`); // buiten try/catch: redirect gooit bewust
 }
 
@@ -355,6 +356,7 @@ export async function verwijderBingo(_: ActieResultaat, fd: FormData): Promise<A
   const { error } = await db().from("bingos").delete().eq("id", bingo.id);
   if (error) return fout(`Verwijderen mislukt: ${error.message}`);
   await log(`Bingo verwijderd: ${bingo.titel}`, door);
+  revalidatePath("/", "layout"); // ook de pagina's die de browser nog bewaart
   redirect("/events?soort=BINGO");
 }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { PingKiezer } from "@/components/PingKiezer";
 import { Schrijfveld } from "@/components/Schrijfveld";
@@ -15,6 +14,7 @@ import { WikiZoeker } from "@/components/WikiZoeker";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
 import { Schakelaar } from "@/components/ui";
+import { SnelLink } from "@/components/SnelLink";
 import { bewerkDrop, maakDropEvent } from "@/lib/acties-drop";
 import type { EventTemplate } from "@/lib/data";
 import { PLACEHOLDERS, dropVoorbeeld, gpTekst, regelsUit } from "@/lib/domein/drop";
@@ -84,16 +84,16 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
       {templates.length > 0 && (
         <nav aria-label="Templates" className="flex flex-wrap gap-2">
           {templates.map((x) => (
-            <Link key={x.id} href={`${basisHref}&template=${x.id}`} scroll={false} replace
+            <SnelLink key={x.id} href={`${basisHref}&template=${x.id}`} scroll={false} replace
               aria-current={x.id === t?.id ? "true" : undefined}
               className={`rounded-full border px-3 py-1.5 text-sm ${x.id === t?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
               {x.naam}
-            </Link>
+            </SnelLink>
           ))}
-          <Link href={`${basisHref}&template=leeg`} scroll={false} replace
+          <SnelLink href={`${basisHref}&template=leeg`} scroll={false} replace
             className={`rounded-full border px-3 py-1.5 text-sm ${!t ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst-2 hover:text-tekst"}`}>
             Leeg beginnen
-          </Link>
+          </SnelLink>
         </nav>
       )}
       <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent}
