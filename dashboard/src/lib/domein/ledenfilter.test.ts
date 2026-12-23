@@ -36,6 +36,11 @@ describe("zoekvelden per kolom", () => {
     expect(namen(rijen, { volgende: "nu" })).toEqual(["Zezima"]);
     expect(namen(rijen, { volgende: "Guardian" })).toEqual(["Woox"]);
   });
+  it("zoekt op het begin van wat je typt", () => {
+    expect(namen(rijen, { niveau: "mid" })).toEqual(["Woox"]);
+    expect(namen(rijen, { volgende: "guar" })).toEqual(["Woox"]);
+    expect(namen(rijen, { volgende: "Nu" })).toEqual(["Zezima"]);
+  });
   it("leest dagen als minimum of maximum en negeert halve invoer", () => {
     expect(namen(rijen, { dagen: "100" })).toEqual(["Zezima"]);
     expect(namen(rijen, { dagen: "<30" })).toEqual(["Woox"]);

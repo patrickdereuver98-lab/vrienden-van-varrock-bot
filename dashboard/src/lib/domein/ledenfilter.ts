@@ -52,6 +52,10 @@ function pastDagen(invoer: string, dagen: number | null): boolean {
   return m[1] === "<" ? dagen < grens : m[1] === ">" ? dagen > grens : dagen >= grens;
 }
 
+/** Begint de waarde met wat er getypt is (hoofdletters maken niet uit)? Leeg = alles. */
+const begintMet = (invoer: string, waarde: string | null) =>
+  !invoer.trim() || !!waarde?.toLowerCase().startsWith(invoer.trim().toLowerCase());
+
 export function filterLeden(rijen: LidRij[], f: LedenFilter, vandaag: string): LidRij[] {
   const zoek = parseZoek(f.q, ["rank", "discord"]);
   const grens = plusDagen(vandaag, 14);
@@ -59,11 +63,12 @@ export function filterLeden(rijen: LidRij[], f: LedenFilter, vandaag: string): L
   return rijen.filter((r) => (f.status === "alle" || (f.status === "vertrokken") === (r.status === "verlaten"))
     && bevatAlles(zoek.tekst, [r.rsn, r.discord, ...r.oudeNamen])
     && eenVan(zoek.filters.rank, r.rank)
-    && (!f.rank || r.rank === f.rank)
+    && begintMet(f.rank, r.rank)
     && bevatAlles(parseZoek(f.naam, []).tekst, [r.rsn, ...r.oudeNamen])
     && bevatAlles(parseZoek(f.dnaam, []).tekst, [r.discord])
-    && (!f.niveau || r.niveau === f.niveau)
-    && (!f.volgende || (f.volgende === "nu" ? !!r.volgendeDatum && r.volgendeDatum <= vandaag : r.volgendeRank === f.volgende))
+    && begintMet(f.niveau, r.niveau)
+    && (f.volgende.trim().toLowerCase() === "nu"
+      ? !!r.volgendeDatum && r.volgendeDatum <= vandaag : begintMet(f.volgende, r.volgendeRank))
     && pastDagen(f.dagen, r.dagen)
     && (discord == null || r.gekoppeld === discord)
     && (!zoek.filters.discord || r.gekoppeld === jaNee(zoek.filters.discord[0]))

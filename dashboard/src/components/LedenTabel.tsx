@@ -133,24 +133,22 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
     URL.revokeObjectURL(a.href);
   };
 
-  const tekstveld = (naam: "naam" | "dnaam" | "dagen", label: string, hint: string, breed = "w-full min-w-24") => (
-    <input type="search" value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} placeholder={hint}
-      autoComplete="off" className={`veld !min-h-9 !py-1 text-hulp ${breed}`} />
+  // Elk veld is typbaar; `keuzes` verschijnen als suggesties.
+  const veld = (naam: "naam" | "dnaam" | "dagen" | "rank" | "volgende" | "niveau", label: string, hint: string,
+    keuzes?: string[], breed = "w-full min-w-24") => (
+    <>
+      <input type="search" value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} placeholder={hint}
+        autoComplete="off" list={keuzes && `keuzes-${naam}`} className={`veld !min-h-9 !py-1 text-hulp ${breed}`} />
+      {keuzes && <datalist id={`keuzes-${naam}`}>{keuzes.map((k) => <option key={k} value={k} />)}</datalist>}
+    </>
   );
-  const keuzeveld = (naam: "rank" | "volgende" | "niveau", label: string, opties: [string, string][]) => (
-    <select value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} className="veld !min-h-9 !py-1 text-hulp w-full min-w-24">
-      <option value="">Alle</option>
-      {opties.map(([waarde, tekst]) => <option key={waarde} value={waarde}>{tekst}</option>)}
-    </select>
-  );
-  const rankOpties = ranks.map((r): [string, string] => [r, r]);
-  const niveauKeuze = keuzeveld("niveau", "Filter op niveau", NIVEAUS.map((n) => [n, n]));
-  const dagenVeld = tekstveld("dagen", "Filter op dagen in de clan (bijvoorbeeld >100 of <30)", ">100", "w-20");
-  const naamVeld = tekstveld("naam", "Zoek op RSN", "Zoek…");
-  const rankKeuze = keuzeveld("rank", "Filter op rank", rankOpties);
+  const niveauKeuze = veld("niveau", "Zoek op niveau", "Alle", NIVEAUS);
+  const dagenVeld = veld("dagen", "Filter op dagen in de clan (bijvoorbeeld >100 of <30)", ">100", undefined, "w-20");
+  const naamVeld = veld("naam", "Zoek op RSN", "Zoek…");
+  const rankKeuze = veld("rank", "Zoek op rank", "Alle", ranks);
   const filtervelden = smal ? [naamVeld, rankKeuze, niveauKeuze, dagenVeld] : [
-    naamVeld, rankKeuze, keuzeveld("volgende", "Filter op volgende rank", [["nu", "Nu toe aan"], ...rankOpties]),
-    tekstveld("dnaam", "Zoek op Discord-naam", "Zoek…"), niveauKeuze, dagenVeld, ...(metStatus ? [null] : []),
+    naamVeld, rankKeuze, veld("volgende", "Zoek op volgende rank (of typ nu)", "Alle", ["nu", ...ranks]),
+    veld("dnaam", "Zoek op Discord-naam", "Zoek…"), niveauKeuze, dagenVeld, ...(metStatus ? [null] : []),
   ];
 
   return (
