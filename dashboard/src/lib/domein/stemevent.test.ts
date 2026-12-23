@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  bouwStemBericht, controleerOpties, eventSoort, groepeer, normaliseerEmoji, STANDAARD_TEKST, zoekServerEmoji,
+  bouwStemBericht, controleerOpties, eventSoort, groepeer, normaliseerEmoji, bouwStemming, STEM_INTRO, STEM_STIJL, stemVraag,
   type StemOptie,
 } from "./stemevent";
 
@@ -18,7 +18,7 @@ const opties: StemOptie[] = [
 describe("stemevent", () => {
   it("bouwt het bericht uit precies de gekozen opties, per groep", () => {
     const tekst = bouwStemBericht({
-      ...STANDAARD_TEKST, wanneer: "2026-12-20T20:00", world: "330", locatie: "Varrock-fontein", extra: "Neem eten mee.", opties,
+      aanhef: "Hoi", intro: "Stem!", slot: "Tot dan!", wanneer: "2026-12-20T20:00", world: "330", locatie: "Varrock-fontein", extra: "Neem eten mee.", opties,
     });
     expect(tekst).toContain("🗓 **Wanneer?**\n- Zondag 20 december om 20:00\n- We verzamelen in world 330\n- Locatie: Varrock-fontein");
     expect(tekst).toContain(`**Skilling bosses**\n${WT} Wintertodt\n${TEMP} Tempoross`);
@@ -34,6 +34,20 @@ describe("stemevent", () => {
     expect(tekst.startsWith("Stem!\n\n**Skilling bosses**")).toBe(true);
     expect(tekst).not.toContain("Wanneer");
     expect(tekst).not.toContain("Aanvullende");
+  });
+
+  it("maakt van een stemming een poll: oproep en opties, zonder datum of plek", () => {
+    const tekst = bouwStemming(STEM_INTRO, opties);
+    expect(tekst).toContain(`${STEM_INTRO}\n\n${WT} Wintertodt\n⚔️ Barbarian Assault\n${TEMP} Tempoross\n\nDe optie met`);
+    expect(tekst).not.toMatch(/Wanneer|Locatie|Aanvullende|Skilling bosses/);
+  });
+
+  it("geeft Gemini de stemopties en de aanvullende informatie", () => {
+    expect(stemVraag(" Beginners welkom ", opties).feiten).toEqual([
+      STEM_STIJL, "Stemopties: Wintertodt, Barbarian Assault, Tempoross",
+      "Aanvullende informatie of wens van de staff: Beginners welkom",
+    ]);
+    expect(stemVraag("", []).feiten).toEqual([STEM_STIJL]);
   });
 
   it("groepeert in volgorde van eerste keuze", () => {
@@ -55,8 +69,6 @@ describe("stemevent", () => {
     expect(normaliseerEmoji("thieving_ICON", SERVER)).toBe(SERVER[2]);
     expect(normaliseerEmoji("⚔️", SERVER)).toBe("⚔️");
     expect(normaliseerEmoji(":onbekend:", SERVER)).toBe(":onbekend:");
-    expect(zoekServerEmoji("temp", SERVER)).toEqual([TEMP]);
-    expect(zoekServerEmoji("t", SERVER)).toEqual([]);
   });
 
   it("kiest BOTW of SOTW voor een metric", () => {

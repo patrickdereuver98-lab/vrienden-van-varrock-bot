@@ -4,10 +4,9 @@ import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@
 import { isCorrectie } from "@/lib/domein/ai";
 import { berichtTitel, lengte, maxBericht } from "@/lib/domein/bericht";
 import {
-  bouwStemBericht, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
+  bouwStemming, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
 } from "@/lib/domein/stemevent";
 import { KANAAL_KEUZES } from "@/lib/domein/templates";
-import { datumTekst, lokaalNaarUtc } from "@/lib/domein/tijd";
 import { serverEmojis } from "@/lib/data";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { isEigenaar } from "@/lib/auth";
@@ -81,22 +80,16 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     if (probleem) return fout(probleem, "zoek-optie");
     const kanaal = tekst(fd, "kanaal");
     if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
-    const wanneer = tekst(fd, "wanneer");
-    if (wanneer && !datumTekst(wanneer)) return fout("Deze datum klopt niet.", "wanneer");
-    const inhoud = await metEmoji(bouwStemBericht({
-      aanhef: tekst(fd, "aanhef"), intro: tekst(fd, "intro"), wanneer, world: tekst(fd, "world"),
-      locatie: tekst(fd, "locatie"), extra: tekst(fd, "extra"), slot: tekst(fd, "slot"), opties,
-    }));
+    const inhoud = await metEmoji(bouwStemming(tekst(fd, "intro"), opties));
     if (inhoud.length > MAX_STEMBERICHT) {
       return fout(`Het bericht wordt ${inhoud.length} tekens. Houd het onder ${MAX_STEMBERICHT}, dan past de uitslag er later nog onder.`);
     }
     if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
-    if (fd.get("bewaren")) await bewaarOpties(opties);
+    await bewaarOpties(opties);
     const { data, error } = await db().from("verzonden_berichten").insert({
       titel: `Stemevent: ${opties.map((o) => o.naam).join(", ")}`.slice(0, 120), soort: "poll", kanaal, inhoud,
       reacties: opties.map((o) => o.emoji), door,
       opties: opties.map((o) => ({ emoji: o.emoji, naam: o.naam, groep: o.groep, metric: o.metric ?? null })),
-      event_start: wanneer ? lokaalNaarUtc(wanneer).toISOString() : null,
     }).select("id").single();
     if (error || !data?.id) return fout("Opslaan mislukt. Probeer het opnieuw.");
     await zetOpdracht("bericht_sturen", data.id, door);

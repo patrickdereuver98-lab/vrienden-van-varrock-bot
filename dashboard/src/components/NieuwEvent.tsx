@@ -131,12 +131,8 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
           )}
           {soort === "STEM" && (
             <Stap nummer={2} titel="Waar mogen de leden op stemmen?">
-              <Kaart>
-                <p className="mb-5 text-sm text-tekst-2">
-                  De uitslag komt bij <SnelLink href="/events/stemmen" className="text-merk underline">Stemmen</SnelLink>.
-                </p>
-                <StemEventOpsteller catalogus={stemOpties} serverEmojis={serverEmojis}
-                  beginWanneer={later?.start ?? ""} />
+              <Kaart className="max-w-3xl">
+                <StemEventOpsteller catalogus={stemOpties} serverEmojis={serverEmojis} />
               </Kaart>
             </Stap>
           )}
