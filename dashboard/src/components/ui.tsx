@@ -143,14 +143,17 @@ export type KolomSortering = {
   kies?: () => void;
 };
 
-export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact }: {
+export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact, filters }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
   /** Per kop (zelfde tekst als in `koppen`) een link om op die kolom te sorteren. */
   sorteer?: Record<string, KolomSortering>;
   /** Op een telefoon één regel per rij met alleen de eerste kolom, Rank en Dagen. */
   compact?: boolean;
+  /** Zoekveld per kolom, in de volgorde van `koppen`. Op een telefoon (geen kopregel) niet zichtbaar. */
+  filters?: ReactNode[];
 }) {
-  if (leeg) return <LegeStaat>{leegTekst}</LegeStaat>;
+  // Met zoekvelden blijft de tabel staan, anders kun je een te strenge zoekterm niet meer weghalen.
+  if (leeg && !filters) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
       <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}`}>
@@ -173,11 +176,17 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
               );
             })}
           </tr>
+          {filters && (
+            <tr role="row">
+              {koppen.map((k, i) => <td key={`${k}-${i}`} role="cell" className="px-3 pb-3 align-top font-normal first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">{filters[i]}</td>)}
+            </tr>
+          )}
         </thead>
         <tbody role="rowgroup" className="divide-y divide-paneel-rand/70 [&_td]:px-3 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 sm:[&_td:first-child]:pl-6 sm:[&_td:last-child]:pr-6 [&_tr]:transition-colors [&_tr:hover]:bg-tekst/5">
           {metLabels(children, koppen)}
         </tbody>
       </table>
+      {leeg && <LegeStaat>{leegTekst}</LegeStaat>}
     </div>
   );
 }

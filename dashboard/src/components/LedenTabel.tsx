@@ -3,7 +3,7 @@
 import { Lock, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useState, useTransition } from "react";
 
 import { BulkLeden } from "@/components/BulkLeden";
 import { NiveauBadge } from "@/components/Niveau";
@@ -11,7 +11,7 @@ import { Badge, Kaart, Tabel } from "@/components/ui";
 import { FilterPil } from "@/components/Zoekbalk";
 import { haalActiviteit } from "@/lib/acties-wom";
 import { maakCsv } from "@/lib/domein/csv";
-import { filterLeden, filterUitParams, FILTER_KEUZES, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
+import { filterLeden, filterUitParams, FILTER_KEUZES, LEEG_FILTER, type LedenFilter, type LidRij } from "@/lib/domein/ledenfilter";
 import { sorteerOp, volgendeSortering, leesSortering } from "@/lib/domein/sorteren";
 import { toonTijd } from "@/lib/domein/tijd";
 
@@ -26,7 +26,8 @@ const SORTEER_KOLOM: Record<string, { sleutel: keyof LidRij; eerstAflopend?: boo
   RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveauVolgorde", eerstAflopend: true }, Rank: { sleutel: "rankVolgorde", eerstAflopend: true },
   "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgendeDatum" },
 };
-const PER_KEER = 100;
+const PER_KEER = 50;
+const NIVEAUS = ["beginner", "midgame", "endgame"];
 
 /** De ledenlijst filtert in de browser: elke toetsaanslag werkt meteen op de tabel. De URL loopt mee, zodat je kunt delen. */
 export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag, xpBekend, xpVers }: {
@@ -68,14 +69,23 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
       setSort(p.sort);
     }
   }
-  const onthoud = (f: LedenFilter, s: string | undefined) => {
-    const p = parameters(f, s);
-    setOnderweg((w) => [...w, p.toString()].slice(-50));
-    // Een open ledenkaart blijft in de URL, anders sluit hij bij het opslaan.
-    if (gekozenId) p.set("lid", gekozenId);
-    const qs = p.toString();
-    window.history.replaceState(null, "", qs ? `/leden?${qs}` : "/leden");
-  };
+  // Pas na een korte pauze in de URL: zo hoeft typen niet op de router te wachten.
+  const [teSchrijven, onthoudStaat] = useState<{ f: LedenFilter; s: string | undefined }>();
+  const onthoud = (f: LedenFilter, s: string | undefined) => onthoudStaat({ f, s });
+  useEffect(() => {
+    if (!teSchrijven) return;
+    const wacht = window.setTimeout(() => {
+      if (window.location.pathname !== "/leden") return;
+      const p = parameters(teSchrijven.f, teSchrijven.s);
+      setOnderweg((w) => [...w, p.toString()].slice(-50));
+      // Een open ledenkaart blijft in de URL, anders sluit hij bij het opslaan.
+      const lid = new URLSearchParams(window.location.search).get("lid");
+      if (lid) p.set("lid", lid);
+      const qs = p.toString();
+      window.history.replaceState(null, "", qs ? `/leden?${qs}` : "/leden");
+    }, 200);
+    return () => window.clearTimeout(wacht);
+  }, [teSchrijven]);
   const zet = (wijziging: Partial<LedenFilter>) => {
     const nieuw = { ...filter, ...wijziging };
     setFilter(nieuw);
@@ -83,7 +93,9 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
     onthoud(nieuw, sort);
   };
 
-  const gefilterd = filterLeden(rijen, filter, vandaag);
+  // Het invoerveld reageert meteen; de tabel volgt zodra de browser tijd heeft.
+  const traag = useDeferredValue(filter);
+  const gefilterd = filterLeden(rijen, traag, vandaag);
   // Zoek je iemand die vertrokken is, dan zeg dat in plaats van "niet gevonden".
   const vertrokkenOok = filter.q && !filter.status ? filterLeden(rijen, { ...filter, status: "vertrokken" }, vandaag).length : 0;
   const onbekend = filter.aandacht === "stil" ? filterLeden(rijen, { ...filter, aandacht: "" }, vandaag).filter((r) => r.xp30 == null).length : 0;
@@ -121,6 +133,26 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
     URL.revokeObjectURL(a.href);
   };
 
+  const tekstveld = (naam: "naam" | "dnaam" | "dagen", label: string, hint: string, breed = "w-full min-w-24") => (
+    <input type="search" value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} placeholder={hint}
+      autoComplete="off" className={`veld !min-h-9 !py-1 text-hulp ${breed}`} />
+  );
+  const keuzeveld = (naam: "rank" | "volgende" | "niveau", label: string, opties: [string, string][]) => (
+    <select value={filter[naam]} onChange={(e) => zet({ [naam]: e.target.value })} aria-label={label} className="veld !min-h-9 !py-1 text-hulp w-full min-w-24">
+      <option value="">Alle</option>
+      {opties.map(([waarde, tekst]) => <option key={waarde} value={waarde}>{tekst}</option>)}
+    </select>
+  );
+  const rankOpties = ranks.map((r): [string, string] => [r, r]);
+  const niveauKeuze = keuzeveld("niveau", "Filter op niveau", NIVEAUS.map((n) => [n, n]));
+  const dagenVeld = tekstveld("dagen", "Filter op dagen in de clan (bijvoorbeeld >100 of <30)", ">100", "w-20");
+  const naamVeld = tekstveld("naam", "Zoek op RSN", "Zoek…");
+  const rankKeuze = keuzeveld("rank", "Filter op rank", rankOpties);
+  const filtervelden = smal ? [naamVeld, rankKeuze, niveauKeuze, dagenVeld] : [
+    naamVeld, rankKeuze, keuzeveld("volgende", "Filter op volgende rank", [["nu", "Nu toe aan"], ...rankOpties]),
+    tekstveld("dnaam", "Zoek op Discord-naam", "Zoek…"), niveauKeuze, dagenVeld, ...(metStatus ? [null] : []),
+  ];
+
   return (
     <>
       <div className="mb-4 space-y-3">
@@ -136,15 +168,16 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
           </div>
           <div className="flex flex-wrap gap-2">
             {FILTER_KEUZES.map((k) => (
-              <FilterPil key={k.naam} label={k.label} leeg={k.naam === "status" ? k.leeg : undefined}
+              // Op een groot scherm staat de rankkeuze onder de kolomkop.
+              <span key={k.naam} className={k.naam === "rank" ? "sm:hidden" : "contents"}><FilterPil key={k.naam} label={k.label} leeg={k.naam === "status" ? k.leeg : undefined}
                 opties={k.naam === "rank" ? ranks.map((r) => ({ waarde: r, label: r })) : k.opties}
-                waarde={filter[k.naam]} onKies={(v) => zet({ [k.naam]: v })} />
+                waarde={filter[k.naam]} onKies={(v) => zet({ [k.naam]: v })} /></span>
             ))}
           </div>
         </div>
         <p className="flex flex-wrap items-center gap-3 text-sm text-tekst-2" aria-live="polite">
           <span><span className="font-medium text-tekst">{gefilterd.length}</span> {gefilterd.length === 1 ? "lid" : "leden"}</span>
-          {ietsActief && <button type="button" onClick={() => zet({ q: "", status: "", rank: "", discord: "", aandacht: "" })} className="text-merk hover:underline">Filters wissen</button>}
+          {ietsActief && <button type="button" onClick={() => zet(LEEG_FILTER)} className="text-merk hover:underline">Filters wissen</button>}
           {gefilterd.length > 0 && (
             <button type="button" onClick={() => setKeuze(keuze ? null : new Set())} aria-pressed={!!keuze} className="ml-auto text-tekst-2 hover:text-merk hover:underline">
               {keuze ? "Selecteren stoppen" : "Meerdere aanpassen"}
@@ -174,7 +207,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
 
       <Kaart>
         <Tabel compact koppen={smal ? ["RSN", "Rank", "Niveau", "Dagen"] : ["RSN", "Rank", "Volgende rank", "Discord", "Niveau", "Dagen", ...(metStatus ? ["Status"] : [])]}
-          leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering}>
+          leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan." sorteer={kolomSortering} filters={filtervelden}>
           {gesorteerd.slice(0, toon).map((r) => (
             <tr key={r.id} className={r.id === gekozenId ? "bg-goud-zacht" : undefined}>
               <td className={keuze ? "whitespace-nowrap" : undefined}>

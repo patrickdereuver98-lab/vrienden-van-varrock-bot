@@ -12,9 +12,17 @@ export type LidRij = {
 };
 
 /** `status` leeg = in de clan. */
-export type LedenFilter = { q: string; status: string; rank: string; discord: string; aandacht: string };
+export type LedenFilter = {
+  q: string; status: string; rank: string; discord: string; aandacht: string;
+  /** Zoekvelden onder de kolomkoppen. */
+  naam: string; volgende: string; dnaam: string; niveau: string; dagen: string;
+};
 
-export const FILTER_KEUZES: { naam: Exclude<keyof LedenFilter, "q">; label: string; leeg: string; opties: { waarde: string; label: string }[] }[] = [
+export const LEEG_FILTER: LedenFilter = {
+  q: "", status: "", rank: "", discord: "", aandacht: "", naam: "", volgende: "", dnaam: "", niveau: "", dagen: "",
+};
+
+export const FILTER_KEUZES: { naam: "status" | "rank" | "discord" | "aandacht"; label: string; leeg: string; opties: { waarde: string; label: string }[] }[] = [
   { naam: "status", label: "Status", leeg: "In de clan", opties: [{ waarde: "vertrokken", label: "Vertrokken" }, { waarde: "alle", label: "Iedereen" }] },
   { naam: "rank", label: "Rank", leeg: "Alle ranks", opties: [] },
   { naam: "discord", label: "Discord", leeg: "Discord: alle", opties: [{ waarde: "ja", label: "Met Discord" }, { waarde: "nee", label: "Zonder Discord" }] },
@@ -31,7 +39,17 @@ export function filterUitParams(p: Record<string, string | undefined>): LedenFil
     q: p.q ?? "", status, rank: p.rank ?? "",
     discord: geenDiscord ? "nee" : p.discord ?? "",
     aandacht: p.aandacht ?? (p.tehoog && jaNee(p.tehoog) ? "tehoog" : ""),
+    naam: p.naam ?? "", volgende: p.volgende ?? "", dnaam: p.dnaam ?? "", niveau: p.niveau ?? "", dagen: p.dagen ?? "",
   };
+}
+
+/** "100" = minstens 100 dagen, ">100" = meer dan 100, "<30" = minder dan 30. Onleesbaar (nog aan het typen) filtert niet. */
+function pastDagen(invoer: string, dagen: number | null): boolean {
+  const m = /^\s*([<>])?\s*=?\s*(\d+)\s*$/.exec(invoer);
+  if (!m) return true;
+  if (dagen == null) return false;
+  const grens = Number(m[2]);
+  return m[1] === "<" ? dagen < grens : m[1] === ">" ? dagen > grens : dagen >= grens;
 }
 
 export function filterLeden(rijen: LidRij[], f: LedenFilter, vandaag: string): LidRij[] {
@@ -42,6 +60,11 @@ export function filterLeden(rijen: LidRij[], f: LedenFilter, vandaag: string): L
     && bevatAlles(zoek.tekst, [r.rsn, r.discord, ...r.oudeNamen])
     && eenVan(zoek.filters.rank, r.rank)
     && (!f.rank || r.rank === f.rank)
+    && bevatAlles(parseZoek(f.naam, []).tekst, [r.rsn, ...r.oudeNamen])
+    && bevatAlles(parseZoek(f.dnaam, []).tekst, [r.discord])
+    && (!f.niveau || r.niveau === f.niveau)
+    && (!f.volgende || (f.volgende === "nu" ? !!r.volgendeDatum && r.volgendeDatum <= vandaag : r.volgendeRank === f.volgende))
+    && pastDagen(f.dagen, r.dagen)
     && (discord == null || r.gekoppeld === discord)
     && (!zoek.filters.discord || r.gekoppeld === jaNee(zoek.filters.discord[0]))
     && (f.aandacht !== "tehoog" || r.teHoog)
