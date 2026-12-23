@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.services.event_engine import met_ping
 from src.bot.vvv_bot import VvvBot
 from src.cogs.taken import Taken
+from src.services.event_engine import met_ping
 from src.services.instellingen import Instellingen
 
 

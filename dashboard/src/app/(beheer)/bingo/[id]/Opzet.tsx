@@ -180,12 +180,12 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
   );
 }
 
-async function StapTeams({ detail: { bingo, vakjes, teams, inzendingen } }: { detail: Detail }) {
+async function StapTeams({ detail: { bingo, vakjes, teams, goedgekeurd } }: { detail: Detail }) {
   const bossOpties = BOSSES.map((b) => ({ sleutel: b, label: metricLabel(b), pagina: wikiPagina(b) }));
   const [rijen, dropNamen, rollen] = await Promise.all([data.lidStats(), data.dropNamen(), data.serverRollen()]);
   const kaartBosses = bossesOpKaart(vakjes.flatMap((v) => [v.naam, ...itemsVan(v).map((i) => i.naam)]), dropNamen, bossOpties);
   const { waarden } = await data.womWaarden(["ehb", "ehp", ...kaartBosses]);
-  const gescoord = new Set(inzendingen.filter((i) => i.status === "goedgekeurd").map((i) => i.team_id));
+  const gescoord = new Set(goedgekeurd.map((i) => i.team_id));
   return (
     <TeamIndeler key={teams.map((t) => `${t.id}:${t.naam}:${t.rol_id}:${t.leden.join(",")}`).join("|")} bingoId={bingo.id}
       teams={teams.map((t) => ({ id: t.id, naam: t.naam, rol_id: t.rol_id, leden: t.leden, vast: heeftKanalen(t) || gescoord.has(t.id) }))}

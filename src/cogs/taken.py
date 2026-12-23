@@ -10,7 +10,7 @@ import asyncio
 import logging
 import math
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands, tasks
@@ -23,6 +23,7 @@ from src.services.bot_rechten import ontbrekend
 
 log = logging.getLogger(__name__)
 
+TE_LAAT = timedelta(hours=2)
 VOORBEELDEN_VERVERSEN = 120  # seconden; nieuwe voorbeelden uit het dashboard gelden binnen 2 minuten
 
 OPDRACHT_LABELS = {
@@ -44,6 +45,11 @@ OPDRACHT_LABELS = {
     "event_bijwerken": "event bijwerken in Discord",
     "lid_dm": "DM aan een lid",
 }
+
+
+def te_laat(gepland: str | None, nu: datetime) -> bool:
+    """Een ingepland bericht dat meer dan 2 uur te laat zou komen, gaat niet meer vanzelf de deur uit."""
+    return bool(gepland) and nu - datetime.fromisoformat(str(gepland).replace("Z", "+00:00")) > TE_LAAT
 
 
 class Taken(commands.Cog):
@@ -131,6 +137,8 @@ class Taken(commands.Cog):
         label = OPDRACHT_LABELS.get(soort, soort)
         door = opdracht.get("aangevraagd_door") or "dashboard"
         try:
+            if te_laat(opdracht.get("uitvoeren_vanaf"), datetime.now(timezone.utc)):
+                raise RuntimeError("de bot was offline op het geplande moment. Verstuur het opnieuw als het nog klopt")
             resultaat = await self._resultaat(soort, opdracht.get("payload") or {})
             ok = True
         except Exception as fout:
@@ -138,7 +146,8 @@ class Taken(commands.Cog):
             resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
         await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
         if soort == "lid_dm":  # de tekst hoeft niet bewaard te blijven
-            await self.bot.repo.wis_dm_tekst(opdracht["id"], str((opdracht.get("payload") or {}).get("member_id") or ""))
+            member_id = str((opdracht.get("payload") or {}).get("member_id") or "")
+            await self.bot.repo.wis_dm_tekst(opdracht["id"], member_id)
         await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
                                 door=door, actie=f"taak.{soort}")
 
@@ -308,6 +317,12 @@ class Taken(commands.Cog):
             return await progressie.volledige_sync(inst)
         if soort == "rank_vinken":
             return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
+        if soort == "rol_sync" and payload.get("na_koppelen"):
+            lid = await self.bot.repo.lid(str(payload.get("member_id") or ""))
+            landing = self.bot.get_cog("Landing")
+            rank = await landing.na_koppelen(str(lid["discord_id"])) if landing and lid and lid.get("discord_id") \
+                else None
+            return f"Rank-rol {rank} gegeven." if rank else "Geen rank-rol nodig na het koppelen."
         if soort == "rol_sync":
             if progressie is None:
                 raise RuntimeError("de progressie-module is niet geladen")

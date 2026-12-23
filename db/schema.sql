@@ -314,6 +314,8 @@ create table if not exists public.bot_status (
 
 -- Opdrachten met extra gegevens (bv. event_bericht: {"event_id": ..., "wens": ...}).
 alter table public.bot_opdrachten add column if not exists payload jsonb not null default '{}'::jsonb;
+-- Ingepland bericht: de bot voert de opdracht pas vanaf dit moment uit (leeg = meteen).
+alter table public.bot_opdrachten add column if not exists uitvoeren_vanaf timestamptz;
 
 alter table public.bot_opdrachten enable row level security;
 alter table public.bot_status     enable row level security;

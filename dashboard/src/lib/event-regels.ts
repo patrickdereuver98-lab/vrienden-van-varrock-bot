@@ -17,11 +17,13 @@ export type Regel = {
 };
 
 export async function eventRegels() {
-  const [events, inst, bingos, lopend, dropTwijfel, bingoTwijfel, winnaars, berichten] = await Promise.all([
+  const [events, inst, bingos, lopend, dropTwijfel, bingoTwijfel, winnaars, berichten, ingepland] = await Promise.all([
     data.events(100), data.instellingen(), data.bingos().catch(() => []), data.lopendeBingo().catch(() => null),
     data.dropTwijfelPerEvent(), data.bingoTwijfelPerBingo(),
     data.winnaars().catch(() => []), data.verzondenBerichten(100).catch(() => []),
+    data.ingeplandeBerichten().catch(() => []),
   ]);
+  const later = new Map(ingepland.map((i) => [i.bericht.id, i.vanaf]));
   const vandaag = vandaagLokaal();
   const dag = (iso: string) => vandaagLokaal(new Date(iso));
   const dropOpen = new Map(dropTwijfel.map((d) => [d.id, d.aantal]));
@@ -83,12 +85,13 @@ export async function eventRegels() {
   const stemGrens = plusDagen(vandaag, -14);
   for (const b of berichten) {
     if (!b.opties?.length) continue;
-    const klaar = !!b.uitslag_op || !!b.afgesloten_op || dag(b.created_at) < stemGrens;
+    const vanaf = later.get(b.id);
+    const klaar = !vanaf && (!!b.uitslag_op || !!b.afgesloten_op || dag(b.created_at) < stemGrens);
     const u = uitslag(b);
     regels.push({
       sleutel: b.id, soort: "STEM", titel: b.titel, href: "/events/stemmen", zoek: b.titel,
-      groep: klaar ? "klaar" : "loopt", wanneer: `geplaatst ${toonTijd(b.created_at, "kort")}`,
-      stand: b.afgesloten_op && !b.uitslag_op ? "afgesloten" : !b.message_id ? "wacht op de bot" : u ? `${u.totaal} ${u.totaal === 1 ? "stem" : "stemmen"} geteld` : "nog niet geteld",
+      groep: klaar ? "klaar" : "loopt", wanneer: vanaf ? `gaat op ${toonTijd(vanaf, "kort")}` : `geplaatst ${toonTijd(b.created_at, "kort")}`,
+      stand: vanaf ? "ingepland" : b.afgesloten_op && !b.uitslag_op ? "afgesloten" : !b.message_id ? "wacht op de bot" : u ? `${u.totaal} ${u.totaal === 1 ? "stem" : "stemmen"} geteld` : "nog niet geteld",
       weg: klaar ? undefined : "stem-verwijder",
       knop: "Openen", van: dag(b.created_at), tot: klaar ? dag(b.uitslag_op ?? b.afgesloten_op ?? b.created_at) : vandaag, inAgenda: !klaar,
       volgorde: Date.parse(b.created_at),

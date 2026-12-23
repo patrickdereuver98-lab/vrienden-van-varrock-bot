@@ -10,9 +10,11 @@ import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel
 import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
+  splitsInstellingen,
 } from "@/lib/domein/instellingen";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { metricLabel } from "@/lib/domein/osrs";
+import { alsFormulier, lidWijziging, type LidFormulier, type LidVelden } from "@/lib/domein/lidwijziging";
 import { leesLadder } from "@/lib/domein/ranks";
 import { definitie, maxLengte } from "@/lib/domein/teksten";
 import { dagenTussen, lokaalNaarUtc, vandaagLokaal } from "@/lib/domein/tijd";
@@ -112,7 +114,9 @@ export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<Actie
 
 // ------------------------------------------------------------------ instellingen
 async function zetInstellingen(waarden: Record<string, unknown>) {
-  await schrijf(db().from("bot_settings").upsert(Object.entries(waarden).map(([key, value]) => ({ key, value }))));
+  const { weg, zet } = splitsInstellingen(waarden);
+  if (weg.length) await schrijf(db().from("bot_settings").delete().in("key", weg));
+  if (zet.length) await schrijf(db().from("bot_settings").upsert(zet));
 }
 
 /**
@@ -224,27 +228,39 @@ const LID_VELDEN = { current_rank: "rank", joined_clan_at: "join-datum", manual_
 export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/leden", async (door) => {
     const id = tekst(fd, "id");
-    const huidig = await schrijf<{ current_rank: string | null; joined_clan_at: string | null;
-      manual_override: boolean; niveau_override: string | null } | null>(
+    const huidig = await schrijf<LidVelden | null>(
       db().from("members").select("current_rank,joined_clan_at,manual_override,niveau_override").eq("id", id).maybeSingle());
     if (!huidig) return fout("Lid niet gevonden.");
-    const joined = tekst(fd, "joined_clan_at") || null;
-    if (joined && (!/^\d{4}-\d{2}-\d{2}$/.test(joined) || joined > new Date().toISOString().slice(0, 10))) {
-      return fout("Ongeldige join-datum.");
+    // Van elk veld stuurt de kaart mee wat staff zag; alleen echte wijzigingen worden geschreven.
+    const gezien = {} as LidFormulier;
+    const ingevuld: Partial<LidFormulier> = {};
+    for (const k of Object.keys(alsFormulier(huidig)) as (keyof LidVelden)[]) {
+      gezien[k] = tekst(fd, `${k}_was`);
+      // Een uitgevinkt vakje stuurt niets mee; een ander ontbrekend veld stond niet op de kaart.
+      if (fd.has(k) || (k === "manual_override" && fd.has(`${k}_was`))) ingevuld[k] = tekst(fd, k);
     }
-    const rank = tekst(fd, "current_rank");
-    const vastzetten = fd.get("manual_override") === "on";
-    const niveau = tekst(fd, "niveau_override");
-    if (niveau && !["beginner", "midgame", "endgame"].includes(niveau)) return fout("Kies een geldig niveau.", "niveau_override");
+    const uitkomst = lidWijziging(gezien, ingevuld, huidig);
+    if ("conflict" in uitkomst) return fout("Dit lid is intussen gewijzigd. Laad de pagina opnieuw en pas het dan aan.");
+    const { wijziging } = uitkomst;
+    const nieuw = { ...huidig, ...wijziging };
+    const { joined_clan_at: joined, current_rank: rank, manual_override: vastzetten, niveau_override: niveau } = nieuw;
+    if (wijziging.joined_clan_at && (!/^\d{4}-\d{2}-\d{2}$/.test(wijziging.joined_clan_at) || wijziging.joined_clan_at > vandaagLokaal())) {
+      return fout("Ongeldige join-datum.", "joined_clan_at");
+    }
+    if (wijziging.niveau_override && !["beginner", "midgame", "endgame"].includes(wijziging.niveau_override)) {
+      return fout("Kies een geldig niveau.", "niveau_override");
+    }
+    const nieuweRank = wijziging.current_rank !== undefined;
     let blijftLager = false;
-    await schrijf(db().from("members").update({
-      joined_clan_at: joined, current_rank: rank, manual_override: vastzetten,
-      // Zelf ingevuld: niet langer "geschat".
-      ...(joined !== huidig.joined_clan_at ? { source: "bot" } : {}),
-      ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
-      ...(rank !== huidig.current_rank ? { skip_auto_rank_until_eligible: false } : {}),
-    }).eq("id", id));
-    if (rank !== huidig.current_rank) {
+    if (Object.keys(wijziging).length) {
+      await schrijf(db().from("members").update({
+        ...wijziging,
+        // Zelf ingevuld: niet langer "geschat".
+        ...("joined_clan_at" in wijziging ? { source: "bot" } : {}),
+        ...(nieuweRank ? { skip_auto_rank_until_eligible: false } : {}),
+      }).eq("id", id));
+    }
+    if (nieuweRank && rank) {
       const historie = await schrijf<{ id: number }>(db().from("rank_history").insert({
         member_id: id, from_rank: huidig.current_rank, to_rank: rank, source: `staff:dashboard:${door}`,
       }).select("id").single());
@@ -257,9 +273,9 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
       }
       const tiers = await rankTiers();
       const volgorde = (naam: string | null) => tiers.find((t) => t.name === naam)?.sort_order;
-      const [oud, nieuw] = [volgorde(huidig.current_rank), volgorde(rank)];
-      if (oud !== undefined && nieuw !== undefined && nieuw < oud) {
-        const dagen = joined ? dagenTussen(joined, vandaagLokaal()) : null;
+      const [oud, hoger] = [volgorde(huidig.current_rank), volgorde(rank)];
+      if (oud !== undefined && hoger !== undefined && hoger < oud) {
+        const dagen = joined ? dagenTussen(joined.slice(0, 10), vandaagLokaal()) : null;
         blijftLager = await ruimNaVerlaging(id, tiers, rank, dagen) && !vastzetten;
       }
       // De bot zet binnen een minuut ook de Discord-rol om.
@@ -267,13 +283,10 @@ export async function werkLidBij(_: ActieResultaat, fd: FormData): Promise<Actie
         soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, van: huidig.current_rank },
       }));
     }
-    const veranderd = wijzigingen(huidig, {
-      current_rank: rank, joined_clan_at: joined, manual_override: vastzetten,
-      ...(fd.has("niveau_override") ? { niveau_override: niveau || null } : {}),
-    });
+    const veranderd = wijzigingen(huidig, { current_rank: rank, joined_clan_at: joined, manual_override: vastzetten, niveau_override: niveau });
     await log(`Lid ${tekst(fd, "rsn") || id} bijgewerkt: ${wijzigingTekst(veranderd, LID_VELDEN) || "niets veranderd"}`, door, "info",
       { actie: "lid.bijwerken", details: { member_id: id, ...veranderd } });
-    return ok(rank !== huidig.current_rank
+    return ok(nieuweRank
       ? `Lid opgeslagen. De bot zet de Discord-rol binnen een minuut om; ${blijftLager
         ? "pas de rank ook binnen een dag in-game aan, anders zet de bot de rank uit Wise Old Man terug. De dagen zijn genoeg voor een hogere rank, maar de bot zet die niet vanzelf terug."
         : vastzetten ? "ken de rank ook in-game toe." : "ken de rank ook binnen een dag in-game toe, anders zet de bot de rank uit Wise Old Man terug."}`

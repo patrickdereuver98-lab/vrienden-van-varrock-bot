@@ -19,7 +19,7 @@ export function KopTitel({ titel, terug, feiten, soort }: {
     return (
       <div className="min-w-0">
         {terug && (
-          <SnelLink href={terug.href} className="mb-1 inline-flex min-h-8 items-center gap-1.5 text-sm text-kop-tekst hover:text-white">
+          <SnelLink href={terug.href} className="inline-flex min-h-10 items-center sm:mb-1 sm:min-h-8 gap-1.5 text-sm text-kop-tekst hover:text-white">
             <ArrowLeft aria-hidden className="size-4" /> {terug.label}
           </SnelLink>
         )}

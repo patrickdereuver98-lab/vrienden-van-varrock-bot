@@ -368,6 +368,7 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     const { data: inz } = await db().from("bingo_inzendingen").select("*").eq("id", id).eq("bingo_id", bingoId).maybeSingle();
     if (!inz) return fout("Inzending niet gevonden.");
     if (fd.get("alleen_open") && inz.status !== "twijfel") return fout("Deze is al beoordeeld, bv. door iemand anders.");
+    if ((await haalBingo(bingoId))?.status !== "actief") return fout("Deze bingo loopt niet meer; een besluit telt niet meer mee.");
     const goed = tekst(fd, "besluit") === "goed";
     // Keuze "vakje::item"; zonder item telt de inzending voor de hele tegel.
     const [vakjeId = "", item = ""] = tekst(fd, "keuze").split("::");
@@ -385,11 +386,13 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
       if (stand.af) return fout("Die tegel is voor dit team al af.");
     }
     const reden = goed ? "Goedgekeurd door staff." : (tekst(fd, "reden").slice(0, 200) || "Afgekeurd door staff.");
-    await schrijf(db().from("bingo_inzendingen").update({
+    // Alleen als de status nog is wat we lazen: twee mensen tegelijk geven geen dubbele bot-opdracht.
+    const gewijzigd = await schrijf<unknown[]>(db().from("bingo_inzendingen").update({
       status: goed ? "goedgekeurd" : "afgekeurd", vakje_id: goed ? vakjeId : inz.vakje_id, team_id: teamId, reden,
       item: goed ? item || null : inz.item, aantal: goed ? aantal : inz.aantal ?? 1,
       beoordeeld_door: door, beoordeeld_op: new Date().toISOString(),
-    }).eq("id", id));
+    }).eq("id", id).eq("status", inz.status).select("id"));
+    if (!gewijzigd?.length) return fout("Deze is net al beoordeeld, bv. door iemand anders.");
     if (inz.message_id && fd.get("melden") !== "nee") await kaartOpdracht(door, { bingo_id: bingoId, inzending_id: id });
     revalidatePath("/nakijken");
     await log(`Bingo-inzending ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.naam ?? "onbekend"})`, door);

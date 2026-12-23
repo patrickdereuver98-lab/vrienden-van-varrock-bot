@@ -22,6 +22,13 @@ async function zetKoppeling(lid: data.Lid, discord: DiscordLid, door: string): P
   return true;
 }
 
+/** De bot geeft gekoppelde leden hun rank-rol. Lukt het klaarzetten niet, dan blijft de koppeling gewoon staan. */
+async function vraagRollen(ids: string[], door: string) {
+  const { error } = await db().from("bot_opdrachten").insert(ids.map((id) => (
+    { soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, na_koppelen: true } })));
+  if (error) console.error("Rol-sync na koppelen niet klaargezet:", error.message);
+}
+
 /** Eén of meer suggesties bevestigen; elk paar is "member_id:discord_id" zoals het op het scherm stond. */
 export async function bevestigKoppelingen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/leden", async (door) => {
@@ -29,17 +36,19 @@ export async function bevestigKoppelingen(_: ActieResultaat, fd: FormData): Prom
     if (!paren.length) return fout("Geen suggestie gekozen.");
     const [leden, discord] = await Promise.all([data.leden(), data.discordLeden()]);
     if (!discord) return fout("De database is nog niet bijgewerkt voor suggesties.");
-    let gelukt = 0;
+    const gekoppeld: string[] = [];
     let naam = "";
     for (const paar of paren) {
       const [id, discordId] = paar.split(":");
       const lid = leden.find((l) => l.id === id && zoektKoppeling(l));
       const wie = discord.find((d) => d.discord_id === discordId);
       if (lid && wie && await zetKoppeling(lid, wie, door)) {
-        gelukt++;
+        gekoppeld.push(lid.id);
         naam = `${lid.rsn} is gekoppeld aan ${wie.weergavenaam}.`;
       }
     }
+    const gelukt = gekoppeld.length;
+    if (gelukt) await vraagRollen(gekoppeld, door);
     if (!gelukt) return fout("Niet gekoppeld: het lid of de Discord-naam is net al gekoppeld. Laad de pagina opnieuw.");
     const over = paren.length - gelukt;
     return ok(gelukt === 1 && !over ? naam : `${gelukt} leden gekoppeld.${over ? ` ${over} overgeslagen (net al gekoppeld).` : ""}`);
@@ -81,8 +90,9 @@ export async function koppelZelf(_: ActieResultaat, fd: FormData): Promise<Actie
     // Een oud-lid telt als "nog niet in de clan": de bot koppelt als die terugkomt.
     if (lid && lid.status !== "verlaten") {
       if (lid.discord_id) return fout(`${rsn} is al gekoppeld aan ${lid.discord_name ?? "iemand anders"}.`, "rsn");
-      return await zetKoppeling(lid, wie, door) ? ok(`${lid.rsn} is gekoppeld aan ${wie.weergavenaam}.`)
-        : fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
+      if (!await zetKoppeling(lid, wie, door)) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
+      await vraagRollen([lid.id], door);
+      return ok(`${lid.rsn} is gekoppeld aan ${wie.weergavenaam}.`);
     }
     const probleem = rsnProbleem(rsn);
     if (probleem) return fout(probleem, "rsn");

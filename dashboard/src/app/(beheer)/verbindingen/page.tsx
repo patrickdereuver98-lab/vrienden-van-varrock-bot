@@ -9,6 +9,8 @@ import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd } from "@/lib/domein/tijd";
 import { totaal } from "@/lib/domein/koppelingen";
+import { nogIngepland } from "@/lib/domein/inplannen";
+import { OPDRACHT_LABEL } from "@/lib/domein/opdrachten";
 import { botOnline } from "@/lib/status";
 import { laadChecks, type Check, type CheckStaat } from "@/lib/verbindingen";
 
@@ -20,7 +22,6 @@ const TAKEN = [
   { soort: "commands_sync", titel: "Slash-commands registreren", uitleg: "Nodig als commands in Discord ontbreken na een update." },
   { soort: "test_bericht", titel: "Testbericht", uitleg: "Stuurt een bericht naar #bot-logs om te zien of de bot werkt." },
 ];
-const LABEL: Record<string, string> = { ...Object.fromEntries(TAKEN.map((t) => [t.soort, t.titel])), event_bericht: "Eventbericht plaatsen", ai_concept: "AI-concept schrijven", rol_sync: "Discord-rol bijwerken", rank_vinken: "Rank-ups afvinken", server_lijsten: "Kanalen en rollen ophalen", event_bijwerken: "Event bijwerken in Discord" };
 const STATUS_KLEUR: Record<string, BadgeSoort> = { wachtend: "neutraal", bezig: "waarschuwing", klaar: "goed", fout: "fout" };
 
 const RUN_SOORTEN: Record<string, string> = { wom_sync: "WOM-sync", excel_import: "Excel-import", rank_check: "Rank-check" };
@@ -139,15 +140,18 @@ export default async function VerbindingenPagina() {
           <div className="mt-3">
           <Tabel koppen={["Aangevraagd", "Taak", "Door", "Status", "Resultaat"]} leeg={!opdrachten.length}
             leegTekst="Nog geen opdrachten. Die ontstaan als je in het dashboard iets door de bot laat doen, zoals een bericht plaatsen.">
-            {opdrachten.map((o) => (
+            {opdrachten.map((o) => {
+              const later = o.status === "wachtend" && !!o.uitvoeren_vanaf && nogIngepland(o.uitvoeren_vanaf);
+              return (
               <tr key={o.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(o.created_at, "seconden")}</td>
-                <td>{LABEL[o.soort] ?? o.soort}</td>
+                <td>{OPDRACHT_LABEL[o.soort] ?? o.soort}</td>
                 <td className="text-tekst-2">{o.aangevraagd_door ?? "—"}</td>
-                <td><Badge soort={STATUS_KLEUR[o.status]}>{o.status}</Badge></td>
-                <td className="whitespace-pre-wrap text-tekst">{o.resultaat ?? ""}</td>
+                <td><Badge soort={STATUS_KLEUR[o.status]}>{later ? "ingepland" : o.status}</Badge></td>
+                <td className="whitespace-pre-wrap text-tekst">{later ? `Gaat op ${toonTijd(o.uitvoeren_vanaf, "kort")}` : o.resultaat ?? ""}</td>
               </tr>
-            ))}
+              );
+            })}
           </Tabel>
           </div>
           </details>

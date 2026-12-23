@@ -67,3 +67,15 @@ export function geheelGetal(tekst: FormDataEntryValue | null, min: number, max: 
   if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${naam} moet een heel getal tussen ${min} en ${max} zijn.`);
   return n;
 }
+
+/**
+ * `bot_settings.value` mag niet leeg (null) zijn: een leeg veld haalt de rij weg. Bot en dashboard lezen
+ * een ontbrekende sleutel als leeg of standaard.
+ */
+export function splitsInstellingen(waarden: Record<string, unknown>) {
+  const rijen = Object.entries(waarden);
+  return {
+    weg: rijen.filter(([, v]) => v == null).map(([key]) => key),
+    zet: rijen.filter(([, v]) => v != null).map(([key, value]) => ({ key, value })),
+  };
+}

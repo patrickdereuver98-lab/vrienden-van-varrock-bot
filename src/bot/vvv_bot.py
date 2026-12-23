@@ -12,8 +12,8 @@ from discord.ext import commands
 
 from src.config import Config
 from src.db.repository import Repository
-from src.services.event_engine import met_ping
 from src.services.demper import Demper
+from src.services.event_engine import met_ping
 from src.services.gemini_writer import GeminiWriter
 from src.services.instellingen import PREFIX_STANDAARD, Instellingen
 from src.services.wom_client import WomClient

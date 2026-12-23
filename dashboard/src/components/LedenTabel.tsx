@@ -295,7 +295,8 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
       )}
 
       <Kaart>
-        <Tabel compact koppen={koppen} leeg={!gesorteerd.length} leegTekst="Geen leden gevonden. Pas je zoekopdracht of filters aan."
+        <Tabel compact koppen={koppen} leeg={!gesorteerd.length} leegTekst={ietsActief ? "Geen leden gevonden. Pas je zoekopdracht of filters aan."
+          : "Nog geen leden. De bot vult deze lijst bij de sync met Wise Old Man."}
           sorteer={kolomSortering} filters={kolommen.map((k) => VELDEN[k]("kop"))}
           indeling={smal ? undefined : {
             // Is er iets versteld, dan krijgt een later aangezette kolom een gewone breedte.

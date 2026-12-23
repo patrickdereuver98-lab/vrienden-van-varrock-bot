@@ -29,7 +29,7 @@ export default async function BingoDetail({ params, searchParams }: {
   const { team: teamParam, tab: tabParam, stap: stapParam } = zoekParams;
   const [detail, inst] = await Promise.all([data.bingoDetail(id), data.instellingen()]);
   if (!detail) notFound();
-  const { bingo, vakjes, teams, inzendingen, screenshots, achtergrond } = detail;
+  const { bingo, vakjes, teams, inzendingen, goedgekeurd, screenshots, achtergrond } = detail;
   const bekend = achtergrond ? new Map<string, string>() : await data.itemIconen(vakjes.map((v) => itemsVan(v)[0]?.naam ?? ""));
   const iconen = Object.fromEntries(vakjes.flatMap((v) => {
     const url = icoonUrl(bekend.get((itemsVan(v)[0]?.naam ?? "").toLowerCase()));
@@ -37,7 +37,7 @@ export default async function BingoDetail({ params, searchParams }: {
   }));
 
   const teBeoordelen = inzendingen.filter((i) => i.status === "twijfel").reverse();
-  const stand = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
+  const stand = ranglijst(bingo.grootte, teams, vakjes, goedgekeurd);
   const team = teams.find((t) => t.id === teamParam) ?? stand[0]?.team;
   const vakjeNaam = new Map(vakjes.map((v) => [v.id, `${v.positie + 1}. ${v.naam}`]));
   const teamNaam = new Map(teams.map((t) => [t.id, t.naam]));
@@ -88,10 +88,18 @@ export default async function BingoDetail({ params, searchParams }: {
         </Melding>
       )}
 
-      {!!teBeoordelen.length && (
+      {bingo.status === "actief" && !!teBeoordelen.length && (
         <Melding soort="waarschuwing">
           {teBeoordelen.length === 1 ? "1 screenshot wacht" : `${teBeoordelen.length} screenshots wachten`} op nakijken.{" "}
           <SnelLink href={`/nakijken?van=${bingo.id}`} className="font-semibold underline">Nakijken</SnelLink>
+        </Melding>
+      )}
+
+      {/* Gestopt of afgelopen: nakijken telt niet meer, maar staff kan nog zien wat er lag. */}
+      {bingo.status !== "actief" && !!teBeoordelen.length && (
+        <Melding soort="info">
+          {teBeoordelen.length === 1 ? "1 screenshot is" : `${teBeoordelen.length} screenshots zijn`} niet nagekeken.{" "}
+          <SnelLink href={`/bingo/${bingo.id}?tab=inzendingen&status=twijfel`} className="font-semibold underline">Bekijken</SnelLink>
         </Melding>
       )}
 
@@ -106,7 +114,7 @@ export default async function BingoDetail({ params, searchParams }: {
             <nav aria-label="Kies een team" className="mb-4 flex flex-wrap gap-2">
               {teams.map((t) => (
                 <SnelLink key={t.id} href={`/bingo/${bingo.id}?tab=kaart&team=${t.id}`} scroll={false} aria-current={t.id === team?.id ? "page" : undefined}
-                  className={`rounded-full border px-3 py-1 text-sm ${t.id === team?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:text-tekst"}`}>
+                  className={`rounded-full border px-3 py-1 text-sm max-sm:flex max-sm:min-h-10 max-sm:items-center ${t.id === team?.id ? "border-merk bg-goud-zacht text-merk" : "border-paneel-rand text-tekst hover:text-tekst"}`}>
                   {t.naam}
                 </SnelLink>
               ))}
@@ -114,7 +122,7 @@ export default async function BingoDetail({ params, searchParams }: {
           )}
           {team && vakjes.length ? (
             <KaartRaster bingoId={bingo.id} teamId={team.id} grootte={bingo.grootte} vakjes={vakjes}
-              standen={tegelStanden(vakjes, inzendingen, team.id)} bewerkbaar={bingo.status === "actief"} iconen={iconen}
+              standen={tegelStanden(vakjes, goedgekeurd, team.id)} bewerkbaar={bingo.status === "actief"} iconen={iconen}
               achtergrond={achtergrond ? { url: achtergrond, kop: bingo.achtergrond_kop } : null} />
           ) : <LegeStaat>Nog geen tegels. Vul ze in bij <SnelLink href={`/bingo/${bingo.id}?tab=opzet`} className="underline">Opzet</SnelLink>.</LegeStaat>}
         </Kaart>
@@ -200,10 +208,10 @@ export default async function BingoDetail({ params, searchParams }: {
               <td className="max-w-md text-tekst-2">{i.reden ?? "—"}{i.beoordeeld_door && i.beoordeeld_door !== "AI" && <div className="text-hulp text-tekst-3">door {i.beoordeeld_door}</div>}</td>
               <td className="whitespace-nowrap text-right">
                 {bingo.status === "actief" && i.status !== "nieuw" && i.bron !== "handmatig" && (
-                  <SnelLink href={`/bingo/${bingo.id}?${new URLSearchParams({ ...waarden, herzie: i.id })}`} className="mr-3 text-sm font-semibold text-merk hover:underline">Herzien</SnelLink>
+                  <SnelLink href={`/bingo/${bingo.id}?${new URLSearchParams({ ...waarden, herzie: i.id })}`} className="raak mr-3 text-sm font-semibold text-merk hover:underline">Herzien</SnelLink>
                 )}
                 {screenshots[i.id] ? (
-                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
+                  <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="raak inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                     Screenshot <ExternalLink aria-hidden className="size-3.5" />
                   </a>
                 ) : null}

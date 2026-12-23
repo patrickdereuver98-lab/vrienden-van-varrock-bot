@@ -42,7 +42,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
       {vorige && (
         <p className="mb-4 text-sm text-tekst-2">
           Laatst {vorige.goed ? "goedgekeurd" : "afgekeurd"}: <strong>{vorige.naam}</strong>.{" "}
-          <SnelLink href={vorige.href} className="font-semibold text-merk underline">Verkeerd geklikt? Herzien</SnelLink>
+          <SnelLink href={vorige.href} className="raak font-semibold text-merk underline">Verkeerd geklikt? Herzien</SnelLink>
         </p>
       )}
 
@@ -53,7 +53,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
             : "Alles is nagekeken. Twijfelt de bot over een screenshot, dan zie je die hier."}
         </LegeStaat>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)_22rem]">
+        <div className="grid items-start gap-5 max-lg:pb-32 lg:grid-cols-[15rem_minmax(0,1fr)_22rem]">
           <nav aria-label="Na te kijken" className="max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 lg:max-h-[75dvh] lg:overflow-y-auto">
             <ul className="flex gap-2 p-1 lg:flex-col">
               {rij.map((i) => (
@@ -93,7 +93,7 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
               </div>
             )}
             {/* key op de gekozen link: na een besluit blijft de melding staan, na Later of een andere keuze niet. */}
-            <ActieFormulier key={p.id ?? ""} actie={open.soort === "BINGO" ? beoordeel : beoordeelDrop} className="mt-4">
+            <ActieFormulier key={p.id ?? ""} actie={open.soort === "BINGO" ? beoordeel : beoordeelDrop} className="mt-4 max-lg:[&>[role=alert]]:fixed max-lg:[&>[role=alert]]:inset-x-3 max-lg:[&>[role=alert]]:bottom-36 max-lg:[&>[role=alert]]:z-20 max-lg:[&>[role=alert]]:rounded-xl max-lg:[&>[role=alert]]:bg-fout-zacht max-lg:[&>[role=alert]]:p-3 max-lg:[&>[role=alert]]:shadow-vlak">
               {/* Enter in een tekstveld mag niet goedkeuren. */}
               <button type="submit" disabled hidden aria-hidden />
               <input type="hidden" name="alleen_open" value="1" />
@@ -101,7 +101,8 @@ export default async function NakijkenPagina({ searchParams }: { searchParams: P
               <div key={open.id} className="space-y-3">
                 {open.soort === "BINGO" ? <BingoVelden inz={open.bingo} vakjes={open.vakjes} teams={open.teams} /> : <DropVelden inz={open.drop} />}
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              {/* Telefoon en tablet: vast onderin. Ruimte tussen de knoppen, zodat je Afkeuren niet per ongeluk raakt. */}
+              <div className="vaste-balk mt-4 grid grid-cols-2 gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:gap-x-6 max-lg:gap-y-4 max-lg:border-t max-lg:border-paneel-rand max-lg:bg-paneel max-lg:px-4 max-lg:pt-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:shadow-vlak">
                 <div className="col-span-2 grid" data-toets="g"><Knop naam="besluit" waarde="goed">Goedkeuren</Knop></div>
                 <div className={`grid ${later ? "" : "col-span-2"}`} data-toets="a"><Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop></div>
                 {later && <div className="grid" data-toets="l"><SnelLink href={href({ van, id: later.id })} scroll={false} className="knop-secundair">Later</SnelLink></div>}

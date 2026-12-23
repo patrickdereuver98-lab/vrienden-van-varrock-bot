@@ -3,6 +3,8 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { isCorrectie } from "@/lib/domein/ai";
 import { berichtTitel, lengte, maxBericht } from "@/lib/domein/bericht";
+import { leesInplanmoment } from "@/lib/domein/inplannen";
+import { datumTekst } from "@/lib/domein/tijd";
 import {
   bouwStemming, controleerOpties, MAX_STEMBERICHT, normaliseerEmoji, type StemOptie,
 } from "@/lib/domein/stemevent";
@@ -22,8 +24,30 @@ async function netGeplaatst(kanaal: string, inhoud: string): Promise<boolean> {
 }
 const AL_GEPLAATST = "Precies dit bericht is net al geplaatst. Kijk bij Berichten > Geplaatst.";
 
-async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen" | "stem_uitslag", berichtId: string, door: string) {
-  await schrijf(db().from("bot_opdrachten").insert({ soort, aangevraagd_door: door, payload: { bericht_id: berichtId } }));
+async function zetOpdracht(soort: "bericht_sturen" | "stemmen_tellen" | "stem_uitslag", berichtId: string, door: string,
+  vanaf?: Date) {
+  // Zonder inplannen gaat de kolom niet mee, zodat versturen ook zonder de migratie werkt.
+  await schrijf(db().from("bot_opdrachten").insert({
+    soort, aangevraagd_door: door, payload: { bericht_id: berichtId }, ...(vanaf ? { uitvoeren_vanaf: vanaf.toISOString() } : {}),
+  }));
+}
+
+/** Zet het versturen klaar, meteen of vanaf `vanaf`. */
+async function zetVersturen(berichtId: string, door: string, vanaf?: Date) {
+  try {
+    await zetOpdracht("bericht_sturen", berichtId, door, vanaf);
+  } catch (e) {
+    // Weg met het halve bericht, anders komt het naast een nieuwe poging ook nog in Discord.
+    await db().from("verzonden_berichten").delete().eq("id", berichtId).is("message_id", null);
+    throw e;
+  }
+}
+
+/** "Later versturen" uit het formulier: undefined = meteen. */
+function leesLater(fd: FormData): { vanaf?: Date; moment?: string; fout?: string } {
+  if (fd.get("later") !== "ja") return {};
+  const uitkomst = leesInplanmoment(tekst(fd, "versturen_op"));
+  return "fout" in uitkomst ? { fout: uitkomst.fout } : { vanaf: uitkomst.moment, moment: datumTekst(tekst(fd, "versturen_op"))! };
 }
 
 export async function telStemmen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
@@ -84,6 +108,8 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     if (inhoud.length > MAX_STEMBERICHT) {
       return fout(`Het bericht wordt ${inhoud.length} tekens. Houd het onder ${MAX_STEMBERICHT}, dan past de uitslag er later nog onder.`);
     }
+    const later = leesLater(fd);
+    if (later.fout) return fout(later.fout, "versturen_op");
     if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
     await bewaarOpties(opties);
     const { data, error } = await db().from("verzonden_berichten").insert({
@@ -92,8 +118,9 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
       opties: opties.map((o) => ({ emoji: o.emoji, naam: o.naam, groep: o.groep, metric: o.metric ?? null })),
     }).select("id").single();
     if (error || !data?.id) return fout("Opslaan mislukt. Probeer het opnieuw.");
-    await zetOpdracht("bericht_sturen", data.id, door);
-    await log(`Stemevent klaargezet met ${opties.length} opties → #${kanaal}`, door);
+    await zetVersturen(data.id, door, later.vanaf);
+    await log(`Stemevent ${later.moment ? `ingepland voor ${later.moment}` : "klaargezet"} met ${opties.length} opties → #${kanaal}`, door);
+    if (later.moment) return ok(`Ingepland voor ${later.moment} in #${kanaal}. Annuleren kan bij Berichten.`);
     return ok(`De bot plaatst het stembericht binnen 30 seconden in #${kanaal} en zet de ${opties.length} reacties eronder.`);
   });
 }
@@ -128,6 +155,9 @@ export async function verwijderStem(_: ActieResultaat, fd: FormData): Promise<Ac
     const rijen = await schrijf<{ titel: string }[]>(db().from("verzonden_berichten")
       .delete().eq("id", tekst(fd, "id")).not("opties", "is", null).select("titel"));
     if (!rijen?.length) return fout("Stemming niet gevonden.");
+    // Stond hij nog ingepland, dan hoeft de bot er niet meer aan te beginnen.
+    await db().from("bot_opdrachten").delete().eq("soort", "bericht_sturen").eq("status", "wachtend")
+      .contains("payload", { bericht_id: tekst(fd, "id") });
     await log(`Stemming verwijderd: ${rijen[0].titel}`, door, "waarschuwing");
     return ok("Verwijderd.");
   });
@@ -143,18 +173,14 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
     if (!inhoud) return fout("Het bericht is leeg.", "tekst");
     if (lengte(inhoud) > maxBericht(false)) return fout(`Het bericht is ${lengte(inhoud)} tekens, maximaal ${maxBericht(false)}.`, "tekst");
     if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
+    const later = leesLater(fd);
+    if (later.fout) return fout(later.fout, "versturen_op");
     if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
     const titel = berichtTitel(inhoud);
     const bericht = await schrijf<{ id: string }>(db().from("verzonden_berichten").insert({
       titel, soort: "bericht", kanaal, inhoud, reacties: [], door,
     }).select("id").single());
-    try {
-      await zetOpdracht("bericht_sturen", bericht.id, door);
-    } catch (e) {
-      // Weg met het halve bericht, anders komt het naast een nieuwe poging ook nog in Discord.
-      await db().from("verzonden_berichten").delete().eq("id", bericht.id).is("message_id", null);
-      throw e;
-    }
+    await zetVersturen(bericht.id, door, later.vanaf);
     const aiTekst = String(fd.get("ai_tekst") ?? "");
     let geleerd = fd.get("leren") === "ja" && !!aiTekst && isCorrectie(aiTekst, inhoud) && (await isEigenaar());
     if (geleerd) {
@@ -165,7 +191,25 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
       });
       if (error) { console.error("AI-voorbeeld niet opgeslagen:", error.message); geleerd = false; }
     }
-    await log(`Bericht klaargezet: ${titel} → #${kanaal}`, door, "info", { actie: "ai.bericht_versturen", details: { voorbeeld: geleerd } });
-    return ok("Onderweg naar Discord.");
+    await log(`Bericht ${later.moment ? `ingepland voor ${later.moment}` : "klaargezet"}: ${titel} → #${kanaal}`, door, "info",
+      { actie: "ai.bericht_versturen", details: { voorbeeld: geleerd } });
+    return ok(later.moment ? `Ingepland voor ${later.moment}.` : "Onderweg naar Discord.");
+  });
+}
+
+/** Een ingepland bericht of stemming weghalen, zolang de bot er nog niet aan begonnen is. */
+export async function annuleerIngepland(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(STEM_PAD, async (door) => {
+    const id = Number(tekst(fd, "id"));
+    if (!Number.isInteger(id)) return fout("Niet gevonden.");
+    // Eerst de opdracht, en alleen als die nog wacht: anders plaatst de bot een bericht dat al weg is.
+    const rijen = await schrijf<{ payload: { bericht_id?: string } | null }[]>(db().from("bot_opdrachten").delete()
+      .eq("id", id).eq("soort", "bericht_sturen").eq("status", "wachtend").select("payload"));
+    const berichtId = rijen?.[0]?.payload?.bericht_id;
+    if (!berichtId) return fout("Te laat om te annuleren: de bot verstuurt het al.");
+    const weg = await schrijf<{ titel: string }[]>(db().from("verzonden_berichten").delete()
+      .eq("id", berichtId).is("message_id", null).select("titel"));
+    await log(`Ingepland bericht geannuleerd: ${weg?.[0]?.titel ?? berichtId}`, door);
+    return ok("Geannuleerd. Het wordt niet verstuurd.");
   });
 }

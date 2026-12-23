@@ -88,9 +88,10 @@ def opstelling():
         cog.opgeslagen, cog.inst = opgeslagen, inst
         cog.bot = SimpleNamespace(
             guild=lambda: guild, instellingen=instellingen, log_staff=log_staff,
+            wom=SimpleNamespace(pauze_resterend=0),
             repo=SimpleNamespace(rank_tiers=rank_tiers, lid_op_discord=lid_op_discord, log=log, instelling=instelling,
                                  zet_instelling=zet_instelling),
-            get_cog=lambda _n: SimpleNamespace(geef_rsn_op=geef_rsn_op))
+            get_cog=lambda naam: SimpleNamespace(geef_rsn_op=geef_rsn_op) if naam == "Koppelen" else None)
         return cog, lid, gebeurd, meldingen
     return maak
 

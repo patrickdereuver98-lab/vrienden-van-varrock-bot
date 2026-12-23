@@ -47,7 +47,7 @@ def _draai(uitkomsten, aantal):
     cog = Bingo.__new__(Bingo)
     cog.bot = SimpleNamespace(instellingen=instellingen, user=None, repo=SimpleNamespace(log=niets))
     cog.service = SimpleNamespace(actieve=actieve, verwerk=verwerk)
-    cog._slot, cog._inlever = asyncio.Lock(), {}
+    cog._slot, cog._inlever, cog._behandeld = asyncio.Lock(), {}, set()
     cog._kaartbestand = niets
     cog.werk_scorebord_bij = cog.werk_teaminfo_bij = niets
     bericht = SimpleNamespace(

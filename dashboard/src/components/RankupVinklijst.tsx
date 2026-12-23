@@ -8,12 +8,14 @@ import type { RankupMelding } from "@/lib/data";
 
 /** Lijst met open rank-ups; meerdere tegelijk afvinken. */
 export function RankupVinklijst({ meldingen, datums }: { meldingen: RankupMelding[]; datums: Record<number, string> }) {
-  const [gekozen, setGekozen] = useState<Set<number>>(new Set());
+  const [keuze, setGekozen] = useState<Set<number>>(new Set());
+  // Na het afvinken verdwijnen meldingen uit de lijst; hun vinkjes tellen dan niet meer mee.
+  const gekozen = new Set(meldingen.map((m) => m.id).filter((id) => keuze.has(id)));
   const alles = meldingen.length > 0 && gekozen.size === meldingen.length;
 
   function wissel(id: number) {
-    setGekozen((oud) => {
-      const nieuw = new Set(oud);
+    setGekozen(() => {
+      const nieuw = new Set(gekozen);
       if (nieuw.has(id)) nieuw.delete(id); else nieuw.add(id);
       return nieuw;
     });

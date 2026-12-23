@@ -13,11 +13,10 @@ import { maakEvent } from "@/lib/acties";
 import { MAX_LOCATIE, metSoort, prijsRegels, prijzenUitVelden } from "@/lib/domein/events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import { UITWERKEN } from "@/lib/domein/veldtekst";
-import { datumTekst, lokaalNaarUtc, toonTijd } from "@/lib/domein/tijd";
+import { datumTekst, lokaalNaarUtc, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 
 export function standaardTijd(dagenVooruit: number): string {
-  const d = new Date(Date.now() + dagenVooruit * 86_400_000);
-  return `${d.toISOString().slice(0, 10)}T20:00`;
+  return `${plusDagen(vandaagLokaal(), dagenVooruit)}T20:00`;
 }
 
 export function plusZevenDagen(lokaal: string): string {

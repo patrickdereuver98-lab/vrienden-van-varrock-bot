@@ -20,7 +20,7 @@ import io
 import logging
 import time
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import discord
@@ -101,6 +101,8 @@ class Bingo(commands.Cog):
         self._sleutels: dict[str, str] = {}  # bingo-id → stand die nu op het scorebord staat
         self.kanalen = TeamKanalen(bot)
         self._inlever: dict[int, str] = {}  # inleverkanaal → team-id van de lopende bingo
+        self._behandeld: set[int] = set()  # screenshots die al via on_message binnenkwamen
+        self._ingehaald = False  # gemiste screenshots na een herstart bekeken?
         self._info_sleutels: dict[str, str] = {}  # team-id → stand die nu in het infokanaal staat
         self.ververs.start()
 
@@ -271,6 +273,7 @@ class Bingo(commands.Cog):
             staat = await self.service.actieve()
             self._onthoud_inleverkanalen(staat)
             if staat is not None:
+                await self._haal_in(staat, inst)
                 await self.werk_teaminfo_bij(staat, inst)
                 sleutel = stand_sleutel(staat.inzendingen, staat.teams)
                 if self._sleutels.get(str(staat.bingo["id"])) != sleutel:
@@ -310,6 +313,36 @@ class Bingo(commands.Cog):
         staat = await self.service.actieve()
         if staat is None:
             return
+        self._behandeld.add(bericht.id)
+        await self._verwerk_bericht(bericht, bijlagen, staat, team_id, inst)
+
+    async def _haal_in(self, staat: BingoStaat, inst: Instellingen) -> None:
+        """Eén keer na een herstart: screenshots die binnenkwamen terwijl de bot weg was."""
+        bingo_id = str(staat.bingo["id"])
+        weg_sinds, terug = self.bot.vorige_hartslag, self.bot.gestart_op
+        if self._ingehaald or weg_sinds is None or inst.test_mode:
+            return
+        sinds = max(weg_sinds - timedelta(minutes=2), terug - timedelta(days=1))
+        await self.bot.repo.ruim_hangende_inzendingen(bingo_id, terug)
+        bekend = await self.bot.repo.bingo_bericht_ids(bingo_id, sinds - timedelta(minutes=5))
+        gemist: list[tuple[discord.Message, str | None]] = []
+        for kanaal_id in {*self._inlever, inst.kanaal_voor("bingo")} - {None}:
+            kanaal = await self.bot._kanaal(kanaal_id)
+            if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+                continue
+            try:
+                gemist += [(m, self._inlever.get(kanaal_id))
+                           async for m in kanaal.history(after=sinds, oldest_first=True, limit=100)
+                           if not m.author.bot and str(m.id) not in bekend and m.id not in self._behandeld
+                           and _afbeeldingen(m)]
+            except discord.Forbidden:
+                log.warning("Gemiste screenshots in kanaal %s niet te lezen", kanaal_id)
+        self._ingehaald = True
+        for bericht, team_id in sorted(gemist, key=lambda g: g[0].id):
+            await self._verwerk_bericht(bericht, _afbeeldingen(bericht), staat, team_id, inst)
+
+    async def _verwerk_bericht(self, bericht: discord.Message, bijlagen: list[discord.Attachment],
+                               staat: BingoStaat, team_id: str | None, inst: Instellingen) -> None:
         with contextlib.suppress(discord.HTTPException):
             await bericht.add_reaction("⏳")
         teksten: list[str] = []
@@ -349,7 +382,8 @@ class Bingo(commands.Cog):
         if len(bijlagen) > 1 and len(teksten) > 1:
             teksten = [f"{nr}. {t}" for nr, t in enumerate(teksten, 1)]
         if sum(1 for _ in bericht.attachments) > len(bijlagen) >= MAX_BIJLAGEN:
-            teksten.append(f"Ik keek alleen naar de eerste {MAX_BIJLAGEN} screenshots; zet de rest in een nieuw bericht.")
+            teksten.append(f"Ik keek alleen naar de eerste {MAX_BIJLAGEN} screenshots; "
+                           "zet de rest in een nieuw bericht.")
         bestand = None
         try:
             bestand = await self._kaartbestand(staat, next(iter(teams.values()))) if teams else None

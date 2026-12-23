@@ -94,8 +94,8 @@ export default async function EventDetail({ params, searchParams }: {
     && eenVan(z.filters.status, i.status));
   const waarden = Object.fromEntries(Object.entries({ q: p.q, status: p.status }).filter(([, v]) => v)) as Record<string, string>;
   const hier = `/events/${event.id}${Object.keys(waarden).length ? `?${new URLSearchParams(waarden)}` : ""}`;
-  const herzien = event.status !== "afgelopen" ? inzendingen.find((i) => i.id === p.herzie && i.status !== "nieuw") : undefined;
   const open = event.status === "gepland" || event.status === "actief";
+  const herzien = open ? inzendingen.find((i) => i.id === p.herzie && i.status !== "nieuw") : undefined;
   const aanpassen = open && p.tab === "aanpassen";
   const teksten = (event.teksten ?? {}) as { start?: string; eisen?: string };
   const herzieHref = (inzId: string) => `/events/${event.id}?${new URLSearchParams({ ...waarden, herzie: inzId })}`;
@@ -130,7 +130,7 @@ export default async function EventDetail({ params, searchParams }: {
         {!regels.automatisch && <Badge soort="waarschuwing">staff keurt alles goed</Badge>}
         {!regels.tijd_controleren && <Badge soort="waarschuwing">tijd wordt niet gecontroleerd (test)</Badge>}
       </div>
-      {!aanpassen && event.status !== "afgelopen" && nakijken.length > 0 && (
+      {!aanpassen && open && nakijken.length > 0 && (
         <Melding soort="waarschuwing">
           {nakijken.length === 1 ? "1 screenshot wacht" : `${nakijken.length} screenshots wachten`} op nakijken
           {new Date() >= inleverenTot ? "; de uitslag wacht daarop" : ""}.{" "}
@@ -183,7 +183,7 @@ export default async function EventDetail({ params, searchParams }: {
       </div>
 
       <Kaart titel={`Alle inzendingen (${inzendingen.length})`} className="mt-6"
-        uitleg={event.status === "afgelopen" ? undefined : "Klopt een besluit niet? Kies Opnieuw beoordelen; de stand rekent dan mee."}>
+        uitleg={!open ? undefined : "Klopt een besluit niet? Kies Opnieuw beoordelen; de stand rekent dan mee."}>
         <Zoekbalk placeholder="Zoek op speler, item of reden" waarden={waarden} aantal={gefilterd.length} totaal={inzendingen.length}
           eenheid="screenshots" filters={[{ naam: "status", label: "Status", opties: Object.entries(STATUS).map(([k, v]) => ({ waarde: k, label: v.label })) }]} />
         <Tabel koppen={["Speler", "Items", "Tijd op screenshot", "Status", "Reden", ""]} leeg={!gefilterd.length}
@@ -198,12 +198,12 @@ export default async function EventDetail({ params, searchParams }: {
               <td className="whitespace-nowrap text-right">
                 <span className="inline-flex items-center gap-3">
                   {screenshots[i.id] && (
-                    <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
+                    <a href={screenshots[i.id]} target="_blank" rel="noreferrer" className="raak inline-flex items-center gap-1 text-sm text-tekst-2 hover:text-tekst">
                       Screenshot <ExternalLink aria-hidden className="size-3.5" />
                     </a>
                   )}
-                  {event.status !== "afgelopen" && (i.status === "goedgekeurd" || i.status === "afgekeurd") && (
-                    <SnelLink href={herzieHref(i.id)} scroll={false} className="text-sm text-merk hover:underline">Opnieuw beoordelen</SnelLink>
+                  {open && (i.status === "goedgekeurd" || i.status === "afgekeurd") && (
+                    <SnelLink href={herzieHref(i.id)} scroll={false} className="raak text-sm text-merk hover:underline">Opnieuw beoordelen</SnelLink>
                   )}
                 </span>
               </td>

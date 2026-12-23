@@ -21,9 +21,10 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from src.bot.commando import keuze_waarde, staff
+from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.knoppen import GeenInhoud, MeedoenKnop, meedoen_view
 from src.bot.vvv_bot import VvvBot, embed
-from src.db.repository import event_uit_rij
+from src.db.repository import event_uit_rij, tijd_van
 from src.services.discord_events import bouw_spec
 from src.services.event_engine import (
     MEEDOEN_KOP,
@@ -558,7 +559,8 @@ class Events(commands.Cog):
         feiten = FeitenStand(ev.type, ev.title, ev.metric, Stand(regels=top), eind)
         e = embed(live_kop(ev.type, ev.title, len(top), eind), stand_tekst(feiten))
         if ev.doel:
-            e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, stand.regels)[:1024], inline=False)
+            e.add_field(name="🎯 Doel", value=doel_tekst(ev.type, ev.metric, ev.doel, stand.regels)[:1024],
+                        inline=False)
         if ev.prijzen:
             _prijzen_velden(e, prijzen_tekst(ev.type, list(ev.prijzen)))
         tijd = nu.astimezone(ZoneInfo(inst.timezone))
@@ -586,8 +588,13 @@ class Events(commands.Cog):
             if isinstance(kanaal, discord.TextChannel | discord.Thread):
                 try:
                     bericht = await kanaal.get_partial_message(int(rij["stand_bericht_id"])).edit(embed=e)
-                except discord.HTTPException:
+                except (discord.NotFound, discord.Forbidden):
                     bericht = None  # weggehaald: dan een nieuw bericht
+                except discord.HTTPException as fout:
+                    # Discord hapert even. Het bericht staat er nog; de volgende ronde bewerkt het alsnog.
+                    log.warning("Live stand %s niet bewerkt: %s", ev.title, fout)
+                    await self.bot.repo.werk_event_bij(ev.id, {"live_stand": velden["live_stand"]})
+                    return
         if bericht is None and not eind:
             bericht = await self.bot.stuur("events", None, embed=e, instellingen=inst)
             if bericht is not None:
@@ -625,9 +632,14 @@ class Events(commands.Cog):
             if not inst.aan("events"):
                 return
             nu = datetime.now(timezone.utc)
-            for rij in await self.bot.repo.lopende_events():
-                await self._verwerk(event_uit_rij(rij), inst, nu)
-                await self._ververs_live(rij, inst, nu)
+            rijen = await self.bot.repo.lopende_events()
+            await self._herstel_hangende(rijen, inst, nu)
+            for rij in rijen:
+                try:
+                    await self._verwerk(event_uit_rij(rij), inst, nu)
+                    await self._ververs_live(rij, inst, nu)
+                except Exception:  # één kapot event mag de andere niet ophouden
+                    log.exception("Event %s verwerken mislukt", rij.get("title"))
             self._standen = {k: v for k, v in self._standen.items() if nu - v[0] < timedelta(hours=1)}
         except Exception:
             log.exception("Event-ronde mislukt")
@@ -635,6 +647,40 @@ class Events(commands.Cog):
     @ronde.before_loop
     async def _wacht(self) -> None:
         await self.bot.wait_until_ready()
+
+    async def _herstel_hangende(self, rijen: list[dict], inst: Instellingen, nu: datetime) -> None:
+        """Geclaimd maar niet bevestigd: staat het bericht er, dan afronden; anders komt het deze ronde opnieuw."""
+        per_id = {str(r["id"]): r for r in rijen}
+        for claim in await self.bot.repo.hangende_claims([f"event_{s.value}" for s in TriggerSoort], nu, WACHT):
+            rij = per_id.get(str(claim.get("event_id")))
+            if rij is None:
+                continue
+            ev = event_uit_rij(rij)
+            soort = claim["dedupe_key"].rsplit(":", 1)[-1]
+            # Een eigen tekst van staff noemt de titel niet altijd; dan zoeken op het begin van die tekst.
+            eigen = ev.teksten.get(soort, "") if soort != TriggerSoort.EINDE.value else ""
+            zoek = eigen.split("{")[0].strip()[:40] or ev.title
+            if soort == TriggerSoort.EINDE.value:
+                zoek = f"Uitslag {ev.title}"
+            elif not eigen and soort.startswith("herinnering"):
+                # Gemini noemt de titel niet altijd; het teken vooraan staat er wel altijd.
+                zoek = "⏰" if soort == TriggerSoort.HERINNERING_START.value else "🏁"
+            try:
+                bericht = await zoek_bericht(
+                    self.bot, inst.kanaal_voor("events"), tijd_van(claim["created_at"]), [zoek],
+                    [str(rij.get("stand_bericht_id"))])
+            except Onbekend as reden:
+                await geef_op(self.bot, claim, f"Melding ({soort}) van {ev.title}", reden)
+                continue
+            except discord.HTTPException as fout:
+                log.warning("Hangende melding %s niet nagekeken: %s", claim["dedupe_key"], fout)
+                continue
+            if bericht is None:
+                await self.bot.repo.geef_claim_vrij(claim["dedupe_key"])
+                continue
+            if soort == TriggerSoort.AANKONDIGING.value and not rij.get("announce_message_id"):
+                await self.bot.repo.werk_event_bij(ev.id, {"announce_message_id": str(bericht.id)})
+            await self.bot.repo.bevestig_melding(claim["dedupe_key"], bericht.channel.id, bericht.id)
 
     async def _verwerk(self, ev: EventInfo, inst: Instellingen, nu: datetime) -> None:
         status = nieuwe_status(ev, nu)
@@ -663,7 +709,8 @@ class Events(commands.Cog):
                 await self.bot.repo.claim_melding(f"event_{k.rsplit(':', 1)[-1]}", k, event_id=ev.id, posted=False)
         # Pas op 'afgelopen' zetten als de uitslag echt gepost is.
         uitslag_gepost = (not ev.metric or any(t.soort == TriggerSoort.EINDE for t in triggers)
-                          or f"event:{ev.id}:einde" in al)
+                          or (f"event:{ev.id}:einde" in al
+                              and await self.bot.repo.is_bevestigd(f"event:{ev.id}:einde")))
         if status != ev.status and (status != "afgelopen" or uitslag_gepost):
             await self.bot.repo.werk_event_bij(ev.id, {"status": status})
 

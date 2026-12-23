@@ -59,7 +59,7 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
           { naam: "inloggen", label: "Inloggen", opties: [{ waarde: "ja", label: "Ook in- en uitloggen" }] },
         ]} />
       <Kaart>
-        <Tabel koppen={["Wanneer", "Wie", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}
+        <Tabel kort="log" koppen={["Wanneer", "Wie", "Niveau", "Bron", "Bericht"]} leeg={!regels.length}
           leegTekst="Geen logregels gevonden. Pas je zoekopdracht aan; de bot schrijft hier fouten en belangrijke acties.">
           {regels.map((r) => (
             <tr key={r.id} id={`regel-${r.id}`} className={`scroll-mt-28 ${String(r.id) === p.regel ? "bg-goud-zacht" : ""}`}>

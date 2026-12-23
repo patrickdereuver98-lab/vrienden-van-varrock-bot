@@ -23,8 +23,8 @@ import discord
 from discord.ext import commands, tasks
 
 from src.bot.commando import is_staff
+from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.vvv_bot import VvvBot, embed
-from src.services.event_engine import met_ping
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
 from src.services.drop_event_engine import (
     AFGEKEURD,
@@ -48,6 +48,7 @@ from src.services.drop_event_engine import (
     uitslag_json,
 )
 from src.services.drop_event_service import OPEN, DropEventService, regels_van
+from src.services.event_engine import met_ping
 from src.services.ge_prijzen import haal_waarden
 from src.services.instellingen import Instellingen
 from src.services.osrs import normaliseer_rsn
@@ -471,7 +472,6 @@ class DropEvents(commands.Cog):
         kanaal = await self.bot._kanaal(self._inleverkanaal(event, inst) or 0)
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
             return
-        self._ingehaald.add(event_id)
         bekend = {str(r.get("message_id")) for r in await self.bot.repo.drop_inzendingen(event_id)}
         start = _tijd(event["starts_at"])
         te_doen: list[tuple[discord.Message, list[discord.Attachment]]] = []
@@ -484,6 +484,7 @@ class DropEvents(commands.Cog):
             bijlagen = _afbeeldingen(m)
             if bijlagen and str(m.id) not in bekend and m.id not in self._behandeld:
                 te_doen.append((m, bijlagen))
+        self._ingehaald.add(event_id)  # pas nu: lukt het ophalen niet, dan volgt een nieuwe poging
         if not te_doen:
             return
         log.info("Drop-event %s: %d screenshot(s) alsnog beoordelen", event.get("title"), len(te_doen))
@@ -610,7 +611,9 @@ class DropEvents(commands.Cog):
             if not inst.aan("events"):
                 return
             nu = datetime.now(timezone.utc)
-            for event in await self.bot.repo.open_drop_events():
+            rijen = await self.bot.repo.open_drop_events()
+            await self._herstel_hangende(rijen, inst, nu)
+            for event in rijen:
                 try:
                     await self._verwerk(event, inst, nu)
                 except Exception:
@@ -621,6 +624,46 @@ class DropEvents(commands.Cog):
     @ronde.before_loop
     async def _wacht(self) -> None:
         await self.bot.wait_until_ready()
+
+    async def _herstel_hangende(self, rijen: list[dict], inst: Instellingen, nu: datetime) -> None:
+        """Zelfde herstel als bij BOTW/SOTW: eerst kijken of het bericht er al staat, dan pas opnieuw plaatsen."""
+        per_id = {str(r["id"]): r for r in rijen}
+        soorten = ("start", "herinnering", "einde", "uitslag")
+        for claim in await self.bot.repo.hangende_claims([f"drop_{s}" for s in soorten], nu, WACHT):
+            event = per_id.get(str(claim.get("event_id")))
+            if event is None:
+                continue
+            soort = claim["dedupe_key"].rsplit(":", 1)[-1]
+            zoek = f"Uitslag {event['title']}" if soort == "uitslag" else self._zoektekst(event, soort, inst)
+            try:
+                bericht = await zoek_bericht(self.bot, inst.kanaal_voor("events"), _tijd(claim["created_at"]), [zoek],
+                                             [str(event.get("stand_bericht_id"))])
+            except Onbekend as reden:
+                await geef_op(self.bot, claim, f"Melding ({soort}) van {event['title']}", reden)
+                continue
+            except discord.HTTPException as fout:
+                log.warning("Hangende melding %s niet nagekeken: %s", claim["dedupe_key"], fout)
+                continue
+            if bericht is None:
+                await self.bot.repo.geef_claim_vrij(claim["dedupe_key"])
+                continue
+            if soort == "start":
+                velden = {"announce_message_id": str(bericht.id), "status": "actief"}
+                await self.bot.repo.werk_event_bij(str(event["id"]), velden)
+                event.update(velden)
+            elif soort == "uitslag":
+                await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "afgelopen"})
+                event["status"] = "afgelopen"
+            await self.bot.repo.bevestig_melding(claim["dedupe_key"], bericht.channel.id, bericht.id)
+
+    def _zoektekst(self, event: dict, soort: str, inst: Instellingen) -> str:
+        """Een herkenbaar stuk van het bericht. Bij de herinnering staat het aantal minuten vooraan: dat wisselt."""
+        regels = regels_van(event)
+        if soort == "start":
+            return self._start_tekst(event, regels, inst).strip()[:60]
+        if soort == "einde":
+            return einde_tekst(self._waarden(event, regels, inst), regels.marge_minuten).strip()[:60]
+        return str(event["title"])
 
     async def _verwerk(self, event: dict, inst: Instellingen, nu: datetime) -> None:
         regels = regels_van(event)
