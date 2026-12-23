@@ -62,7 +62,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
       <PaginaKop titel={e.title} soort={e.type} terug={{ href: "/events", label: "Alle events" }}
         uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment].filter(Boolean).join(" · ")}
         tabs={open ? [
-          { href: basis, label: "Stand", actief: actief === "stand" },
+          { href: basis, label: e.metric ? "Stand" : "Overzicht", actief: actief === "stand" },
           { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
           { href: `${basis}?tab=aanpassen`, label: "Aanpassen", actief: actief === "aanpassen" },
         ] : undefined}>
