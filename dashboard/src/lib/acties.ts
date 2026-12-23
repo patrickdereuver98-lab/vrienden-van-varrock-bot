@@ -20,6 +20,7 @@ import { controleerServer } from "@/lib/domein/uitnodiging";
 import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { vereisAdmin } from "@/lib/auth";
 import { metEmoji } from "@/lib/emoji-tekst";
+import { pingVelden } from "@/lib/ping";
 import { db } from "@/lib/supabase/admin";
 
 // Alle schrijfacties voor de bot. Elke actie controleert eerst de toegang
@@ -58,7 +59,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const event = await schrijf<{ id: string }>(db().from("events").insert({
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
-      prijzen: prijzenUitVelden(tekst(fd, "prijzen").split("\n")), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
+      prijzen: prijzenUitVelden(tekst(fd, "prijzen").split("\n")), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { PingKiezer } from "@/components/PingKiezer";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { DROP_STARTTEKST } from "@/lib/domein/veldtekst";
 import { X } from "lucide-react";
@@ -41,7 +42,8 @@ export function templatePeriode(t: EventTemplate | null): Periode {
  * Drop-event plannen (bv. Barrows). Kies bovenin een template; alle velden blijven aan te passen.
  * De bot plaatst op de starttijd het startbericht en het eisenbericht met de live stand.
  */
-export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis, titel, onTitel, periode, onPeriode, bewerk, items, standaardKanaal = "" }: {
+export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis, titel, onTitel, periode, onPeriode, bewerk, items, standaardKanaal = "", rollen = [] }: {
+  rollen?: { id: string; naam: string }[];
   serverEmojis: string[];
   templates: EventTemplate[]; gekozen: EventTemplate | null; basisHref: string;
   /** Bij nieuw: wat al op de pagina is ingevuld; null = neem de template. */
@@ -149,7 +151,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
             behoud: ["{wachtwoord}", "{kanaal}"],
           })} />
         {/* Op een groot scherm staat het voorbeeld rechts en schuift het mee. */}
-        <div className={bewerk ? undefined : "lg:sticky lg:top-20 lg:!col-start-2 lg:row-start-1 lg:row-span-[8] lg:self-start"}>
+        <div className={bewerk ? undefined : "lg:sticky lg:top-20 lg:!col-start-2 lg:row-start-1 lg:row-span-[9] lg:self-start"}>
           <p className="label">Zo ziet het startbericht eruit</p>
           <DiscordTekst tekst={dropVoorbeeld(startTekst, { titel: titelNu, start: tijden.start, eind: tijden.eind, marge: regels.marge_minuten, pot: bedragen.pot, hoofdprijs: bedragen.hoofdprijs })} />
           <p className="mt-1 text-hulp text-tekst-3">Wachtwoord en kanaal staan hier als voorbeeld; de bot vult de echte in.</p>
@@ -171,6 +173,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         {!bewerk && !!standaardKanaal && !t?.inlever_kanaal_id && (
           <p className="text-hulp text-tekst-2">Inleveren gaat in het eventkanaal: elke afbeelding daar telt tijdens het event als inzending. Een ander kanaal kies je bij Meer opties.</p>
         )}
+        {!bewerk && <PingKiezer rollen={rollen} label="Ping bij het startbericht" />}
         <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en eisenbericht</summary>
           <div className="space-y-4 pb-3 pt-2">

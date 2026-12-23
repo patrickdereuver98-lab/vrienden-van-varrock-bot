@@ -46,6 +46,7 @@ def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
         doel=rij.get("doel"),
         doel_winnaars=rij.get("doel_winnaars"),
         aankondiging=str(rij.get("aankondiging") or "").strip(),
+        ping_rol_id=str(rij.get("ping_rol_id") or ""),
         teksten={k: str(v).strip() for k, v in (rij.get("teksten") or {}).items() if str(v).strip()},
     )
 

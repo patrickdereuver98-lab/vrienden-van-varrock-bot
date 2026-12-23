@@ -35,6 +35,7 @@ class EventInfo:
     aankondiging: str = ""              # eigen tekst uit het dashboard; leeg = de bot schrijft zelf
     # Eigen teksten voor later: "herinnering_start", "herinnering_einde", "uitslag"; ontbreekt = de bot schrijft.
     teksten: Mapping[str, str] = field(default_factory=dict)
+    ping_rol_id: str = ""               # rol die bij de aankondiging gepingd wordt; leeg = geen
 
 
 AFGESLOTEN = ("afgelopen", "annuleren", "geannuleerd")

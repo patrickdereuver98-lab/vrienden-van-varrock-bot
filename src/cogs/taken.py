@@ -39,6 +39,7 @@ OPDRACHT_LABELS = {
     "bingo_kanalen": "teamkanalen van de bingo",
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
+    "lid_dm": "DM aan een lid",
 }
 
 
@@ -256,6 +257,22 @@ class Taken(commands.Cog):
             await self.bot.repo.bewaar_aankondigingen(nieuw, door)
         return f"{len(nieuw)} nieuwe voorbeelden uit #{kanaal.name} ({len(teksten)} berichten gelezen)."
 
+    async def _dm_lid(self, member_id: str, tekst: str, inst) -> str:
+        """DM die staff in het dashboard schreef. In testmodus krijgen leden geen DM's."""
+        if inst.test_mode:
+            raise RuntimeError("testmodus staat aan: leden krijgen geen DM's")
+        lid = await self.bot.repo.lid(member_id)
+        if not lid or not lid.get("discord_id") or lid.get("status") == "verlaten":
+            raise RuntimeError("dit lid is niet (meer) aan Discord gekoppeld")
+        if not tekst.strip():
+            raise RuntimeError("lege tekst")
+        try:
+            gebruiker = await self.bot.fetch_user(int(lid["discord_id"]))
+            await gebruiker.send(tekst[:2000], allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden as fout:
+            raise RuntimeError("dit lid heeft DM's dicht staan") from fout
+        return f"DM verstuurd aan {gebruiker.display_name}."
+
     async def _resultaat(self, soort: str, payload: dict) -> str:
         inst = await self.bot.instellingen()
         progressie = self.bot.get_cog("Progressie")
@@ -272,6 +289,8 @@ class Taken(commands.Cog):
                                                      payload.get("van") or None, inst)
         if soort == "rankcheck":
             return await progressie.rankcheck(inst)
+        if soort == "lid_dm":
+            return await self._dm_lid(str(payload.get("member_id") or ""), str(payload.get("tekst") or ""), inst)
         if soort == "commands_sync":
             return f"{await self.bot.sync_commands()} slash-commands geregistreerd."
         if soort == "voorbeelden_lezen":

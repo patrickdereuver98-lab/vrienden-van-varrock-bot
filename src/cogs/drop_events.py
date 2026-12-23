@@ -394,7 +394,8 @@ class DropEvents(commands.Cog):
         if not await self.bot.repo.claim_melding("drop_start", sleutel, event_id=event["id"]):
             return
         tekst = self._start_tekst(event, regels, inst)
-        bericht = await self.bot.stuur("events", tekst, instellingen=inst)
+        bericht = await self.bot.stuur("events", tekst, instellingen=inst,
+                                       **({"ping_rol": str(event["ping_rol_id"])} if event.get("ping_rol_id") else {}))
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             return

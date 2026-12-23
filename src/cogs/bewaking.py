@@ -155,6 +155,16 @@ class Bewaking(commands.Cog):
         return False, f"{len(fouten)} fouten in het dashboard in het afgelopen kwartier. Laatste: {laatste}"
 
     # ------------------------------------------------------------------ Discord
+    async def _dm_storing(self, tekst: str) -> None:
+        """Dezelfde storingsmelding als DM aan wie dat in het dashboard koos (ook in testmodus)."""
+        if self._inst is None or not self._inst.storing_dm:
+            return
+        try:
+            gebruiker = await self.bot.fetch_user(self._inst.storing_dm)
+            await gebruiker.send(tekst[:2000], allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException as fout:
+            log.warning("Storings-DM versturen mislukt: %s", fout)
+
     async def _voer_uit(self, s: se.KoppelingStaat, actie: se.Actie) -> se.KoppelingStaat:
         if actie is se.Actie.GEEN:
             return s
@@ -165,6 +175,8 @@ class Bewaking(commands.Cog):
             if self._inst is None:  # nog nooit instellingen gelezen: geen kanaal bekend
                 return s
             bericht = await self.bot.stuur("bot_logs", tekst, instellingen=self._inst)
+            if bericht is not None:
+                await self._dm_storing(tekst)
             if bericht is None:
                 return s
             return replace(s, kanaal_id=str(bericht.channel.id), bericht_id=str(bericht.id))

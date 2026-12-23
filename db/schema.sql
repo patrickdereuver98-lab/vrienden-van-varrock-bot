@@ -989,7 +989,7 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen', 'voorbeelden_lezen'));
+                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm'));
 
 -- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)
@@ -1011,3 +1011,7 @@ alter table public.bingos add column if not exists aankondiging text
 
 -- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
 alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';
+
+-- Rol die bij de aankondiging van een event gepingd wordt (leeg = geen ping).
+alter table public.events add column if not exists ping_rol_id text
+  check (ping_rol_id ~ '^[0-9]{5,25}$');

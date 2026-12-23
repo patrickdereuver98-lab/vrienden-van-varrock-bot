@@ -103,7 +103,7 @@ export async function mainKoppelingen(): Promise<Map<string, string> | null> {
 }
 
 export type LidKaart = {
-  lid: Lid & { discord_id: string | null; niveau_override: string | null };
+  lid: Lid & { discord_id: string | null; niveau_override: string | null; notes: string | null };
   accounts: { rsn: string; is_primary: boolean }[];
   ranks: { from_rank: string | null; to_rank: string; source: string; changed_at: string }[];
   namen: { oude_rsn: string; nieuwe_rsn: string; gewijzigd_op: string }[];
@@ -114,9 +114,9 @@ export type LidKaart = {
 /** Alles over één lid voor de ledenkaart: koppeling, rankgeschiedenis, oude namen, winsten en bingoteam. */
 export async function lidKaart(id: string): Promise<LidKaart | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const rij = check<(Omit<Lid, "rsn"> & { niveau_override: string | null; member_accounts: AccountRij[] }) | null>(
+  const rij = check<(Omit<Lid, "rsn"> & { niveau_override: string | null; notes: string | null; member_accounts: AccountRij[] }) | null>(
     await db().from("members").select(
-      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,source,member_accounts(rsn,is_primary)",
+      "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,niveau_override,source,notes,member_accounts(rsn,is_primary)",
     ).eq("id", id).maybeSingle());
   if (!rij) return null;
   const { member_accounts: accounts, ...lid } = rij;

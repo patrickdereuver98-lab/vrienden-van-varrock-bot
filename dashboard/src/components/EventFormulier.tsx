@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { PeriodeVelden } from "@/components/PeriodeVelden";
+import { PingKiezer } from "@/components/PingKiezer";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
@@ -37,7 +38,8 @@ export type AnderEvent = { titel: string; metric: string; start: string; eind: s
 export type Periode = { start: string; eind: string };
 
 /** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis, begin }: {
+export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis, begin, rollen = [] }: {
+  rollen?: { id: string; naam: string }[];
   begin?: EventVoorstel;
   serverEmojis: string[];
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
@@ -127,6 +129,7 @@ export function EventFormulier({ type, metric, titel, onTitel, periode, onPeriod
             hulp="Precies deze tekst komt in Discord. De titel, tijden en prijzen staan er als los blokje onder."
             stijl="Zet de start, het einde en de prijzen niet als lijst in de tekst: die staan al onder het bericht."
             vraag={vraag} />
+          <div className="mt-4"><PingKiezer rollen={rollen} /></div>
           <div className="mt-4"><EventTekstVelden metric={metric} serverEmojis={serverEmojis} vraag={vraag} /></div>
         </Stap>
       </div>
