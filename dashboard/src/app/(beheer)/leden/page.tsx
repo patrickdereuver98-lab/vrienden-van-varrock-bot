@@ -74,7 +74,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   // Andere weergaven van dezelfde leden; filteren doe je in de lijst zelf.
   const chips = [
     { label: "Leden", href: "/leden", actief: tab === "leden" },
-    { label: zonderMain ? `Nurses (${zonderMain} zonder main)` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
+    { label: zonderMain ? `Nurses (${zonderMain})` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
   ];
   // Die je zelden nodig hebt staan er klein naast.
   const extra = [
@@ -85,16 +85,16 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     <>
       <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, dan koppelt het lid zich met /koppel, of staff met /koppellid. Klik op een naam voor de ledenkaart." />
 
-      <nav aria-label="Welke leden" className="mb-6 flex flex-wrap gap-2">
+      <nav aria-label="Welke leden" className="mb-4 flex gap-2 overflow-x-auto sm:mb-6 sm:flex-wrap sm:overflow-visible">
         {chips.map((c) => (
           <SnelLink key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
-            className={`flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-vlak ${
+            className={`flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold shadow-vlak ${
               c.actief ? "bg-tekst text-white" : "bg-paneel text-tekst hover:text-merk"}`}>{c.label}</SnelLink>
         ))}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 sm:ml-auto">
           {extra.map((c) => (
             <SnelLink key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
-              className={`flex min-h-10 items-center px-2 text-sm underline-offset-4 hover:text-merk hover:underline ${
+              className={`flex min-h-10 items-center whitespace-nowrap px-2 text-sm underline-offset-4 hover:text-merk hover:underline ${
                 c.actief ? "font-semibold text-merk underline" : "text-tekst-2"}`}>{c.label}</SnelLink>
           ))}
         </div>
