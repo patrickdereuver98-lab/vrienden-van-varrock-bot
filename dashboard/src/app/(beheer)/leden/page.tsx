@@ -30,8 +30,12 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const p = await searchParams;
   const gekozenId = p.lid ?? p.bewerk;
   const tab = kiesTab(TABS, p.tab);
+  const cijfersNodig = tab === "leden" || tab === "niveaus" || !!gekozenId;
   const [leden, tiers, stats, wom, namen, kaart, mains] = await Promise.all([
-    data.leden(), data.rankTiers(), data.lidStats(), data.womWaarden(["ehb", "ehp", ...RAIDS, "xp_30d"]),
+    data.leden(), data.rankTiers(),
+    // Stats en WOM-cijfers zijn het zwaarst; Nurses en Naamwijzigingen tonen ze niet (een ledenkaart wel).
+    cijfersNodig ? data.lidStats() : Promise.resolve([]),
+    data.womWaarden(cijfersNodig ? ["ehb", "ehp", ...RAIDS, "xp_30d"] : []),
     data.naamwijzigingen().catch(() => [] as data.Naamwijziging[]), // tabel bestaat pas na de migratie
     gekozenId ? data.lidKaart(gekozenId) : Promise.resolve(null),
     data.mainKoppelingen(),
