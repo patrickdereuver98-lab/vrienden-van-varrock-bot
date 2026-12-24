@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
-import { DatumTijdVeld } from "@/components/DatumTijdVeld";
+import { Afstaan } from "@/components/Afstaan";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { Keuzelijst } from "@/components/Keuzelijst";
+import { PetLijst } from "@/components/PetLijst";
 import { PetZoeker } from "@/components/PetZoeker";
 import { Badge, Kaart, Melding, PaginaKop, Tabel } from "@/components/ui";
 import { VerversTerwijl } from "@/components/VerversTerwijl";
-import { bewaarWiel, keurWiel, wielOpdracht, wielPetActief, wielPetCategorie, wielPrijsUitgekeerd } from "@/lib/acties-wiel";
+import { bewaarWiel, keurWiel, wielOpdracht, wielPrijsUitgekeerd } from "@/lib/acties-wiel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { OPDRACHT_LABEL } from "@/lib/domein/opdrachten";
-import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
-import { CATEGORIEEN, categorieenVan } from "@/lib/domein/wiel";
+import { toonTijd } from "@/lib/domein/tijd";
+import { AFGESTAAN, categorieenVan, uiterlijk } from "@/lib/domein/wiel";
 
 export const metadata: Metadata = { title: "Wheel of Pets" };
 
@@ -25,7 +26,6 @@ export default async function WielPagina() {
   const categorieen = categorieenVan(w.pets);
   const opWiel = new Map(w.rondes.map((r) => [r.categorie, r]));
   const open = [...w.rondes, ...w.eerder].filter((r) => !r.winnaar_inzending);
-  const volgende = w.volgende ? utcNaarLokaalVeld(w.volgende) : "";
 
   return (
     <>
@@ -66,7 +66,7 @@ export default async function WielPagina() {
       )}
       {/* Vaste rijen van twee: naast elkaar even hoog, de petlijst onderaan. */}
       <div className="grid gap-4 lg:grid-cols-2">
-      <Kaart titel="Nu op het wiel" uitleg={w.volgende ? `Volgende grote draai: ${toonTijd(w.volgende)}` : undefined}
+      <Kaart titel="Nu op het wiel" uitleg={w.config.elke_maanden ? "Elk wiel heeft zijn eigen klok." : undefined}
         actie={w.kanaal && (
           <ActieFormulier actie={wielOpdracht} stil>
             <Knop klein bevestig={{ vraag: "Alle wielen opnieuw draaien?", uitleg: "De bot plaatst in Discord een draaiend wiel per categorie.", ja: "Alles draaien" }}>Alles draaien</Knop>
@@ -75,12 +75,14 @@ export default async function WielPagina() {
         <ul className="space-y-4">
           {categorieen.map((c) => {
             const r = opWiel.get(c);
+            const tot = r && uiterlijk(r.gestart_op, w.config.elke_maanden);
             return (
               <li key={c} className="space-y-2 border-b border-paneel-rand pb-4 last:border-0 last:pb-0">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="breed min-w-0 truncate text-xl">{r?.pet ?? "Nog niets"}</p>
                   <p className="shrink-0 text-hulp text-tekst-3">{c}{r && ` · sinds ${toonTijd(r.gestart_op, "datum")}`}</p>
                 </div>
+                {tot && <p className="text-hulp text-tekst-3">Niet gehaald? Draait opnieuw op {toonTijd(tot)}.</p>}
                 <ActieFormulier actie={wielOpdracht} >
                   <input type="hidden" name="categorie" value={c} />
                   <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
@@ -108,6 +110,7 @@ export default async function WielPagina() {
             <div>
               <label className="label" htmlFor="prijs">Prijs</label>
               <input id="prijs" name="prijs" defaultValue={w.config.prijs} maxLength={100} className="veld" />
+              {w.bonus && <p className="mt-1.5 text-hulp text-let-op">De eerstvolgende winnaar krijgt {w.bonus}.</p>}
             </div>
             <div>
               <label className="label" htmlFor="rol_id">Rol voor de PvM-winnaar</label>
@@ -118,16 +121,17 @@ export default async function WielPagina() {
               <DiscordKiezer id="rol_id_skilling" naam="rol_id_skilling" soort="rol" waarde={w.config.rol_id_skilling} opties={rollen} />
             </div>
             <div>
-              <label className="label" htmlFor="elke_maanden">Alles draaien, elke … maanden</label>
+              <label className="label" htmlFor="elke_maanden">Niet gehaald: opnieuw na … maanden</label>
               <input id="elke_maanden" name="elke_maanden" type="number" min={0} max={12} defaultValue={w.config.elke_maanden} className="veld" />
             </div>
             <div>
               <label className="label" htmlFor="aankondig_dagen">Dagen vooraf aankondigen</label>
               <input id="aankondig_dagen" name="aankondig_dagen" type="number" min={0} max={28} defaultValue={w.config.aankondig_dagen} className="veld" />
             </div>
-            <div>
-              <DatumTijdVeld name="volgende" label="Volgende grote draai" defaultValue={volgende} />
-              <input type="hidden" name="volgende_was" value={volgende} />
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="bericht">Bericht aan de winnaar</label>
+              <textarea id="bericht" name="bericht" rows={3} maxLength={1000} defaultValue={w.config.bericht} className="veld" />
+              <p className="mt-1.5 text-hulp text-tekst-3">{"{winnaar}, {pet}, {prijs} en {general} vult de bot in. Weg zodra je de prijs afvinkt."}</p>
             </div>
           </div>
         </ActieFormulier>
@@ -159,11 +163,16 @@ export default async function WielPagina() {
               <td>{i.pet}</td>
               <td>{i.prijs ?? "—"}</td>
               <td className="text-right">
+                {i.prijs?.endsWith(AFGESTAAN) ? <span className="text-tekst-3">Afgestaan</span> : (
+                <div className="flex justify-end gap-1">
+                {i.prijs && !i.prijs_uitgekeerd && <Afstaan id={i.id} klein />}
                 <ActieFormulier actie={wielPrijsUitgekeerd} stil>
                   <input type="hidden" name="id" value={i.id} />
                   <input type="hidden" name="uitgekeerd" value={i.prijs_uitgekeerd ? "nee" : "ja"} />
                   <Knop klein variant={i.prijs_uitgekeerd ? "ghost" : "secundair"}>{i.prijs_uitgekeerd ? "Uitgekeerd ✓" : "Markeer uitgekeerd"}</Knop>
                 </ActieFormulier>
+                </div>
+                )}
               </td>
             </tr>
           ))}
@@ -173,37 +182,7 @@ export default async function WielPagina() {
       </div>
 
       <Kaart titel="Pets" uitleg="Gepakte pets gaan er vanzelf af. Hier zet je ze weer op het wiel." className="mt-4">
-        <div className="grid items-start gap-x-4 lg:grid-cols-2">
-        {categorieen.map((c) => {
-          const pets = w.pets.filter((p) => p.categorie === c);
-          return (
-            <details key={c} className="min-w-0">
-              <summary className="min-h-10 cursor-pointer text-sm font-semibold">{c} ({pets.filter((p) => p.actief).length} van {pets.length})</summary>
-              <ul className="mt-2 max-h-56 space-y-2 overflow-auto pr-2">
-                {pets.map((p) => (
-                  <li key={p.naam} className="flex items-center justify-between gap-2 text-sm">
-                    <span className={p.actief ? "" : "text-tekst-3 line-through"}>{p.naam}</span>
-                    <div className="flex gap-1">
-                    {CATEGORIEEN.filter((a) => a !== c).map((a) => (
-                      <ActieFormulier key={a} actie={wielPetCategorie} stil>
-                        <input type="hidden" name="naam" value={p.naam} />
-                        <input type="hidden" name="categorie" value={a} />
-                        <Knop klein variant="ghost">Naar {a}</Knop>
-                      </ActieFormulier>
-                    ))}
-                    <ActieFormulier actie={wielPetActief} stil>
-                      <input type="hidden" name="naam" value={p.naam} />
-                      <input type="hidden" name="actief" value={p.actief ? "nee" : "ja"} />
-                      <Knop klein variant="ghost">{p.actief ? "Eraf" : "Erop"}</Knop>
-                    </ActieFormulier>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          );
-        })}
-        </div>
+        <PetLijst pets={w.pets} behaald={w.winsten.flatMap((i) => (i.pet ? [{ pet: i.pet, wie: i.rsn ?? i.naam ?? "Onbekend", wanneer: toonTijd(i.gewonnen_op, "datum") }] : []))} />
       </Kaart>
     </>
   );

@@ -848,8 +848,7 @@ export async function wiel() {
     const link = await screenshotLink(i.bestand!);
     if (link) screenshots[i.id] = link;
   }));
-  const volgende = typeof inst.wiel_volgende === "string" ? inst.wiel_volgende : "";
   return {
-    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, eerder, twijfel, winsten, screenshots, taken, online, bezig: taken.some((t) => t.status === "wachtend" || t.status === "bezig"),
+    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), bonus: String(inst.wiel_bonus ?? ""), pets, rondes, eerder, twijfel, winsten, screenshots, taken, online, bezig: taken.some((t) => t.status === "wachtend" || t.status === "bezig"),
   };
 }
