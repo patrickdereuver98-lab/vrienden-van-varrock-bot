@@ -85,6 +85,7 @@ class KoppelVoorstel(commands.Cog):
         if landing is not None:
             clanleden = {str(lid["discord_id"]): lid.get("current_rank") for lid in stand.leden.values()
                          if lid.get("discord_id") and lid["status"] != "verlaten"}
+            await landing.ruim_vertrokken_op(inst)
             await landing.ruim_vrienden_op(clanleden, inst)
         sinds = await kv.vanaf(self.bot.repo, inst.aan("koppelen"), nu)
         if sinds is None:

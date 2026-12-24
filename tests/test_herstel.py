@@ -116,8 +116,8 @@ async def _zet_rol(van, naar, rollen, uit_wom):
 
 async def test_wom_deelt_geen_staffrol_uit():
     assert await _zet_rol("Warden", "Captain", [WARDEN], True) == [("melding",)]
-    # Staff die zelf de rank kiest, krijgt de rol wel: eerst erbij, dan de oude eraf.
-    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == [("+", "Captain"), ("-", "Warden")]
+    # Ook als staff de rank zelf kiest, geeft de bot geen staffrol; de rank-rol die er zit blijft.
+    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == [("melding",)]
     # Verlaging in-game haalt de staffrol wel weg.
     assert await _zet_rol("Captain", "Warden", [CAPTAIN], True) == [("+", "Warden"), ("-", "Captain")]
 

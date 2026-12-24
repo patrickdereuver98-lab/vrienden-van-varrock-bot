@@ -17,6 +17,12 @@ from datetime import date, timedelta
 from enum import Enum
 
 
+
+# Staffranks deelt de bot nooit uit, ook niet als staff ze in het dashboard kiest. Tot en met Templar (diensttijd)
+# en de achievement-ranks mag wel.
+STAFFRANKS = frozenset({"Lieutenant", "Captain", "General", "Deputy owner", "Owner"})
+
+
 @dataclass(frozen=True)
 class RankTier:
     name: str

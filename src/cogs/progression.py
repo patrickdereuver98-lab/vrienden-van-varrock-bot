@@ -28,6 +28,7 @@ from src.services.gemini_writer import Feiten99, FeitenMax
 from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
 from src.services.rank_engine import (
+    STAFFRANKS,
     komende_rankups_tekst,
     rank_up_dedupe_sleutel,
     rankup_dag_regels,
@@ -142,6 +143,12 @@ class Progressie(commands.Cog):
         leden = await sync_service.sync_leden(repo, self.bot.wom, inst.wom_group_id, {t.name for t in tiers},
                                               naamgeschiedenis)
         ranks = sync_service.WomRankResultaat()
+        landing = self.bot.get_cog("Landing")
+        if leden.weg and landing is not None:
+            try:
+                await landing.na_vertrek([w["id"] for w in leden.weg], inst)
+            except Exception:  # de rest van de sync gaat door
+                log.exception("Rank-rollen van vertrokken leden niet aangepast")
         try:
             vandaag = lokale_datum(datetime.now(timezone.utc), inst.timezone)
             ranks = await sync_service.verwerk_wom_ranks(repo, leden, tiers, vandaag)
@@ -297,7 +304,7 @@ class Progressie(commands.Cog):
             self._laatste_rankcheck = None  # deze ronde nog opnieuw
             return
         lid = await self.bot.repo.lid(claim["member_id"]) if claim.get("member_id") else None
-        if lid and not sleutel.startswith("test:"):
+        if lid and lid.get("status") != "verlaten" and not sleutel.startswith("test:"):
             if lid.get("current_rank") == payload.get("van"):
                 await self._geef_rankup(lid["id"], lid.get("discord_id"), payload.get("van"), payload["naar"], tiers,
                                         inst)
@@ -459,12 +466,17 @@ class Progressie(commands.Cog):
             raise RuntimeError("lid niet gevonden")
         if not lid.get("discord_id"):
             return "Geen Discord gekoppeld; alleen de rank in de database is aangepast."
+        if lid.get("status") == "verlaten":
+            return "Dit lid is uit de clan; de Discord-rol is niet aangepast."
         tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}
         naar = lid.get("current_rank")
         if not getattr(tiers.get(naar or ""), "discord_role_id", None):
             return f"Aan {naar} is geen Discord-rol gekoppeld (Instellingen › rank-ladder)."
         if inst.test_mode:
             return "Testmodus: de Discord-rol is niet aangepast en volgt later ook niet vanzelf."
+        if naar in STAFFRANKS:
+            await self._zet_rol(int(lid["discord_id"]), van, naar, tiers, inst)  # haalt alleen een hógere rol weg
+            return f"{naar} is een staffrank. Die rol geeft de bot niet; geef hem zelf in Discord."
         await self._zet_rol(int(lid["discord_id"]), van, naar, tiers, inst)
         return f"Discord-rol bijgewerkt naar {naar}."
 
@@ -490,10 +502,10 @@ class Progressie(commands.Cog):
                 return
             oud = tiers.get(van or "")
             oude_rol = guild.get_role(int(oud.discord_role_id)) if oud and oud.discord_role_id else None
-            zelf_doen = uit_wom and rol not in lid.roles and is_staffrol(guild, rol, inst)
+            zelf_doen = rol not in lid.roles and (naar in STAFFRANKS or uit_wom and is_staffrol(guild, rol, inst))
             if zelf_doen:
-                await self._waarschuw(f"{lid.display_name} is in-game {naar}. Die rol geef ik niet vanzelf; geef hem "
-                                      "zelf als het klopt.", inst)
+                await self._waarschuw(f"{lid.display_name} heeft nu rank {naar}. Die rol geef ik niet; geef hem "
+                                      "zelf in Discord als het klopt.", inst)
             else:  # eerst erbij, dan pas eraf: zo staat niemand zonder rank-rol
                 await lid.add_roles(rol, reason=f"Nieuwe rank: {naar}")
             # Kreeg iemand de nieuwe staffrol nog niet, dan gaat alleen een hógere oude rol eraf (verlaging in-game).

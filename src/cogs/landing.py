@@ -20,11 +20,13 @@ from src.bot.rollen import uitdeelbare_rol
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.instellingen import Instellingen
 from src.services.landing import controle_tekst
+from src.services.rank_engine import RankTier
 from src.services.teksten import MAX_LENGTE_EMBED, tekst_of_standaard
 
 log = logging.getLogger(__name__)
 
 VRIENDEN = "landing_vrienden"  # bot_settings: wie via de landing kwam en nog niet in de clan zit
+VERTROKKEN = "landing_vertrokken"  # bot_settings: uit de clan, rank-rol moet er nog af
 LEDENCHECK_PAUZE = 600  # seconden tussen twee extra ledenchecks na een nieuwe aanmelding
 DAG = 24 * 3600
 BERICHT = "landing_bericht"  # bot_settings: {"kanaal": id, "bericht": id}
@@ -37,7 +39,7 @@ def kanaal_link(guild_id: int, kanaal_id: int | str) -> str:
 class Landing(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
-        self._slot = asyncio.Lock()  # VRIENDEN lezen en schrijven gebeurt nooit tegelijk
+        self._slot = asyncio.Lock()  # VRIENDEN en VERTROKKEN lezen en schrijven gebeurt nooit tegelijk
         self._gewaarschuwd: dict[str, float] = {}
         self._plek: dict | None = None  # onthouden, zodat niet elk verwijderd bericht de database raakt
         self._plek_bekend = False
@@ -187,11 +189,79 @@ class Landing(commands.Cog):
             await self._noteer(lid.id)
         return rank
 
-    async def ruim_vrienden_op(self, clanleden: dict[str, str | None], inst: Instellingen) -> None:
-        """Wie via de landing "vriend" werd en nu gekoppeld in de clan zit: rank-rol erbij, vriendenrol eraf.
+    async def na_vertrek(self, member_ids: list[str], inst: Instellingen) -> None:
+        """Net uit de clan (WOM): op de lijst, en meteen de rank-rol eraf. Alleen wie nu vertrekt."""
+        if inst.test_mode:
+            return
+        weg: list[str] = []
+        for member_id in member_ids:
+            clanlid = await self.bot.repo.lid(member_id)
+            if clanlid and clanlid.get("discord_id"):
+                weg.append(str(clanlid["discord_id"]))
+        if not weg:
+            return
+        async with self._slot:
+            nu = await self.bot.repo.instelling(VERTROKKEN) or []
+            await self.bot.repo.zet_instelling(VERTROKKEN, list(dict.fromkeys([*nu, *weg])))
+        await self.ruim_vertrokken_op(inst)
 
-        `clanleden`: Discord-ID → rank. Alleen wie zelf via de landing binnenkwam; andere leden raakt de bot niet
-        aan. Draait elke koppelronde (5 minuten), dus een mislukte poging komt vanzelf terug."""
+    async def ruim_vertrokken_op(self, inst: Instellingen) -> None:
+        """Vertrokken leden: rank-rol eraf, Vrienden erbij. Mislukt het, dan probeert de koppelronde het opnieuw."""
+        guild = self.bot.guild()
+        if guild is None or inst.test_mode:
+            return
+        async with self._slot:
+            nu = await self.bot.repo.instelling(VERTROKKEN) or []
+            if not nu:
+                return
+            tiers = await self.bot.repo.rank_tiers()
+            blijft, vrienden_van_nu = [], []
+            for discord_id in nu:
+                lid = guild.get_member(int(discord_id))
+                if lid is None:
+                    continue  # weg uit de server
+                clanlid = await self.bot.repo.lid_op_discord(discord_id)
+                if clanlid and clanlid.get("status") != "verlaten":
+                    continue  # al weer terug
+                if await self._word_vriend(lid, tiers, inst):
+                    vrienden_van_nu.append(discord_id)  # komt diegene terug, dan volgt de rank-rol vanzelf
+                else:
+                    blijft.append(discord_id)
+            if vrienden_van_nu:
+                wacht = await self.bot.repo.instelling(VRIENDEN) or []
+                await self.bot.repo.zet_instelling(VRIENDEN, list(dict.fromkeys([*wacht, *vrienden_van_nu])))
+            if blijft != nu:
+                await self.bot.repo.zet_instelling(VERTROKKEN, blijft)
+
+    async def _word_vriend(self, lid: discord.Member, tiers: list[RankTier], inst: Instellingen) -> bool:
+        ids = {int(t.discord_role_id) for t in tiers if t.discord_role_id} - {inst.rol_akkoord, inst.rol_vrienden}
+        rank_rollen = [r for r in lid.roles if r.id in ids]
+        eraf = [r for r in rank_rollen if r < lid.guild.me.top_role]
+        vrienden, fout = self._vriendenrol(lid.guild, inst)
+        try:
+            if vrienden is not None and vrienden not in lid.roles:
+                await lid.add_roles(vrienden, reason="Uit de clan")
+            if eraf:
+                await lid.remove_roles(*eraf, reason="Uit de clan")
+        except discord.HTTPException as f:
+            await self._waarschuw(f"vertrek:{lid.id}", f"Rollen aanpassen voor {lid.display_name} (uit de clan) "
+                                                       f"mislukt: {f}", inst, pauze=DAG)
+            return False
+        if inst.rol_vrienden and fout:
+            await self._waarschuw("vrienden", f"{lid.display_name} kreeg de vriendenrol niet. {fout}", inst)
+        te_hoog = [r.name for r in rank_rollen if r not in eraf]
+        if te_hoog:
+            await self._waarschuw(f"vertrek:{lid.id}", f"{lid.display_name} is uit de clan, maar {', '.join(te_hoog)} "
+                                                       "staat boven mijn rol. Haal die zelf weg.", inst)
+        if eraf:
+            await self.bot.repo.log(f"👋 {lid.display_name} is uit de clan: {', '.join(r.name for r in eraf)} eraf.")
+        return True
+
+    async def ruim_vrienden_op(self, clanleden: dict[str, str | None], inst: Instellingen) -> None:
+        """Wie "vriend" werd (via de landing of na vertrek) en nu in de clan zit: rank-rol erbij, vriendenrol eraf.
+
+        `clanleden`: Discord-ID → rank. Alleen wie op die lijst staat; andere leden raakt de bot niet aan.
+        Draait elke koppelronde (5 minuten), dus een mislukte poging komt vanzelf terug."""
         guild = self.bot.guild()
         if guild is None or inst.test_mode:
             return

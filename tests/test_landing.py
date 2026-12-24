@@ -257,3 +257,28 @@ async def test_welkomst_dm_wijst_naar_het_landingskanaal(dm_dicht):
         tekst, k = verstuurd[0]
         assert "accepteer de regels" in tekst and k["embed"] is None
         assert k["view"].children[0].url.endswith("/1/10")
+
+
+async def test_uit_de_clan_rankrol_eraf_en_vrienden(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "verlaten", "discord_id": "7"}, rollen=(AKKOORD, TEMPLAR))
+
+    async def lid_(_i): return {"discord_id": "7"}
+    cog.bot.repo.lid = lid_
+    await cog.na_vertrek(["m1"], cog.inst)
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]
+    assert cog.opgeslagen["landing_vertrokken"] == []
+    assert cog.opgeslagen["landing_vrienden"] == ["7"]  # bij terugkeer volgt de rank-rol weer
+
+
+async def test_weer_terug_in_de_clan_houdt_zijn_rol(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "actief"}, rollen=(TEMPLAR,))
+    cog.opgeslagen["landing_vertrokken"] = ["7"]
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert gebeurd == [] and cog.opgeslagen["landing_vertrokken"] == []
+
+
+async def test_mislukt_vertrek_komt_terug(opstelling):
+    cog, _, _, meldingen = opstelling(bestaand={"status": "verlaten"}, rollen=(TEMPLAR,), stuk=True)
+    cog.opgeslagen["landing_vertrokken"] = ["7"]
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert cog.opgeslagen["landing_vertrokken"] == ["7"] and meldingen
