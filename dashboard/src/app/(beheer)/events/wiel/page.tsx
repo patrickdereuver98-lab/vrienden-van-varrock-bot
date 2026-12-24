@@ -167,7 +167,7 @@ export default async function WielPagina() {
       </Kaart>
       </div>
 
-      <Kaart titel="Pets" uitleg="Haal een pet van het wiel als hij niet mee mag doen." className="mt-4">
+      <Kaart titel="Pets" uitleg="Gepakte pets gaan er vanzelf af. Hier zet je ze weer op het wiel." className="mt-4">
         <div className="grid items-start gap-x-4 lg:grid-cols-2">
         {categorieen.map((c) => {
           const pets = w.pets.filter((p) => p.categorie === c);

@@ -270,7 +270,7 @@ def beslis(lezing: PetLezing | None, wiel: Sequence[OpHetWiel], lid_rsns: Collec
 class Jager:
     naam: str
     aantal: int
-    laatste_pet: str
+    pets: tuple[str, ...]  # in de volgorde waarin ze gepakt zijn
     laatste: datetime
 
 
@@ -279,7 +279,7 @@ def leaderboard(wins: Iterable[tuple[str, str, str, datetime]]) -> list[Jager]:
     per: dict[str, Jager] = {}
     for speler, naam, pet, moment in sorted(wins, key=lambda w: w[3]):
         oud = per.get(speler)
-        per[speler] = Jager(naam, (oud.aantal if oud else 0) + 1, pet, moment)
+        per[speler] = Jager(naam, (oud.aantal if oud else 0) + 1, (*(oud.pets if oud else ()), pet), moment)
     return sorted(per.values(), key=lambda j: (-j.aantal, j.laatste))
 
 
@@ -287,8 +287,14 @@ def leaderboard_regels(jagers: Sequence[Jager], hoeveel: int = 10) -> str:
     if not jagers:
         return "Nog niemand. Wie pakt de eerste?"
     plek = {0: "🥇", 1: "🥈", 2: "🥉"}
-    return "\n".join(f"{plek.get(i, f'{i + 1}.')} **{j.naam}**: {j.aantal} pet{'s' if j.aantal != 1 else ''} "
-                     f"(laatste: {j.laatste_pet})" for i, j in enumerate(jagers[:hoeveel]))
+    regels = (f"{plek.get(i, f'{i + 1}.')} **{j.naam}**: {j.aantal} pet{'s' if j.aantal != 1 else ''} "
+              f"({', '.join(j.pets)})" for i, j in enumerate(jagers[:hoeveel]))
+    uit = ""
+    for regel in regels:  # een embed-veld is maximaal 1024 tekens: alleen hele regels
+        if len(uit) + len(regel) + 1 > 1024:
+            break
+        uit += f"{regel}\n"
+    return uit.rstrip("\n")
 
 
 # ------------------------------------------------------------------ nieuwe pets van de wiki

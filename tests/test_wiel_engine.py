@@ -18,6 +18,7 @@ from src.services.wiel_engine import (
     config_uit_json,
     kies_pet,
     leaderboard,
+    leaderboard_regels,
     lees_pet_antwoord,
     nieuwe_pets,
     pets_uit_wiki,
@@ -108,8 +109,9 @@ def test_instellingen_met_veilige_standaard():
 def test_leaderboard_meeste_eerst_en_gelijk_wie_het_eerst_was():
     stand = leaderboard([("b", "Bob", "Vorki", utc(2026, 1, 2)), ("a", "Ann", "Phoenix", utc(2026, 1, 1)),
                          ("c", "Cas", "Olmlet", utc(2026, 1, 3)), ("c", "Cas", "Heron", utc(2026, 1, 4))])
-    assert [(j.naam, j.aantal, j.laatste_pet) for j in stand] == [
-        ("Cas", 2, "Heron"), ("Ann", 1, "Phoenix"), ("Bob", 1, "Vorki")]
+    assert [(j.naam, j.aantal, j.pets) for j in stand] == [
+        ("Cas", 2, ("Olmlet", "Heron")), ("Ann", 1, ("Phoenix",)), ("Bob", 1, ("Vorki",))]
+    assert "**Cas**: 2 pets (Olmlet, Heron)" in leaderboard_regels(stand)
 
 
 def test_nieuwe_pets_van_de_wiki_alleen_bij_een_herkenbare_pagina():
