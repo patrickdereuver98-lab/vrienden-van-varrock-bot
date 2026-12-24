@@ -16,8 +16,8 @@ describe("menu", () => {
     expect(actieveSectie(gewoon, "/").sleutel).toBe("overzicht");
   });
 
-  it("houdt Events op vijf tabbladen", () => {
-    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Events", "Agenda", "Wheel of Pets", "Prijzen", "Leaderboard"]);
+  it("houdt Events op zes tabbladen", () => {
+    expect(gewoon.find((s) => s.sleutel === "events")!.items.map((i) => i.label)).toEqual(["Events", "Agenda", "Wheel of Pets", "Clanpot", "Prijzen", "Leaderboard"]);
   });
 
   it("kiest precies één tabblad", () => {

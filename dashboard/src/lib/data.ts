@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { ClanpotMutatie } from "@/lib/domein/clanpot";
 import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
 import { botOnline } from "./status";
@@ -783,12 +784,12 @@ export const aantalPrijzenOpen = cache(async (): Promise<number> => {
 
 /** Alles wat in het menu een teller krijgt, per pagina. */
 export async function menuTellers(admin: boolean): Promise<Record<Teller, number>> {
-  const [gebruikers, bingo, rankups, prijzen, drops] = await Promise.all([
+  const [gebruikers, bingo, rankups, prijzen, drops, clanpot] = await Promise.all([
     admin ? aantalWachtendeAanvragen() : Promise.resolve(0),
     aantalTeBeoordelen().catch(() => 0),
-    aantalRankupsAfTeVinken(), aantalPrijzenOpen(), aantalDropTeBeoordelen(),
+    aantalRankupsAfTeVinken(), aantalPrijzenOpen(), aantalDropTeBeoordelen(), clanpotTwijfel(),
   ]);
-  return { gebruikers, bingo, rankups, drops, prijzen };
+  return { gebruikers, bingo, rankups, drops, prijzen, clanpot };
 }
 
 /** Het laatste nakijkbesluit van deze persoon (afgelopen 10 minuten), om een misklik te herzien. */
@@ -850,5 +851,46 @@ export async function wiel() {
   }));
   return {
     config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), bonus: String(inst.wiel_bonus ?? ""), pets, rondes, eerder, twijfel, winsten, screenshots, taken, online, bezig: taken.some((t) => t.status === "wachtend" || t.status === "bezig"),
+  };
+}
+
+/** Screenshots uit het spaarpot-kanaal die staff nog moet nakijken. */
+export async function clanpotTwijfel(): Promise<number> {
+  const { count, error } = await db().from("clanpot_mutaties").select("id", { count: "exact", head: true }).eq("status", "twijfel");
+  return error ? 0 : count ?? 0; // tabel bestaat pas na de migratie
+}
+
+/** Alles voor de clanpotpagina: stand, nakijken, geschiedenis (met tijdelijke screenshotlinks) en de bot. */
+export async function clanpot() {
+  const velden = "id,soort,bedrag,status,wie,reden,door,bestand,gemeld_op,created_at";
+  const [inst, standRij, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
+    instellingen(),
+    db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+    db().from("clanpot_mutaties").select(velden).eq("status", "twijfel").order("created_at").limit(20)
+      .then((r) => check<ClanpotMutatie[]>(r)),
+    db().from("clanpot_mutaties").select(velden).eq("status", "geteld").order("created_at", { ascending: false }).limit(60)
+      .then((r) => check<ClanpotMutatie[]>(r)),
+    db().from("bot_opdrachten").select("*").eq("soort", "clanpot_bericht").order("created_at", { ascending: false })
+      .limit(1).then((r) => check<Opdracht[]>(r)),
+    botStatus(),
+    serverKanalen(),
+  ]);
+  const paden = [...twijfel, ...geschiedenis].flatMap((m) => (m.bestand ? [m.bestand] : []));
+  const { data: links } = paden.length ? await db().storage.from("bingo").createSignedUrls(paden, 3600) : { data: [] };
+  const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
+  const screenshots: Record<string, string> = {};
+  for (const m of [...twijfel, ...geschiedenis]) if (m.bestand && perPad.has(m.bestand)) screenshots[m.id] = perPad.get(m.bestand)!;
+  const kanaal = String(inst.channel_clanpot ?? "");
+  const naam = kanalen.find((k) => k.id === kanaal)?.naam;
+  const taak = taken[0];
+  return {
+    stand: Number(standRij.stand), twijfel, geschiedenis, screenshots, kanaal,
+    kanaalNaam: inst.test_mode !== false ? "het testkanaal" : naam ? `#${naam}` : "het spaarpot-kanaal",
+    // Alleen de nieuwste uitkering die nog niet in Discord gemeld is, en niet ouder dan twee weken.
+    teMelden: geschiedenis.find((m) => m.soort === "uitkering" && !m.gemeld_op
+      && Date.now() - Date.parse(m.created_at) < 14 * 86_400_000) ?? null,
+    online: botOnline(status),
+    bezig: taak?.status === "wachtend" || taak?.status === "bezig",
+    mislukt: taak?.status === "fout" ? taak.resultaat ?? "onbekende fout" : "",
   };
 }

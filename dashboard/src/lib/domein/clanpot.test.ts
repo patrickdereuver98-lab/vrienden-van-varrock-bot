@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+
+import { gp, leesBedrag, standBericht, uitkeringBericht } from "./clanpot";
+
+describe("clanpot", () => {
+  it("leest bedragen zoals de bot", () => {
+    expect(["20M", "5,000K", "2.5m", "1.000.000 gp", "0", "veel", "1.00.0", "-5m"].map(leesBedrag))
+      .toEqual([20e6, 5e6, 2.5e6, 1e6, 0, null, null, null]);
+  });
+  it("toont bedragen kort als dat precies kan", () => {
+    expect(["0.125b", "0,500m"].map(leesBedrag)).toEqual([125e6, 5e5]);
+    expect([125e6, 2.5e6, 750e3, 1234567, -20e6, 0].map(gp)).toEqual(["125M", "2,5M", "750K", "1.234.567 gp", "-20M", "0 gp"]);
+  });
+  it("schrijft de twee updates", () => {
+    expect(standBericht(125e6)).toBe("💰 De waarde in de clanpot is **125M**. Iedereen bedankt voor het doneren!");
+    expect(uitkeringBericht({ bedrag: -20e6, wie: "Zezima", reden: "de bingo" }, 105e6))
+      .toBe("💸 Er is **20M** uitgekeerd aan Zezima voor de bingo. De clanpot is nu **105M**.");
+  });
+});

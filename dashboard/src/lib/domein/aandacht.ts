@@ -36,6 +36,7 @@ export type AandachtInvoer = {
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
   teKoppelen?: number; // nieuwe leden zonder Discord-koppeling
   teHoog?: number; // leden met een rank waarvoor de dagen niet gehaald zijn
+  clanpotTwijfel?: number; // screenshots uit #spaarpot die nog niet geteld zijn
   wielUitkeringen?: WielUitkering[]; // Wheel of Pets-winnaars die hun prijs nog niet hebben
 };
 
@@ -110,6 +111,13 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "prijzen", ernst: "info",
       titel: `${i.prijzenOpen} ${i.prijzenOpen === 1 ? "prijs moet" : "prijzen moeten"} nog uitgekeerd worden`,
       actie: { soort: "link", href: "/winnaars?tab=prijzen", label: "Uitkeren" },
+    });
+  }
+  if (i.clanpotTwijfel) {
+    taak({
+      id: "clanpot", ernst: "info",
+      titel: `${i.clanpotTwijfel} ${i.clanpotTwijfel === 1 ? "donatie" : "donaties"} voor de clanpot nakijken`,
+      actie: { soort: "link", href: "/events/clanpot", label: "Nakijken" },
     });
   }
   for (const w of i.wielUitkeringen ?? []) {

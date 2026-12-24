@@ -1,0 +1,128 @@
+"use server";
+
+import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
+import { gp, leesBedrag, uitkeringBericht } from "@/lib/domein/clanpot";
+import { db } from "@/lib/supabase/admin";
+
+// Clanpot. Het dashboard legt vast; de bot leest screenshots en plaatst de updates (src/cogs/clanpot.py).
+
+const PAD = "/events/clanpot";
+const UUID = /^[0-9a-f-]{36}$/i;
+
+async function stand(): Promise<number> {
+  const rij = await schrijf<{ stand: number }>(db().from("clanpot_stand").select("stand").single());
+  return Number(rij.stand);
+}
+
+async function botBezig(): Promise<boolean> {
+  const open = await schrijf<unknown[]>(db().from("bot_opdrachten").select("id")
+    .eq("soort", "clanpot_bericht").in("status", ["wachtend", "bezig"]).limit(1));
+  return open.length > 0;
+}
+
+async function zetBericht(bericht: string, door: string, mutatieId = "") {
+  const { error } = await db().from("bot_opdrachten").insert({
+    soort: "clanpot_bericht", aangevraagd_door: door, payload: { tekst: bericht, mutatie_id: mutatieId },
+  });
+  // De database laat er maar één tegelijk toe.
+  if (error?.code === "23505") throw new Error("De bot plaatst nog een bericht. Wacht even.");
+  if (error) throw new Error(`Opslaan mislukt: ${error.message}`);
+}
+
+export async function doneer(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const bedrag = leesBedrag(tekst(fd, "bedrag"));
+    if (!bedrag) return fout("Vul een bedrag in, bijvoorbeeld 20M.", "bedrag");
+    const wie = tekst(fd, "wie").slice(0, 80);
+    if (!wie) return fout("Van wie is de donatie?", "wie");
+    await schrijf(db().from("clanpot_mutaties").insert({ soort: "donatie", bedrag, wie, door }));
+    await log(`Clanpot: donatie van ${gp(bedrag)} door ${wie}`, door, "info", { actie: "clanpot.donatie" });
+    return ok(`${gp(bedrag)} van ${wie} toegevoegd.`);
+  });
+}
+
+/** Uitkering vastleggen; met de knop "posten" gaat ook meteen het bericht naar Discord. */
+export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const bedrag = leesBedrag(tekst(fd, "bedrag"));
+    if (!bedrag) return fout("Vul een bedrag in, bijvoorbeeld 20M.", "bedrag");
+    const wie = tekst(fd, "wie").slice(0, 80);
+    if (!wie) return fout("Aan wie is uitgekeerd?", "wie");
+    const reden = tekst(fd, "reden").slice(0, 200);
+    const posten = tekst(fd, "actie") === "posten";
+    if (posten && await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
+    const rij = await schrijf<{ id: string }>(db().from("clanpot_mutaties")
+      .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, door }).select("id").single());
+    await log(`Clanpot: ${gp(bedrag)} uitgekeerd aan ${wie}`, door, "info", { actie: "clanpot.uitkering", details: { reden } });
+    if (!posten) return ok("Vastgelegd. Het bericht staat klaar bij Update posten.");
+    try {
+      await zetBericht(uitkeringBericht({ bedrag, wie, reden }, await stand()), door, rij.id);
+    } catch {
+      // De uitkering staat er al: geen fout tonen, anders voert iemand hem nog eens in.
+      return ok("Uitkering vastgelegd, maar het bericht is niet klaargezet. Post het bij Update posten.");
+    }
+    return ok("Vastgelegd. De bot plaatst het bericht binnen 30 seconden.");
+  });
+}
+
+/** De stand gelijkzetten met wat er echt in de pot zit; het verschil wordt een correctie. */
+export async function zetStand(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const nieuw = leesBedrag(tekst(fd, "stand"));
+    if (nieuw === null) return fout("Vul in wat er nu in de pot zit, bijvoorbeeld 125M.", "stand");
+    const verschil = nieuw - await stand();
+    if (!verschil) return ok("De stand klopt al.");
+    await schrijf(db().from("clanpot_mutaties").insert({ soort: "correctie", bedrag: verschil, door }));
+    await log(`Clanpot: stand gelijkgezet op ${gp(nieuw)}`, door, "info", { actie: "clanpot.stand", details: { verschil } });
+    return ok(`De stand is nu ${gp(nieuw)}.`);
+  });
+}
+
+export async function postUpdate(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const bericht = tekst(fd, "tekst");
+    if (!bericht) return fout("Het bericht is leeg.", "tekst");
+    if (bericht.length > 1800) return fout("Maximaal 1800 tekens.", "tekst");
+    if (await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
+    const mutatie = tekst(fd, "mutatie_id");
+    await zetBericht(bericht, door, UUID.test(mutatie) ? mutatie : "");
+    await log("Clanpot: update geplaatst", door, "info", { actie: "clanpot.bericht", details: { bericht } });
+    return ok("De bot plaatst het bericht binnen 30 seconden.");
+  });
+}
+
+/** Een screenshot die de bot niet zelf telde: toevoegen (met het bedrag dat staff ziet) of niet. */
+export async function keurClanpot(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const id = tekst(fd, "id");
+    if (!UUID.test(id)) return fout("Screenshot niet gevonden.");
+    const tellen = tekst(fd, "besluit") === "goed";
+    const velden: Record<string, unknown> = { status: tellen ? "geteld" : "genegeerd", door, reactie_open: true };
+    if (tellen) {
+      const bedrag = leesBedrag(tekst(fd, "bedrag"));
+      if (!bedrag) return fout("Vul het bedrag in, bijvoorbeeld 5M.", "bedrag");
+      Object.assign(velden, { soort: "donatie", bedrag, wie: tekst(fd, "wie").slice(0, 80) || null, reden: null });
+    }
+    const rijen = await schrijf<unknown[]>(db().from("clanpot_mutaties").update(velden)
+      .eq("id", id).eq("status", "twijfel").select("id"));
+    if (!rijen?.length) return fout("Deze screenshot is al beoordeeld.");
+    await log(`Clanpot: screenshot ${tellen ? "geteld" : "niet geteld"}`, door, "info",
+      { actie: "clanpot.keuren", details: { mutatie_id: id } });
+    return ok(tellen ? "Toegevoegd aan de pot." : "Telt niet mee.");
+  });
+}
+
+/** Een regel uit de stand halen. Er wordt niets gewist. */
+export async function haalUitStand(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const id = tekst(fd, "id");
+    if (!UUID.test(id)) return fout("Regel niet gevonden.");
+    const rijen = await schrijf<{ bedrag: number; wie: string | null }[]>(db().from("clanpot_mutaties")
+      .update({ status: "genegeerd", reden: `Verwijderd door ${door}`, reactie_open: true })
+      .eq("id", id).eq("status", "geteld").select("bedrag,wie"));
+    if (!rijen?.length) return fout("Deze regel telt al niet meer.");
+    await log(`Clanpot: regel van ${gp(Number(rijen[0].bedrag))} verwijderd`, door, "info",
+      { actie: "clanpot.verwijderd", details: { mutatie_id: id } });
+    return ok("Verwijderd.");
+  });
+}
