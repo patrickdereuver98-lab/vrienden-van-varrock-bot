@@ -7,227 +7,283 @@
   "pets": [
     {
       "naam": "Pet chaos elemental",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Chaos Elemental, Chaos Fanatic"
     },
     {
       "naam": "Pet Dagannoth Supreme",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Dagannoth Kings"
     },
     {
       "naam": "Pet Dagannoth Prime",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Dagannoth Kings"
     },
     {
       "naam": "Pet Dagannoth Rex",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Dagannoth Kings"
     },
     {
       "naam": "Baby Mole",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Giant Mole"
     },
     {
       "naam": "Kalphite Princess",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Kalphite Queen"
     },
     {
       "naam": "Pet Smoke Devil",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Thermonuclear Smoke Devil"
     },
     {
       "naam": "Pet Kree'arra",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Kree'arra, Armadyl"
     },
     {
       "naam": "Pet General Graardor",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "General Graardor, Bandos"
     },
     {
       "naam": "Pet Zilyana",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Commander Zilyana, Saradomin"
     },
     {
       "naam": "Pet K'ril Tsutsaroth",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "K'ril Tsutsaroth, Zamorak"
     },
     {
       "naam": "Prince Black Dragon",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "King Black Dragon, KBD"
     },
     {
       "naam": "Pet Kraken",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Kraken"
     },
     {
       "naam": "Pet dark core",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Corporeal Beast"
     },
     {
       "naam": "Pet Snakeling",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Zulrah"
     },
     {
       "naam": "Venenatis spiderling",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Venenatis, Spindel"
     },
     {
       "naam": "Callisto cub",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Callisto, Artio"
     },
     {
       "naam": "Vet'ion Jr.",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Vet'ion, Calvar'ion"
     },
     {
       "naam": "Scorpia's offspring",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Scorpia"
     },
     {
       "naam": "TzRek-Jad",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Fight Caves, Jad"
     },
     {
       "naam": "Hellpuppy",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Cerberus"
     },
     {
       "naam": "Abyssal orphan",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Abyssal Sire"
     },
     {
       "naam": "Olmlet",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Chambers of Xeric, CoX"
     },
     {
       "naam": "Skotos",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Skotizo"
     },
     {
       "naam": "Jal-Nib-Rek",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Inferno"
     },
     {
       "naam": "Noon",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Grotesque Guardians"
     },
     {
       "naam": "Vorki",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Vorkath"
     },
     {
       "naam": "Lil' Zik",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Theatre of Blood, ToB"
     },
     {
       "naam": "Ikkle Hydra",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Alchemical Hydra"
     },
     {
       "naam": "Sraracha",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Sarachnis"
     },
     {
       "naam": "Youngllef",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Gauntlet"
     },
     {
       "naam": "Smolcano",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Zalcano"
     },
     {
       "naam": "Little Nightmare",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Nightmare"
     },
     {
       "naam": "Nexling",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Nex"
     },
     {
       "naam": "Tumeken's guardian",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Tombs of Amascut, ToA"
     },
     {
       "naam": "Muphin",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Phantom Muspah"
     },
     {
       "naam": "Wisp",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Whisperer"
     },
     {
       "naam": "Butch",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Vardorvis"
     },
     {
       "naam": "Baron",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Duke Sucellus"
     },
     {
       "naam": "Lil'viathan",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Leviathan"
     },
     {
       "naam": "Scurry",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Scurrius"
     },
     {
       "naam": "Smol Heredit",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Colosseum, Sol Heredit"
     },
     {
       "naam": "Nid",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Araxxor"
     },
     {
       "naam": "Huberte",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Hueycoatl"
     },
     {
       "naam": "Moxi",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Amoxliatl"
     },
     {
       "naam": "Bran",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Royal Titans"
     },
     {
       "naam": "Yami",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Yama"
     },
     {
       "naam": "Dom",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Doom of Mokhaiotl"
     },
     {
       "naam": "Gull",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Shellbane Gryphon"
     },
     {
       "naam": "Beef",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Brutus"
     },
     {
       "naam": "Maggot marquess",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Maggot King"
     },
     {
       "naam": "Aggy",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Mad Angel"
     },
     {
       "naam": "Pet Penance Queen",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Barbarian Assault"
     },
     {
       "naam": "Chompy chick",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Chompy Bird Hunting"
     },
     {
       "naam": "Bloodhound",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Master clue, Treasure Trails"
     },
     {
       "naam": "Lil' Creator",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Soul Wars"
     },
     {
       "naam": "Mr McGroot",
@@ -235,63 +291,78 @@
     },
     {
       "naam": "Orion",
-      "categorie": "PvM"
+      "categorie": "PvM",
+      "bron": "Fractured Archive"
     },
     {
       "naam": "Heron",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Fishing"
     },
     {
       "naam": "Rock golem",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Mining"
     },
     {
       "naam": "Beaver",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Woodcutting"
     },
     {
       "naam": "Baby chinchompa",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Hunter"
     },
     {
       "naam": "Giant Squirrel",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Agility"
     },
     {
       "naam": "Tangleroot",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Farming"
     },
     {
       "naam": "Rocky",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Thieving"
     },
     {
       "naam": "Rift guardian",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Runecraft"
     },
     {
       "naam": "Phoenix",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Wintertodt"
     },
     {
       "naam": "Tiny tempor",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Tempoross"
     },
     {
       "naam": "Abyssal protector",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Guardians of the Rift"
     },
     {
       "naam": "Quetzin",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Hunter Guild"
     },
     {
       "naam": "Herbi",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Herbiboar"
     },
     {
       "naam": "Soup",
-      "categorie": "Skilling"
+      "categorie": "Skilling",
+      "bron": "Sailing"
     }
   ]
 }

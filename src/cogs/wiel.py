@@ -53,6 +53,7 @@ from src.services.wiel_engine import (
     plus_maanden,
     volgende_na,
     wielnamen,
+    zoek_keuzes,
     zoek_pet,
 )
 from src.services.wiel_plaatje import draai_duur_s, teken_gif
@@ -89,6 +90,10 @@ def wacht_op_eerdere(inz: dict[str, Any], ronde: dict[str, Any], open_: list[dic
 
 def _open_wiel(rondes: list[dict[str, Any]]) -> list[OpHetWiel]:
     return [OpHetWiel(str(r["id"]), r["categorie"], r["pet"], _tijd(r["gestart_op"])) for r in rondes]
+
+
+def _bronnen() -> dict[str, str]:
+    return {p["naam"]: p.get("bron", "") for p in laad("pets")["pets"]}
 
 
 class KeurKnop(discord.ui.DynamicItem[discord.ui.Button],
@@ -132,7 +137,8 @@ class WheelOfPets(commands.Cog):
     # ------------------------------------------------------------------ pets
     async def _pets(self) -> list[Pet]:
         if not self._gevuld:  # de vaste lijst aanvullen; wat staff aanpaste blijft staan
-            await self.bot.repo.voeg_wiel_pets_toe(laad("pets")["pets"])
+            await self.bot.repo.voeg_wiel_pets_toe(
+                [{"naam": p["naam"], "categorie": p["categorie"]} for p in laad("pets")["pets"]])
             self._gevuld = True
         return [Pet(r["naam"], r["categorie"], bool(r["actief"])) for r in await self.bot.repo.wiel_pets()]
 
@@ -185,8 +191,11 @@ class WheelOfPets(commands.Cog):
 
     async def zet(self, categorie: str, pet: str, door: str) -> str:
         """Een pet zonder draaien op het wiel zetten (bv. wat er nu al op staat)."""
-        pets = await self._pets()
-        naam = zoek_pet(pet, wielnamen(pets, categorie))
+        namen = wielnamen(await self._pets(), categorie)
+        naam = zoek_pet(pet, namen)
+        if naam is None:  # bv. de boss in plaats van de pet: alleen als er één bij past
+            keuzes = zoek_keuzes(pet, namen, _bronnen()) if pet.strip() else []
+            naam = keuzes[0] if len(keuzes) == 1 else None
         if naam is None:
             raise ValueError(f"'{pet}' staat niet in de actieve pets van {categorie}.")
         async with self._draai_slot:
@@ -462,15 +471,21 @@ class WheelOfPets(commands.Cog):
     async def on_message(self, bericht: discord.Message) -> None:
         if bericht.author.bot or bericht.guild is None or not bericht.attachments:
             return
-        bijlagen = [a for a in bericht.attachments
-                    if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_BESTAND]
-        if not bijlagen:
-            return
         inst = await self.bot.instellingen()
         if not inst.aan("wiel") or bericht.channel.id != inst.kanaal_voor("wiel"):
             return
+        bijlagen = [a for a in bericht.attachments
+                    if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_BESTAND]
+        soorten = ", ".join(f"{a.content_type} {a.size} bytes" for a in bericht.attachments)
+        log.info("Wiel: screenshot %s binnen (%s)", bericht.id, soorten)
+        if not bijlagen:
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.reply("Deze kan ik niet lezen. Stuur een png, jpg of webp van maximaal 8 MB.",
+                                    allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            return
         wiel = _open_wiel(await self.bot.repo.wiel_open_rondes())
         if not wiel:
+            log.info("Wiel: screenshot %s overgeslagen, er staat niets op het wiel", bericht.id)
             return
         with contextlib.suppress(discord.HTTPException):
             await bericht.add_reaction("⏳")
@@ -692,6 +707,21 @@ class WheelOfPets(commands.Cog):
         except ValueError as fout:
             tekst = str(fout)
         await ctx.send(tekst, ephemeral=True)
+
+    @wopets_draai.autocomplete("categorie")
+    @wopets_zet.autocomplete("categorie")
+    async def _vul_categorie(self, interaction: discord.Interaction, huidig: str) -> list[app_commands.Choice[str]]:
+        alle = categorieen(await self._pets(), laad("pets")["categorieen"])
+        return [app_commands.Choice(name=c, value=c) for c in alle if huidig.lower() in c.lower()][:25]
+
+    @wopets_zet.autocomplete("pet")
+    async def _vul_pet(self, interaction: discord.Interaction, huidig: str) -> list[app_commands.Choice[str]]:
+        pets = await self._pets()
+        categorie = str(getattr(interaction.namespace, "categorie", "") or "").lower()
+        namen = [p.naam for p in pets if p.actief and (not categorie or p.categorie.lower() == categorie)]
+        bronnen = _bronnen()
+        return [app_commands.Choice(name=f"{n} ({bronnen[n]})"[:100] if bronnen.get(n) else n, value=n)
+                for n in zoek_keuzes(huidig, namen, bronnen)[:25]]
 
 
 async def setup(bot: VvvBot) -> None:

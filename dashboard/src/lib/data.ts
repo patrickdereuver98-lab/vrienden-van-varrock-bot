@@ -2,6 +2,7 @@ import "server-only";
 
 import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
+import { botOnline } from "./status";
 
 import type { AiVoorbeeld } from "@/lib/domein/ai";
 import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
@@ -60,6 +61,7 @@ export type LogRegel = {
 
 export type Opdracht = {
   id: number; soort: string; status: string; aangevraagd_door: string | null; resultaat: string | null;
+  payload?: Record<string, unknown> | null;
   created_at: string; klaar_op: string | null;
   /** Ingepland: de bot pakt de opdracht pas op vanaf dit moment. */
   uitvoeren_vanaf?: string | null;
@@ -815,7 +817,7 @@ export async function laatsteBesluit(door: string): Promise<{ naam: string; goed
 export async function wiel() {
   const inst = await instellingen();
   const velden = "id,status,pet,naam,rsn,reden,bestand,ronde_id,prijs,prijs_uitgekeerd,gewonnen_op,created_at";
-  const [pets, rondes, twijfel, winsten] = await Promise.all([
+  const [pets, rondes, twijfel, winsten, taken] = await Promise.all([
     db().from("wiel_pets").select("naam,categorie,actief").order("naam").limit(500).then((r) => check<WielPet[]>(r)),
     db().from("wiel_rondes").select("id,categorie,pet,gestart_op,winnaar_inzending").is("geeindigd_op", null)
       .then((r) => check<WielRonde[]>(r)),
@@ -823,7 +825,10 @@ export async function wiel() {
       .then((r) => check<WielInzending[]>(r)),
     db().from("wiel_inzendingen").select(velden).not("gewonnen_op", "is", null).order("gewonnen_op", { ascending: false })
       .limit(100).then((r) => check<WielInzending[]>(r)),
+    db().from("bot_opdrachten").select("*").in("soort", ["wiel_draai", "wiel_zet"]).order("created_at", { ascending: false })
+      .limit(4).then((r) => check<Opdracht[]>(r)),
   ]);
+  const online = botOnline(await botStatus());
   // Rondes die al voorbij zijn maar waar nog een screenshot van openstaat: die moet staff kunnen kiezen.
   const oudeIds = [...new Set(twijfel.flatMap((i) => (i.ronde_id && !rondes.some((r) => r.id === i.ronde_id) ? [i.ronde_id] : [])))];
   const eerder = oudeIds.length
@@ -836,6 +841,6 @@ export async function wiel() {
   }));
   const volgende = typeof inst.wiel_volgende === "string" ? inst.wiel_volgende : "";
   return {
-    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, eerder, twijfel, winsten, screenshots,
+    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, eerder, twijfel, winsten, screenshots, taken, online, bezig: taken.some((t) => t.status === "wachtend" || t.status === "bezig"),
   };
 }

@@ -3,6 +3,7 @@
 import gedeeld from "@/lib/gedeeld/pets.json";
 
 export const CATEGORIEEN: string[] = gedeeld.categorieen;
+const BRONNEN = new Map((gedeeld.pets as { naam: string; bron?: string }[]).map((p) => [p.naam, p.bron ?? ""]));
 
 export type WielConfig = { elke_maanden: number; aankondig_dagen: number; prijs: string; rol_id: string };
 export type WielPet = { naam: string; categorie: string; actief: boolean };
@@ -31,4 +32,14 @@ export function configUit(waarde: unknown): WielConfig {
 export function categorieenVan(pets: WielPet[]): string[] {
   const aanwezig = new Set(pets.map((p) => p.categorie));
   return [...CATEGORIEEN.filter((c) => aanwezig.has(c)), ...[...aanwezig].filter((c) => !CATEGORIEEN.includes(c)).sort()];
+}
+
+/** Zoeken in de petlijst: wat met de invoer begint eerst, daarna wat hem bevat. Leeg = alles. */
+export function zoekPets(pets: string[], zoek: string): string[] {
+  const kaal = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "");
+  const q = kaal(zoek.trim());
+  const opNaam = (p: string) => kaal(p).includes(q);
+  const rang = (p: string) => (kaal(p).startsWith(q) || kaal(p).startsWith(`pet ${q}`) ? 0 : opNaam(p) ? 1 : 2);
+  // Ook op de bron: "king black dragon" vindt Prince Black Dragon.
+  return pets.filter((p) => opNaam(p) || kaal(BRONNEN.get(p) ?? "").includes(q)).sort((a, b) => rang(a) - rang(b) || a.localeCompare(b));
 }

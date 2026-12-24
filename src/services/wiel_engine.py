@@ -80,6 +80,22 @@ def zoek_pet(naam: str, namen: Iterable[str]) -> str | None:
     return None
 
 
+def zoek_keuzes(zoek: str, namen: Sequence[str], bronnen: Mapping[str, str]) -> list[str]:
+    """Pets bij wat iemand typt, op petnaam of bron (bv. 'king black dragon'). Begint ermee = eerst."""
+    q = sleutel(zoek)
+
+    def rang(naam: str) -> int | None:
+        kaal, bron = sleutel(naam), bronnen.get(naam, "")
+        if kaal.startswith(q) or kaal.startswith(f"pet{q}"):
+            return 0
+        if q in kaal:
+            return 1
+        return 2 if q in sleutel(bron) else None
+
+    gerangd = [(r, n.lower(), n) for n in namen if (r := rang(n)) is not None]
+    return [n for _, _, n in sorted(gerangd)]
+
+
 # ------------------------------------------------------------------ loten
 def categorieen(pets: Sequence[Pet], volgorde: Sequence[str] = ()) -> list[str]:
     """Categorieën met minstens één actieve pet, in de vaste volgorde."""
