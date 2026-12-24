@@ -813,6 +813,15 @@ export async function laatsteBesluit(door: string): Promise<{ naam: string; goed
 
 // ------------------------------------------------------------------ Wheel of Pets
 
+/** Wielwinnaars die hun prijs nog niet hebben, voor "Te doen". */
+export async function wielUitkeringen(): Promise<{ id: string; naam: string; pet: string; prijs: string }[]> {
+  const { data, error } = await db().from("wiel_inzendingen").select("id,rsn,naam,pet,prijs")
+    .not("gewonnen_op", "is", null).not("prijs", "is", null).eq("prijs_uitgekeerd", false).order("gewonnen_op").limit(10);
+  if (error) return []; // tabel nog niet gemigreerd = niets te doen
+  return (data as { id: string; rsn: string | null; naam: string | null; pet: string; prijs: string }[])
+    .map((w) => ({ id: w.id, naam: w.rsn || w.naam || "Onbekend", pet: w.pet, prijs: w.prijs }));
+}
+
 /** Alles voor de wielpagina: instellingen, wat erop staat, pets en inzendingen (met tijdelijke screenshotlinks). */
 export async function wiel() {
   const inst = await instellingen();
