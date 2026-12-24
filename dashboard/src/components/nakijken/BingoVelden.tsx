@@ -1,5 +1,6 @@
 "use client";
 
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { useMenu } from "@/components/MenuContext";
 import { eisOmschrijving, itemsVan, type BingoTeam, type BingoVakje, type Inzending } from "@/lib/domein/bingo";
 
@@ -22,7 +23,7 @@ export function BingoVelden({ inz, vakjes, teams }: { inz: Inzending; vakjes: Bi
       <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
         <div>
           <label className="label" htmlFor="keuze">Tegel en item</label>
-          <select id="keuze" name="keuze" className="veld" defaultValue={standaardKeuze(inz, vakjes)}>
+          <Keuzelijst id="keuze" name="keuze" className="veld" defaultValue={standaardKeuze(inz, vakjes)}>
             <option value="">Kies een tegel…</option>
             {vakjes.map((v) => {
               const items = itemsVan(v);
@@ -36,7 +37,7 @@ export function BingoVelden({ inz, vakjes, teams }: { inz: Inzending; vakjes: Bi
                 </optgroup>
               );
             })}
-          </select>
+          </Keuzelijst>
         </div>
         <div>
           <label className="label" htmlFor="aantal">Aantal</label>
@@ -46,9 +47,9 @@ export function BingoVelden({ inz, vakjes, teams }: { inz: Inzending; vakjes: Bi
       {teams.length > 1 && (
         <div>
           <label className="label" htmlFor="team_id">Team</label>
-          <select id="team_id" name="team_id" defaultValue={inz.team_id ?? ""} className="veld">
+          <Keuzelijst id="team_id" name="team_id" defaultValue={inz.team_id ?? ""} className="veld">
             {teams.map((t) => <option key={t.id} value={t.id}>{t.naam}</option>)}
-          </select>
+          </Keuzelijst>
         </div>
       )}
       <Toelichting reden="Reden bij afkeuren (optioneel)" />

@@ -7,6 +7,7 @@ import { GrootteKiezer } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier, plusZevenDagen, standaardTijd, type AnderEvent, type EventVoorstel, type Periode } from "@/components/EventFormulier";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { SoortIcoon } from "@/components/SoortIcoon";
 import { Stap } from "@/components/Stap";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
@@ -79,10 +80,10 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
               <label className="label" htmlFor="kies-metric">
                 {soort === "BOTW" ? "Welke boss?" : "Welke skill?"}
               </label>
-              <select id="kies-metric" className="veld" value={keuze.metric} onChange={(e) => setKeuze({ ...keuze, metric: e.target.value })}>
+              <Keuzelijst id="kies-metric" className="veld" value={keuze.metric} onChange={(e) => setKeuze({ ...keuze, metric: e.target.value })}>
                 <option value="">Kies…</option>
                 {metrics.map(metricOptie)}
-              </select>
+              </Keuzelijst>
             </div>
           )}
         </Kaart>

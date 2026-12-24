@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { bulkLeden } from "@/lib/acties-leden";
 
 /** Balk onder de filters: wat er met de aangevinkte leden gebeurt. */
@@ -18,7 +19,7 @@ export function BulkLeden({ ids, totaal, onAlles, onGeen }: { ids: string[]; tot
       <ActieFormulier actie={bulkLeden} className="space-y-3">
         {ids.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
         <div className="flex flex-wrap items-center gap-3">
-          <select name="wat" aria-label="Wat aanpassen" value={wat} onChange={(e) => setWat(e.target.value)} required className="veld w-auto">
+          <Keuzelijst name="wat" aria-label="Wat aanpassen" value={wat} onChange={(e) => setWat(e.target.value)} required className="veld w-auto">
             <option value="">Kies wat je wilt doen</option>
             <option value="dm">DM sturen via de bot</option>
             <option value="niveau:auto">Bingoniveau: automatisch</option>
@@ -27,7 +28,7 @@ export function BulkLeden({ ids, totaal, onAlles, onGeen }: { ids: string[]; tot
             <option value="niveau:endgame">Bingoniveau: endgame</option>
             <option value="vast">Rank vastzetten</option>
             <option value="los">Rank vrijgeven</option>
-          </select>
+          </Keuzelijst>
           <Knop variant="primair" uit={!ids.length || !wat || (wat === "dm" && ids.length > 50)}
             bevestig={{ vraag: `${wat === "dm" ? "DM sturen naar" : "Aanpassen bij"} ${ids.length} ${ids.length === 1 ? "lid" : "leden"}?`, ja: "Ja, doen", nee: "Nog niet" }}>
             Uitvoeren

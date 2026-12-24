@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
 import { EmojiTekstveld, laadEmojis } from "@/components/EmojiKiezer";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { importeerVoorbeelden } from "@/lib/acties-eventbericht";
 import { AI_SOORTEN, EVENT_TYPES, TYPE_LABEL, type AiVoorbeeld } from "@/lib/domein/ai";
 import { berichtSleutel, MAX_IMPORT, raadSoort, raadType, splitsBerichten } from "@/lib/domein/ai-import";
@@ -82,10 +83,10 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
               Kijk na of ze goed gesplitst zijn.
             </p>
             <label className="text-sm text-tekst-2">Alles instellen op{" "}
-              <select className="veld mt-1" value="" onChange={(e) => { const s = e.target.value; setRijen((r) => r.map((x) => ({ ...x, soort: s }))); }}>
+              <Keuzelijst className="veld mt-1" value="" onChange={(e) => { const s = e.target.value; setRijen((r) => r.map((x) => ({ ...x, soort: s }))); }}>
                 <option value="" disabled>Kies een soort…</option>
                 {SOORTEN.map((s) => <option key={s.soort} value={s.soort}>{s.label}</option>)}
-              </select>
+              </Keuzelijst>
             </label>
           </div>
           {onbekend.length > 0 && (
@@ -102,13 +103,13 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
                       className="size-4 accent-schild" />
                     Bericht {i + 1}
                   </label>
-                  <select aria-label={`Soort van bericht ${i + 1}`} className="veld sm:w-auto" value={r.soort} onChange={(e) => pas(r.sleutel, { soort: e.target.value })}>
+                  <Keuzelijst aria-label={`Soort van bericht ${i + 1}`} className="veld sm:w-auto" value={r.soort} onChange={(e) => pas(r.sleutel, { soort: e.target.value })}>
                     {SOORTEN.map((s) => <option key={s.soort} value={s.soort}>{s.label}</option>)}
-                  </select>
-                  <select aria-label={`Event van bericht ${i + 1}`} className="veld sm:w-auto" value={r.event_type} onChange={(e) => pas(r.sleutel, { event_type: e.target.value })}>
+                  </Keuzelijst>
+                  <Keuzelijst aria-label={`Event van bericht ${i + 1}`} className="veld sm:w-auto" value={r.event_type} onChange={(e) => pas(r.sleutel, { event_type: e.target.value })}>
                     <option value="">Alle soorten events</option>
                     {EVENT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-                  </select>
+                  </Keuzelijst>
                   {i > 0 && (
                     <button type="button" className="knop-ghost knop-klein" onClick={() => voegSamen(i)}>
                       <ArrowUp aria-hidden className="size-4" /> Hoort bij vorige

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { EventTekstVelden } from "@/components/EventTekstVelden";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { DUUR_ACTIVITEIT, PeriodeVelden } from "@/components/PeriodeVelden";
 import { PingKiezer } from "@/components/PingKiezer";
 import { beginPrijzen, PrijsVelden } from "@/components/PrijsVelden";
@@ -148,11 +149,11 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
                 <div className="grid items-start gap-3 sm:grid-cols-2">
                   <div>
                     <label className="label" htmlFor="wie-wint">Wie wint?</label>
-                    <select id="wie-wint" className="veld" value={telt} onChange={(e) => setTelt(e.target.value)}>
+                    <Keuzelijst id="wie-wint" className="veld" value={telt} onChange={(e) => setTelt(e.target.value)}>
                       <option value="">Dat kiezen we zelf</option>
                       <optgroup label="Meeste KC bij">{BOSSES.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}</optgroup>
                       <optgroup label="Meeste XP in">{SKILLS.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}</optgroup>
-                    </select>
+                    </Keuzelijst>
                     <p className="mt-1 text-hulp text-tekst-3">
                       {metric ? "De bot houdt de stand bij en plaatst de uitslag." : "Na afloop vul je de winnaars in op de eventpagina."}
                     </p>

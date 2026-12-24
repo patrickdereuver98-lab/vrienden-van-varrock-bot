@@ -4,6 +4,7 @@ import { ArrowRight, Loader2, RefreshCw, Scale, Search, Trash2, UserPlus, Users,
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 
 import { ActieFormulier, Knop, useWegWaarschuwing } from "@/components/ActieFormulier";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { NiveauBadge } from "@/components/Niveau";
 import { Kaart } from "@/components/ui";
 import { slaTeamsOp } from "@/lib/acties-bingo";
@@ -149,9 +150,9 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <label className="label" htmlFor={`${id}-aantal`}>Aantal teams</label>
-                <select id={`${id}-aantal`} value={aantal} onChange={(e) => setAantal(Number(e.target.value))} className="veld w-24">
+                <Keuzelijst id={`${id}-aantal`} value={aantal} onChange={(e) => setAantal(Number(e.target.value))} className="veld w-24">
                   {Array.from({ length: MAX_TEAMS - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
+                </Keuzelijst>
               </div>
               <button type="button" className="knop-primair" onClick={verdeelEerlijk}>
                 <Scale aria-hidden className="size-4" />{!deelnemers ? "Teams maken" : teams.length > 1 ? "Opnieuw eerlijk verdelen" : "Teams maken en verdelen"}
@@ -175,11 +176,11 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
             </span>
           )) : <span className="text-tekst-3">geen gevonden</span>}
           {bewerkbaar && bosses.length < 8 && (
-            <select aria-label="Boss toevoegen" value="" className="veld w-auto py-0.5 text-xs"
+            <Keuzelijst aria-label="Boss toevoegen" value="" className="veld w-auto py-0.5 text-xs"
               onChange={(e) => e.target.value && setBosses([...bosses, e.target.value])}>
               <option value="">+ boss</option>
               {bossOpties.filter((o) => !bosses.includes(o.sleutel)).map((o) => <option key={o.sleutel} value={o.sleutel}>{o.label}</option>)}
-            </select>
+            </Keuzelijst>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -247,10 +248,10 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
                       {bewerkbaar && (
                         <>
                           <label className="sr-only" htmlFor={`${id}-${k.discord_id}`}>Team van {k.naam}</label>
-                          <select id={`${id}-${k.discord_id}`} value={plek[k.discord_id]} className="veld w-28 py-1 text-xs"
+                          <Keuzelijst id={`${id}-${k.discord_id}`} value={plek[k.discord_id]} className="veld w-28 py-1 text-xs"
                             onChange={(e) => wijzig({ ...plek, [k.discord_id]: e.target.value })}>
                             {kolommen.map((t) => <option key={t.id || "pool"} value={t.id}>{t.id === POOL ? "Geen team" : t.naam}</option>)}
-                          </select>
+                          </Keuzelijst>
                           <button type="button" onClick={() => haalWeg(k.discord_id)} aria-label={`${k.naam} weghalen`}
                             className="rounded p-1 text-tekst-3 hover:bg-tekst/5 hover:text-tekst">
                             <X aria-hidden className="size-4" />
@@ -266,12 +267,12 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
                   <summary className="cursor-pointer text-tekst-3 hover:text-tekst">Discord-rol koppelen (optioneel)</summary>
                   <label className="sr-only" htmlFor={`${id}-rol-${kolom.id}`}>Discord-rol van {kolom.naam}</label>
                   {rollen.length ? (
-                    <select id={`${id}-rol-${kolom.id}`} value={team.rol_id ?? ""} className="veld mt-2"
+                    <Keuzelijst id={`${id}-rol-${kolom.id}`} value={team.rol_id ?? ""} className="veld mt-2"
                       onChange={(e) => pasTeamAan(kolom.id, { rol_id: e.target.value || null })}>
                       <option value="">Geen rol</option>
                       {team.rol_id && !rollen.some((r) => r.id === team.rol_id) && <option value={team.rol_id}>Onbekende rol ({team.rol_id})</option>}
                       {rollen.map((r) => <option key={r.id} value={r.id}>@{r.naam}</option>)}
-                    </select>
+                    </Keuzelijst>
                   ) : (
                     <input id={`${id}-rol-${kolom.id}`} value={team.rol_id ?? ""} inputMode="numeric" placeholder="Rol-ID" className="veld mt-2 font-mono"
                       onChange={(e) => pasTeamAan(kolom.id, { rol_id: e.target.value.trim() || null })} />

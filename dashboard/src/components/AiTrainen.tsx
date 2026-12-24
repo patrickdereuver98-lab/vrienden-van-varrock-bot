@@ -2,6 +2,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { AiImport } from "@/components/AiImport";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DiscordTekst } from "@/components/DiscordTekst";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { Badge, Kaart, LegeStaat } from "@/components/ui";
 import { voegVoorbeeldToe, wijzigVoorbeeld } from "@/lib/acties-eventbericht";
 import { AI_SOORTEN, BRON_LABEL, EVENT_TYPES, isHerkenning, soortLabel, TYPE_LABEL, type AiVoorbeeld } from "@/lib/domein/ai";
@@ -22,21 +23,21 @@ export function AiTrainen({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbe
         <ActieFormulier actie={voegVoorbeeldToe} className="grid gap-3">
           <div>
             <label className="label" htmlFor="ai-soort">Waarvoor</label>
-            <select id="ai-soort" name="soort" className="veld" defaultValue="aankondiging">
+            <Keuzelijst id="ai-soort" name="soort" className="veld" defaultValue="aankondiging">
               <optgroup label="Berichten schrijven">
                 {AI_SOORTEN.filter((s) => !s.herkenning).map((s) => <option key={s.soort} value={s.soort}>{s.label}</option>)}
               </optgroup>
               <optgroup label="Screenshots herkennen">
                 {AI_SOORTEN.filter((s) => s.herkenning).map((s) => <option key={s.soort} value={s.soort}>{s.label}</option>)}
               </optgroup>
-            </select>
+            </Keuzelijst>
           </div>
           <div>
             <label className="label" htmlFor="ai-type">Soort event</label>
-            <select id="ai-type" name="event_type" className="veld" defaultValue="">
+            <Keuzelijst id="ai-type" name="event_type" className="veld" defaultValue="">
               <option value="">Alle soorten</option>
               {EVENT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-            </select>
+            </Keuzelijst>
           </div>
           <div>
             <label className="label" htmlFor="ai-situatie">Situatie of wens (optioneel)</label>
