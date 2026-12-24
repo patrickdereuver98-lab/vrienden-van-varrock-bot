@@ -127,3 +127,27 @@ async def test_uitbetaalbericht_weg_na_afvinken():
                           repo=SimpleNamespace(wiel_uitbetaalde_berichten=open_berichten, bevestig_melding=bevestig))
     await WheelOfPets._ruim_uitbetaalberichten(SimpleNamespace(bot=bot))
     assert weg and bevestigd == [("wiel:uitbetaal:abc", 5, None)]
+
+
+async def test_bericht_dat_nog_draait_krijgt_na_herstart_de_uitslag():
+    nieuw = []
+    bericht = SimpleNamespace(content="🎡 Het **PvM**-wiel draait…")
+
+    async def edit(content, **_):
+        nieuw.append(content)
+
+    bericht.edit = edit
+
+    async def fetch_message(_id):
+        return bericht
+
+    async def rondes():
+        return [{"id": "r1", "categorie": "PvM", "pet": "Skotos", "intro": None}]
+
+    async def van(_id):
+        return {"channel_id": "5", "message_id": "9"}
+
+    bot = SimpleNamespace(get_channel=lambda _: SimpleNamespace(fetch_message=fetch_message),
+                          repo=SimpleNamespace(wiel_open_rondes=rondes, wiel_ronde_bericht=van))
+    await WheelOfPets._onthul_blijven_hangen(SimpleNamespace(bot=bot))
+    assert nieuw == ["🎡 Op het **PvM**-wiel staat nu **Skotos**. Veel succes met hunten!"]
