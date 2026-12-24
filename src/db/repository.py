@@ -974,3 +974,48 @@ class Repository:
         res = await (self.db.table("wiel_inzendingen").select("id").eq("discord_id", discord_id)
                      .gte("created_at", sinds).limit(100).execute())
         return len(res.data)
+
+    # ------------------------------------------------------------------ clanpot
+    async def maak_clanpot_mutatie(self, velden: dict[str, Any]) -> dict[str, Any] | None:
+        """None als deze screenshot van dit bericht al is ingelezen."""
+        res = await (self.db.table("clanpot_mutaties")
+                     .upsert(velden, on_conflict="message_id,hash", ignore_duplicates=True).execute())
+        return res.data[0] if res.data else None
+
+    async def werk_clanpot_bij(self, mutatie_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("clanpot_mutaties").update(velden).eq("id", mutatie_id).execute()
+
+    async def clanpot_hash_bekend(self, hash_: str, eigen_id: str) -> bool:
+        res = await (self.db.table("clanpot_mutaties").select("id").eq("hash", hash_).neq("id", eigen_id)
+                     .in_("status", ["geteld", "twijfel"]).limit(1).execute())
+        return bool(res.data)
+
+    async def clanpot_recente_donaties(self, sinds_iso: str) -> list[int]:
+        res = await (self.db.table("clanpot_mutaties").select("bedrag").eq("soort", "donatie")
+                     .eq("status", "geteld").gte("created_at", sinds_iso).execute())
+        return [int(r["bedrag"]) for r in res.data]
+
+    async def clanpot_aantal_sinds(self, discord_id: str, sinds_iso: str) -> int:
+        res = await (self.db.table("clanpot_mutaties").select("id").eq("discord_id", discord_id)
+                     .gte("created_at", sinds_iso).limit(100).execute())
+        return len(res.data)
+
+    async def clanpot_ingelezen(self, bericht_ids: Sequence[str]) -> set[str]:
+        res = await (self.db.table("clanpot_mutaties").select("message_id")
+                     .in_("message_id", list(bericht_ids)).execute())
+        return {r["message_id"] for r in res.data}
+
+    async def clanpot_statussen(self, bericht_id: str) -> set[str]:
+        res = await self.db.table("clanpot_mutaties").select("status").eq("message_id", bericht_id).execute()
+        return {r["status"] for r in res.data}
+
+    async def clanpot_open_reacties(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("clanpot_mutaties").select("id,status,channel_id,message_id")
+                     .eq("reactie_open", True).limit(50).execute())
+        return res.data
+
+    async def clanpot_ruim_hangende_op(self, voor_iso: str) -> None:
+        """Herstart midden in het verwerken: niet op 'nieuw' laten staan."""
+        await (self.db.table("clanpot_mutaties")
+               .update({"status": "twijfel", "reden": "Verwerken onderbroken; kijk de screenshot na."})
+               .eq("status", "nieuw").lt("created_at", voor_iso).execute())

@@ -46,6 +46,7 @@ OPDRACHT_LABELS = {
     "lid_dm": "DM aan een lid",
     "wiel_draai": "wiel draaien",
     "wiel_zet": "pet op het wiel zetten",
+    "clanpot_bericht": "update over de clanpot plaatsen",
 }
 
 
@@ -326,6 +327,11 @@ class Taken(commands.Cog):
             if soort == "wiel_zet":
                 return await wiel.zet(categorie, str(payload.get("pet") or ""), door)
             return await wiel.draai_en_meld(categorie or None, door, str(payload.get("pet") or ""))
+        if soort == "clanpot_bericht":
+            clanpot = self.bot.get_cog("Clanpot")
+            if clanpot is None:
+                raise RuntimeError("de clanpot-module is niet geladen")
+            return await clanpot.plaats(payload, inst)
         if soort == "rank_vinken":
             return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
         if soort == "rol_sync" and payload.get("na_koppelen"):

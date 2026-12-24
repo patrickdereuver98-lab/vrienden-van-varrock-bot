@@ -1,0 +1,45 @@
+// Clanpot in het dashboard. Bedragen lezen en tonen zoals de bot (services/clanpot_engine.py).
+
+export type ClanpotMutatie = {
+  id: string; soort: "donatie" | "uitkering" | "correctie"; bedrag: number; status: string; wie: string | null;
+  reden: string | null; door: string | null; bestand: string | null; gemeld_op: string | null; created_at: string;
+};
+
+const MAAL: Record<string, number> = { "": 1, k: 1e3, m: 1e6, b: 1e9 };
+const HOOGSTE = 1e12;
+
+/** "20M", "5,000K", "2.5m" of "1.000.000 gp" → gp. null als het geen bedrag is. */
+export function leesBedrag(invoer: string): number | null {
+  const tekst = invoer.trim().toLowerCase().replace(/(coins?|gp|\s)/g, "");
+  const m = /^(\d+(?:[.,]\d+)*)([kmb]?)$/.exec(tekst);
+  if (!m) return null;
+  const [, cijfers, maat] = m;
+  const delen = cijfers.split(/[.,]/);
+  let getal: number;
+  // "0.125b" is ook een komma-getal: een duizendtal begint nooit met een losse nul.
+  if (maat && delen.length > 1 && (delen[delen.length - 1].length < 3 || delen[0] === "0")) {
+    getal = Number(`${delen.slice(0, -1).join("")}.${delen[delen.length - 1]}`);
+  } else if (delen.slice(1).every((d) => d.length === 3)) {
+    getal = Number(delen.join(""));
+  } else return null;
+  const uit = Math.round(getal * MAAL[maat]);
+  return uit >= 0 && uit <= HOOGSTE ? uit : null;
+}
+
+/** 125000000 → "125M". Alleen afkorten als het precies kan. */
+export function gp(bedrag: number): string {
+  const teken = bedrag < 0 ? "-" : "";
+  const n = Math.abs(bedrag);
+  for (const [grens, letter] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]] as const) {
+    if (n >= grens && (n * 100) % grens === 0) return `${teken}${String(n / grens).replace(".", ",")}${letter}`;
+  }
+  return `${teken}${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} gp`;
+}
+
+export const standBericht = (stand: number) =>
+  `💰 De waarde in de clanpot is **${gp(stand)}**. Iedereen bedankt voor het doneren!`;
+
+export function uitkeringBericht(u: { bedrag: number; wie: string | null; reden: string | null }, stand: number): string {
+  const voor = u.reden ? ` voor ${u.reden}` : "";
+  return `💸 Er is **${gp(Math.abs(u.bedrag))}** uitgekeerd aan ${u.wie || "onbekend"}${voor}. De clanpot is nu **${gp(stand)}**.`;
+}

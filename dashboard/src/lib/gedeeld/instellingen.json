@@ -9,7 +9,8 @@
     "events": "Eventmeldingen en live top 10 (BOTW, SOTW en losse events)",
     "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
     "bingo": "PvM-bingo: screenshots in het bingokanaal verwerken",
-    "wiel": "Wheel of Pets: draaien, pet-screenshots keuren en leaderboard"
+    "wiel": "Wheel of Pets: draaien, pet-screenshots keuren en leaderboard",
+    "clanpot": "Clanpot: donatie-screenshots in het spaarpotkanaal tellen"
   },
   "kanalen": {
     "gz": "#gz (99's en max)",
@@ -18,6 +19,7 @@
     "welkom": "#welkom (als DM's dicht staan)",
     "bingo": "#bingo (screenshots en kaarten)",
     "wiel": "#wheel-of-pets (wiel, pet-screenshots en leaderboard)",
+    "clanpot": "#spaarpot (donaties en updates over de clanpot)",
     "koppelen": "#koppelen (nieuwe leden, voor staff; leeg = #bot-logs)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"

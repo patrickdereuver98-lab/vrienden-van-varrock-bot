@@ -1151,3 +1151,46 @@ end $$;
 revoke execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text) to service_role;
+
+-- ---------------------------------------------------------------------
+-- Clanpot (24-12): donaties uit #spaarpot en uitkeringen. De stand is de som van wat geteld is.
+-- Zie src/services/clanpot_engine.py en src/cogs/clanpot.py.
+-- ---------------------------------------------------------------------
+create table if not exists public.clanpot_mutaties (
+  id           uuid primary key default gen_random_uuid(),
+  soort        text not null default 'donatie' check (soort in ('donatie', 'uitkering', 'correctie')),
+  bedrag       bigint not null default 0,          -- met teken: uitkering is negatief
+  status       text not null default 'geteld' check (status in ('nieuw', 'geteld', 'twijfel', 'genegeerd')),
+  wie          text,                               -- gever of ontvanger
+  reden        text,                               -- waarvoor, of waarom staff moet kijken
+  door         text,                               -- 'AI' of wie het in het dashboard deed
+  discord_id   text,
+  channel_id   text,
+  message_id   text,
+  hash         text,                               -- sha256 van de screenshot
+  bestand      text,                               -- pad in storage-bucket 'bingo' (clanpot/...)
+  ai           jsonb,
+  gemeld_op    timestamptz,                        -- uitkering: het bericht staat in Discord
+  reactie_open boolean not null default false,     -- staff besliste in het dashboard, reactie nog aanpassen
+  created_at   timestamptz not null default now(),
+  unique (message_id, hash)
+);
+create index if not exists clanpot_status_idx on public.clanpot_mutaties (status, created_at desc);
+create index if not exists clanpot_hash_idx on public.clanpot_mutaties (hash) where hash is not null;
+alter table public.clanpot_mutaties enable row level security;
+
+create or replace view public.clanpot_stand with (security_invoker = true) as
+  select coalesce(sum(bedrag), 0)::bigint as stand from public.clanpot_mutaties where status = 'geteld';
+revoke all on public.clanpot_stand from anon, authenticated;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
+                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm', 'wiel_draai', 'wiel_zet',
+                     'clanpot_bericht'));
+
+-- Nooit twee clanpot-berichten tegelijk in de wachtrij (dubbel klikken, twee staffleden).
+create unique index if not exists bot_opdrachten_een_clanpot on public.bot_opdrachten (soort)
+  where soort = 'clanpot_bericht' and status in ('wachtend', 'bezig');
