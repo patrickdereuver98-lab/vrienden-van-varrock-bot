@@ -98,6 +98,12 @@ def _bronnen() -> dict[str, str]:
     return {p["naam"]: p.get("bron", "") for p in laad("pets")["pets"]}
 
 
+def _onthulling(ronde: dict[str, Any]) -> str:
+    intro = f"{ronde['intro']}\n" if ronde.get("intro") else ""
+    return (f"{intro}🎡 Op het **{ronde['categorie']}**-wiel staat nu **{ronde['pet']}**. "
+            "Veel succes met hunten!")
+
+
 class KeurKnop(discord.ui.DynamicItem[discord.ui.Button],
                template=r"vvv:wiel:(?P<inzending>[0-9a-f-]{36}):(?P<keus>[0-9a-f-]{36}|af)"):
     """Staff kiest onder een 🔎-screenshot welke pet het is, of keurt af. Blijft werken na een herstart."""
@@ -128,6 +134,7 @@ class WheelOfPets(commands.Cog):
         self._gevuld = False
         self._bord_sleutel = ""
         self._ingehaald = False
+        self._onthuld = False
         self.ronde.start()
 
     async def cog_load(self) -> None:
@@ -253,8 +260,22 @@ class WheelOfPets(commands.Cog):
             await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
             await asyncio.sleep(draai_duur_s() + 1)  # niet verklappen terwijl het wiel nog draait
             with contextlib.suppress(discord.HTTPException):
-                await bericht.edit(content=f"{intro}🎡 Op het **{r['categorie']}**-wiel staat nu **{r['pet']}**. "
-                                           "Veel succes met hunten!", allowed_mentions=GEEN_MENTIONS)
+                await bericht.edit(content=_onthulling(r), allowed_mentions=GEEN_MENTIONS)
+
+    async def _onthul_blijven_hangen(self) -> None:
+        """Herstart tijdens het draaien: het bericht zegt nog "draait" en moet de uitslag krijgen."""
+        for r in await self.bot.repo.wiel_open_rondes():
+            m = await self.bot.repo.wiel_ronde_bericht(str(r["id"]))
+            if not m:
+                continue
+            try:
+                kanaal = (self.bot.get_channel(int(m["channel_id"]))
+                          or await self.bot.fetch_channel(int(m["channel_id"])))
+                bericht = await kanaal.fetch_message(int(m["message_id"]))
+                if "-wiel draait" in bericht.content:
+                    await bericht.edit(content=_onthulling(r), allowed_mentions=GEEN_MENTIONS)
+            except discord.HTTPException as fout:
+                log.warning("Wielbericht bijwerken mislukt: %s", fout)
 
     async def _herstel_hangende(self, inst: Instellingen, nu: datetime) -> None:
         """Geclaimd maar niet bevestigd (herstart): eerst kijken of het bericht er al staat."""
@@ -725,6 +746,10 @@ class WheelOfPets(commands.Cog):
             async with self._draai_slot:
                 await self.bot.repo.wiel_ruim_hangende_op((nu - timedelta(minutes=10)).isoformat())
                 await self._herstel_hangende(inst, nu)
+            if not self._onthuld:  # na een herstart, één keer
+                async with self._draai_slot:
+                    await self._onthul_blijven_hangen()
+                self._onthuld = True
             if not self._ingehaald:  # buiten het slot: on_message pakt het zelf
                 await self._haal_in(inst, nu)
             async with self._draai_slot:

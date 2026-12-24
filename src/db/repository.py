@@ -881,6 +881,11 @@ class Repository:
                      .is_("geeindigd_op", "null").order("gestart_op").execute())
         return res.data
 
+    async def wiel_ronde_bericht(self, ronde_id: str) -> dict[str, Any] | None:
+        res = await (self.db.table("announcements_log").select("channel_id,message_id")
+                     .eq("dedupe_key", f"wiel:ronde:{ronde_id}").not_.is_("message_id", "null").limit(1).execute())
+        return res.data[0] if res.data else None
+
     async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()
 
