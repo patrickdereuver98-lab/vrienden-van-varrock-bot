@@ -714,6 +714,24 @@ class WheelOfPets(commands.Cog):
             tekst = str(fout)
         await ctx.send(tekst, ephemeral=True)
 
+    @wopets.command(name="lees", description="(Staff) Lees een eerder geplaatste pet-screenshot alsnog")
+    @staff
+    async def wopets_lees(self, ctx: commands.Context, bericht: str) -> None:
+        await ctx.defer(ephemeral=True)
+        inst = await self.bot.instellingen()
+        kanaal = await self.bot._kanaal(inst.kanaal_voor("wiel"))
+        gevonden = None
+        nummer = re.search(r"(\d{15,25})/?$", bericht.strip())  # berichtlink of bericht-id
+        if nummer and isinstance(kanaal, discord.TextChannel | discord.Thread):
+            with contextlib.suppress(discord.HTTPException):
+                gevonden = await kanaal.fetch_message(int(nummer.group(1)))
+        if gevonden is None or gevonden.author.bot or not gevonden.attachments:
+            await ctx.send("Geef de link van een bericht met screenshot uit het wielkanaal "
+                           "(rechtsklik op het bericht, Berichtlink kopiëren).", ephemeral=True)
+            return
+        await self.on_message(gevonden)
+        await ctx.send("Gelezen. De uitkomst staat onder het bericht.", ephemeral=True)
+
     @wopets_draai.autocomplete("categorie")
     @wopets_zet.autocomplete("categorie")
     async def _vul_categorie(self, interaction: discord.Interaction, huidig: str) -> list[app_commands.Choice[str]]:
