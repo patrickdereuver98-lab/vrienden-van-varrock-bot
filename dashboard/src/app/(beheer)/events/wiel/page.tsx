@@ -140,24 +140,32 @@ export default async function WielPagina() {
         <div className="min-w-0 space-y-4">
       <Kaart titel="Instellingen">
         <ActieFormulier actie={bewaarWiel} balk>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm">Kanaal
+          {/* Elk veld: zelfde kop, zelfde veld, uitleg eronder. Zo staan de twee kolommen op één lijn. */}
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="kanaal">Kanaal</label>
               <DiscordKiezer id="kanaal" naam="kanaal" soort="kanaal" waarde={w.kanaal}
                 opties={kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie }))} />
-            </label>
-            <label className="block text-sm">Rol voor de laatste winnaar
+            </div>
+            <div>
+              <label className="label" htmlFor="rol_id">Rol voor de laatste winnaar</label>
               <DiscordKiezer id="rol_id" naam="rol_id" soort="rol" waarde={w.config.rol_id} opties={rollen} />
-            </label>
-            <label className="block text-sm">Prijs
-              <input name="prijs" defaultValue={w.config.prijs} maxLength={100} className="veld" />
-            </label>
-            <label className="block text-sm">Alles opnieuw draaien, elke … maanden (0 = niet)
-              <input name="elke_maanden" type="number" min={0} max={12} defaultValue={w.config.elke_maanden} className="veld" />
-            </label>
-            <label className="block text-sm">Aankondigen, dagen van tevoren (0 = niet)
-              <input name="aankondig_dagen" type="number" min={0} max={28} defaultValue={w.config.aankondig_dagen} className="veld" />
-            </label>
-            <div className="text-sm">
+            </div>
+            <div>
+              <label className="label" htmlFor="prijs">Prijs</label>
+              <input id="prijs" name="prijs" defaultValue={w.config.prijs} maxLength={100} className="veld" />
+            </div>
+            <div>
+              <label className="label" htmlFor="elke_maanden">Alles draaien, elke … maanden</label>
+              <input id="elke_maanden" name="elke_maanden" type="number" min={0} max={12} defaultValue={w.config.elke_maanden} className="veld" />
+              <p className="mt-1 text-hulp text-tekst-3">0 = niet</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="aankondig_dagen">Dagen vooraf aankondigen</label>
+              <input id="aankondig_dagen" name="aankondig_dagen" type="number" min={0} max={28} defaultValue={w.config.aankondig_dagen} className="veld" />
+              <p className="mt-1 text-hulp text-tekst-3">0 = niet</p>
+            </div>
+            <div>
               <DatumTijdVeld name="volgende" label="Volgende grote draai" defaultValue={volgende} />
               <input type="hidden" name="volgende_was" value={volgende} />
             </div>
