@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(PAD, async (door) => {
-    let kanaal: string | null, rol: string | null;
+    let kanaal: string | null, rol: string | null, rolSkilling: string | null;
     try {
       kanaal = parseDiscordId(tekst(fd, "kanaal"));
     } catch (e) {
@@ -24,9 +24,14 @@ export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<Actie
     } catch (e) {
       return fout((e as Error).message, "rol_id");
     }
+    try {
+      rolSkilling = parseDiscordId(tekst(fd, "rol_id_skilling"));
+    } catch (e) {
+      return fout((e as Error).message, "rol_id_skilling");
+    }
     const config = configUit({
       elke_maanden: tekst(fd, "elke_maanden"), aankondig_dagen: tekst(fd, "aankondig_dagen"),
-      prijs: tekst(fd, "prijs"), rol_id: rol ?? "",
+      prijs: tekst(fd, "prijs"), rol_id: rol ?? "", rol_id_skilling: rolSkilling ?? "",
     });
     const rijen: { key: string; value: unknown }[] = [{ key: "wiel", value: config }];
     if (kanaal) rijen.push({ key: "channel_wiel", value: kanaal });

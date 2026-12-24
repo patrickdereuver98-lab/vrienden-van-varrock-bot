@@ -358,7 +358,7 @@ class WheelOfPets(commands.Cog):
             await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
                 "gewonnen_op": datetime.now(timezone.utc).isoformat(), "prijs": cfg.prijs or None})
         await self._vraag_uitbetaling(inz, ronde["pet"], inst, cfg)
-        await self._geef_rol(inz, inst, cfg)
+        await self._geef_rol(inz, ronde["categorie"], inst, cfg)
         await self.bot.repo.log(f"🐾 Wheel of Pets: {naam} won met {ronde['pet']}. Zet de rank Bob ook in-game.")
 
     async def _vraag_uitbetaling(self, inz: dict[str, Any], pet: str, inst: Instellingen, cfg: WielConfig) -> None:
@@ -385,18 +385,23 @@ class WheelOfPets(commands.Cog):
             return
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
 
-    async def _geef_rol(self, inz: dict[str, Any], inst: Instellingen, cfg: WielConfig) -> None:
+    async def _geef_rol(self, inz: dict[str, Any], categorie: str, inst: Instellingen, cfg: WielConfig) -> None:
+        """Per categorie één rolhouder: de laatste PvM-winnaar en de laatste Skilling-winnaar."""
         guild = self.bot.guild()
-        if inst.test_mode or guild is None or not cfg.rol_id:
+        rol_id = cfg.rol_voor(categorie)
+        if inst.test_mode or guild is None or not rol_id:
             return
-        rol, fout = uitdeelbare_rol(guild, cfg.rol_id, "Wheel of Pets-winnaar", inst)
+        rol, fout = uitdeelbare_rol(guild, rol_id, "Wheel of Pets-winnaar", inst)
         if rol is None:
             await self.bot.log_staff(f"⚠️ Wheel of Pets-rol niet gegeven: {fout}", inst, niveau="waarschuwing")
             return
         winnaar = str(inz.get("discord_id") or "")
+        # Delen de categorieën één rol, dan houdt de winnaar van de andere categorie hem ook.
+        houders = {d for c, d in (await self.bot.repo.wiel_laatste_winnaars()).items()
+                   if c != categorie and cfg.rol_voor(c) == rol_id} | {winnaar}
         try:
             for lid in list(rol.members):
-                if str(lid.id) != winnaar:
+                if str(lid.id) not in houders:
                     await lid.remove_roles(rol, reason="Nieuwe Wheel of Pets-winnaar")
             if winnaar.isdigit():
                 lid = guild.get_member(int(winnaar)) or await guild.fetch_member(int(winnaar))

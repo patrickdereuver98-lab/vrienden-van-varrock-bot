@@ -914,6 +914,20 @@ class Repository:
                      .in_("status", ["nieuw", "twijfel"]).limit(500).execute())
         return res.data
 
+    async def wiel_laatste_winnaars(self) -> dict[str, str]:
+        """Categorie -> Discord-id van wie daar het laatst won."""
+        rondes = await (self.db.table("wiel_rondes").select("categorie,winnaar_inzending")
+                        .not_.is_("winnaar_inzending", "null").order("geeindigd_op", desc=True).limit(100).execute())
+        per: dict[str, str] = {}
+        for r in rondes.data:
+            per.setdefault(r["categorie"], r["winnaar_inzending"])
+        if not per:
+            return {}
+        res = await (self.db.table("wiel_inzendingen").select("id,discord_id")
+                     .in_("id", list(per.values())).execute())
+        wie = {r["id"]: str(r["discord_id"]) for r in res.data}
+        return {c: wie[i] for c, i in per.items() if i in wie}
+
     async def wiel_winsten(self) -> list[dict[str, Any]]:
         res = await (self.db.table("wiel_inzendingen")
                      .select("member_id,discord_id,naam,rsn,pet,gewonnen_op").not_.is_("gewonnen_op", "null")

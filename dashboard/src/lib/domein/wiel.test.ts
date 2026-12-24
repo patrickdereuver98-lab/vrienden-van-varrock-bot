@@ -4,7 +4,7 @@ import { categorieenVan, configUit, zoekPets } from "./wiel";
 
 describe("wiel", () => {
   it("vult ontbrekende instellingen aan en houdt de grenzen aan", () => {
-    expect(configUit(null)).toEqual({ elke_maanden: 1, aankondig_dagen: 7, prijs: "5.000.000 gp", rol_id: "" });
+    expect(configUit(null)).toEqual({ elke_maanden: 1, aankondig_dagen: 7, prijs: "5.000.000 gp", rol_id: "", rol_id_skilling: "" });
     expect(configUit({ elke_maanden: 99, aankondig_dagen: "", rol_id: "abc" }))
       .toMatchObject({ elke_maanden: 12, aankondig_dagen: 7, rol_id: "" });
   });
