@@ -26,7 +26,7 @@ from src.services.wiel_engine import (
     zoek_keuzes,
     zoek_pet,
 )
-from src.services.wiel_plaatje import MAAT, teken_gif
+from src.services.wiel_plaatje import MAAT, teken_gif, verklein
 
 
 def utc(*a):
@@ -136,3 +136,11 @@ def test_zoeken_op_petnaam_of_boss():
     assert zoek_keuzes("king black dragon", namen, bronnen) == ["Prince Black Dragon"]
     assert zoek_keuzes("vork", namen, bronnen)[0] == "Vorki"
     assert len(zoek_keuzes("", namen, bronnen)) == len(namen)
+
+
+def test_grote_screenshot_wordt_verkleind():
+    buf = io.BytesIO()
+    Image.effect_noise((3000, 2000), 90).convert("RGB").save(buf, "PNG")
+    data, mime = verklein(buf.getvalue(), 8 * 1024 * 1024)
+    assert mime == "image/jpeg" and len(data) <= 8 * 1024 * 1024
+    assert verklein(b"geen plaatje", 1000) is None

@@ -32,11 +32,8 @@ export default async function WielPagina() {
       <VerversTerwijl bezig={w.bezig} />
       {!w.kanaal && <Melding soort="waarschuwing">Kies hieronder eerst het kanaal. Daarna kun je de wielen draaien.</Melding>}
 
-      {/* Op een breed scherm twee kolommen naast elkaar, zodat alles in beeld staat. */}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="min-w-0 space-y-4">
       {w.twijfel.length > 0 && (
-        <Kaart titel="Nakijken" uitleg="De bot kon deze niet zelf beoordelen.">
+        <Kaart titel="Nakijken" uitleg="De bot kon deze niet zelf beoordelen." className="mb-4">
           <ul className="space-y-6">
             {w.twijfel.map((i) => (
               <li key={i.id} className="flex flex-col gap-3 sm:flex-row">
@@ -66,6 +63,8 @@ export default async function WielPagina() {
           </ul>
         </Kaart>
       )}
+      {/* Vaste rijen van twee: naast elkaar even hoog, de petlijst onderaan. */}
+      <div className="grid gap-4 lg:grid-cols-2">
       <Kaart titel="Nu op het wiel" uitleg={w.volgende ? `Volgende grote draai: ${toonTijd(w.volgende)}` : undefined}
         actie={w.kanaal && (
           <ActieFormulier actie={wielOpdracht} stil>
@@ -76,14 +75,12 @@ export default async function WielPagina() {
           {categorieen.map((c) => {
             const r = opWiel.get(c);
             return (
-              <li key={c} className="flex flex-col gap-3 border-b border-paneel-rand pb-4 last:border-0 last:pb-0 sm:flex-row sm:items-start">
-                <div className="sm:w-40 sm:shrink-0">
-                  <p className="text-hulp text-tekst-3">{c}</p>
-                  <p className="breed text-xl">{r?.pet ?? "Nog niets"}</p>
-                  {r && <p className="text-hulp text-tekst-3">sinds {toonTijd(r.gestart_op, "datum")}</p>}
+              <li key={c} className="space-y-2 border-b border-paneel-rand pb-4 last:border-0 last:pb-0">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="breed min-w-0 truncate text-xl">{r?.pet ?? "Nog niets"}</p>
+                  <p className="shrink-0 text-hulp text-tekst-3">{c}{r && ` · sinds ${toonTijd(r.gestart_op, "datum")}`}</p>
                 </div>
-                {/* Vult de rest van de rij: een melding eronder verschuift niets opzij. */}
-                <ActieFormulier actie={wielOpdracht} className="min-w-0 flex-1">
+                <ActieFormulier actie={wielOpdracht} >
                   <input type="hidden" name="categorie" value={c} />
                   <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                     <PetZoeker label={`Pet voor het ${c}-wiel`} pets={w.pets.filter((p) => p.categorie === c && p.actief).map((p) => p.naam)} />
@@ -98,47 +95,7 @@ export default async function WielPagina() {
         </ul>
         {!categorieen.length && <p className="text-sm text-tekst-3">De bot heeft de petlijst nog niet ingeladen. Kies een kanaal en wacht een minuut.</p>}
       </Kaart>
-      <Kaart titel="Wachtrij" actie={<Badge soort={w.online ? "goed" : "fout"}>{w.online ? "Bot online" : "Bot offline"}</Badge>}>
-        <ul className="space-y-2">
-          {w.taken.map((t) => {
-            const categorie = typeof t.payload?.categorie === "string" && t.payload.categorie ? t.payload.categorie : "Alle wielen";
-            return (
-              <li key={t.id} className="flex items-start justify-between gap-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium">{OPDRACHT_LABEL[t.soort] ?? t.soort} · {categorie}</p>
-                  <p className="truncate text-hulp text-tekst-3" title={t.resultaat ?? ""}>{toonTijd(t.created_at, "kort")}{t.resultaat ? ` · ${t.resultaat}` : ""}</p>
-                </div>
-                <Badge soort={t.status === "klaar" ? "goed" : t.status === "fout" ? "fout" : "info"}>{STATUS[t.status] ?? t.status}</Badge>
-              </li>
-            );
-          })}
-        </ul>
-        {!w.taken.length && <p className="text-sm text-tekst-3">De wachtrij is leeg.</p>}
-      </Kaart>
-      <Kaart titel="Winnaars">
-        <div className="max-h-52 overflow-auto">
-        <Tabel koppen={["Wanneer", "Speler", "Pet", "Prijs", ""]} leeg={!w.winsten.length} leegTekst="Nog geen winnaars.">
-          {w.winsten.map((i) => (
-            <tr key={i.id}>
-              <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.gewonnen_op, "kort")}</td>
-              <td className="font-medium">{i.rsn ?? i.naam}</td>
-              <td>{i.pet}</td>
-              <td>{i.prijs ?? "—"}</td>
-              <td className="text-right">
-                <ActieFormulier actie={wielPrijsUitgekeerd} stil>
-                  <input type="hidden" name="id" value={i.id} />
-                  <input type="hidden" name="uitgekeerd" value={i.prijs_uitgekeerd ? "nee" : "ja"} />
-                  <Knop klein variant={i.prijs_uitgekeerd ? "ghost" : "secundair"}>{i.prijs_uitgekeerd ? "Uitgekeerd ✓" : "Markeer uitgekeerd"}</Knop>
-                </ActieFormulier>
-              </td>
-            </tr>
-          ))}
-        </Tabel>
-        </div>
-      </Kaart>
-        </div>
-        <div className="min-w-0 space-y-4">
-      <Kaart titel="Instellingen">
+      <Kaart titel="Instellingen" uitleg="Bij maanden en dagen betekent 0: niet.">
         <ActieFormulier actie={bewaarWiel} balk>
           {/* Elk veld: zelfde kop, zelfde veld, uitleg eronder. Zo staan de twee kolommen op één lijn. */}
           <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -158,12 +115,10 @@ export default async function WielPagina() {
             <div>
               <label className="label" htmlFor="elke_maanden">Alles draaien, elke … maanden</label>
               <input id="elke_maanden" name="elke_maanden" type="number" min={0} max={12} defaultValue={w.config.elke_maanden} className="veld" />
-              <p className="mt-1 text-hulp text-tekst-3">0 = niet</p>
             </div>
             <div>
               <label className="label" htmlFor="aankondig_dagen">Dagen vooraf aankondigen</label>
               <input id="aankondig_dagen" name="aankondig_dagen" type="number" min={0} max={28} defaultValue={w.config.aankondig_dagen} className="veld" />
-              <p className="mt-1 text-hulp text-tekst-3">0 = niet</p>
             </div>
             <div>
               <DatumTijdVeld name="volgende" label="Volgende grote draai" defaultValue={volgende} />
@@ -172,11 +127,52 @@ export default async function WielPagina() {
           </div>
         </ActieFormulier>
       </Kaart>
-      <Kaart titel="Pets" uitleg="Haal een pet van het wiel als hij niet mee mag doen.">
+      <Kaart titel="Wachtrij" actie={<Badge soort={w.online ? "goed" : "fout"}>{w.online ? "Bot online" : "Bot offline"}</Badge>}>
+        <ul className="space-y-2">
+          {w.taken.slice(0, 3).map((t) => {
+            const categorie = typeof t.payload?.categorie === "string" && t.payload.categorie ? t.payload.categorie : "Alle wielen";
+            return (
+              <li key={t.id} className="flex items-start justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">{OPDRACHT_LABEL[t.soort] ?? t.soort} · {categorie}</p>
+                  <p className="truncate text-hulp text-tekst-3" title={t.resultaat ?? ""}>{toonTijd(t.created_at, "kort")}{t.resultaat ? ` · ${t.resultaat}` : ""}</p>
+                </div>
+                <Badge soort={t.status === "klaar" ? "goed" : t.status === "fout" ? "fout" : "info"}>{STATUS[t.status] ?? t.status}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+        {!w.taken.length && <p className="text-sm text-tekst-3">De wachtrij is leeg.</p>}
+      </Kaart>
+      <Kaart titel="Winnaars">
+        <div className="max-h-44 overflow-auto">
+        <Tabel koppen={["Wanneer", "Speler", "Pet", "Prijs", ""]} leeg={!w.winsten.length} leegTekst="Nog geen winnaars.">
+          {w.winsten.map((i) => (
+            <tr key={i.id}>
+              <td className="whitespace-nowrap text-tekst-2">{toonTijd(i.gewonnen_op, "kort")}</td>
+              <td className="font-medium">{i.rsn ?? i.naam}</td>
+              <td>{i.pet}</td>
+              <td>{i.prijs ?? "—"}</td>
+              <td className="text-right">
+                <ActieFormulier actie={wielPrijsUitgekeerd} stil>
+                  <input type="hidden" name="id" value={i.id} />
+                  <input type="hidden" name="uitgekeerd" value={i.prijs_uitgekeerd ? "nee" : "ja"} />
+                  <Knop klein variant={i.prijs_uitgekeerd ? "ghost" : "secundair"}>{i.prijs_uitgekeerd ? "Uitgekeerd ✓" : "Markeer uitgekeerd"}</Knop>
+                </ActieFormulier>
+              </td>
+            </tr>
+          ))}
+        </Tabel>
+        </div>
+      </Kaart>
+      </div>
+
+      <Kaart titel="Pets" uitleg="Haal een pet van het wiel als hij niet mee mag doen." className="mt-4">
+        <div className="grid items-start gap-x-4 lg:grid-cols-2">
         {categorieen.map((c) => {
           const pets = w.pets.filter((p) => p.categorie === c);
           return (
-            <details key={c} className="border-b border-paneel-rand py-2 last:border-0">
+            <details key={c} className="min-w-0">
               <summary className="min-h-10 cursor-pointer text-sm font-semibold">{c} ({pets.filter((p) => p.actief).length} van {pets.length})</summary>
               <ul className="mt-2 max-h-56 space-y-2 overflow-auto pr-2">
                 {pets.map((p) => (
@@ -202,9 +198,8 @@ export default async function WielPagina() {
             </details>
           );
         })}
-      </Kaart>
         </div>
-      </div>
+      </Kaart>
     </>
   );
 }

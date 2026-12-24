@@ -14,6 +14,7 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
+MAX_BRON_PIXELS = 40_000_000
 MAAT = 480                 # breedte en hoogte in pixels
 STRAAL = 224
 DRAAI_MS = 9000            # zo lang draait het wiel
@@ -153,3 +154,22 @@ def teken_gif(namen: list[str], winnaar: int, *, iconen: dict[str, bytes] | None
     uit = io.BytesIO()
     klein[0].save(uit, format="GIF", save_all=True, append_images=klein[1:], duration=duren, disposal=1)
     return uit.getvalue()
+
+
+def verklein(data: bytes, grens: int) -> tuple[bytes, str] | None:
+    """Een te grote screenshot terugbrengen tot onder `grens` bytes, als JPEG. None = niet te lezen."""
+    try:
+        with Image.open(io.BytesIO(data)) as bron:
+            if bron.width * bron.height > MAX_BRON_PIXELS:
+                return None
+            beeld = bron.convert("RGB")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    for zijde in (2560, 1920, 1280):
+        kopie = beeld.copy()
+        kopie.thumbnail((zijde, zijde))
+        uit = io.BytesIO()
+        kopie.save(uit, "JPEG", quality=90)
+        if uit.tell() <= grens:
+            return uit.getvalue(), "image/jpeg"
+    return None

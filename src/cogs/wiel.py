@@ -56,7 +56,7 @@ from src.services.wiel_engine import (
     zoek_keuzes,
     zoek_pet,
 )
-from src.services.wiel_plaatje import draai_duur_s, teken_gif
+from src.services.wiel_plaatje import draai_duur_s, teken_gif, verklein
 from src.services.wiki_iconen import WikiIconen, haal_petpagina
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,7 @@ ERNST = ("⚠️", "❌", "🔎", "♻️", "✅")
 MAX_BIJLAGEN = 4
 MAX_PER_DAG = 6  # screenshots per lid per etmaal: elke kost een AI-aanroep
 INHALEN = timedelta(days=2)
+MAX_UPLOAD = 25 * 1024 * 1024  # groter dan MAX_BESTAND verkleinen we zelf
 WIKI_ELKE = timedelta(days=7)
 # Iconen die op de wiki anders heten dan de pet zelf.
 ICOONBESTANDEN = {"rift guardian": "Rift_guardian_(fire).png", "baby chinchompa": "Baby_chinchompa_(grey).png",
@@ -475,12 +476,12 @@ class WheelOfPets(commands.Cog):
         if not inst.aan("wiel") or bericht.channel.id != inst.kanaal_voor("wiel"):
             return
         bijlagen = [a for a in bericht.attachments
-                    if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_BESTAND]
+                    if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_UPLOAD]
         soorten = ", ".join(f"{a.content_type} {a.size} bytes" for a in bericht.attachments)
         log.info("Wiel: screenshot %s binnen (%s)", bericht.id, soorten)
         if not bijlagen:
             with contextlib.suppress(discord.HTTPException):
-                await bericht.reply("Deze kan ik niet lezen. Stuur een png, jpg of webp van maximaal 8 MB.",
+                await bericht.reply("Deze kan ik niet lezen. Stuur een png, jpg of webp van maximaal 25 MB.",
                                     allowed_mentions=GEEN_MENTIONS, mention_author=False)
             return
         wiel = _open_wiel(await self.bot.repo.wiel_open_rondes())
@@ -542,6 +543,11 @@ class WheelOfPets(commands.Cog):
                 if rij is None:
                     return REACTIE["dubbel"]
                 inzending_id = str(rij["id"])
+                if len(data) > MAX_BESTAND:  # de hash hierboven blijft die van het origineel
+                    kleiner = await asyncio.to_thread(verklein, data, MAX_BESTAND)
+                    if kleiner is None:
+                        raise ValueError("screenshot niet te verkleinen")
+                    data, mime = kleiner
                 pad = f"wiel/{inzending_id}.{mime.split('/')[-1]}"
                 opgeslagen = await self.bot.repo.upload_screenshot(pad, data, mime)
                 wiel = _open_wiel(await self.bot.repo.wiel_open_rondes())
