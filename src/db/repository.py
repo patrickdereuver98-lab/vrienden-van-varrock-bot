@@ -928,6 +928,20 @@ class Repository:
         wie = {r["id"]: str(r["discord_id"]) for r in res.data}
         return {c: wie[i] for c, i in per.items() if i in wie}
 
+    async def wiel_uitbetaalde_berichten(self) -> list[dict[str, Any]]:
+        """Uitbetaalberichten die er nog staan terwijl de prijs al is uitgekeerd."""
+        res = await (self.db.table("announcements_log").select("dedupe_key,channel_id,message_id")
+                     .eq("kind", "wiel_uitbetaal").not_.is_("message_id", "null")
+                     .order("created_at", desc=True).limit(50).execute())
+        if not res.data:
+            return []
+        # dedupe_key: wiel:uitbetaal:<inzending>[:volgnummer]
+        ids = list({m["dedupe_key"].split(":")[2] for m in res.data})
+        klaar = await (self.db.table("wiel_inzendingen").select("id")
+                       .in_("id", ids).eq("prijs_uitgekeerd", True).execute())
+        uit = {str(r["id"]) for r in klaar.data}
+        return [m for m in res.data if m["dedupe_key"].split(":")[2] in uit]
+
     async def wiel_winsten(self) -> list[dict[str, Any]]:
         res = await (self.db.table("wiel_inzendingen")
                      .select("member_id,discord_id,naam,rsn,pet,gewonnen_op").not_.is_("gewonnen_op", "null")

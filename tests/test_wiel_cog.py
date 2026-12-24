@@ -106,3 +106,24 @@ async def test_eerdere_dubbele_pet_zonder_naam_houdt_tegen_een_kale_foto_niet():
     repo.inz["a"]["ai"] = {"bewijs": "geen"}
     await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
     assert repo.inz["b"]["gewonnen_op"]
+
+
+async def test_uitbetaalbericht_weg_na_afvinken():
+    weg, bevestigd = [], []
+
+    async def delete():
+        weg.append(True)
+
+    async def fetch_message(_id):
+        return SimpleNamespace(delete=delete)
+
+    async def open_berichten():
+        return [{"dedupe_key": "wiel:uitbetaal:abc", "channel_id": "5", "message_id": "9"}]
+
+    async def bevestig(*a):
+        bevestigd.append(a)
+
+    bot = SimpleNamespace(get_channel=lambda _: SimpleNamespace(fetch_message=fetch_message),
+                          repo=SimpleNamespace(wiel_uitbetaalde_berichten=open_berichten, bevestig_melding=bevestig))
+    await WheelOfPets._ruim_uitbetaalberichten(SimpleNamespace(bot=bot))
+    assert weg and bevestigd == [("wiel:uitbetaal:abc", 5, None)]
