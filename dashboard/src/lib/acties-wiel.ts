@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { configUit } from "@/lib/domein/wiel";
+import { CATEGORIEEN, configUit } from "@/lib/domein/wiel";
 import { parseDiscordId } from "@/lib/domein/instellingen";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
@@ -32,7 +32,11 @@ export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<Actie
     if (kanaal) rijen.push({ key: "channel_wiel", value: kanaal });
     // Leeg datumveld = de bot kiest zelf (nu plus de gekozen periode). Ongewijzigd = niets aanraken.
     const volgende = tekst(fd, "volgende");
-    if (volgende !== tekst(fd, "volgende_was")) {
+    if (volgende === tekst(fd, "volgende_was")) {
+      // "Elke 0 maanden" zet ook de al geplande draai uit.
+      const oud = await schrijf<{ value: unknown } | null>(db().from("bot_settings").select("value").eq("key", "wiel").maybeSingle());
+      if (config.elke_maanden === 0 && configUit(oud?.value).elke_maanden > 0) rijen.push({ key: "wiel_volgende", value: "" });
+    } else {
       let waarde = "";
       if (volgende) {
         let moment: Date;
@@ -115,5 +119,17 @@ export async function wielPetActief(_: ActieResultaat, fd: FormData): Promise<Ac
     await schrijf(db().from("wiel_pets").update({ actief }).eq("naam", naam));
     await log(`Wheel of Pets: ${naam} ${actief ? "weer op" : "van"} het wiel`, door, "info", { actie: "wiel.pet" });
     return ok(actief ? "Staat weer op het wiel." : "Van het wiel gehaald.");
+  });
+}
+
+/** Pet naar het andere wiel verplaatsen. */
+export async function wielPetCategorie(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const naam = tekst(fd, "naam");
+    const categorie = tekst(fd, "categorie");
+    if (!CATEGORIEEN.includes(categorie)) return fout("Onbekende categorie.");
+    await schrijf(db().from("wiel_pets").update({ categorie }).eq("naam", naam));
+    await log(`Wheel of Pets: ${naam} naar ${categorie}`, door, "info", { actie: "wiel.pet" });
+    return ok(`Staat nu bij ${categorie}.`);
   });
 }

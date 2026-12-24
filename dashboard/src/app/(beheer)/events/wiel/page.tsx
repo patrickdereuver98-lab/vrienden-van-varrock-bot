@@ -4,11 +4,11 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
 import { Kaart, Melding, PaginaKop, Tabel } from "@/components/ui";
-import { bewaarWiel, keurWiel, wielOpdracht, wielPetActief, wielPrijsUitgekeerd } from "@/lib/acties-wiel";
+import { bewaarWiel, keurWiel, wielOpdracht, wielPetActief, wielPetCategorie, wielPrijsUitgekeerd } from "@/lib/acties-wiel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { toonTijd, utcNaarLokaalVeld } from "@/lib/domein/tijd";
-import { categorieenVan } from "@/lib/domein/wiel";
+import { CATEGORIEEN, categorieenVan } from "@/lib/domein/wiel";
 
 export const metadata: Metadata = { title: "Wheel of Pets" };
 
@@ -18,12 +18,12 @@ export default async function WielPagina() {
   const [w, kanalen, rollen] = await Promise.all([data.wiel(), data.serverKanalen(), data.serverRollen()]);
   const categorieen = categorieenVan(w.pets);
   const opWiel = new Map(w.rondes.map((r) => [r.categorie, r]));
-  const open = w.rondes.filter((r) => !r.winnaar_inzending);
+  const open = [...w.rondes, ...w.eerder].filter((r) => !r.winnaar_inzending);
   const volgende = w.volgende ? utcNaarLokaalVeld(w.volgende) : "";
 
   return (
     <>
-      <PaginaKop titel="Wheel of Pets" terug={{ href: "/events", label: "Alle events" }} />
+      <PaginaKop titel="Wheel of Pets" />
       {!w.kanaal && <Melding soort="waarschuwing">Kies hieronder eerst het kanaal. Daarna kun je de wielen draaien.</Melding>}
 
       {w.twijfel.length > 0 && (
@@ -45,7 +45,7 @@ export default async function WielPagina() {
                     <div className="flex flex-wrap items-end gap-2">
                       <select name="ronde_id" aria-label="Welke pet" defaultValue={open.some((r) => r.id === i.ronde_id) ? i.ronde_id! : ""} className="veld w-auto">
                         <option value="">Welke pet?</option>
-                        {open.map((r) => <option key={r.id} value={r.id}>{r.pet}</option>)}
+                        {open.map((r) => <option key={r.id} value={r.id}>{r.pet}{w.eerder.some((e) => e.id === r.id) ? " (eerder op het wiel)" : ""}</option>)}
                       </select>
                       <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
                       <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>
@@ -156,11 +156,20 @@ export default async function WielPagina() {
                 {pets.map((p) => (
                   <li key={p.naam} className="flex items-center justify-between gap-2 text-sm">
                     <span className={p.actief ? "" : "text-tekst-3 line-through"}>{p.naam}</span>
+                    <div className="flex gap-1">
+                    {CATEGORIEEN.filter((a) => a !== c).map((a) => (
+                      <ActieFormulier key={a} actie={wielPetCategorie} stil>
+                        <input type="hidden" name="naam" value={p.naam} />
+                        <input type="hidden" name="categorie" value={a} />
+                        <Knop klein variant="ghost">Naar {a}</Knop>
+                      </ActieFormulier>
+                    ))}
                     <ActieFormulier actie={wielPetActief} stil>
                       <input type="hidden" name="naam" value={p.naam} />
                       <input type="hidden" name="actief" value={p.actief ? "nee" : "ja"} />
                       <Knop klein variant="ghost">{p.actief ? "Eraf" : "Erop"}</Knop>
                     </ActieFormulier>
+                    </div>
                   </li>
                 ))}
               </ul>

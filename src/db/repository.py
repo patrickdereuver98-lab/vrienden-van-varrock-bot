@@ -866,13 +866,12 @@ class Repository:
         return [r["pet"] for r in res.data]
 
     async def wiel_nieuwe_ronde(self, categorie: str, pet: str, aanleiding: str, door: str | None,
-                                gemeld: bool = False, intro: str | None = None) -> None:
-        """Sluit de open ronde van deze categorie en zet de nieuwe pet erop."""
-        await (self.db.table("wiel_rondes").update({"geeindigd_op": _nu_iso()})
-               .eq("categorie", categorie).is_("geeindigd_op", "null").execute())
-        await self.db.table("wiel_rondes").insert(
-            {"categorie": categorie, "pet": pet, "aanleiding": aanleiding, "door": door,
-             "gemeld": gemeld, "intro": intro}).execute()
+                                gemeld: bool = False, intro: str | None = None, winnaar: str | None = None,
+                                prijs: str | None = None) -> None:
+        """Sluit de open ronde en zet de nieuwe pet erop, in één transactie (`wiel_wissel`)."""
+        await self.db.rpc("wiel_wissel", {
+            "p_categorie": categorie, "p_pet": pet, "p_aanleiding": aanleiding, "p_door": door,
+            "p_gemeld": gemeld, "p_intro": intro, "p_winnaar": winnaar, "p_prijs": prijs}).execute()
 
     async def wiel_ongemelde_rondes(self) -> list[dict[str, Any]]:
         res = await (self.db.table("wiel_rondes").select("*").eq("gemeld", False)
@@ -883,9 +882,9 @@ class Repository:
         await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()
 
     async def maak_wiel_inzending(self, velden: dict[str, Any]) -> dict[str, Any] | None:
-        """None als deze screenshot al eens is ingeleverd."""
+        """None als dit lid deze screenshot al eens heeft ingeleverd."""
         res = await (self.db.table("wiel_inzendingen")
-                     .upsert(velden, on_conflict="hash", ignore_duplicates=True).execute())
+                     .upsert(velden, on_conflict="discord_id,hash", ignore_duplicates=True).execute())
         return res.data[0] if res.data else None
 
     async def wiel_inzending(self, inzending_id: str) -> dict[str, Any] | None:
@@ -908,7 +907,7 @@ class Repository:
         return res.data
 
     async def wiel_open_inzendingen(self) -> list[dict[str, Any]]:
-        res = await (self.db.table("wiel_inzendingen").select("id,ronde_id,status,created_at")
+        res = await (self.db.table("wiel_inzendingen").select("id,ronde_id,status,created_at,ai")
                      .in_("status", ["nieuw", "twijfel"]).limit(500).execute())
         return res.data
 
@@ -929,3 +928,13 @@ class Repository:
         await (self.db.table("wiel_inzendingen")
                .update({"status": "twijfel", "reden": "Verwerken is niet afgerond; staff kijkt ernaar."})
                .eq("status", "nieuw").lt("created_at", voor).execute())
+
+    async def wiel_hash_bij_ander(self, hash_: str, discord_id: str) -> bool:
+        res = await (self.db.table("wiel_inzendingen").select("id").eq("hash", hash_)
+                     .neq("discord_id", discord_id).limit(1).execute())
+        return bool(res.data)
+
+    async def wiel_aantal_sinds(self, discord_id: str, sinds: str) -> int:
+        res = await (self.db.table("wiel_inzendingen").select("id").eq("discord_id", discord_id)
+                     .gte("created_at", sinds).limit(100).execute())
+        return len(res.data)

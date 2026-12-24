@@ -2,8 +2,7 @@
   "_uitleg": "Alle pets uit het collection log 'All Pets' (OSRS Wiki, 24-12-2026). De bot vult nieuwe pets aan vanaf de wiki.",
   "categorieen": [
     "PvM",
-    "Skilling",
-    "Overig"
+    "Skilling"
   ],
   "pets": [
     {
@@ -215,6 +214,30 @@
       "categorie": "PvM"
     },
     {
+      "naam": "Pet Penance Queen",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Chompy chick",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Bloodhound",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Lil' Creator",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Mr McGroot",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Orion",
+      "categorie": "PvM"
+    },
+    {
       "naam": "Heron",
       "categorie": "Skilling"
     },
@@ -269,30 +292,6 @@
     {
       "naam": "Soup",
       "categorie": "Skilling"
-    },
-    {
-      "naam": "Pet Penance Queen",
-      "categorie": "Overig"
-    },
-    {
-      "naam": "Chompy chick",
-      "categorie": "Overig"
-    },
-    {
-      "naam": "Bloodhound",
-      "categorie": "Overig"
-    },
-    {
-      "naam": "Lil' Creator",
-      "categorie": "Overig"
-    },
-    {
-      "naam": "Mr McGroot",
-      "categorie": "Overig"
-    },
-    {
-      "naam": "Orion",
-      "categorie": "Overig"
     }
   ]
 }

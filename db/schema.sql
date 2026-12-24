@@ -969,7 +969,7 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
     check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
                      'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
                      'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm'));
+                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm', 'wiel_draai', 'wiel_zet'));
 
 -- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)
@@ -1097,7 +1097,7 @@ create table if not exists public.wiel_inzendingen (
   member_id       uuid references public.members (id) on delete set null,
   naam            text,
   rsn             text,
-  hash            text unique,                   -- sha256: dezelfde screenshot telt één keer
+  hash            text,                          -- sha256: dezelfde screenshot telt één keer per lid
   bestand         text,                          -- pad in storage-bucket 'bingo' (wiel/...)
   channel_id      text,
   message_id      text,
@@ -1109,8 +1109,10 @@ create table if not exists public.wiel_inzendingen (
   prijs           text,
   prijs_uitgekeerd boolean not null default false,
   gemeld          boolean not null default true,   -- false = staff besliste in het dashboard, reactie nog aanpassen
-  created_at      timestamptz not null default now()
+  created_at      timestamptz not null default now(),
+  unique (discord_id, hash)
 );
+create index if not exists wiel_inzendingen_hash_idx on public.wiel_inzendingen (hash);
 create index if not exists wiel_inzendingen_status_idx on public.wiel_inzendingen (status, created_at);
 create index if not exists wiel_inzendingen_ronde_idx on public.wiel_inzendingen (ronde_id);
 create index if not exists wiel_inzendingen_member_idx on public.wiel_inzendingen (member_id) where member_id is not null;
@@ -1121,9 +1123,31 @@ insert into public.rank_tiers (name, sort_order, min_days, is_auto, is_endpoint)
 values ('Bob', 145, null, false, true)
 on conflict (name) do nothing;
 
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm', 'wiel_draai', 'wiel_zet'));
+-- Een nieuwe pet op een wiel in één transactie: de oude ronde sluiten, de nieuwe openen en (bij een winst)
+-- de inzending als gewonnen tellen. Een felicitatie die nog niet geplaatst was, gaat mee naar de nieuwe ronde.
+create or replace function public.wiel_wissel(
+  p_categorie text, p_pet text, p_aanleiding text, p_door text,
+  p_gemeld boolean default false, p_intro text default null,
+  p_winnaar uuid default null, p_prijs text default null
+) returns void language plpgsql set search_path = public as $$
+declare
+  oud record;
+  tekst text := p_intro;
+begin
+  select * into oud from wiel_rondes where categorie = p_categorie and geeindigd_op is null for update;
+  if found then
+    if not oud.gemeld and oud.intro is not null then
+      tekst := concat_ws(E'\n', oud.intro, p_intro);
+    end if;
+    update wiel_rondes set geeindigd_op = now(), winnaar_inzending = coalesce(p_winnaar, winnaar_inzending)
+      where id = oud.id;
+  end if;
+  insert into wiel_rondes (categorie, pet, aanleiding, door, gemeld, intro)
+    values (p_categorie, p_pet, p_aanleiding, p_door, p_gemeld and tekst is null, tekst);
+  if p_winnaar is not null then
+    update wiel_inzendingen set gewonnen_op = now(), prijs = p_prijs where id = p_winnaar;
+  end if;
+end $$;
+revoke execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text) to service_role;

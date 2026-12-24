@@ -824,6 +824,11 @@ export async function wiel() {
     db().from("wiel_inzendingen").select(velden).not("gewonnen_op", "is", null).order("gewonnen_op", { ascending: false })
       .limit(100).then((r) => check<WielInzending[]>(r)),
   ]);
+  // Rondes die al voorbij zijn maar waar nog een screenshot van openstaat: die moet staff kunnen kiezen.
+  const oudeIds = [...new Set(twijfel.flatMap((i) => (i.ronde_id && !rondes.some((r) => r.id === i.ronde_id) ? [i.ronde_id] : [])))];
+  const eerder = oudeIds.length
+    ? check<WielRonde[]>(await db().from("wiel_rondes").select("id,categorie,pet,gestart_op,winnaar_inzending").in("id", oudeIds))
+    : [];
   const screenshots: Record<string, string> = {};
   await Promise.all(twijfel.filter((i) => i.bestand).map(async (i) => {
     const link = await screenshotLink(i.bestand!);
@@ -831,6 +836,6 @@ export async function wiel() {
   }));
   const volgende = typeof inst.wiel_volgende === "string" ? inst.wiel_volgende : "";
   return {
-    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, twijfel, winsten, screenshots,
+    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, eerder, twijfel, winsten, screenshots,
   };
 }

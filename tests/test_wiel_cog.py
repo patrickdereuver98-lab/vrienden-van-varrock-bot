@@ -13,7 +13,7 @@ class Repo:
     def __init__(self, inzendingen):
         self.inz = {i["id"]: i for i in inzendingen}
         self.rondes = {"r1": {"id": "r1", "categorie": "PvM", "pet": "Vorki", "geeindigd_op": None,
-                              "winnaar_inzending": None}}
+                              "winnaar_inzending": None, "gestart_op": "2026-12-24T09:00:00+00:00"}}
 
     async def wiel_te_verwerken(self):
         return sorted((dict(i) for i in self.inz.values() if i["status"] == "goedgekeurd" and not i.get("gewonnen_op")),
@@ -44,7 +44,11 @@ class Repo:
     async def wiel_vorige_pets(self, categorie, hoeveel):
         return ["Vorki"]
 
-    async def wiel_nieuwe_ronde(self, categorie, pet, aanleiding, door, gemeld=False, intro=None):
+    async def wiel_nieuwe_ronde(self, categorie, pet, aanleiding, door, gemeld=False, intro=None,
+                                winnaar=None, prijs=None):
+        if winnaar:
+            self.rondes["r1"]["winnaar_inzending"] = winnaar
+            self.inz[winnaar] |= {"gewonnen_op": "nu", "prijs": prijs}
         for r in self.rondes.values():
             r["geeindigd_op"] = r["geeindigd_op"] or "nu"
         self.rondes["r2"] = {"id": "r2", "categorie": categorie, "pet": pet, "geeindigd_op": None,
@@ -88,3 +92,13 @@ async def test_tweede_screenshot_van_de_winnaar_geeft_geen_kruisje():
     repo = Repo([inzending("a", "goedgekeurd", "10:00", "Ann"), inzending("b", "goedgekeurd", "10:01", "Ann")])
     await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
     assert repo.inz["b"]["gemeld"] is True and repo.inz["b"]["reden"] == "Deze pet telde al."
+
+
+async def test_eerdere_dubbele_pet_zonder_naam_houdt_tegen_een_kale_foto_niet():
+    zonder_naam = inzending("a", "twijfel", "10:00", "Ann") | {"ronde_id": None, "ai": {"bewijs": "volger_melding"}}
+    repo = Repo([zonder_naam, inzending("b", "goedgekeurd", "10:05", "Bas")])
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert not repo.inz["b"].get("gewonnen_op")
+    repo.inz["a"]["ai"] = {"bewijs": "geen"}
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert repo.inz["b"]["gewonnen_op"]
