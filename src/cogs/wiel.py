@@ -23,7 +23,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from src.bot.commando import is_staff, staff
+from src.bot.commando import is_staff, staff, staffdrempel
 from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.rollen import uitdeelbare_rol
 from src.bot.vvv_bot import VvvBot, embed
@@ -628,7 +628,8 @@ class WheelOfPets(commands.Cog):
         for w in wiel[:24]:
             view.add_item(KeurKnop(inzending_id, w.ronde_id, f"{w.pet} goedkeuren"))
         view.add_item(KeurKnop(inzending_id, "af"))
-        rol_id = inst.staff_role_id or inst.event_staff_vanaf_rol
+        drempel = staffdrempel(bericht.guild, inst) if bericht.guild else None  # standaard Captain
+        rol_id = inst.staff_role_id or (drempel.id if drempel and not drempel.is_default() else None)
         pingen = bool(rol_id) and not inst.test_mode
         rol = f"<@&{rol_id}> " if pingen else "Staff, "
         # Alleen de staffrol: in `reden` staat tekst uit de screenshot.

@@ -38,8 +38,13 @@ WIEL = [OpHetWiel("r1", "PvM", "Vorki", utc(2026, 12, 1)), OpHetWiel("r2", "Skil
 
 
 def lezing(**kw):
-    basis = dict(pet="Vorki", bewijs="collection_log", rsn="Zezima", zekerheid=0.95)
+    basis = dict(pet="Vorki", bewijs="collection_log", rsn="Zezima", zekerheid=0.95, datum="2026-12-24")
     return PetLezing(**{**basis, **kw})
+
+
+def test_zonder_datum_kijkt_staff_de_datum_na():
+    besluit = beslis(lezing(datum=""), WIEL, ["zezima"])
+    assert besluit.status == TWIJFEL and "check de datum" in besluit.reden
 
 
 def test_goedgekeurd_met_naam_en_eigen_rsn():
