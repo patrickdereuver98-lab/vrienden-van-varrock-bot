@@ -329,6 +329,8 @@ class WheelOfPets(commands.Cog):
         naam = discord.utils.escape_markdown(await self._naam_van(inz))
         win = f"🎉 **{naam}** heeft **{ronde['pet']}** gepakt"
         win += f" en wint {cfg.prijs} plus de Wheel of Pets-rank!" if cfg.prijs else " en wint de Wheel of Pets-rank!"
+        # Gepakt = van het rad. Staff kan hem in het dashboard weer terugzetten.
+        await self.bot.repo.zet_wiel_pet_actief(ronde["pet"], False)
         kan_draaien = wielnamen(await self._pets(), ronde["categorie"])
         if not ronde.get("geeindigd_op") and kan_draaien:
             await self.draai(ronde["categorie"], "gewonnen", None, intro=win, winnaar=str(inz["id"]),
@@ -432,7 +434,7 @@ class WheelOfPets(commands.Cog):
              discord.utils.escape_markdown(namen.get(str(w.get("member_id"))) or w.get("rsn") or w.get("naam")
                                            or "Onbekend"),
              str(w.get("pet") or "?"), _tijd(w["gewonnen_op"])) for w in winsten)
-        e.add_field(name="🏆 Leaderboard", value=leaderboard_regels(jagers)[:1024], inline=False)
+        e.add_field(name="🏆 Leaderboard", value=leaderboard_regels(jagers), inline=False)
         return e
 
     async def _werk_bord_bij(self, inst: Instellingen) -> None:

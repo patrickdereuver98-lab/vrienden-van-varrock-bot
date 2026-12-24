@@ -846,6 +846,9 @@ class Repository:
         res = await self.db.table("wiel_pets").select("naam,categorie,actief").order("naam").limit(500).execute()
         return res.data
 
+    async def zet_wiel_pet_actief(self, naam: str, actief: bool) -> None:
+        await self.db.table("wiel_pets").update({"actief": actief}).eq("naam", naam).execute()
+
     async def voeg_wiel_pets_toe(self, rijen: list[dict[str, Any]]) -> None:
         """Alleen nieuwe namen; wat staff aanpaste blijft staan."""
         if rijen:

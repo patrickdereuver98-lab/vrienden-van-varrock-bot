@@ -38,6 +38,9 @@ class Repo:
     async def wiel_pets(self):
         return PETS
 
+    async def zet_wiel_pet_actief(self, naam, actief):
+        self.uit_het_rad = [*getattr(self, "uit_het_rad", []), (naam, actief)]
+
     async def voeg_wiel_pets_toe(self, rijen):
         pass
 
@@ -79,6 +82,7 @@ async def test_eerste_wint_en_het_wiel_draait_een_keer():
     assert repo.inz["a"]["gewonnen_op"] and repo.inz["a"]["prijs"] == "5.000.000 gp"
     assert repo.inz["b"]["status"] == "afgekeurd" and repo.inz["b"]["gemeld"] is False
     assert repo.rondes["r1"]["winnaar_inzending"] == "a"
+    assert repo.uit_het_rad == [("Vorki", False)]
     assert repo.rondes["r2"]["pet"] != "Vorki" and "Ann" in repo.rondes["r2"]["intro"]
 
 
