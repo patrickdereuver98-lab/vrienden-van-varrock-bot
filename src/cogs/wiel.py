@@ -67,7 +67,7 @@ ERNST = ("⚠️", "❌", "🔎", "♻️", "✅")
 MAX_BIJLAGEN = 4
 MAX_PER_DAG = 6  # screenshots per lid per etmaal: elke kost een AI-aanroep
 INHALEN = timedelta(days=2)
-UITBETAAL_ROLLEN = {"owner", "general"}
+UITBETAAL_ROL = "general"
 MAX_UPLOAD = 25 * 1024 * 1024  # groter dan MAX_BESTAND verkleinen we zelf
 WIKI_ELKE = timedelta(days=7)
 # Iconen die op de wiki anders heten dan de pet zelf.
@@ -362,18 +362,18 @@ class WheelOfPets(commands.Cog):
         await self.bot.repo.log(f"🐾 Wheel of Pets: {naam} won met {ronde['pet']}. Zet de rank Bob ook in-game.")
 
     async def _vraag_uitbetaling(self, inz: dict[str, Any], pet: str, inst: Instellingen, cfg: WielConfig) -> None:
-        """Eén keer per winst: de winnaar taggen, met Owner en General erbij voor de uitbetaling."""
+        """Eén keer per winst: de winnaar feliciteren en General taggen. Weg zodra de prijs is afgevinkt."""
         if not cfg.prijs:
             return
         sleutel = f"wiel:uitbetaal:{inz['id']}"
         kanaal = await self.bot._kanaal(inst.kanaal_voor("wiel"))
         if kanaal is None or not await self.bot.repo.claim_melding("wiel_uitbetaal", sleutel):
             return
-        rollen = [r for r in kanaal.guild.roles if r.name.casefold() in UITBETAAL_ROLLEN]
+        rollen = [r for r in kanaal.guild.roles if r.name.casefold() == UITBETAAL_ROL]
         wie = f"<@{inz['discord_id']}>" if inz.get("discord_id") else await self._naam_van(inz)
-        staffrollen = " ".join(r.mention for r in rollen) or "Staff"
-        tekst = (f"🏆 {wie} heeft **{pet}** gepakt en wint **{cfg.prijs}**.\n"
-                 f"{staffrollen}, graag de uitbetaling oppakken.")
+        bij = " of ".join(r.mention for r in rollen) or "een General"
+        tekst = (f"🎉 Gefeliciteerd {wie}! Je hebt **{pet}** gepakt en wint **{cfg.prijs}**.\n"
+                 f"Je prijs kun je ophalen bij {bij}.")
         mag = discord.AllowedMentions.none() if inst.test_mode else discord.AllowedMentions(
             everyone=False, roles=rollen,
             users=[discord.Object(int(inz["discord_id"]))] if inz.get("discord_id") else False)
@@ -384,6 +384,20 @@ class WheelOfPets(commands.Cog):
             log.error("Uitbetaalbericht versturen mislukt: %s", fout)
             return
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+
+    async def _ruim_uitbetaalberichten(self) -> None:
+        """Afgevinkt in het dashboard: het bericht over de uitbetaling mag weg."""
+        for m in await self.bot.repo.wiel_uitbetaalde_berichten():
+            try:
+                kanaal = (self.bot.get_channel(int(m["channel_id"]))
+                          or await self.bot.fetch_channel(int(m["channel_id"])))
+                await (await kanaal.fetch_message(int(m["message_id"]))).delete()
+            except discord.NotFound:
+                pass  # al met de hand weggehaald
+            except discord.HTTPException as fout:
+                log.warning("Uitbetaalbericht weghalen mislukt: %s", fout)
+                continue
+            await self.bot.repo.bevestig_melding(m["dedupe_key"], int(m["channel_id"]), None)
 
     async def _geef_rol(self, inz: dict[str, Any], categorie: str, inst: Instellingen, cfg: WielConfig) -> None:
         """Per categorie één rolhouder: de laatste PvM-winnaar en de laatste Skilling-winnaar."""
@@ -704,6 +718,7 @@ class WheelOfPets(commands.Cog):
             inst = await self.bot.instellingen()
             if not inst.aan("wiel") or inst.kanaal_voor("wiel") is None:
                 return
+            await self._ruim_uitbetaalberichten()
             nu = datetime.now(timezone.utc)
             await self._ververs_van_wiki(inst, nu)
             cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
