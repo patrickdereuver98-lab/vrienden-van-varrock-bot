@@ -9,6 +9,8 @@ export type AandachtActie =
 export type AandachtGroep = "taak" | "bot";
 export type Aandachtspunt = {
   id: string; ernst: Ernst; groep: AandachtGroep; titel: string; uitleg?: string; actie?: AandachtActie;
+  /** Wheel of Pets-uitkering: de winnaar kan de prijs ook afstaan. */
+  afstaan?: string;
 };
 
 export type EventZonderUitslag = { id: string; titel: string; type: string };
@@ -124,6 +126,7 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       titel: `Uitkering: ${w.naam}, ${w.prijs}`,
       uitleg: `Wheel of Pets-winnaar (${w.pet})`,
       actie: { soort: "link", href: "/events/wiel", label: "Uitkeren" },
+      afstaan: w.id,
     });
   }
   if (i.laatsteSyncMislukt) {

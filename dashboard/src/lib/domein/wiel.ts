@@ -1,11 +1,13 @@
 // Wheel of Pets in het dashboard. Zelfde grenzen als config_uit_json in de bot (services/wiel_engine.py).
 
+import { lokaalNaarUtc, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import gedeeld from "@/lib/gedeeld/pets.json";
 
 export const CATEGORIEEN: string[] = gedeeld.categorieen;
 const BRONNEN = new Map((gedeeld.pets as { naam: string; bron?: string }[]).map((p) => [p.naam, p.bron ?? ""]));
 
-export type WielConfig = { elke_maanden: number; aankondig_dagen: number; prijs: string; rol_id: string; rol_id_skilling: string };
+export type WielConfig = { elke_maanden: number; aankondig_dagen: number; prijs: string; rol_id: string; rol_id_skilling: string; bericht: string };
+export const WINNAAR_BERICHT = "🎉 Gefeliciteerd {winnaar}! Je hebt **{pet}** gepakt en wint **{prijs}**.\nJe prijs kun je ophalen bij {general}.";
 export type WielPet = { naam: string; categorie: string; actief: boolean };
 export type WielRonde = { id: string; categorie: string; pet: string; gestart_op: string; winnaar_inzending: string | null };
 export type WielInzending = {
@@ -27,8 +29,33 @@ export function configUit(waarde: unknown): WielConfig {
     prijs: typeof d.prijs === "string" ? d.prijs.trim().slice(0, 100) : "5.000.000 gp",
     rol_id: rol(d.rol_id),
     rol_id_skilling: rol(d.rol_id_skilling),
+    bericht: (typeof d.bericht === "string" ? d.bericht.replace(/\r\n/g, "\n").trim().slice(0, 1000) : "") || WINNAAR_BERICHT,
   };
 }
+
+/** Wanneer een wiel vanzelf doordraait, zoals `uiterlijk` in de bot: `maanden` later om 20:00. */
+export function uiterlijk(gestart: string, maanden: number): Date | null {
+  if (maanden <= 0) return null;
+  const [jaar, maand, dag] = utcNaarLokaalVeld(gestart).slice(0, 10).split("-").map(Number);
+  const totaal = maand - 1 + maanden;
+  const j = jaar + Math.floor(totaal / 12);
+  const m = (totaal % 12) + 1;
+  const d = Math.min(dag, new Date(Date.UTC(j, m, 0)).getUTCDate());
+  return lokaalNaarUtc(`${j}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T20:00`);
+}
+
+/** Achter de prijs van een winnaar die hem heeft afgestaan. */
+export const AFGESTAAN = "(afgestaan)";
+
+/** "5.000.000 gp", "5m" of "500k" als getal; null als er geen bedrag in staat. */
+export function gpBedrag(tekst: string): number | null {
+  const m = /^(\d+(?:,\d+)?)(k|m)?(gp)?$/i.exec(tekst.replace(/[.\s]/g, ""));
+  if (!m) return null;
+  const n = Number(m[1].replace(",", ".")) * (m[2]?.toLowerCase() === "m" ? 1_000_000 : m[2] ? 1_000 : 1);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export const alsGp = (n: number) => `${n.toLocaleString("nl-NL")} gp`;
 
 /** Categorieën met pets, de vaste eerst. */
 export function categorieenVan(pets: WielPet[]): string[] {

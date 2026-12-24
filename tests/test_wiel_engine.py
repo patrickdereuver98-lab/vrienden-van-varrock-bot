@@ -23,7 +23,7 @@ from src.services.wiel_engine import (
     nieuwe_pets,
     pets_uit_wiki,
     plus_maanden,
-    volgende_na,
+    uiterlijk,
     zoek_keuzes,
     zoek_pet,
 )
@@ -97,8 +97,9 @@ def test_planning_per_maand():
     assert plus_maanden(jan, 1).date().isoformat() == "2027-02-28"
     # Zomertijd: 20:00 Nederlandse tijd blijft 20:00.
     assert plus_maanden(utc(2027, 3, 1, 19, 0), 1) == utc(2027, 4, 1, 18, 0)
-    assert volgende_na(jan, 1, utc(2027, 4, 2)) == utc(2027, 4, 30, 18, 0)
-    assert volgende_na(jan, 0, jan) is None
+    # Eigen klok per wiel: een maand na de draai, om 20:00 Nederlandse tijd.
+    assert uiterlijk(utc(2027, 3, 24, 9, 30), 1) == utc(2027, 4, 24, 18, 0)
+    assert uiterlijk(jan, 0) is None
     volgende = utc(2027, 2, 1, 19, 0)
     assert aankondigen_nu(utc(2027, 1, 26), volgende, 7)
     assert not aankondigen_nu(utc(2027, 1, 20), volgende, 7)

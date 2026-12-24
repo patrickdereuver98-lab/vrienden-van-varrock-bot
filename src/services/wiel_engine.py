@@ -35,6 +35,10 @@ class Pet:
     actief: bool = True
 
 
+WINNAAR_BERICHT = ("🎉 Gefeliciteerd {winnaar}! Je hebt **{pet}** gepakt en wint **{prijs}**.\n"
+                   "Je prijs kun je ophalen bij {general}.")
+
+
 @dataclass(frozen=True)
 class WielConfig:
     elke_maanden: int = 1                 # 0 = niet vanzelf opnieuw draaien
@@ -42,6 +46,7 @@ class WielConfig:
     prijs: str = "5.000.000 gp"
     rol_id: int | None = None             # Discord-rol voor de laatste PvM-winnaar
     rol_id_skilling: int | None = None    # idem Skilling; leeg = dezelfde rol als PvM
+    bericht: str = WINNAAR_BERICHT        # aan de winnaar; {winnaar} {pet} {prijs} {general}
 
     def rol_voor(self, categorie: str) -> int | None:
         return (self.rol_id_skilling if categorie == "Skilling" else None) or self.rol_id
@@ -67,6 +72,7 @@ def config_uit_json(waarde: Any) -> WielConfig:
         prijs=str(prijs).strip()[:100] if isinstance(prijs, str) else WielConfig.prijs,
         rol_id=rol("rol_id"),
         rol_id_skilling=rol("rol_id_skilling"),
+        bericht=str(d.get("bericht") or "").strip()[:1000] or WINNAAR_BERICHT,
     )
 
 
@@ -138,14 +144,12 @@ def plus_maanden(moment: datetime, maanden: int, tijdzone: str = "Europe/Amsterd
     return lokaal.replace(year=jaar, month=maand, day=dag).astimezone(timezone.utc)
 
 
-def volgende_na(gepland: datetime, maanden: int, nu: datetime, tijdzone: str = "Europe/Amsterdam") -> datetime | None:
-    """De eerstvolgende datum na `nu`; na lang offline zijn draait het wiel maar één keer."""
+def uiterlijk(gestart: datetime, maanden: int, tijdzone: str = "Europe/Amsterdam") -> datetime | None:
+    """Wanneer een wiel vanzelf doordraait als de pet niet gehaald is: `maanden` later om 20:00."""
     if maanden <= 0:
         return None
-    stap = 1
-    while (nieuw := plus_maanden(gepland, maanden * stap, tijdzone)) <= nu:
-        stap += 1
-    return nieuw
+    lokaal = plus_maanden(gestart, maanden, tijdzone).astimezone(ZoneInfo(tijdzone))
+    return lokaal.replace(hour=20, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
 
 def aankondigen_nu(nu: datetime, volgende: datetime | None, dagen: int) -> bool:
