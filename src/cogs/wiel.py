@@ -15,6 +15,7 @@ import hashlib
 import io
 import logging
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -68,6 +69,7 @@ MAX_BIJLAGEN = 4
 MAX_PER_DAG = 6  # screenshots per lid per etmaal: elke kost een AI-aanroep
 INHALEN = timedelta(days=2)
 UITBETAAL_ROL = "general"
+BONUS = "wiel_bonus"  # eenmalig hogere prijs voor de eerstvolgende winnaar
 MAX_UPLOAD = 25 * 1024 * 1024  # groter dan MAX_BESTAND verkleinen we zelf
 WIKI_ELKE = timedelta(days=7)
 # Iconen die op de wiki anders heten dan de pet zelf.
@@ -357,6 +359,9 @@ class WheelOfPets(commands.Cog):
     async def _ken_toe(self, inz: dict[str, Any], ronde: dict[str, Any], inst: Instellingen,
                        cfg: WielConfig) -> None:
         naam = discord.utils.escape_markdown(await self._naam_van(inz))
+        bonus = await self.bot.repo.instelling(BONUS)
+        if bonus:
+            cfg = replace(cfg, prijs=str(bonus))
         win = f"🎉 **{naam}** heeft **{ronde['pet']}** gepakt"
         win += f" en wint {cfg.prijs} plus de Wheel of Pets-rank!" if cfg.prijs else " en wint de Wheel of Pets-rank!"
         # Gepakt = van het rad. Staff kan hem in het dashboard weer terugzetten.
@@ -378,6 +383,8 @@ class WheelOfPets(commands.Cog):
             await self.bot.repo.werk_wiel_ronde_bij(str(ronde["id"]), {"winnaar_inzending": inz["id"]})
             await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
                 "gewonnen_op": datetime.now(timezone.utc).isoformat(), "prijs": cfg.prijs or None})
+        if bonus:  # geldt alleen voor deze winnaar
+            await self.bot.repo.zet_instelling(BONUS, "")
         await self._vraag_uitbetaling(inz, ronde["pet"], inst, cfg)
         await self._geef_rol(inz, ronde["categorie"], inst, cfg)
         await self.bot.repo.log(f"🐾 Wheel of Pets: {naam} won met {ronde['pet']}. Zet de rank Bob ook in-game.")
@@ -489,6 +496,9 @@ class WheelOfPets(commands.Cog):
     async def bord_inhoud(self) -> discord.Embed:
         rondes = await self.bot.repo.wiel_open_rondes()
         cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
+        bonus = await self.bot.repo.instelling(BONUS)
+        if bonus:
+            cfg = replace(cfg, prijs=str(bonus))
         volgende = await self._volgende()
         e = embed("🎡 Wheel of Pets",
                   "Je doet automatisch mee. Pak je een pet die op het wiel staat? Plaats hier je screenshot met de "
