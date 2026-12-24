@@ -60,11 +60,14 @@ export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<Actie
 /** Draaien (leeg = alle wielen) of een pet zonder draaien op het wiel zetten: de bot voert het uit. */
 export async function wielOpdracht(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(PAD, async (door) => {
-    const soort = tekst(fd, "pet") ? "wiel_zet" : "wiel_draai";
+    const soort = tekst(fd, "pet") && tekst(fd, "actie") !== "draai" ? "wiel_zet" : "wiel_draai";
     const categorie = tekst(fd, "categorie").slice(0, 30);
-    const { count } = await db().from("bot_opdrachten").select("id", { count: "exact", head: true })
-      .in("soort", ["wiel_draai", "wiel_zet"]).in("status", ["wachtend", "bezig"]);
-    if (count) return fout("Er staat al een wieltaak in de wachtrij. Wacht tot de bot klaar is.");
+    // Per wiel één taak tegelijk; het andere wiel kan gewoon.
+    const open = await schrijf<{ payload: { categorie?: string } | null }[]>(db().from("bot_opdrachten")
+      .select("payload").in("soort", ["wiel_draai", "wiel_zet"]).in("status", ["wachtend", "bezig"]));
+    if (open.some((o) => !categorie || !o.payload?.categorie || o.payload.categorie === categorie)) {
+      return fout("De bot is hier nog mee bezig. Wacht even.");
+    }
     await schrijf(db().from("bot_opdrachten").insert({
       soort, aangevraagd_door: door, payload: { categorie, pet: tekst(fd, "pet").slice(0, 60), door },
     }));

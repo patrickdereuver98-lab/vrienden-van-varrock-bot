@@ -23,6 +23,7 @@ from src.services.wiel_engine import (
     pets_uit_wiki,
     plus_maanden,
     volgende_na,
+    zoek_keuzes,
     zoek_pet,
 )
 from src.services.wiel_plaatje import MAAT, teken_gif
@@ -127,3 +128,11 @@ def test_gif_eindigt_op_de_winnaar_en_past_in_discord():
     assert beeld.size == (MAAT, MAAT) and beeld.n_frames > 20 and "loop" not in beeld.info
     with pytest.raises(ValueError):
         teken_gif(namen, len(namen))
+
+
+def test_zoeken_op_petnaam_of_boss():
+    bronnen = {p["naam"]: p.get("bron", "") for p in laad("pets")["pets"]}
+    namen = list(bronnen)
+    assert zoek_keuzes("king black dragon", namen, bronnen) == ["Prince Black Dragon"]
+    assert zoek_keuzes("vork", namen, bronnen)[0] == "Vorki"
+    assert len(zoek_keuzes("", namen, bronnen)) == len(namen)
