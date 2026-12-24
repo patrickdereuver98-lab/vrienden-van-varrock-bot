@@ -60,6 +60,14 @@ class Repo:
     async def primaire_rsns(self, ids):
         return {}
 
+    bonus = ""
+
+    async def instelling(self, key):
+        return self.bonus
+
+    async def zet_instelling(self, key, value):
+        self.bonus = value
+
     async def log(self, *a, **kw):
         pass
 
@@ -151,3 +159,10 @@ async def test_bericht_dat_nog_draait_krijgt_na_herstart_de_uitslag():
                           repo=SimpleNamespace(wiel_open_rondes=rondes, wiel_ronde_bericht=van))
     await WheelOfPets._onthul_blijven_hangen(SimpleNamespace(bot=bot))
     assert nieuw == ["🎡 Op het **PvM**-wiel staat nu **Skotos**. Veel succes met hunten!"]
+
+
+async def test_bonus_geldt_alleen_voor_de_eerstvolgende_winnaar():
+    repo = Repo([inzending("a", "goedgekeurd", "10:00", "Ann")])
+    repo.bonus = "10.000.000 gp"
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert repo.inz["a"]["prijs"] == "10.000.000 gp" and repo.bonus == ""
