@@ -40,7 +40,11 @@ class WielConfig:
     elke_maanden: int = 1                 # 0 = niet vanzelf opnieuw draaien
     aankondig_dagen: int = 7              # 0 = geen aankondiging vooraf
     prijs: str = "5.000.000 gp"
-    rol_id: int | None = None             # Discord-rol voor de laatste winnaar
+    rol_id: int | None = None             # Discord-rol voor de laatste PvM-winnaar
+    rol_id_skilling: int | None = None    # idem Skilling; leeg = dezelfde rol als PvM
+
+    def rol_voor(self, categorie: str) -> int | None:
+        return (self.rol_id_skilling if categorie == "Skilling" else None) or self.rol_id
 
 
 def config_uit_json(waarde: Any) -> WielConfig:
@@ -52,13 +56,17 @@ def config_uit_json(waarde: Any) -> WielConfig:
         except (TypeError, ValueError):
             return standaard
 
-    rol = str(d.get("rol_id") or "")
+    def rol(sleutel: str) -> int | None:
+        tekst = str(d.get(sleutel) or "")
+        return int(tekst) if tekst.isdigit() else None
+
     prijs = d.get("prijs")
     return WielConfig(
         elke_maanden=getal("elke_maanden", 1, 12),
         aankondig_dagen=getal("aankondig_dagen", 7, 28),
         prijs=str(prijs).strip()[:100] if isinstance(prijs, str) else WielConfig.prijs,
-        rol_id=int(rol) if rol.isdigit() else None,
+        rol_id=rol("rol_id"),
+        rol_id_skilling=rol("rol_id_skilling"),
     )
 
 

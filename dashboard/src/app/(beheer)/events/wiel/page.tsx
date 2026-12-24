@@ -95,7 +95,7 @@ export default async function WielPagina() {
         </ul>
         {!categorieen.length && <p className="text-sm text-tekst-3">De bot heeft de petlijst nog niet ingeladen. Kies een kanaal en wacht een minuut.</p>}
       </Kaart>
-      <Kaart titel="Instellingen" uitleg="Bij maanden en dagen betekent 0: niet.">
+      <Kaart titel="Instellingen" uitleg="0 bij maanden of dagen: niet. Skilling-rol leeg: dezelfde als PvM.">
         <ActieFormulier actie={bewaarWiel} balk>
           {/* Elk veld: zelfde kop, zelfde veld, uitleg eronder. Zo staan de twee kolommen op één lijn. */}
           <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -105,12 +105,16 @@ export default async function WielPagina() {
                 opties={kanalen.map((k) => ({ id: k.id, naam: k.naam, groep: k.categorie }))} />
             </div>
             <div>
-              <label className="label" htmlFor="rol_id">Rol voor de laatste winnaar</label>
+              <label className="label" htmlFor="prijs">Prijs</label>
+              <input id="prijs" name="prijs" defaultValue={w.config.prijs} maxLength={100} className="veld" />
+            </div>
+            <div>
+              <label className="label" htmlFor="rol_id">Rol voor de PvM-winnaar</label>
               <DiscordKiezer id="rol_id" naam="rol_id" soort="rol" waarde={w.config.rol_id} opties={rollen} />
             </div>
             <div>
-              <label className="label" htmlFor="prijs">Prijs</label>
-              <input id="prijs" name="prijs" defaultValue={w.config.prijs} maxLength={100} className="veld" />
+              <label className="label" htmlFor="rol_id_skilling">Rol voor de Skilling-winnaar</label>
+              <DiscordKiezer id="rol_id_skilling" naam="rol_id_skilling" soort="rol" waarde={w.config.rol_id_skilling} opties={rollen} />
             </div>
             <div>
               <label className="label" htmlFor="elke_maanden">Alles draaien, elke … maanden</label>

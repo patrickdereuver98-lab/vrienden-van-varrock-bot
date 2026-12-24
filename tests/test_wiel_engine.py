@@ -108,6 +108,9 @@ def test_planning_per_maand():
 def test_instellingen_met_veilige_standaard():
     cfg = config_uit_json({"elke_maanden": "99", "aankondig_dagen": "x", "rol_id": "123", "prijs": "1m"})
     assert (cfg.elke_maanden, cfg.aankondig_dagen, cfg.rol_id, cfg.prijs) == (12, 7, 123, "1m")
+    assert cfg.rol_voor("Skilling") == 123
+    apart = config_uit_json({"rol_id": "1", "rol_id_skilling": "2"})
+    assert (apart.rol_voor("PvM"), apart.rol_voor("Skilling")) == (1, 2)
     assert config_uit_json(None).prijs == "5.000.000 gp"
 
 
