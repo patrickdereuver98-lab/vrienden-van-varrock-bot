@@ -1,0 +1,90 @@
+"""Wheel of Pets: winnaars verwerken (wie het eerst inleverde wint, één keer)."""
+
+from types import SimpleNamespace
+
+from src.cogs.wiel import WheelOfPets
+from src.services.instellingen import Instellingen
+from src.services.wiel_engine import WielConfig
+
+PETS = [{"naam": n, "categorie": "PvM", "actief": True} for n in ("Vorki", "Olmlet", "Noon")]
+
+
+class Repo:
+    def __init__(self, inzendingen):
+        self.inz = {i["id"]: i for i in inzendingen}
+        self.rondes = {"r1": {"id": "r1", "categorie": "PvM", "pet": "Vorki", "geeindigd_op": None,
+                              "winnaar_inzending": None}}
+
+    async def wiel_te_verwerken(self):
+        return sorted((dict(i) for i in self.inz.values() if i["status"] == "goedgekeurd" and not i.get("gewonnen_op")),
+                      key=lambda i: i["created_at"])
+
+    async def wiel_open_inzendingen(self):
+        return [i for i in self.inz.values() if i["status"] in ("nieuw", "twijfel")]
+
+    async def wiel_ronde(self, ronde_id):
+        r = self.rondes.get(ronde_id)
+        return dict(r) if r else None
+
+    async def wiel_inzending(self, inzending_id):
+        return self.inz.get(inzending_id)
+
+    async def werk_wiel_inzending_bij(self, inzending_id, velden):
+        self.inz[inzending_id].update(velden)
+
+    async def werk_wiel_ronde_bij(self, ronde_id, velden):
+        self.rondes[ronde_id].update(velden)
+
+    async def wiel_pets(self):
+        return PETS
+
+    async def voeg_wiel_pets_toe(self, rijen):
+        pass
+
+    async def wiel_vorige_pets(self, categorie, hoeveel):
+        return ["Vorki"]
+
+    async def wiel_nieuwe_ronde(self, categorie, pet, aanleiding, door, gemeld=False, intro=None):
+        for r in self.rondes.values():
+            r["geeindigd_op"] = r["geeindigd_op"] or "nu"
+        self.rondes["r2"] = {"id": "r2", "categorie": categorie, "pet": pet, "geeindigd_op": None,
+                             "winnaar_inzending": None, "intro": intro}
+
+    async def primaire_rsns(self, ids):
+        return {}
+
+    async def log(self, *a, **kw):
+        pass
+
+
+def inzending(id_, status, om, wie):
+    return {"id": id_, "status": status, "ronde_id": "r1", "created_at": f"2026-12-24T{om}:00+00:00",
+            "discord_id": wie, "naam": wie, "rsn": wie}
+
+
+def cog(repo):
+    c = WheelOfPets.__new__(WheelOfPets)
+    c.bot = SimpleNamespace(repo=repo, guild=lambda: None)
+    c._gevuld = True
+    return c
+
+
+async def test_eerste_wint_en_het_wiel_draait_een_keer():
+    repo = Repo([inzending("a", "goedgekeurd", "10:00", "Ann"), inzending("b", "goedgekeurd", "10:05", "Bas")])
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert repo.inz["a"]["gewonnen_op"] and repo.inz["a"]["prijs"] == "5.000.000 gp"
+    assert repo.inz["b"]["status"] == "afgekeurd" and repo.inz["b"]["gemeld"] is False
+    assert repo.rondes["r1"]["winnaar_inzending"] == "a"
+    assert repo.rondes["r2"]["pet"] != "Vorki" and "Ann" in repo.rondes["r2"]["intro"]
+
+
+async def test_latere_wacht_zolang_een_eerdere_bij_staff_ligt():
+    repo = Repo([inzending("a", "twijfel", "10:00", "Ann"), inzending("b", "goedgekeurd", "10:05", "Bas")])
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert not repo.inz["b"].get("gewonnen_op") and "r2" not in repo.rondes
+
+
+async def test_tweede_screenshot_van_de_winnaar_geeft_geen_kruisje():
+    repo = Repo([inzending("a", "goedgekeurd", "10:00", "Ann"), inzending("b", "goedgekeurd", "10:01", "Ann")])
+    await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
+    assert repo.inz["b"]["gemeld"] is True and repo.inz["b"]["reden"] == "Deze pet telde al."

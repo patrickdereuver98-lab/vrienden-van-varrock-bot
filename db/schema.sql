@@ -1058,3 +1058,72 @@ create table if not exists public.koppel_vooraf (
   created_at      timestamptz not null default now()
 );
 alter table public.koppel_vooraf enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Wheel of Pets (24-12): per categorie één pet op het wiel, screenshots inleveren, leaderboard.
+-- Zie src/services/wiel_engine.py en src/cogs/wiel.py. Instellingen in bot_settings: 'wiel' en 'wiel_volgende'.
+-- ---------------------------------------------------------------------
+create table if not exists public.wiel_pets (
+  naam        text primary key check (length(naam) between 1 and 60),
+  categorie   text not null check (length(categorie) between 1 and 30),
+  actief      boolean not null default true,     -- false = komt niet op het wiel
+  created_at  timestamptz not null default now()
+);
+alter table public.wiel_pets enable row level security;
+
+-- Elke keer dat er een pet op een wiel komt. De open ronde (geeindigd_op leeg) is wat er nu op staat.
+create table if not exists public.wiel_rondes (
+  id            uuid primary key default gen_random_uuid(),
+  categorie     text not null,
+  pet           text not null,
+  aanleiding    text not null default 'staff' check (aanleiding in ('staff', 'gepland', 'gewonnen', 'gezet')),
+  gestart_op    timestamptz not null default now(),
+  geeindigd_op  timestamptz,
+  gemeld        boolean not null default false,  -- true = het draaiende wiel staat in Discord
+  winnaar_inzending uuid,
+  intro         text,                            -- wie er won, boven het nieuwe wiel
+  door          text
+);
+create unique index if not exists wiel_rondes_een_open on public.wiel_rondes (categorie) where geeindigd_op is null;
+create index if not exists wiel_rondes_recent_idx on public.wiel_rondes (categorie, gestart_op desc);
+alter table public.wiel_rondes enable row level security;
+
+create table if not exists public.wiel_inzendingen (
+  id              uuid primary key default gen_random_uuid(),
+  ronde_id        uuid references public.wiel_rondes (id) on delete set null,
+  status          text not null default 'nieuw' check (status in ('nieuw', 'goedgekeurd', 'twijfel', 'afgekeurd')),
+  pet             text,
+  discord_id      text,
+  member_id       uuid references public.members (id) on delete set null,
+  naam            text,
+  rsn             text,
+  hash            text unique,                   -- sha256: dezelfde screenshot telt één keer
+  bestand         text,                          -- pad in storage-bucket 'bingo' (wiel/...)
+  channel_id      text,
+  message_id      text,
+  ai              jsonb,
+  reden           text,
+  beoordeeld_door text,
+  beoordeeld_op   timestamptz,
+  gewonnen_op     timestamptz,                   -- gezet door de bot: deze inzending telt als winst
+  prijs           text,
+  prijs_uitgekeerd boolean not null default false,
+  gemeld          boolean not null default true,   -- false = staff besliste in het dashboard, reactie nog aanpassen
+  created_at      timestamptz not null default now()
+);
+create index if not exists wiel_inzendingen_status_idx on public.wiel_inzendingen (status, created_at);
+create index if not exists wiel_inzendingen_ronde_idx on public.wiel_inzendingen (ronde_id);
+create index if not exists wiel_inzendingen_member_idx on public.wiel_inzendingen (member_id) where member_id is not null;
+alter table public.wiel_inzendingen enable row level security;
+
+-- De rank van de laatste winnaar (in-game icoon 'Bob'); net als Gamer en Legend nooit automatisch.
+insert into public.rank_tiers (name, sort_order, min_days, is_auto, is_endpoint)
+values ('Bob', 145, null, false, true)
+on conflict (name) do nothing;
+
+alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
+alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
+    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
+                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
+                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
+                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm', 'wiel_draai', 'wiel_zet'));

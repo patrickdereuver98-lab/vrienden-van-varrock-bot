@@ -840,3 +840,92 @@ class Repository:
                      .eq("bron", "dashboard").eq("niveau", "fout").gte("created_at", sinds.isoformat())
                      .order("created_at", desc=True).limit(20).execute())
         return res.data
+
+    # ------------------------------------------------------------------ wheel of pets
+    async def wiel_pets(self) -> list[dict[str, Any]]:
+        res = await self.db.table("wiel_pets").select("naam,categorie,actief").order("naam").limit(500).execute()
+        return res.data
+
+    async def voeg_wiel_pets_toe(self, rijen: list[dict[str, Any]]) -> None:
+        """Alleen nieuwe namen; wat staff aanpaste blijft staan."""
+        if rijen:
+            await (self.db.table("wiel_pets")
+                   .upsert(rijen, on_conflict="naam", ignore_duplicates=True).execute())
+
+    async def wiel_open_rondes(self) -> list[dict[str, Any]]:
+        res = await self.db.table("wiel_rondes").select("*").is_("geeindigd_op", "null").execute()
+        return res.data
+
+    async def wiel_ronde(self, ronde_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("wiel_rondes").select("*").eq("id", ronde_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def wiel_vorige_pets(self, categorie: str, hoeveel: int) -> list[str]:
+        res = await (self.db.table("wiel_rondes").select("pet").eq("categorie", categorie)
+                     .order("gestart_op", desc=True).limit(hoeveel).execute())
+        return [r["pet"] for r in res.data]
+
+    async def wiel_nieuwe_ronde(self, categorie: str, pet: str, aanleiding: str, door: str | None,
+                                gemeld: bool = False, intro: str | None = None) -> None:
+        """Sluit de open ronde van deze categorie en zet de nieuwe pet erop."""
+        await (self.db.table("wiel_rondes").update({"geeindigd_op": _nu_iso()})
+               .eq("categorie", categorie).is_("geeindigd_op", "null").execute())
+        await self.db.table("wiel_rondes").insert(
+            {"categorie": categorie, "pet": pet, "aanleiding": aanleiding, "door": door,
+             "gemeld": gemeld, "intro": intro}).execute()
+
+    async def wiel_ongemelde_rondes(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("wiel_rondes").select("*").eq("gemeld", False)
+                     .is_("geeindigd_op", "null").order("gestart_op").execute())
+        return res.data
+
+    async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:
+        await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()
+
+    async def maak_wiel_inzending(self, velden: dict[str, Any]) -> dict[str, Any] | None:
+        """None als deze screenshot al eens is ingeleverd."""
+        res = await (self.db.table("wiel_inzendingen")
+                     .upsert(velden, on_conflict="hash", ignore_duplicates=True).execute())
+        return res.data[0] if res.data else None
+
+    async def wiel_inzending(self, inzending_id: str) -> dict[str, Any] | None:
+        res = await self.db.table("wiel_inzendingen").select("*").eq("id", inzending_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def werk_wiel_inzending_bij(self, inzending_id: str, velden: dict[str, Any],
+                                      alleen_status: Sequence[str] = ()) -> bool:
+        """Met `alleen_status` alleen als de inzending nog zo staat (twee staffleden tegelijk)."""
+        q = self.db.table("wiel_inzendingen").update(velden).eq("id", inzending_id)
+        if alleen_status:
+            q = q.in_("status", list(alleen_status))
+        res = await q.execute()
+        return bool(res.data)
+
+    async def wiel_te_verwerken(self) -> list[dict[str, Any]]:
+        """Goedgekeurde inzendingen die nog niet als winst zijn geteld, oudste eerst."""
+        res = await (self.db.table("wiel_inzendingen").select("*").eq("status", "goedgekeurd")
+                     .is_("gewonnen_op", "null").order("created_at").limit(50).execute())
+        return res.data
+
+    async def wiel_open_inzendingen(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("wiel_inzendingen").select("id,ronde_id,status,created_at")
+                     .in_("status", ["nieuw", "twijfel"]).limit(500).execute())
+        return res.data
+
+    async def wiel_winsten(self) -> list[dict[str, Any]]:
+        res = await (self.db.table("wiel_inzendingen")
+                     .select("member_id,discord_id,naam,rsn,pet,gewonnen_op").not_.is_("gewonnen_op", "null")
+                     .order("gewonnen_op").limit(5000).execute())
+        return res.data
+
+    async def wiel_ongemelde_besluiten(self) -> list[dict[str, Any]]:
+        """Door het dashboard beoordeeld: de reactie in Discord moet nog aangepast."""
+        res = await (self.db.table("wiel_inzendingen").select("id,status,reden,channel_id,message_id")
+                     .eq("gemeld", False).limit(50).execute())
+        return res.data
+
+    async def wiel_ruim_hangende_op(self, voor: str) -> None:
+        """Na een herstart tijdens het verwerken: 'nieuw' wordt 'twijfel', zodat staff kijkt."""
+        await (self.db.table("wiel_inzendingen")
+               .update({"status": "twijfel", "reden": "Verwerken is niet afgerond; staff kijkt ernaar."})
+               .eq("status", "nieuw").lt("created_at", voor).execute())

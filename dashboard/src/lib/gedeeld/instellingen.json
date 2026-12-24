@@ -8,7 +8,8 @@
     "dms": "DM naar een lid bij een doorgevoerde rank of eventwinst",
     "events": "Eventmeldingen en live top 10 (BOTW, SOTW en losse events)",
     "ai_teksten": "AI-teksten via Gemini (uit = vaste teksten)",
-    "bingo": "PvM-bingo: screenshots in het bingokanaal verwerken"
+    "bingo": "PvM-bingo: screenshots in het bingokanaal verwerken",
+    "wiel": "Wheel of Pets: draaien, pet-screenshots keuren en leaderboard"
   },
   "kanalen": {
     "gz": "#gz (99's en max)",
@@ -16,6 +17,7 @@
     "ranks": "#ranks (rank-ups voor staff)",
     "welkom": "#welkom (als DM's dicht staan)",
     "bingo": "#bingo (screenshots en kaarten)",
+    "wiel": "#wheel-of-pets (wiel, pet-screenshots en leaderboard)",
     "koppelen": "#koppelen (nieuwe leden, voor staff; leeg = #bot-logs)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"

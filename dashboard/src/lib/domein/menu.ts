@@ -26,7 +26,7 @@ const onder = (pad: string, basis: string) => pad === basis || pad.startsWith(`$
 const precies = (basis: string) => (pad: string) => onder(pad, basis);
 
 /** Eigen pagina's onder /events/…; de rest daar is een losse event-pagina (/events/<id>). */
-export const EVENT_PAGINAS = ["instellingen", "stemmen", "agenda", "opruimen"];
+export const EVENT_PAGINAS = ["instellingen", "stemmen", "agenda", "opruimen", "wiel"];
 const isEventDetail = (pad: string) => {
   const m = /^\/events\/([^/]+)/.exec(pad);
   return !!m && !EVENT_PAGINAS.includes(m[1]);
@@ -41,7 +41,7 @@ export const SECTIES: Sectie[] = [
     sleutel: "events", label: "Events", href: "/events", paden: ["/events", "/nakijken", "/bingo", "/winnaars"],
     items: [
       { href: "/events", label: "Events", teller: ["drops", "bingo"],
-        actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/events/opruimen") || onder(p, "/bingo") || onder(p, "/nakijken") },
+        actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/events/opruimen") || onder(p, "/events/wiel") || onder(p, "/bingo") || onder(p, "/nakijken") },
       { href: "/events/agenda", label: "Agenda", actief: precies("/events/agenda") },
       { href: "/winnaars?tab=prijzen", label: "Prijzen", teller: "prijzen",
         actief: (p, t) => p === "/winnaars" && (!t || t === "prijzen") },

@@ -18,4 +18,6 @@ export const OPDRACHT_LABEL: Record<string, string> = {
   bingo_kanalen: "Bingo-teamkanalen",
   voorbeelden_lezen: "Voorbeelden uit Discord lezen",
   lid_dm: "DM aan een lid",
+  wiel_draai: "Wiel draaien",
+  wiel_zet: "Pet op het wiel zetten",
 };

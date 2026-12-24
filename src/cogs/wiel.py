@@ -1,0 +1,623 @@
+"""Wheel of Pets in Discord. Regels: `services/wiel_engine.py`, plaatje: `services/wiel_plaatje.py`.
+
+Zo min mogelijk berichten (les 19):
+- één draaiend wiel per nieuwe pet (met daarin wie er gewonnen heeft),
+- één aankondiging vóór de vaste grote draai,
+- één vastgepind bord met wat er op de wielen staat en het leaderboard (wordt bewerkt).
+Onder screenshots alleen een reactie, plus een reden bij ❌ en bij 🔎 (met knoppen voor staff).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import io
+import logging
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from src.bot.commando import is_staff, staff
+from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
+from src.bot.rollen import uitdeelbare_rol
+from src.bot.vvv_bot import VvvBot, embed
+from src.gedeeld import laad
+from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
+from src.services.instellingen import Instellingen
+from src.services.osrs import normaliseer_rsn
+from src.services.wiel_engine import (
+    AFGEKEURD,
+    GOEDGEKEURD,
+    TWIJFEL,
+    OpHetWiel,
+    Pet,
+    WielConfig,
+    aankondigen_nu,
+    beslis,
+    categorieen,
+    config_uit_json,
+    kies_pet,
+    leaderboard,
+    leaderboard_regels,
+    lees_pet_antwoord,
+    nieuwe_pets,
+    pet_prompt,
+    pets_uit_wiki,
+    plus_maanden,
+    volgende_na,
+    wielnamen,
+    zoek_pet,
+)
+from src.services.wiel_plaatje import draai_duur_s, teken_gif
+from src.services.wiki_iconen import WikiIconen, haal_petpagina
+
+log = logging.getLogger(__name__)
+
+GEEN_MENTIONS = discord.AllowedMentions.none()
+REACTIE = {GOEDGEKEURD: "✅", TWIJFEL: "🔎", AFGEKEURD: "❌", "dubbel": "♻️"}
+ERNST = ("⚠️", "❌", "🔎", "♻️", "✅")
+MAX_BIJLAGEN = 4
+WIKI_ELKE = timedelta(days=7)
+# Iconen die op de wiki anders heten dan de pet zelf.
+ICOONBESTANDEN = {"rift guardian": "Rift_guardian_(fire).png", "baby chinchompa": "Baby_chinchompa_(grey).png",
+                  "gull": "Gull_(pet).png"}
+
+
+def _tijd(waarde: Any) -> datetime:
+    return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
+
+
+def _open_wiel(rondes: list[dict[str, Any]]) -> list[OpHetWiel]:
+    return [OpHetWiel(str(r["id"]), r["categorie"], r["pet"], _tijd(r["gestart_op"])) for r in rondes]
+
+
+class KeurKnop(discord.ui.DynamicItem[discord.ui.Button],
+               template=r"vvv:wiel:(?P<inzending>[0-9a-f-]{36}):(?P<keus>[0-9a-f-]{36}|af)"):
+    """Staff kiest onder een 🔎-screenshot welke pet het is, of keurt af. Blijft werken na een herstart."""
+
+    def __init__(self, inzending: str, keus: str, label: str = "Afkeuren") -> None:
+        stijl = discord.ButtonStyle.danger if keus == "af" else discord.ButtonStyle.success
+        super().__init__(discord.ui.Button(label=label[:80], style=stijl,
+                                           custom_id=f"vvv:wiel:{inzending}:{keus}"))
+        self.inzending, self.keus = inzending, keus
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button,
+                             match: re.Match[str]) -> KeurKnop:
+        return cls(match["inzending"], match["keus"], item.label or "Keuren")
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cog = interaction.client.get_cog("WheelOfPets")
+        if cog is not None:
+            await cog.keur(interaction, self.inzending, self.keus)
+
+
+class WheelOfPets(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self.iconen = WikiIconen(bot.config.wom_user_agent)
+        self._slot = asyncio.Lock()         # screenshots één voor één
+        self._draai_slot = asyncio.Lock()   # winnaars, draaien en het bord niet door elkaar
+        self._gevuld = False
+        self._bord_sleutel = ""
+        self.ronde.start()
+
+    async def cog_load(self) -> None:
+        self.bot.add_dynamic_items(KeurKnop)
+
+    def cog_unload(self) -> None:
+        self.ronde.cancel()
+
+    # ------------------------------------------------------------------ pets
+    async def _pets(self) -> list[Pet]:
+        if not self._gevuld:  # de vaste lijst aanvullen; wat staff aanpaste blijft staan
+            await self.bot.repo.voeg_wiel_pets_toe(laad("pets")["pets"])
+            self._gevuld = True
+        return [Pet(r["naam"], r["categorie"], bool(r["actief"])) for r in await self.bot.repo.wiel_pets()]
+
+    async def _ververs_van_wiki(self, inst: Instellingen, nu: datetime) -> None:
+        laatst = await self.bot.repo.instelling("wiel_wiki_op")
+        if isinstance(laatst, str) and nu - _tijd(laatst) < WIKI_ELKE:
+            return
+        await self.bot.repo.zet_instelling("wiel_wiki_op", nu.isoformat())
+        pagina = await haal_petpagina(self.bot.config.wom_user_agent)
+        bekend = [p.naam for p in await self._pets()]
+        erbij = nieuwe_pets(pets_uit_wiki(pagina or ""), bekend)
+        if erbij:
+            await self.bot.repo.voeg_wiel_pets_toe([{"naam": n[:60], "categorie": "Overig"} for n in erbij])
+            await self.bot.log_staff(f"🐾 Nieuwe pet op de wiki, toegevoegd aan het wiel (Overig): "
+                                     f"{', '.join(erbij)}", inst)
+
+    async def _iconen(self, namen: list[str]) -> dict[str, bytes]:
+        try:
+            eerst = dict(enumerate(namen))
+            gevonden = await self.iconen.iconen(eerst, ICOONBESTANDEN)
+            rest = {i: n.capitalize() for i, n in eerst.items() if i not in gevonden and n != n.capitalize()}
+            if rest:  # de wiki schrijft bv. 'Pet snakeling' met een kleine s
+                gevonden |= await self.iconen.iconen(rest)
+            return {namen[i]: data for i, data in gevonden.items()}
+        except Exception as fout:  # iconen zijn een extraatje
+            log.warning("Peticonen niet opgehaald: %s", type(fout).__name__)
+            return {}
+
+    # ------------------------------------------------------------------ draaien
+    async def draai(self, categorie: str | None, aanleiding: str, door: str | None, intro: str = "") -> list[str]:
+        """Nieuwe pet op het wiel van `categorie` (leeg = alle wielen). Geeft "categorie: pet" terug.
+
+        Het plaatsen in Discord doet `_meld_rondes`, zodat een mislukte post later opnieuw kan."""
+        pets = await self._pets()
+        alle = categorieen(pets, laad("pets")["categorieen"])
+        if categorie:
+            keus = next((c for c in alle if c.lower() == categorie.strip().lower()), None)
+            if keus is None:
+                raise ValueError(f"Onbekende categorie '{categorie}'. Kies uit: {', '.join(alle)}.")
+            alle = [keus]
+        uit = []
+        for c in alle:
+            pet = kies_pet(wielnamen(pets, c), await self.bot.repo.wiel_vorige_pets(c, 3))
+            await self.bot.repo.wiel_nieuwe_ronde(c, pet, aanleiding, door, intro=intro or None)
+            uit.append(f"{c}: {pet}")
+        return uit
+
+    async def zet(self, categorie: str, pet: str, door: str) -> str:
+        """Een pet zonder draaien op het wiel zetten (bv. wat er nu al op staat)."""
+        pets = await self._pets()
+        naam = zoek_pet(pet, wielnamen(pets, categorie))
+        if naam is None:
+            raise ValueError(f"'{pet}' staat niet in de actieve pets van {categorie}.")
+        async with self._draai_slot:
+            await self.bot.repo.wiel_nieuwe_ronde(categorie, naam, "gezet", door, gemeld=True)
+        return f"{categorie}: {naam} staat op het wiel."
+
+    async def draai_en_meld(self, categorie: str | None, door: str) -> str:
+        inst = await self.bot.instellingen()
+        if inst.kanaal_voor("wiel") is None:
+            raise ValueError("Kies eerst het Wheel of Pets-kanaal in het dashboard (Bot > Instellingen).")
+        async with self._draai_slot:
+            uit = await self.draai(categorie, "staff", door)
+            await self._meld_rondes(inst)
+            await self._werk_bord_bij(inst)
+        await self.bot.repo.log(f"🎡 Wiel gedraaid door {door}: {', '.join(uit)}")
+        return "Gedraaid. " + ", ".join(uit)
+
+    async def _meld_rondes(self, inst: Instellingen) -> None:
+        """Het draaiende wiel voor elke nieuwe pet. Idempotent via claim_melding (les 2)."""
+        kanaal = await self.bot._kanaal(inst.kanaal_voor("wiel"))
+        if kanaal is None:
+            return
+        for r in await self.bot.repo.wiel_ongemelde_rondes():
+            sleutel = f"wiel:ronde:{r['id']}"
+            if not await self.bot.repo.claim_melding("wiel_ronde", sleutel):
+                continue
+            namen = wielnamen(await self._pets(), r["categorie"])
+            if r["pet"] not in namen:
+                namen = sorted([*namen, r["pet"]], key=str.lower)
+            try:
+                gif = await asyncio.to_thread(
+                    teken_gif, namen, namen.index(r["pet"]), iconen=await self._iconen(namen),
+                    kop=f"{r['categorie']}: nu op het wiel", zaad=str(r["id"]))
+            except Exception:
+                await self.bot.repo.geef_claim_vrij(sleutel)
+                raise
+            intro = f"{r['intro']}\n" if r.get("intro") else ""
+            bericht = await self.bot.stuur(
+                "wiel", f"{intro}🎡 Het **{r['categorie']}**-wiel draait…", instellingen=inst,
+                bestand=discord.File(io.BytesIO(gif), filename="wheel-of-pets.gif"))
+            if bericht is None:
+                await self.bot.repo.geef_claim_vrij(sleutel)
+                continue
+            await self.bot.repo.werk_wiel_ronde_bij(str(r["id"]), {"gemeld": True})
+            await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+            await asyncio.sleep(draai_duur_s() + 1)  # niet verklappen terwijl het wiel nog draait
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.edit(content=f"{intro}🎡 Op het **{r['categorie']}**-wiel staat nu **{r['pet']}**. "
+                                           "Veel succes met hunten!", allowed_mentions=GEEN_MENTIONS)
+
+    async def _herstel_hangende(self, inst: Instellingen, nu: datetime) -> None:
+        """Geclaimd maar niet bevestigd (herstart): eerst kijken of het bericht er al staat."""
+        claims = await self.bot.repo.hangende_claims(["wiel_ronde"], nu, WACHT, dagen=7)
+        for claim in claims:
+            ronde = await self.bot.repo.wiel_ronde(claim["dedupe_key"].rsplit(":", 1)[-1])
+            if ronde is None:
+                await self.bot.repo.markeer_niet_gepost(claim["dedupe_key"])
+                continue
+            try:
+                bericht = await zoek_bericht(self.bot, inst.kanaal_voor("wiel"), _tijd(claim["created_at"]),
+                                             [f"**{ronde['categorie']}**-wiel"])
+            except Onbekend as reden:
+                await self.bot.repo.werk_wiel_ronde_bij(str(ronde["id"]), {"gemeld": True})
+                await geef_op(self.bot, claim, f"Het {ronde['categorie']}-wiel", reden)
+                continue
+            except discord.HTTPException:
+                continue
+            if bericht is None:
+                await self.bot.repo.geef_claim_vrij(claim["dedupe_key"])
+                continue
+            await self.bot.repo.werk_wiel_ronde_bij(str(ronde["id"]), {"gemeld": True})
+            await self.bot.repo.bevestig_melding(claim["dedupe_key"], bericht.channel.id, bericht.id)
+
+    # ------------------------------------------------------------------ winnaars
+    async def _verwerk_winnaars(self, inst: Instellingen, cfg: WielConfig) -> None:
+        """Goedgekeurde inzendingen: winnaar vastleggen, wiel opnieuw draaien, rol doorgeven.
+
+        Wie het eerst inleverde wint: zolang een eerdere inzending van die ronde nog bij staff ligt,
+        wacht een latere."""
+        wachtend = await self.bot.repo.wiel_te_verwerken()
+        if not wachtend:
+            return
+        open_ = await self.bot.repo.wiel_open_inzendingen()
+        for inz in wachtend:
+            ronde = await self.bot.repo.wiel_ronde(str(inz["ronde_id"])) if inz.get("ronde_id") else None
+            if ronde is None:
+                await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
+                    "status": TWIJFEL, "reden": "Geen ronde bij deze pet; kies de pet opnieuw."})
+                continue
+            winnaar = ronde.get("winnaar_inzending")
+            if winnaar not in (None, inz["id"]):
+                eerste = await self.bot.repo.wiel_inzending(str(winnaar)) or {}
+                zelf = eerste.get("discord_id") == inz.get("discord_id")  # twee screenshots van dezelfde pet
+                await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
+                    "status": AFGEKEURD, "gemeld": zelf,
+                    "reden": "Deze pet telde al." if zelf
+                    else f"{ronde['pet']} was al gewonnen door iemand die eerder inleverde."})
+                continue
+            if any(o.get("ronde_id") == inz["ronde_id"] and _tijd(o["created_at"]) < _tijd(inz["created_at"])
+                   for o in open_):
+                continue
+            await self._ken_toe(inz, ronde, inst, cfg)
+
+    async def _naam_van(self, inz: dict[str, Any]) -> str:
+        if inz.get("member_id"):
+            namen = await self.bot.repo.primaire_rsns([str(inz["member_id"])])
+            if namen:
+                return next(iter(namen.values()))
+        return str(inz.get("rsn") or inz.get("naam") or "Onbekend")
+
+    async def _ken_toe(self, inz: dict[str, Any], ronde: dict[str, Any], inst: Instellingen,
+                       cfg: WielConfig) -> None:
+        naam = discord.utils.escape_markdown(await self._naam_van(inz))
+        win = f"🎉 **{naam}** heeft **{ronde['pet']}** gepakt"
+        win += f" en wint {cfg.prijs} plus de Wheel of Pets-rank!" if cfg.prijs else " en wint de Wheel of Pets-rank!"
+        await self.bot.repo.werk_wiel_ronde_bij(str(ronde["id"]), {"winnaar_inzending": inz["id"]})
+        if not ronde.get("geeindigd_op"):
+            await self.draai(ronde["categorie"], "gewonnen", None, intro=win)
+        elif await self.bot.repo.claim_melding("wiel_winst", f"wiel:winst:{inz['id']}"):
+            # Het wiel draaide intussen al door: dan een los felicitatiebericht.
+            gemeld = await self.bot.stuur("wiel", win, instellingen=inst)
+            if gemeld is None:
+                await self.bot.repo.geef_claim_vrij(f"wiel:winst:{inz['id']}")
+                return
+        await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
+            "gewonnen_op": datetime.now(timezone.utc).isoformat(), "prijs": cfg.prijs or None})
+        await self._geef_rol(inz, inst, cfg)
+        await self.bot.repo.log(f"🐾 Wheel of Pets: {naam} won met {ronde['pet']}. Zet de rank Bob ook in-game.")
+
+    async def _geef_rol(self, inz: dict[str, Any], inst: Instellingen, cfg: WielConfig) -> None:
+        guild = self.bot.guild()
+        if inst.test_mode or guild is None or not cfg.rol_id:
+            return
+        rol, fout = uitdeelbare_rol(guild, cfg.rol_id, "Wheel of Pets-winnaar", inst)
+        if rol is None:
+            await self.bot.log_staff(f"⚠️ Wheel of Pets-rol niet gegeven: {fout}", inst, niveau="waarschuwing")
+            return
+        winnaar = str(inz.get("discord_id") or "")
+        try:
+            for lid in list(rol.members):
+                if str(lid.id) != winnaar:
+                    await lid.remove_roles(rol, reason="Nieuwe Wheel of Pets-winnaar")
+            if winnaar.isdigit():
+                lid = guild.get_member(int(winnaar)) or await guild.fetch_member(int(winnaar))
+                await lid.add_roles(rol, reason="Wheel of Pets-winnaar")
+        except discord.HTTPException as fout_:
+            await self.bot.log_staff(f"⚠️ Wheel of Pets-rol niet gegeven: {fout_}", inst, niveau="waarschuwing")
+
+    # ------------------------------------------------------------------ planning en bord
+    async def _volgende(self) -> datetime | None:
+        waarde = await self.bot.repo.instelling("wiel_volgende")
+        try:
+            return _tijd(waarde) if waarde else None
+        except ValueError:
+            return None
+
+    async def _planning(self, inst: Instellingen, cfg: WielConfig, nu: datetime) -> None:
+        volgende = await self._volgende()
+        rondes = await self.bot.repo.wiel_open_rondes()
+        if volgende is None:
+            if cfg.elke_maanden and rondes:  # eerste keer: over de ingestelde periode, 20:00
+                lokaal = plus_maanden(nu, cfg.elke_maanden, inst.timezone).astimezone(ZoneInfo(inst.timezone))
+                await self.bot.repo.zet_instelling(
+                    "wiel_volgende", lokaal.replace(hour=20, minute=0, second=0, microsecond=0)
+                    .astimezone(timezone.utc).isoformat())
+            return
+        if volgende <= nu:
+            claim = f"wiel:gepland:{volgende.isoformat()}"
+            if await self.bot.repo.claim_melding("wiel_gepland", claim, posted=False):
+                try:
+                    uit = await self.draai(None, "gepland", None)
+                except Exception:
+                    await self.bot.repo.geef_claim_vrij(claim)
+                    raise
+                await self.bot.repo.log(f"🎡 Vaste draai van de wielen: {', '.join(uit)}")
+            nieuw = volgende_na(volgende, cfg.elke_maanden, nu, inst.timezone)
+            await self.bot.repo.zet_instelling("wiel_volgende", nieuw.isoformat() if nieuw else "")
+            return
+        if rondes and aankondigen_nu(nu, volgende, cfg.aankondig_dagen):
+            sleutel = f"wiel:aankondiging:{volgende.isoformat()}"
+            if await self.bot.repo.claim_melding("wiel_aankondiging", sleutel):
+                tekst = (f"📣 <t:{int(volgende.timestamp())}:F> draaien we **alle wielen van Wheel of Pets opnieuw**. "
+                         "Hunt je nog op een van deze pets? Dan heb je tot dat moment:\n"
+                         + "\n".join(f"• {r['categorie']}: **{r['pet']}**" for r in rondes))
+                bericht = await self.bot.stuur("wiel", tekst, instellingen=inst)
+                if bericht is None:
+                    await self.bot.repo.geef_claim_vrij(sleutel)
+                else:
+                    await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+
+    async def bord_inhoud(self) -> discord.Embed:
+        rondes = await self.bot.repo.wiel_open_rondes()
+        cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
+        volgende = await self._volgende()
+        e = embed("🎡 Wheel of Pets",
+                  "Je doet automatisch mee. Pak je een pet die op het wiel staat? Plaats hier je screenshot met de "
+                  "pet-melding in de chat (collection log of clanchat) en je RSN in beeld."
+                  + (f"\n\nTe winnen: **{cfg.prijs}** en de Wheel of Pets-rank." if cfg.prijs else ""))
+        volgorde = laad("pets")["categorieen"]
+        rondes = sorted(rondes, key=lambda r: volgorde.index(r["categorie"]) if r["categorie"] in volgorde else 99)
+        e.add_field(name="Nu op het wiel", inline=False, value="\n".join(
+            f"**{r['categorie']}**: {r['pet']} (sinds <t:{int(_tijd(r['gestart_op']).timestamp())}:d>)"
+            for r in rondes)[:1024] or "Het wiel is nog niet gedraaid.")
+        if volgende:
+            e.add_field(name="Volgende grote draai", value=f"<t:{int(volgende.timestamp())}:F>", inline=False)
+        winsten = await self.bot.repo.wiel_winsten()
+        namen = await self.bot.repo.primaire_rsns([str(w["member_id"]) for w in winsten if w.get("member_id")])
+        jagers = leaderboard(
+            (str(w.get("member_id") or w.get("discord_id") or w.get("rsn")),
+             discord.utils.escape_markdown(namen.get(str(w.get("member_id"))) or w.get("rsn") or w.get("naam")
+                                           or "Onbekend"),
+             str(w.get("pet") or "?"), _tijd(w["gewonnen_op"])) for w in winsten)
+        e.add_field(name="🏆 Leaderboard", value=leaderboard_regels(jagers)[:1024], inline=False)
+        return e
+
+    async def _werk_bord_bij(self, inst: Instellingen) -> None:
+        kanaal_id = inst.kanaal_voor("wiel")
+        kanaal = await self.bot._kanaal(kanaal_id)
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        if not await self.bot.repo.wiel_open_rondes():
+            return
+        e = await self.bord_inhoud()
+        sleutel = f"{kanaal_id}:{e.to_dict()}"
+        if sleutel == self._bord_sleutel:
+            return
+        bord = await self.bot.repo.instelling("wiel_bord") or {}
+        if bord.get("kanaal") == str(kanaal_id) and str(bord.get("bericht") or "").isdigit():
+            try:
+                await kanaal.get_partial_message(int(bord["bericht"])).edit(embed=e)
+                self._bord_sleutel = sleutel
+                return
+            except discord.NotFound:
+                pass
+            except discord.HTTPException as fout:
+                log.warning("Wheel of Pets-bord bewerken mislukt: %s", fout)
+                return
+        try:
+            bericht = await kanaal.send(embed=e, allowed_mentions=GEEN_MENTIONS)
+        except discord.HTTPException as fout:
+            log.warning("Wheel of Pets-bord niet geplaatst: %s", fout)
+            return
+        await self.bot.repo.zet_instelling("wiel_bord", {"kanaal": str(kanaal_id), "bericht": str(bericht.id)})
+        with contextlib.suppress(discord.HTTPException):
+            await bericht.pin(reason="Wheel of Pets: wielen en leaderboard")
+        self._bord_sleutel = sleutel
+
+    # ------------------------------------------------------------------ screenshots
+    @commands.Cog.listener()
+    async def on_message(self, bericht: discord.Message) -> None:
+        if bericht.author.bot or bericht.guild is None or not bericht.attachments:
+            return
+        bijlagen = [a for a in bericht.attachments
+                    if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_BESTAND]
+        if not bijlagen:
+            return
+        inst = await self.bot.instellingen()
+        if not inst.aan("wiel") or bericht.channel.id != inst.kanaal_voor("wiel"):
+            return
+        wiel = _open_wiel(await self.bot.repo.wiel_open_rondes())
+        if not wiel:
+            return
+        with contextlib.suppress(discord.HTTPException):
+            await bericht.add_reaction("⏳")
+        reacties = set()
+        for bijlage in bijlagen[:MAX_BIJLAGEN]:
+            reacties.add(await self._verwerk_bijlage(bericht, bijlage, inst))
+        with contextlib.suppress(discord.HTTPException):
+            if self.bot.user:
+                await bericht.remove_reaction("⏳", self.bot.user)
+            await bericht.add_reaction(min(reacties, key=ERNST.index))
+        async with self._draai_slot:
+            cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
+            await self._verwerk_winnaars(inst, cfg)
+            await self._meld_rondes(inst)
+            await self._werk_bord_bij(inst)
+
+    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment,
+                               inst: Instellingen) -> str:
+        inzending_id = None
+        try:
+            async with self._slot:
+                data = await bijlage.read()
+                mime = (bijlage.content_type or "image/png").split(";")[0]
+                lid = await self.bot.repo.lid_op_discord(str(bericht.author.id))
+                hash_ = hashlib.sha256(data).hexdigest()
+                rij = await self.bot.repo.maak_wiel_inzending({
+                    "status": "nieuw", "discord_id": str(bericht.author.id),
+                    "member_id": str(lid["id"]) if lid else None, "naam": bericht.author.display_name[:80],
+                    "hash": hash_, "channel_id": str(bericht.channel.id), "message_id": str(bericht.id),
+                    "created_at": bericht.created_at.isoformat()})
+                if rij is None:
+                    return REACTIE["dubbel"]
+                inzending_id = str(rij["id"])
+                pad = f"wiel/{inzending_id}.{mime.split('/')[-1]}"
+                opgeslagen = await self.bot.repo.upload_screenshot(pad, data, mime)
+                wiel = _open_wiel(await self.bot.repo.wiel_open_rondes())
+                antwoord = await self.bot.gemini.lees_afbeelding("wiel", data, mime,
+                                                                 pet_prompt([w.pet for w in wiel]), max_tokens=300)
+                lezing = lees_pet_antwoord(antwoord)
+                rsns = [normaliseer_rsn(a["rsn"]) for a in (lid or {}).get("member_accounts") or [] if a.get("rsn")]
+                besluit = beslis(lezing, wiel, rsns)
+                velden: dict[str, Any] = {
+                    "status": besluit.status, "reden": besluit.reden[:300],
+                    "ronde_id": besluit.ronde.ronde_id if besluit.ronde else None,
+                    "pet": besluit.ronde.pet if besluit.ronde else (lezing.pet[:60] if lezing else None),
+                    "rsn": lezing.rsn or None if lezing else None,
+                    "ai": lezing.__dict__ if lezing else None,
+                    "bestand": pad if opgeslagen else None,
+                }
+                if besluit.status != TWIJFEL:
+                    velden |= {"beoordeeld_door": "AI", "beoordeeld_op": datetime.now(timezone.utc).isoformat()}
+                await self.bot.repo.werk_wiel_inzending_bij(inzending_id, velden)
+            if besluit.status == AFGEKEURD:
+                await bericht.reply(f"❌ Telt niet: {besluit.reden}", allowed_mentions=GEEN_MENTIONS,
+                                    mention_author=False)
+            if besluit.status == TWIJFEL:
+                await self._vraag_staff(bericht, inzending_id, besluit.reden, wiel, inst)
+            return REACTIE[besluit.status]
+        except Exception:
+            log.exception("Pet-screenshot verwerken mislukt")
+            with contextlib.suppress(Exception):
+                if inzending_id:  # nooit op 'nieuw' laten staan: dat houdt latere winnaars tegen
+                    await self.bot.repo.werk_wiel_inzending_bij(inzending_id, {
+                        "status": TWIJFEL, "reden": "Verwerken mislukt; staff kijkt ernaar."})
+                await bericht.reply("⚠️ Er ging iets mis bij het verwerken. Staff kijkt ernaar in het dashboard.",
+                                    allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            return "⚠️"
+
+    async def _vraag_staff(self, bericht: discord.Message, inzending_id: str, reden: str, wiel: list[OpHetWiel],
+                           inst: Instellingen) -> None:
+        view = discord.ui.View(timeout=None)
+        for w in wiel[:24]:
+            view.add_item(KeurKnop(inzending_id, w.ronde_id, f"{w.pet} goedkeuren"))
+        view.add_item(KeurKnop(inzending_id, "af"))
+        rol_id = inst.staff_role_id or inst.event_staff_vanaf_rol
+        rol = f"<@&{rol_id}> " if rol_id and not inst.test_mode else "Staff, "
+        await bericht.reply(f"🔎 {rol}kijk even mee: {reden}"[:1900], view=view, mention_author=False,
+                            allowed_mentions=discord.AllowedMentions(users=False, roles=True, everyone=False))
+
+    async def keur(self, interaction: discord.Interaction, inzending_id: str, keus: str) -> None:
+        inst = await self.bot.instellingen()
+        if not isinstance(interaction.user, discord.Member) or not is_staff(interaction.user, inst):
+            await interaction.response.send_message("Alleen staff kan keuren.", ephemeral=True)
+            return
+        await interaction.response.defer()
+        door = interaction.user.display_name
+        velden: dict[str, Any] = {"beoordeeld_door": f"discord:{door}",
+                                  "beoordeeld_op": datetime.now(timezone.utc).isoformat()}
+        if keus == "af":
+            velden |= {"status": AFGEKEURD, "reden": f"Afgekeurd door staff ({door})."}
+        else:
+            ronde = await self.bot.repo.wiel_ronde(keus)
+            if ronde is None or ronde.get("winnaar_inzending"):
+                await interaction.followup.send("Deze pet is intussen al gewonnen.", ephemeral=True)
+                return
+            velden |= {"status": GOEDGEKEURD, "ronde_id": keus, "pet": ronde["pet"],
+                       "reden": f"Goedgekeurd door staff ({door})."}
+        if not await self.bot.repo.werk_wiel_inzending_bij(inzending_id, velden, alleen_status=(TWIJFEL,)):
+            await interaction.followup.send("Deze screenshot is al beoordeeld.", ephemeral=True)
+            return
+        teken = REACTIE[velden["status"]]
+        with contextlib.suppress(discord.HTTPException):
+            await interaction.message.edit(content=f"{teken} {velden['reden']}", view=None,
+                                           allowed_mentions=GEEN_MENTIONS)
+        await self._reageer(await self.bot.repo.wiel_inzending(inzending_id), meld_reden=False)
+        async with self._draai_slot:
+            cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
+            await self._verwerk_winnaars(inst, cfg)
+            await self._meld_rondes(inst)
+            await self._werk_bord_bij(inst)
+
+    async def _reageer(self, inz: dict[str, Any] | None, *, meld_reden: bool) -> None:
+        """De reactie onder de screenshot aanpassen na een besluit van staff."""
+        if not inz or not inz.get("channel_id") or not inz.get("message_id") or inz.get("status") not in REACTIE:
+            return
+        kanaal = await self.bot._kanaal(int(inz["channel_id"]))
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        bericht = kanaal.get_partial_message(int(inz["message_id"]))
+        with contextlib.suppress(discord.HTTPException):
+            if self.bot.user:
+                for oud in (REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD]):
+                    if oud != REACTIE[inz["status"]]:
+                        await bericht.remove_reaction(oud, self.bot.user)
+            await bericht.add_reaction(REACTIE[inz["status"]])
+            if meld_reden and inz["status"] == AFGEKEURD:
+                await bericht.reply(f"❌ Telt niet: {inz.get('reden') or 'afgekeurd door staff.'}",
+                                    allowed_mentions=GEEN_MENTIONS, mention_author=False)
+
+    async def _meld_dashboardbesluiten(self) -> None:
+        for inz in await self.bot.repo.wiel_ongemelde_besluiten():
+            await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {"gemeld": True})
+            await self._reageer(inz, meld_reden=True)
+
+    # ------------------------------------------------------------------ ronde
+    @tasks.loop(minutes=1)
+    async def ronde(self) -> None:
+        try:
+            inst = await self.bot.instellingen()
+            if not inst.aan("wiel") or inst.kanaal_voor("wiel") is None:
+                return
+            nu = datetime.now(timezone.utc)
+            await self._ververs_van_wiki(inst, nu)
+            cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
+            async with self._draai_slot:
+                await self.bot.repo.wiel_ruim_hangende_op((nu - timedelta(minutes=10)).isoformat())
+                await self._herstel_hangende(inst, nu)
+                await self._verwerk_winnaars(inst, cfg)
+                await self._meld_dashboardbesluiten()
+                await self._planning(inst, cfg, nu)
+                await self._meld_rondes(inst)
+                await self._werk_bord_bij(inst)
+        except Exception:
+            log.exception("Wheel of Pets-ronde mislukt")
+
+    @ronde.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+    # ------------------------------------------------------------------ commando's
+    @commands.hybrid_group(name="wiel", description="Wheel of Pets: wat staat erop en wie voert de lijst aan",
+                           fallback="stand", invoke_without_command=True)
+    async def wiel(self, ctx: commands.Context) -> None:
+        await ctx.send(embed=await self.bord_inhoud(), ephemeral=True, allowed_mentions=GEEN_MENTIONS)
+
+    @wiel.command(name="draai", description="(Staff) Draai een wiel, of alle wielen")
+    @staff
+    @app_commands.describe(categorie="PvM, Skilling of Overig; leeg = alle wielen")
+    async def wiel_draai(self, ctx: commands.Context, *, categorie: str | None = None) -> None:
+        await ctx.defer(ephemeral=True)
+        try:
+            tekst = await self.draai_en_meld(categorie, ctx.author.display_name)
+        except ValueError as fout:
+            tekst = str(fout)
+        await ctx.send(tekst, ephemeral=True)
+
+    @wiel.command(name="zet", description="(Staff) Zet een pet op het wiel zonder te draaien")
+    @staff
+    async def wiel_zet(self, ctx: commands.Context, categorie: str, *, pet: str) -> None:
+        await ctx.defer(ephemeral=True)
+        try:
+            alle = categorieen(await self._pets(), laad("pets")["categorieen"])
+            gekozen = next((c for c in alle if c.lower() == categorie.lower()), categorie)
+            tekst = await self.zet(gekozen, pet, ctx.author.display_name)
+        except ValueError as fout:
+            tekst = str(fout)
+        await ctx.send(tekst, ephemeral=True)
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(WheelOfPets(bot))

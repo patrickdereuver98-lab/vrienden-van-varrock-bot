@@ -47,7 +47,9 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd." />
+      <PaginaKop titel="Events" uitleg="Alle soorten bij elkaar: losse events, BOTW, SOTW, drop-events (zoals Barrows), bingo en stemmingen. De bot kondigt een nieuw event binnen een minuut aan; een drop-event start op de starttijd.">
+        <SnelLink href="/events/wiel" className="knop-secundair">Wheel of Pets</SnelLink>
+      </PaginaKop>
       {inst.feature_events === false && (
         <Melding soort="waarschuwing">
           Eventmeldingen staan uit bij <SnelLink href="/instellingen?tab=events" className="underline">Instellingen</SnelLink>. Nieuwe events worden pas aangekondigd als je ze weer aanzet.

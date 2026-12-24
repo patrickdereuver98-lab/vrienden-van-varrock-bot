@@ -1,0 +1,298 @@
+{
+  "_uitleg": "Alle pets uit het collection log 'All Pets' (OSRS Wiki, 24-12-2026). De bot vult nieuwe pets aan vanaf de wiki.",
+  "categorieen": [
+    "PvM",
+    "Skilling",
+    "Overig"
+  ],
+  "pets": [
+    {
+      "naam": "Pet chaos elemental",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Dagannoth Supreme",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Dagannoth Prime",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Dagannoth Rex",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Baby Mole",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Kalphite Princess",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Smoke Devil",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Kree'arra",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet General Graardor",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Zilyana",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet K'ril Tsutsaroth",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Prince Black Dragon",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Kraken",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet dark core",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Pet Snakeling",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Venenatis spiderling",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Callisto cub",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Vet'ion Jr.",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Scorpia's offspring",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "TzRek-Jad",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Hellpuppy",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Abyssal orphan",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Olmlet",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Skotos",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Jal-Nib-Rek",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Noon",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Vorki",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Lil' Zik",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Ikkle Hydra",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Sraracha",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Youngllef",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Smolcano",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Little Nightmare",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Nexling",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Tumeken's guardian",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Muphin",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Wisp",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Butch",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Baron",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Lil'viathan",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Scurry",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Smol Heredit",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Nid",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Huberte",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Moxi",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Bran",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Yami",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Dom",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Gull",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Beef",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Maggot marquess",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Aggy",
+      "categorie": "PvM"
+    },
+    {
+      "naam": "Heron",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Rock golem",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Beaver",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Baby chinchompa",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Giant Squirrel",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Tangleroot",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Rocky",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Rift guardian",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Phoenix",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Tiny tempor",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Abyssal protector",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Quetzin",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Herbi",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Soup",
+      "categorie": "Skilling"
+    },
+    {
+      "naam": "Pet Penance Queen",
+      "categorie": "Overig"
+    },
+    {
+      "naam": "Chompy chick",
+      "categorie": "Overig"
+    },
+    {
+      "naam": "Bloodhound",
+      "categorie": "Overig"
+    },
+    {
+      "naam": "Lil' Creator",
+      "categorie": "Overig"
+    },
+    {
+      "naam": "Mr McGroot",
+      "categorie": "Overig"
+    },
+    {
+      "naam": "Orion",
+      "categorie": "Overig"
+    }
+  ]
+}
