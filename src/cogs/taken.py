@@ -325,7 +325,7 @@ class Taken(commands.Cog):
             door = str(payload.get("door") or "dashboard")
             if soort == "wiel_zet":
                 return await wiel.zet(categorie, str(payload.get("pet") or ""), door)
-            return await wiel.draai_en_meld(categorie or None, door)
+            return await wiel.draai_en_meld(categorie or None, door, str(payload.get("pet") or ""))
         if soort == "rank_vinken":
             return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
         if soort == "rol_sync" and payload.get("na_koppelen"):

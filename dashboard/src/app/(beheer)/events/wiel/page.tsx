@@ -85,7 +85,7 @@ export default async function WielPagina() {
                   <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                     <PetZoeker label={`Pet voor het ${c}-wiel`} pets={w.pets.filter((p) => p.categorie === c && p.actief).map((p) => p.naam)} />
                     {w.kanaal && (
-                      <Knop naam="actie" waarde="draai" bevestig={{ vraag: `Het ${c}-wiel draaien?`, uitleg: "De bot plaatst het draaiende wiel in Discord.", ja: "Draaien" }}>Draaien</Knop>
+                      <Knop naam="actie" waarde="draai" bevestig={{ vraag: `Het ${c}-wiel draaien?`, uitleg: "De bot plaatst het draaiende wiel in Discord. Staat er een pet in de zoekbalk, dan stopt het wiel daarop.", ja: "Draaien" }}>Draaien</Knop>
                     )}
                   </div>
                 </ActieFormulier>

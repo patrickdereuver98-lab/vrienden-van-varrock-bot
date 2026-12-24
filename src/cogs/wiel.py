@@ -67,6 +67,7 @@ ERNST = ("⚠️", "❌", "🔎", "♻️", "✅")
 MAX_BIJLAGEN = 4
 MAX_PER_DAG = 6  # screenshots per lid per etmaal: elke kost een AI-aanroep
 INHALEN = timedelta(days=2)
+UITBETAAL_ROLLEN = {"owner", "general"}
 MAX_UPLOAD = 25 * 1024 * 1024  # groter dan MAX_BESTAND verkleinen we zelf
 WIKI_ELKE = timedelta(days=7)
 # Iconen die op de wiki anders heten dan de pet zelf.
@@ -171,7 +172,7 @@ class WheelOfPets(commands.Cog):
 
     # ------------------------------------------------------------------ draaien
     async def draai(self, categorie: str | None, aanleiding: str, door: str | None, intro: str = "",
-                    winnaar: str | None = None, prijs: str | None = None) -> list[str]:
+                    winnaar: str | None = None, prijs: str | None = None, gekozen: str = "") -> list[str]:
         """Nieuwe pet op het wiel van `categorie` (leeg = alle wielen). Geeft "categorie: pet" terug.
 
         Het plaatsen in Discord doet `_meld_rondes`, zodat een mislukte post later opnieuw kan."""
@@ -182,9 +183,16 @@ class WheelOfPets(commands.Cog):
             if keus is None:
                 raise ValueError(f"Onbekende categorie '{categorie}'. Kies uit: {', '.join(alle)}.")
             alle = [keus]
+        if gekozen and len(alle) != 1:
+            raise ValueError("Kies een categorie als je zelf de pet kiest.")
         uit = []
         for c in alle:
-            pet = kies_pet(wielnamen(pets, c), await self.bot.repo.wiel_vorige_pets(c, 3))
+            if gekozen:  # staff bepaalt de uitslag; het wiel draait verder hetzelfde
+                pet = zoek_pet(gekozen, wielnamen(pets, c))
+                if pet is None:
+                    raise ValueError(f"'{gekozen}' staat niet in de actieve pets van {c}.")
+            else:
+                pet = kies_pet(wielnamen(pets, c), await self.bot.repo.wiel_vorige_pets(c, 3))
             await self.bot.repo.wiel_nieuwe_ronde(c, pet, aanleiding, door, intro=intro or None,
                                                   winnaar=winnaar, prijs=prijs)
             uit.append(f"{c}: {pet}")
@@ -203,15 +211,16 @@ class WheelOfPets(commands.Cog):
             await self.bot.repo.wiel_nieuwe_ronde(categorie, naam, "gezet", door, gemeld=True)
         return f"{categorie}: {naam} staat op het wiel."
 
-    async def draai_en_meld(self, categorie: str | None, door: str) -> str:
+    async def draai_en_meld(self, categorie: str | None, door: str, gekozen: str = "") -> str:
         inst = await self.bot.instellingen()
         if inst.kanaal_voor("wiel") is None:
             raise ValueError("Kies eerst het Wheel of Pets-kanaal in het dashboard (Bot > Instellingen).")
         async with self._draai_slot:
-            uit = await self.draai(categorie, "staff", door)
+            uit = await self.draai(categorie, "staff", door, gekozen=gekozen)
             await self._meld_rondes(inst)
             await self._werk_bord_bij(inst)
-        await self.bot.repo.log(f"🎡 Wiel gedraaid door {door}: {', '.join(uit)}")
+        zelf = " (pet zelf gekozen)" if gekozen else ""
+        await self.bot.repo.log(f"🎡 Wiel gedraaid door {door}: {', '.join(uit)}{zelf}")
         return "Gedraaid. " + ", ".join(uit)
 
     async def _meld_rondes(self, inst: Instellingen) -> None:
@@ -348,8 +357,33 @@ class WheelOfPets(commands.Cog):
             await self.bot.repo.werk_wiel_ronde_bij(str(ronde["id"]), {"winnaar_inzending": inz["id"]})
             await self.bot.repo.werk_wiel_inzending_bij(str(inz["id"]), {
                 "gewonnen_op": datetime.now(timezone.utc).isoformat(), "prijs": cfg.prijs or None})
+        await self._vraag_uitbetaling(inz, ronde["pet"], inst, cfg)
         await self._geef_rol(inz, inst, cfg)
         await self.bot.repo.log(f"🐾 Wheel of Pets: {naam} won met {ronde['pet']}. Zet de rank Bob ook in-game.")
+
+    async def _vraag_uitbetaling(self, inz: dict[str, Any], pet: str, inst: Instellingen, cfg: WielConfig) -> None:
+        """Eén keer per winst: de winnaar taggen, met Owner en General erbij voor de uitbetaling."""
+        if not cfg.prijs:
+            return
+        sleutel = f"wiel:uitbetaal:{inz['id']}"
+        kanaal = await self.bot._kanaal(inst.kanaal_voor("wiel"))
+        if kanaal is None or not await self.bot.repo.claim_melding("wiel_uitbetaal", sleutel):
+            return
+        rollen = [r for r in kanaal.guild.roles if r.name.casefold() in UITBETAAL_ROLLEN]
+        wie = f"<@{inz['discord_id']}>" if inz.get("discord_id") else await self._naam_van(inz)
+        staffrollen = " ".join(r.mention for r in rollen) or "Staff"
+        tekst = (f"🏆 {wie} heeft **{pet}** gepakt en wint **{cfg.prijs}**.\n"
+                 f"{staffrollen}, graag de uitbetaling oppakken.")
+        mag = discord.AllowedMentions.none() if inst.test_mode else discord.AllowedMentions(
+            everyone=False, roles=rollen,
+            users=[discord.Object(int(inz["discord_id"]))] if inz.get("discord_id") else False)
+        try:
+            bericht = await kanaal.send(tekst, allowed_mentions=mag)
+        except discord.HTTPException as fout:
+            await self.bot.repo.geef_claim_vrij(sleutel)
+            log.error("Uitbetaalbericht versturen mislukt: %s", fout)
+            return
+        await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
 
     async def _geef_rol(self, inz: dict[str, Any], inst: Instellingen, cfg: WielConfig) -> None:
         guild = self.bot.guild()
@@ -696,10 +730,10 @@ class WheelOfPets(commands.Cog):
     @wopets.command(name="draai", description="(Staff) Draai een wiel, of alle wielen")
     @staff
     @app_commands.describe(categorie="PvM of Skilling; leeg = beide wielen")
-    async def wopets_draai(self, ctx: commands.Context, *, categorie: str | None = None) -> None:
+    async def wopets_draai(self, ctx: commands.Context, categorie: str | None = None, *, pet: str = "") -> None:
         await ctx.defer(ephemeral=True)
         try:
-            tekst = await self.draai_en_meld(categorie, ctx.author.display_name)
+            tekst = await self.draai_en_meld(categorie, ctx.author.display_name, pet)
         except ValueError as fout:
             tekst = str(fout)
         await ctx.send(tekst, ephemeral=True)
@@ -740,6 +774,7 @@ class WheelOfPets(commands.Cog):
         alle = categorieen(await self._pets(), laad("pets")["categorieen"])
         return [app_commands.Choice(name=c, value=c) for c in alle if huidig.lower() in c.lower()][:25]
 
+    @wopets_draai.autocomplete("pet")
     @wopets_zet.autocomplete("pet")
     async def _vul_pet(self, interaction: discord.Interaction, huidig: str) -> list[app_commands.Choice[str]]:
         pets = await self._pets()
