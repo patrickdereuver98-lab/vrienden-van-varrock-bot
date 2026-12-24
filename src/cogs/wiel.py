@@ -2,7 +2,7 @@
 
 Zo min mogelijk berichten (les 19):
 - één draaiend wiel per nieuwe pet (met daarin wie er gewonnen heeft),
-- één aankondiging vóór de vaste grote draai,
+- per wiel één aankondiging vóór het vanzelf doordraait,
 - één vastgepind bord met wat er op de wielen staat en het leaderboard (wordt bewerkt).
 Onder screenshots alleen een reactie, plus een reden bij ❌ en bij 🔎 (met knoppen voor staff).
 """
@@ -18,7 +18,6 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
@@ -51,8 +50,7 @@ from src.services.wiel_engine import (
     nieuwe_pets,
     pet_prompt,
     pets_uit_wiki,
-    plus_maanden,
-    volgende_na,
+    uiterlijk,
     wielnamen,
     zoek_keuzes,
     zoek_pet,
@@ -293,7 +291,8 @@ class WheelOfPets(commands.Cog):
                 inz = await self.bot.repo.wiel_inzending(sleutel.rsplit(":", 1)[-1])
                 zoek = f"heeft **{inz['pet']}** gepakt" if inz else None
             else:
-                zoek = "alle wielen van Wheel of Pets"
+                ronde = await self.bot.repo.wiel_ronde(sleutel.rsplit(":", 1)[-1])
+                zoek = f"het wiel van **{ronde['categorie']}** opnieuw" if ronde else None
             if zoek is None:
                 await self.bot.repo.markeer_niet_gepost(sleutel)
                 continue
@@ -400,8 +399,9 @@ class WheelOfPets(commands.Cog):
         rollen = [r for r in kanaal.guild.roles if r.name.casefold() == UITBETAAL_ROL]
         wie = f"<@{inz['discord_id']}>" if inz.get("discord_id") else await self._naam_van(inz)
         bij = " of ".join(r.mention for r in rollen) or "een General"
-        tekst = (f"🎉 Gefeliciteerd {wie}! Je hebt **{pet}** gepakt en wint **{cfg.prijs}**.\n"
-                 f"Je prijs kun je ophalen bij {bij}.")
+        tekst = cfg.bericht
+        for merk, waarde in (("{winnaar}", wie), ("{pet}", pet), ("{prijs}", cfg.prijs), ("{general}", bij)):
+            tekst = tekst.replace(merk, waarde)
         mag = discord.AllowedMentions.none() if inst.test_mode else discord.AllowedMentions(
             everyone=False, roles=rollen,
             users=[discord.Object(int(inz["discord_id"]))] if inz.get("discord_id") else False)
@@ -452,41 +452,32 @@ class WheelOfPets(commands.Cog):
             await self.bot.log_staff(f"⚠️ Wheel of Pets-rol niet gegeven: {fout_}", inst, niveau="waarschuwing")
 
     # ------------------------------------------------------------------ planning en bord
-    async def _volgende(self) -> datetime | None:
-        waarde = await self.bot.repo.instelling("wiel_volgende")
-        try:
-            return _tijd(waarde) if waarde else None
-        except ValueError:
-            return None
-
     async def _planning(self, inst: Instellingen, cfg: WielConfig, nu: datetime) -> None:
-        volgende = await self._volgende()
-        rondes = await self.bot.repo.wiel_open_rondes()
-        if volgende is None:
-            if cfg.elke_maanden and rondes:  # eerste keer: over de ingestelde periode, 20:00
-                lokaal = plus_maanden(nu, cfg.elke_maanden, inst.timezone).astimezone(ZoneInfo(inst.timezone))
-                await self.bot.repo.zet_instelling(
-                    "wiel_volgende", lokaal.replace(hour=20, minute=0, second=0, microsecond=0)
-                    .astimezone(timezone.utc).isoformat())
+        """Elk wiel heeft zijn eigen klok: die begint opnieuw zodra het wiel draait."""
+        for r in await self.bot.repo.wiel_open_rondes():
+            try:  # het ene wiel houdt het andere niet op
+                await self._plan_ronde(r, inst, cfg, nu)
+            except Exception:
+                log.exception("Wheel of Pets: planning van %s mislukt", r.get("categorie"))
+
+    async def _plan_ronde(self, r: dict[str, Any], inst: Instellingen, cfg: WielConfig, nu: datetime) -> None:
+        moment = uiterlijk(_tijd(r["gestart_op"]), cfg.elke_maanden, inst.timezone)
+        if moment is None:
             return
-        if volgende <= nu:
-            claim = f"wiel:gepland:{volgende.isoformat()}"
+        if moment <= nu:
+            claim = f"wiel:gepland:{r['id']}"
             if await self.bot.repo.claim_melding("wiel_gepland", claim, posted=False):
                 try:
-                    uit = await self.draai(None, "gepland", None)
+                    uit = await self.draai(r["categorie"], "gepland", None)
                 except Exception:
                     await self.bot.repo.geef_claim_vrij(claim)
                     raise
-                await self.bot.repo.log(f"🎡 Vaste draai van de wielen: {', '.join(uit)}")
-            nieuw = volgende_na(volgende, cfg.elke_maanden, nu, inst.timezone)
-            await self.bot.repo.zet_instelling("wiel_volgende", nieuw.isoformat() if nieuw else "")
-            return
-        if rondes and aankondigen_nu(nu, volgende, cfg.aankondig_dagen):
-            sleutel = f"wiel:aankondiging:{volgende.isoformat()}"
+                await self.bot.repo.log(f"🎡 Niet gehaald, wiel doorgedraaid: {', '.join(uit)}")
+        elif aankondigen_nu(nu, moment, cfg.aankondig_dagen):
+            sleutel = f"wiel:aankondiging:{r['id']}"
             if await self.bot.repo.claim_melding("wiel_aankondiging", sleutel):
-                tekst = (f"📣 <t:{int(volgende.timestamp())}:F> draaien we **alle wielen van Wheel of Pets opnieuw**. "
-                         "Hunt je nog op een van deze pets? Dan heb je tot dat moment:\n"
-                         + "\n".join(f"• {r['categorie']}: **{r['pet']}**" for r in rondes))
+                tekst = (f"📣 <t:{int(moment.timestamp())}:F> draait het wiel van **{r['categorie']}** opnieuw. "
+                         f"Hunt je nog op **{r['pet']}**? Dan heb je tot dat moment!")
                 bericht = await self.bot.stuur("wiel", tekst, instellingen=inst)
                 if bericht is None:
                     await self.bot.repo.geef_claim_vrij(sleutel)
@@ -499,7 +490,6 @@ class WheelOfPets(commands.Cog):
         bonus = await self.bot.repo.instelling(BONUS)
         if bonus:
             cfg = replace(cfg, prijs=str(bonus))
-        volgende = await self._volgende()
         e = embed("🎡 Wheel of Pets",
                   "Je doet automatisch mee. Pak je een pet die op het wiel staat? Plaats hier je screenshot met de "
                   "pet-melding in de chat (collection log of clanchat) en je RSN in beeld."
@@ -507,10 +497,10 @@ class WheelOfPets(commands.Cog):
         volgorde = laad("pets")["categorieen"]
         rondes = sorted(rondes, key=lambda r: volgorde.index(r["categorie"]) if r["categorie"] in volgorde else 99)
         e.add_field(name="Nu op het wiel", inline=False, value="\n".join(
-            f"**{r['categorie']}**: {r['pet']} (sinds <t:{int(_tijd(r['gestart_op']).timestamp())}:d>)"
+            f"**{r['categorie']}**: {r['pet']} (sinds <t:{int(_tijd(r['gestart_op']).timestamp())}:d>"
+            + (f", niet gehaald? draait <t:{int(tot.timestamp())}:d>"
+               if (tot := uiterlijk(_tijd(r["gestart_op"]), cfg.elke_maanden)) else "") + ")"
             for r in rondes)[:1024] or "Het wiel is nog niet gedraaid.")
-        if volgende:
-            e.add_field(name="Volgende grote draai", value=f"<t:{int(volgende.timestamp())}:F>", inline=False)
         winsten = await self.bot.repo.wiel_winsten()
         namen = await self.bot.repo.primaire_rsns([str(w["member_id"]) for w in winsten if w.get("member_id")])
         jagers = leaderboard(

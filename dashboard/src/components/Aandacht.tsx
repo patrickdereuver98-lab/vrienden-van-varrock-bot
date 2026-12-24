@@ -1,6 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Afstaan } from "@/components/Afstaan";
 import { SnelLink } from "@/components/SnelLink";
 import { startOpdracht } from "@/lib/acties";
 import type { AandachtGroep, Aandachtspunt, Ernst } from "@/lib/domein/aandacht";
@@ -31,6 +32,7 @@ function Punten({ punten, botOnline }: { punten: Aandachtspunt[]; botOnline: boo
               {p.uitleg && <div className="text-hulp text-tekst-2 sm:truncate">{p.uitleg}</div>}
             </div>
           </div>
+          {p.afstaan && <div className="compact shrink-0"><Afstaan id={p.afstaan} /></div>}
           {p.actie && (
             <div className="compact shrink-0">
               {p.actie.soort === "link" ? (

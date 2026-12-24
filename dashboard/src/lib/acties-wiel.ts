@@ -1,9 +1,8 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { CATEGORIEEN, configUit } from "@/lib/domein/wiel";
+import { AFGESTAAN, alsGp, CATEGORIEEN, configUit, gpBedrag } from "@/lib/domein/wiel";
 import { parseDiscordId } from "@/lib/domein/instellingen";
-import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 // Wheel of Pets. Het dashboard schrijft instellingen en besluiten; de bot draait en plaatst (src/cogs/wiel.py).
@@ -31,30 +30,10 @@ export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<Actie
     }
     const config = configUit({
       elke_maanden: tekst(fd, "elke_maanden"), aankondig_dagen: tekst(fd, "aankondig_dagen"),
-      prijs: tekst(fd, "prijs"), rol_id: rol ?? "", rol_id_skilling: rolSkilling ?? "",
+      prijs: tekst(fd, "prijs"), rol_id: rol ?? "", rol_id_skilling: rolSkilling ?? "", bericht: tekst(fd, "bericht"),
     });
     const rijen: { key: string; value: unknown }[] = [{ key: "wiel", value: config }];
     if (kanaal) rijen.push({ key: "channel_wiel", value: kanaal });
-    // Leeg datumveld = de bot kiest zelf (nu plus de gekozen periode). Ongewijzigd = niets aanraken.
-    const volgende = tekst(fd, "volgende");
-    if (volgende === tekst(fd, "volgende_was")) {
-      // "Elke 0 maanden" zet ook de al geplande draai uit.
-      const oud = await schrijf<{ value: unknown } | null>(db().from("bot_settings").select("value").eq("key", "wiel").maybeSingle());
-      if (config.elke_maanden === 0 && configUit(oud?.value).elke_maanden > 0) rijen.push({ key: "wiel_volgende", value: "" });
-    } else {
-      let waarde = "";
-      if (volgende) {
-        let moment: Date;
-        try {
-          moment = lokaalNaarUtc(volgende);
-        } catch {
-          return fout("Kies een geldige datum en tijd.", "volgende");
-        }
-        if (moment <= new Date()) return fout("Kies een moment in de toekomst.", "volgende");
-        waarde = moment.toISOString();
-      }
-      rijen.push({ key: "wiel_volgende", value: waarde });
-    }
     await schrijf(db().from("bot_settings").upsert(rijen));
     if (!kanaal) await schrijf(db().from("bot_settings").delete().eq("key", "channel_wiel"));
     await log("Wheel of Pets: instellingen opgeslagen", door, "info", { actie: "wiel.instellingen", details: { ...config, kanaal } });
@@ -116,6 +95,33 @@ export async function wielPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Prom
     await log(`Wheel of Pets: prijs ${uit ? "uitgekeerd" : "toch niet uitgekeerd"}`, door, "info",
       { actie: "wiel.prijs", details: { inzending_id: id } });
     return ok(uit ? "Afgevinkt." : "Weer open.");
+  });
+}
+
+/** De winnaar staat zijn prijs af: het bedrag komt bovenop dat van de eerstvolgende winnaar. */
+export async function wielPrijsAfstaan(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const id = tekst(fd, "id");
+    if (!UUID.test(id)) return fout("Inzending niet gevonden.");
+    const winst = await schrijf<{ prijs: string | null; prijs_uitgekeerd: boolean } | null>(
+      db().from("wiel_inzendingen").select("prijs,prijs_uitgekeerd").eq("id", id).maybeSingle());
+    if (!winst?.prijs || winst.prijs_uitgekeerd) return fout("Deze prijs staat niet meer open.");
+    const inst = await schrijf<{ key: string; value: unknown }[]>(
+      db().from("bot_settings").select("key,value").in("key", ["wiel", "wiel_bonus"]));
+    const waarde = (k: string) => inst.find((r) => r.key === k)?.value;
+    const bedrag = gpBedrag(winst.prijs);
+    const basis = gpBedrag(String(waarde("wiel_bonus") || configUit(waarde("wiel")).prijs));
+    if (!bedrag || !basis) return fout("Ik kan dit bedrag niet optellen. Zet de prijs als getal, zoals 5.000.000 gp.");
+    // Alleen wie de prijs hier van open naar afgestaan zet, telt hem bij de pot.
+    const rijen = await schrijf<unknown[]>(db().from("wiel_inzendingen")
+      .update({ prijs: `${winst.prijs} ${AFGESTAAN}`, prijs_uitgekeerd: true })
+      .eq("id", id).eq("prijs_uitgekeerd", false).select("id"));
+    if (!rijen?.length) return fout("Deze prijs staat niet meer open.");
+    const pot = alsGp(basis + bedrag);
+    await schrijf(db().from("bot_settings").upsert({ key: "wiel_bonus", value: pot }));
+    await log(`Wheel of Pets: ${winst.prijs} afgestaan, de volgende winnaar krijgt ${pot}`, door, "info",
+      { actie: "wiel.prijs", details: { inzending_id: id } });
+    return ok(`De volgende winnaar krijgt ${pot}.`);
   });
 }
 
