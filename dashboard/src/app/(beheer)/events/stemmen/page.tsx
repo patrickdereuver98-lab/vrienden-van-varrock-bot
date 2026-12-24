@@ -17,7 +17,8 @@ export const metadata: Metadata = { title: "Stemmen" };
 /** Leden laten kiezen wat het volgende event wordt: stembericht samenstellen, stemmen tellen, winnaar plannen. */
 export default async function StemmenPagina() {
   await vereisBeheerder();
-  const verzonden = await data.verzondenBerichten(200);
+  const [verzonden, ingepland] = await Promise.all([data.verzondenBerichten(200), data.ingeplandeBerichten()]);
+  const later = new Map(ingepland.map((i) => [i.bericht.id, i.vanaf]));
   const stemevents = verzonden.filter((b) => b.opties?.length);
 
   return (
@@ -33,9 +34,10 @@ export default async function StemmenPagina() {
             {stemevents.map((b) => (
               <tr key={b.id}>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(b.created_at, "kort")}</td>
-                <td className="font-medium">{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</td>
-                <td>{b.afgesloten_op ? <Badge>afgesloten</Badge> : b.message_id ? <Badge soort="goed">geplaatst</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}
-                  {opnieuwKan(b) && (
+                <td className="font-medium"><div>{b.titel}{b.door && <div className="text-xs font-normal text-tekst-3">door {b.door}</div>}</div></td>
+                <td>{b.afgesloten_op ? <Badge>afgesloten</Badge> : b.message_id ? <Badge soort="goed">geplaatst</Badge>
+                  : later.has(b.id) ? <Badge>ingepland {toonTijd(later.get(b.id), "kort")}</Badge> : <Badge soort="waarschuwing">wacht op bot</Badge>}
+                  {!later.has(b.id) && opnieuwKan(b) && (
                     <ActieFormulier actie={verstuurOpnieuw} className="mt-2">
                       <input type="hidden" name="id" value={b.id} />
                       <Knop variant="secundair" klein bevestig={{

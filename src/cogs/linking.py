@@ -53,7 +53,13 @@ class Koppelen(commands.Cog):
         return KoppelKnop(self.koppel_via_knop)
 
     async def koppel_via_knop(self, gebruiker: discord.abc.User, rsn: str) -> str:
-        return (await self.geef_rsn_op(gebruiker, rsn)).boodschap
+        uitkomst = await self.geef_rsn_op(gebruiker, rsn)
+        rank = await self._rank_rol(gebruiker.id) if uitkomst.ok and not uitkomst.wacht else None
+        return uitkomst.boodschap + (f"\nJe rank in Discord is **{rank}**." if rank else "")
+
+    async def _rank_rol(self, discord_id: int) -> str | None:
+        landing = self.bot.get_cog("Landing")
+        return await landing.na_koppelen(str(discord_id)) if landing is not None else None
 
     async def geef_rsn_op(self, gebruiker: discord.abc.User, rsn: str) -> koppel_service.Uitkomst:
         """RSN die een lid zelf opgeeft: via de knop, het landingsbericht of /koppel."""
@@ -131,6 +137,8 @@ class Koppelen(commands.Cog):
         if uitkomst.ok:
             self._vergeet_kandidaten()
             await self.bot.log_staff(f"🔗 {ctx.author.display_name}: {uitkomst.boodschap}")
+            if not uitkomst.wacht:
+                await self._rank_rol(lid.id)
 
     @koppel_lid.autocomplete("rsn")
     async def _koppellid_rsn(self, interaction: discord.Interaction, huidig: str):

@@ -4,6 +4,7 @@ import { DiscordLijst, Koppelen } from "@/components/Koppelen";
 import { LedenTabel } from "@/components/LedenTabel";
 import { LidKaart } from "@/components/LidKaart";
 import { NiveauBadge } from "@/components/Niveau";
+import { SchuifRij } from "@/components/SchuifRij";
 import { KoppelNurse, MainsLijst, OntkoppelNurse } from "@/components/NurseKoppeling";
 import { Badge, Kaart, PaginaKop, Tabel, kiesTab, type Tab } from "@/components/ui";
 import { SnelLink } from "@/components/SnelLink";
@@ -24,7 +25,11 @@ type Zoek = {
   q?: string; status?: string; rank?: string; discord?: string; aandacht?: string; tehoog?: string; sort?: string; tab?: string;
   /** Ledenkaart open voor dit lid (`bewerk` is de oude naam). */
   lid?: string; bewerk?: string;
+  /** Niveaus: hoeveel leden er in beeld staan. */
+  aantal?: string;
 };
+
+const PER_KEER = 50;
 
 const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "koppelen", label: "Koppelen" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
@@ -95,7 +100,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     <>
       <PaginaKop titel="Leden" uitleg="Zoek leden, zie hun rank en diensttijd, en pas join-datum of rank aan. &quot;Geen Discord&quot; is gewoon prima: het lid krijgt rank-ups, alleen zonder tag of rol. Zit iemand wel in de Discord, koppel dan bij Koppelen, of met /koppellid in Discord. Klik op een naam voor de ledenkaart." />
 
-      <nav aria-label="Welke leden" className="mb-4 flex gap-2 overflow-x-auto sm:mb-6 sm:flex-wrap sm:overflow-visible">
+      <nav aria-label="Welke leden" className="mb-4 sm:mb-6">
+        <SchuifRij className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible">
         {chips.map((c) => (
           <SnelLink key={c.href} href={c.href} aria-current={c.actief ? "true" : undefined}
             className={`flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold shadow-vlak ${
@@ -108,6 +114,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
                 c.actief ? "font-semibold text-merk underline" : "text-tekst-2"}`}>{c.label}</SnelLink>
           ))}
         </div>
+        </SchuifRij>
       </nav>
 
       {(tab === "nurses" || kaart) && <MainsLijst namen={mogelijkeMains(leden, koppelingen).map((l) => l.rsn!)} />}
@@ -117,7 +124,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 
       <div className={kaart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]" : undefined}>
       <div className="min-w-0">
-      {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref} />}
+      {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref}
+        toon={Math.ceil(Math.max(1, Number(p.aantal) || PER_KEER) / PER_KEER) * PER_KEER} />}
       {tab === "koppelen" && <Koppelen rijen={koppelRijen(leden, voorstellen, vrij)} vrij={vrij} vooraf={vooraf} discord={discord} kaartHref={kaartHref} />}
       {tab === "nurses" && <Nurses rijen={nurses} klaar={!!mains} kaartHref={kaartHref} />}
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
@@ -138,8 +146,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
 }
 
 /** Tabblad Niveaus: waarop het niveau is gebaseerd, en per lid de cijfers. Klik op een naam voor de popup. */
-function Niveaus({ lijst, leden, kaartHref }: {
-  lijst: Kandidaat[]; leden: { id: string; rsn: string | null; current_rank: string | null }[]; kaartHref: (id: string) => string;
+function Niveaus({ lijst, leden, kaartHref, toon }: {
+  lijst: Kandidaat[]; leden: { id: string; rsn: string | null; current_rank: string | null }[]; kaartHref: (id: string) => string; toon: number;
 }) {
   const g = GRENZEN;
   const perLid = new Map(leden.map((l) => [l.id, l]));
@@ -181,7 +189,7 @@ function Niveaus({ lijst, leden, kaartHref }: {
       <Kaart titel={`Actieve leden (${lijst.length})`} uitleg={telling.map((t) => `${t.aantal} ${t.label.toLowerCase()}`).join(" · ")}>
         <Tabel koppen={["RSN", "Niveau", "Waarom", "Combat", "Totaal", "EHB", "EHP", "Raids"]} leeg={!lijst.length}
           leegTekst="Nog geen stats. Na de eerste WOM-sync verschijnen de leden hier.">
-          {geordend.map((k) => {
+          {geordend.slice(0, toon).map((k) => {
             const l = perLid.get(k.member_id);
             return (
               <tr key={k.member_id}>
@@ -197,6 +205,11 @@ function Niveaus({ lijst, leden, kaartHref }: {
             );
           })}
         </Tabel>
+        {geordend.length > toon && (
+          <p className="mt-3 text-center">
+            <SnelLink href={`/leden?tab=niveaus&aantal=${toon + PER_KEER}`} scroll={false} className="knop-secundair">Toon meer ({toon} van {geordend.length})</SnelLink>
+          </p>
+        )}
       </Kaart>
     </div>
   );

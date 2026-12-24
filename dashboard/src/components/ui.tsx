@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 import { Children, cloneElement, isValidElement, type CSSProperties, type DragEvent, type ReactElement, type ReactNode } from "react";
 
 import { KopTitel } from "@/components/KopTitel";
+import { SchuifRij } from "@/components/SchuifRij";
 import { SnelLink } from "@/components/SnelLink";
 import { MIN_BREEDTE } from "@/lib/domein/kolommen";
 
@@ -71,7 +72,7 @@ export function Kaart({ titel, uitleg, children, className = "", actie, id, lijs
 
 /** Kleine link rechtsboven in een kaart, bv. "Alle events". */
 export function KaartLink({ href, children }: { href: string; children: ReactNode }) {
-  return <SnelLink href={href} className="text-sm text-tekst-3 transition hover:text-tekst">{children} →</SnelLink>;
+  return <SnelLink href={href} className="text-sm text-tekst-3 transition hover:text-tekst max-sm:-my-2 max-sm:flex max-sm:min-h-10 max-sm:items-center">{children} →</SnelLink>;
 }
 
 export function Kerncijfer({ label, waarde, toelichting, icoon: Icoon, children }: {
@@ -144,12 +145,14 @@ export type KolomSortering = {
   kies?: () => void;
 };
 
-export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact, filters, indeling }: {
+export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te tonen.", sorteer, compact, kort, filters, indeling }: {
   koppen: string[]; children: ReactNode; leeg?: boolean; leegTekst?: string;
   /** Per kop (zelfde tekst als in `koppen`) een link om op die kolom te sorteren. */
   sorteer?: Record<string, KolomSortering>;
   /** Op een telefoon één regel per rij met alleen de eerste kolom, Rank en Dagen. */
   compact?: boolean;
+  /** Op een telefoon twee regels per rij in plaats van een regel per kolom (zie globals.css). */
+  kort?: "log" | "podium" | "fame";
   /** Zoekveld per kolom, in de volgorde van `koppen`. Op een telefoon (geen kopregel) niet zichtbaar. */
   filters?: ReactNode[];
   /** Zelf in te delen: koppen verslepen en de breedte aanpassen. */
@@ -160,7 +163,7 @@ export function Tabel({ koppen, children, leeg, leegTekst = "Nog niets om te ton
   if (leeg && !filters) return <LegeStaat>{leegTekst}</LegeStaat>;
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}${vast ? " tabel-vast" : ""}`}
+      <table role="table" className={`tabel-stapel w-full text-left text-sm tabular-nums${compact ? " tabel-compact" : ""}${vast ? " tabel-vast" : ""}${kort ? ` tabel-kort tabel-${kort}` : ""}`}
         style={vast && { "--tabelbreedte": `${koppen.reduce((som, k) => som + vast[k]!, 0)}px` } as CSSProperties}>
         <thead role="rowgroup" className="border-b border-paneel-rand text-hulp text-tekst-3">
           <tr role="row">
@@ -286,7 +289,8 @@ export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen
 }) {
   const zonder = standaard ?? tabs[0].sleutel;
   return (
-    <nav aria-label={label} className="-mx-4 mb-6 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <nav aria-label={label} className="mb-6">
+      <SchuifRij className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-2">
         {tabs.map((t) => {
           const params = new URLSearchParams(extra);
@@ -309,6 +313,7 @@ export function Tabbladen({ tabs, actief, basis, extra = {}, label = "Onderdelen
           );
         })}
       </ul>
+      </SchuifRij>
     </nav>
   );
 }

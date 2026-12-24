@@ -132,24 +132,27 @@ export async function beoordeelDrop(_: ActieResultaat, fd: FormData): Promise<Ac
     if (!inz || !event) return fout("Inzending niet gevonden.");
     if (fd.get("alleen_open") && inz.status !== "twijfel") return fout("Deze is al beoordeeld, bv. door iemand anders.");
     if (event.status === "afgelopen") return fout("De uitslag is al gepost; dit telt niet meer mee.");
+    if (event.status !== "gepland" && event.status !== "actief") return fout("Dit event is geannuleerd; een besluit telt niet meer mee.");
     if (inz.status === "nieuw") return fout("De bot is deze screenshot nog aan het lezen. Probeer het zo opnieuw.");
     const goed = tekst(fd, "besluit") === "goed";
     const nu = new Date().toISOString();
+    let gewijzigd: unknown[];
     if (goed) {
       const { items, onbekend } = parseNakijkItems(tekst(fd, "items"), regelsUit(event.regels).items);
       if (onbekend.length) return fout(`Niet in de itemlijst: ${onbekend.join(", ")}.`, "items");
       if (!items.length) return fout("Zet minstens één item in de lijst, of keur af.", "items");
       const rsn = tekst(fd, "rsn").slice(0, 40) || inz.rsn;
-      await schrijf(db().from("event_inzendingen").update({
+      gewijzigd = await schrijf<unknown[]>(db().from("event_inzendingen").update({
         status: "goedgekeurd", items, rsn, reden: "Goedgekeurd door staff.", beoordeeld_door: door, beoordeeld_op: nu,
         gemeld: false,
-      }).eq("id", id));
+      }).eq("id", id).eq("status", inz.status).select("id"));
     } else {
       const reden = tekst(fd, "reden").slice(0, 200) || "Afgekeurd door staff.";
-      await schrijf(db().from("event_inzendingen").update({
+      gewijzigd = await schrijf<unknown[]>(db().from("event_inzendingen").update({
         status: "afgekeurd", reden, beoordeeld_door: door, beoordeeld_op: nu, gemeld: false,
-      }).eq("id", id));
+      }).eq("id", id).eq("status", inz.status).select("id"));
     }
+    if (!gewijzigd?.length) return fout("Deze is net al beoordeeld, bv. door iemand anders.");
     revalidatePath("/nakijken");
     await log(`Drop-screenshot ${goed ? "goedgekeurd" : "afgekeurd"} (${inz.rsn ?? inz.naam ?? "onbekend"})`, door,
       "info", { actie: "drop.nakijken" });

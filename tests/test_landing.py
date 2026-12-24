@@ -58,7 +58,7 @@ def opstelling():
         lid = Lid.__new__(Lid)
         rol = {r.id: r for r in (AKKOORD, VRIEND, STAF, HOOG, PROT, TEMPLAR)}
         guild = SimpleNamespace(get_role=rol.get, roles=list(rol.values()),
-                                me=SimpleNamespace(top_role=Rol(9, "Bot", 9)),
+                                me=SimpleNamespace(top_role=Rol(9, "Bot", 9)), chunked=True,
                                 get_member=lambda _i: lid)
 
         async def geef(*r, **_k):
@@ -88,9 +88,10 @@ def opstelling():
         cog.opgeslagen, cog.inst = opgeslagen, inst
         cog.bot = SimpleNamespace(
             guild=lambda: guild, instellingen=instellingen, log_staff=log_staff,
+            wom=SimpleNamespace(pauze_resterend=0),
             repo=SimpleNamespace(rank_tiers=rank_tiers, lid_op_discord=lid_op_discord, log=log, instelling=instelling,
                                  zet_instelling=zet_instelling),
-            get_cog=lambda _n: SimpleNamespace(geef_rsn_op=geef_rsn_op))
+            get_cog=lambda naam: SimpleNamespace(geef_rsn_op=geef_rsn_op) if naam == "Koppelen" else None)
         return cog, lid, gebeurd, meldingen
     return maak
 
@@ -256,3 +257,36 @@ async def test_welkomst_dm_wijst_naar_het_landingskanaal(dm_dicht):
         tekst, k = verstuurd[0]
         assert "accepteer de regels" in tekst and k["embed"] is None
         assert k["view"].children[0].url.endswith("/1/10")
+
+
+async def test_uit_de_clan_rankrol_eraf_en_vrienden(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "verlaten", "discord_id": "7"}, rollen=(AKKOORD, TEMPLAR))
+
+    async def lid_(_i): return {"discord_id": "7"}
+    cog.bot.repo.lid = lid_
+    await cog.noteer_vertrek(["m1"])
+    await cog.ruim_vertrokken_op(cog.inst, tijdens_sync=True)
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]
+    assert cog.opgeslagen["landing_vertrokken"] == []
+    assert cog.opgeslagen["landing_vrienden"] == ["7"]  # bij terugkeer volgt de rank-rol weer
+
+
+async def test_weer_terug_in_de_clan_houdt_zijn_rol(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "actief"}, rollen=(TEMPLAR,))
+    cog.opgeslagen["landing_vertrokken"] = ["7"]
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert gebeurd == [] and cog.opgeslagen["landing_vertrokken"] == []
+
+
+async def test_mislukt_vertrek_komt_terug(opstelling):
+    cog, _, _, meldingen = opstelling(bestaand={"status": "verlaten"}, rollen=(TEMPLAR,), stuk=True)
+    cog.opgeslagen["landing_vertrokken"] = ["7"]
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert cog.opgeslagen["landing_vertrokken"] == ["7"] and meldingen
+
+
+async def test_vriendenlijst_slaat_net_vertrokken_lid_over(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "verlaten"})
+    cog.opgeslagen["landing_vrienden"] = ["7"]
+    await cog.ruim_vrienden_op({"7": "Templar"}, cog.inst)  # verouderde momentopname
+    assert gebeurd == [] and cog.opgeslagen["landing_vrienden"] == ["7"]

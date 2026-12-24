@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { GetalVeld } from "@/components/GetalVeld";
+import { SchuifRij } from "@/components/SchuifRij";
 import { SnelLink } from "@/components/SnelLink";
 import type { GetalInstelling } from "@/lib/domein/instellingen";
 
@@ -11,7 +12,8 @@ export function Onderwerpen({ items, actief, basis, children }: {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-10">
       <nav aria-label="Onderwerpen" className="min-w-0">
-        <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col">
+        <SchuifRij className="overflow-x-auto [scrollbar-width:none]">
+        <ul className="flex gap-1 md:flex-col">
           {items.map((i) => (
             <li key={i.sleutel} className="shrink-0">
               <SnelLink href={`${basis}?tab=${i.sleutel}`} scroll={false} aria-current={i.sleutel === actief ? "page" : undefined}
@@ -22,6 +24,7 @@ export function Onderwerpen({ items, actief, basis, children }: {
             </li>
           ))}
         </ul>
+        </SchuifRij>
       </nav>
       <div className="min-w-0 space-y-8">{children}</div>
     </div>

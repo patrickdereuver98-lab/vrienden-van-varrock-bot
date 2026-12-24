@@ -50,11 +50,11 @@ export function TekstEditor({ definitie, huidig, aangepast, info, serverEmojis, 
       <p className="mb-1 text-hulp text-tekst-3">{info}</p>
       <p className="mb-3 text-sm text-tekst-2">{definitie.uitleg}</p>
       {definitie.placeholders.length > 0 && (
-        <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2">
+        <p className="mb-3 flex flex-wrap gap-1 text-hulp text-tekst-2 max-sm:items-center max-sm:gap-2">
           Invullen:
           {definitie.placeholders.map((p) => (
             <button key={p} type="button" onClick={() => voegIn(`{${p}}`)}
-              className="rounded bg-tekst/5 px-1.5 font-mono text-merk hover:bg-tekst/5">{`{${p}}`}</button>
+              className="rounded bg-tekst/5 px-1.5 font-mono text-merk hover:bg-tekst/5 max-sm:min-h-10 max-sm:min-w-10 max-sm:px-2.5">{`{${p}}`}</button>
           ))}
         </p>
       )}

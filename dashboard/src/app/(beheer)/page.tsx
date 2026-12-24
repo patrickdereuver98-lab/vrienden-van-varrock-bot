@@ -74,11 +74,11 @@ function lopendeZaken(
 function MutatieRegel({ m }: { m: Mutatie }) {
   const erbij = m.soort === "erbij";
   return (
-    <li className="flex min-h-8 items-center justify-between gap-3 px-5 text-sm">
+    <li className="flex min-h-8 items-center justify-between gap-3 px-5 text-sm max-sm:min-h-10">
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className={`w-3 shrink-0 text-center font-semibold ${erbij ? "text-goed" : "text-fout"}`}>{erbij ? "+" : "−"}</span>
         {m.id
-          ? <SnelLink href={`/leden?lid=${m.id}`} className="truncate font-medium hover:text-merk hover:underline">{m.rsn}</SnelLink>
+          ? <SnelLink href={`/leden?lid=${m.id}`} className="raak truncate font-medium hover:text-merk hover:underline">{m.rsn}</SnelLink>
           : <span className="truncate font-medium">{m.rsn}</span>}
         <span className="shrink-0 text-hulp text-tekst-3">{erbij ? (m.terug ? "terug" : "nieuw") : "weg"}</span>
       </span>
@@ -160,7 +160,7 @@ export default async function OverzichtPagina() {
               <li key={m.id} className={RIJ}>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   {m.member_id
-                    ? <SnelLink href={`/leden?lid=${m.member_id}`} className="min-w-0 truncate text-sm font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</SnelLink>
+                    ? <SnelLink href={`/leden?lid=${m.member_id}`} className="raak min-w-0 truncate text-sm font-semibold hover:text-merk hover:underline">{m.rsn ?? "Onbekend lid"}</SnelLink>
                     : <span className="min-w-0 truncate text-sm font-semibold">{m.rsn ?? "Onbekend lid"}</span>}
                   <span className="flex shrink-0 items-center gap-1 text-hulp">
                     <span className="sr-only">van {m.van ?? "?"} naar</span>
@@ -184,8 +184,8 @@ export default async function OverzichtPagina() {
               <h3 className="font-semibold text-tekst-3">Binnenkort</h3>
               <ul>
                 {aankomend.slice(0, rankups.open.length ? 2 : 3).map((a) => (
-                  <li key={a.id} className="flex justify-between gap-3">
-                    <SnelLink href={`/leden?lid=${a.id}`} className="truncate hover:text-merk hover:underline">{a.rsn ?? "Onbekend lid"} → {a.rank}</SnelLink>
+                  <li key={a.id} className="flex justify-between gap-3 max-sm:min-h-10 max-sm:items-center">
+                    <SnelLink href={`/leden?lid=${a.id}`} className="raak truncate hover:text-merk hover:underline">{a.rsn ?? "Onbekend lid"} → {a.rank}</SnelLink>
                     <span className="shrink-0">{toonTijd(`${a.datum}T12:00:00Z`, "datum")}</span>
                   </li>
                 ))}

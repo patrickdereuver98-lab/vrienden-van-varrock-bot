@@ -85,6 +85,7 @@ class KoppelVoorstel(commands.Cog):
         if landing is not None:
             clanleden = {str(lid["discord_id"]): lid.get("current_rank") for lid in stand.leden.values()
                          if lid.get("discord_id") and lid["status"] != "verlaten"}
+            await landing.ruim_vertrokken_op(inst)
             await landing.ruim_vrienden_op(clanleden, inst)
         sinds = await kv.vanaf(self.bot.repo, inst.aan("koppelen"), nu)
         if sinds is None:
@@ -246,6 +247,7 @@ class KoppelVoorstel(commands.Cog):
                 await repo.log(f"🔗 {door} koppelde {persoon.display_name} aan {rsn} (✅ in Discord).",
                                door=f"discord:{door}", actie="lid.koppelen")
                 await self._rond_af(melding, kv.tekst_gekoppeld(schoon(rsn), wie, schoon(door)))
+                await self._rank_rol(discord_id)
             else:
                 # RSN of persoon is intussen al gekoppeld: de volgende ronde zet de juiste stand in het bericht.
                 await repo.log(f"⚠️ Koppelen van {rsn} via ✅ lukte niet: {uitkomst.boodschap}",
@@ -255,6 +257,11 @@ class KoppelVoorstel(commands.Cog):
         await repo.log(f"{door}: {rsn} hoort niet bij {persoon.display_name if persoon else discord_id}.",
                        door=f"discord:{door}", actie="lid.koppelsuggestie")
         await self._volgende(melding, lid)
+
+    async def _rank_rol(self, discord_id: str) -> None:
+        landing = self.bot.get_cog("Landing")
+        if landing is not None:
+            await landing.na_koppelen(discord_id)
 
     async def _volgende(self, melding: dict[str, Any], lid: dict[str, Any]) -> None:
         over = [Voorstel(r["member_id"], r["discord_id"], r["score"], r["reden"])
@@ -284,6 +291,7 @@ class KoppelVoorstel(commands.Cog):
                                                               rsn, f"discord:{door}")
             if not uitkomst.ok:
                 return uitkomst.boodschap
+            await self._rank_rol(str(persoon.id))
             await self.bot.repo.log(f"🔗 {door} koppelde {persoon.display_name} aan {rsn} (zelf gekozen in Discord).",
                                     door=f"discord:{door}", actie="lid.koppelen")
             melding = next((m for m in await self.bot.repo.koppel_meldingen() if m["member_id"] == member_id), None)

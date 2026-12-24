@@ -11,6 +11,7 @@ import { Badge, Plek } from "@/components/ui";
 import { ontkoppelLid, werkLidBij } from "@/lib/acties";
 import type { Lid, LidKaart as LidKaartData } from "@/lib/data";
 import { metSoort } from "@/lib/domein/events";
+import { alsFormulier } from "@/lib/domein/lidwijziging";
 import { NURSE_RANK, type MainKoppelingen } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup, type RankTier } from "@/lib/domein/ranks";
 import type { Kandidaat } from "@/lib/domein/teamindeling";
@@ -108,19 +109,25 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
         <ActieFormulier actie={werkLidBij} balk className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <input type="hidden" name="id" value={lid.id} />
           <input type="hidden" name="rsn" value={rsn} />
+          {/* Wat er nu staat; de actie schrijft alleen wat je hier anders zet. De velden hebben de waarde als
+              `key`, zodat ze meeverversen als de database intussen veranderd is. */}
+          {Object.entries(alsFormulier(lid)).map(([k, v]) => <input key={k} type="hidden" name={`${k}_was`} value={v} />)}
           <div>
             <label className="label" htmlFor="kaart-rank">Rank</label>
-            <select id="kaart-rank" name="current_rank" defaultValue={lid.current_rank ?? ""} className="veld">
+            <select key={lid.current_rank ?? ""} id="kaart-rank" name="current_rank" defaultValue={lid.current_rank ?? ""} className="veld">
+              {!lid.current_rank && <option value="">Geen rank</option>}
+              {/* Een rank die niet (meer) in de ladder staat, mag niet ongemerkt de eerste worden. */}
+              {lid.current_rank && !tiers.some((t) => t.name === lid.current_rank) && <option>{lid.current_rank}</option>}
               {tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
             </select>
           </div>
           <div>
             <label className="label" htmlFor="kaart-joined">Join-datum</label>
-            <input id="kaart-joined" name="joined_clan_at" type="date" defaultValue={lid.joined_clan_at ?? ""} className="veld" />
+            <input key={lid.joined_clan_at ?? ""} id="kaart-joined" name="joined_clan_at" type="date" defaultValue={lid.joined_clan_at?.slice(0, 10) ?? ""} className="veld" />
           </div>
           <div>
             <label className="label" htmlFor="kaart-niveau">Niveau voor de bingo</label>
-            <select id="kaart-niveau" name="niveau_override" defaultValue={lid.niveau_override ?? ""} className="veld">
+            <select key={lid.niveau_override ?? ""} id="kaart-niveau" name="niveau_override" defaultValue={lid.niveau_override ?? ""} className="veld">
               <option value="">Automatisch{niveau ? ` (${NIVEAU_LABEL[niveau.berekend]})` : ""}</option>
               <option value="beginner">Beginner</option>
               <option value="midgame">Midgame</option>
@@ -128,7 +135,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
             </select>
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
-            <input type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-schild" />
+            <input key={String(lid.manual_override)} type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-schild" />
             Rank vastzetten (bot past niets meer aan)
           </label>
           <label className="flex min-h-11 items-center gap-2 text-sm text-tekst sm:col-span-2">

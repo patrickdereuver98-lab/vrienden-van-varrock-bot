@@ -136,7 +136,20 @@ class BingoService:
             return Uitkomst("dubbel", "Deze screenshot is al eerder ingediend.", team)
         inzending_id = str(rij["id"])
         pad = f"{bingo_id}/{inzending_id}.{mime.split('/')[-1]}"
+        try:
+            return await self._beoordeel(staat, team, inzending_id, pad, data, mime, naam)
+        except Exception:
+            # De rij staat er al, dus opnieuw posten telt als dubbel. Staff kijkt ernaar.
+            log.exception("Bingo-inzending %s verwerken mislukt", inzending_id)
+            reden = "Verwerken lukte niet; staff kijkt ernaar."
+            await self.repo.werk_inzending_bij(inzending_id, {"status": TWIJFEL, "reden": reden})
+            return Uitkomst(TWIJFEL, reden, team, inzending_id=inzending_id)
+
+    async def _beoordeel(self, staat: BingoStaat, team: Team, inzending_id: str, pad: str, data: bytes, mime: str,
+                         naam: str) -> Uitkomst:
         opgeslagen = await self.repo.upload_screenshot(pad, data, mime)
+        if opgeslagen:  # meteen vastleggen: gaat het lezen mis, dan ziet staff de screenshot wel
+            await self.repo.werk_inzending_bij(inzending_id, {"bestand": pad})
 
         antwoord = await self.gemini.lees_afbeelding("bingo", data, mime, bingo_prompt(staat.vakjes))
         lezing = lees_ai_antwoord(antwoord)
@@ -148,7 +161,6 @@ class BingoService:
         velden: dict[str, Any] = {
             "status": besluit.status, "vakje_id": besluit.vakje_id, "reden": besluit.reden[:300],
             "item": besluit.item, "aantal": besluit.aantal,
-            "bestand": pad if opgeslagen else None,
             "ai": None if lezing is None else {
                 "vakje": lezing.vakje, "item": lezing.item, "zekerheid": lezing.zekerheid,
                 "uitleg": lezing.uitleg, "geen_drop": lezing.geen_drop, "aantal": lezing.aantal,

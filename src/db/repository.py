@@ -7,6 +7,7 @@ Idempotentie zit in unieke sleutels (bv. `announcements_log.dedupe_key`).
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -29,20 +30,25 @@ def _nu_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _nu_utc() -> str:
+    """Zonder "+": dat teken wordt in een filter in de URL een spatie."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _datum(waarde: Any) -> date | None:
     if not waarde:
         return None
     return date.fromisoformat(str(waarde)[:10])
 
 
-def _tijd(waarde: Any) -> datetime:
+def tijd_van(waarde: Any) -> datetime:
     return datetime.fromisoformat(str(waarde).replace("Z", "+00:00"))
 
 
 def event_uit_rij(rij: dict[str, Any]) -> EventInfo:
     return EventInfo(
         id=rij["id"], type=rij["type"], title=rij["title"], metric=rij["metric"],
-        starts_at=_tijd(rij["starts_at"]), ends_at=_tijd(rij["ends_at"]), status=rij["status"],
+        starts_at=tijd_van(rij["starts_at"]), ends_at=tijd_van(rij["ends_at"]), status=rij["status"],
         prijzen=tuple(schone_prijzen(rij.get("prijzen"))),
         doel=rij.get("doel"),
         doel_winnaars=rij.get("doel_winnaars"),
@@ -268,6 +274,27 @@ class Repository:
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
                .eq("id", melding_id).is_("afgevinkt_op", "null").execute())
 
+    async def hangende_claims(self, kinds: Sequence[str], nu: datetime, wacht: timedelta,
+                             dagen: int = 2) -> list[dict[str, Any]]:
+        """Geclaimd maar nooit bevestigd (herstart, time-out of storing); hooguit `dagen` oud."""
+        res = await (self.db.table("announcements_log")
+                     .select("id,kind,dedupe_key,member_id,event_id,payload,created_at")
+                     .in_("kind", list(kinds)).eq("posted", True).is_("message_id", "null")
+                     .lt("created_at", (nu - wacht).isoformat())
+                     .gt("created_at", (nu - timedelta(days=dagen)).isoformat())
+                     .order("created_at").limit(100).execute())
+        return res.data
+
+    async def is_bevestigd(self, dedupe_key: str) -> bool:
+        """False zolang een geclaimde melding nog geen bericht heeft. Bewust niet gepost telt als klaar."""
+        res = await (self.db.table("announcements_log").select("posted,message_id")
+                     .eq("dedupe_key", dedupe_key).limit(1).execute())
+        return bool(res.data) and (not res.data[0]["posted"] or bool(res.data[0]["message_id"]))
+
+    async def markeer_niet_gepost(self, dedupe_key: str) -> None:
+        await (self.db.table("announcements_log").update({"posted": False})
+               .eq("dedupe_key", dedupe_key).execute())
+
     async def geef_claim_vrij(self, dedupe_key: str) -> None:
         """Bij een mislukte post: claim weghalen zodat een volgende run het opnieuw probeert."""
         await self.db.table("announcements_log").delete().eq("dedupe_key", dedupe_key).execute()
@@ -440,7 +467,7 @@ class Repository:
                      .select("positie,rsn,gained,events(type,title,metric,ends_at)").execute())
         return [
             Winnaar(r["events"]["type"], r["events"]["title"], r["events"]["metric"],
-                    _tijd(r["events"]["ends_at"]), r["positie"], r["rsn"], r["gained"])
+                    tijd_van(r["events"]["ends_at"]), r["positie"], r["rsn"], r["gained"])
             for r in res.data if r.get("events")
         ]
 
@@ -556,6 +583,19 @@ class Repository:
         res = await self.db.table("bingo_inzendingen").select("*").eq("id", inzending_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def bingo_bericht_ids(self, bingo_id: str, sinds: datetime) -> set[str]:
+        """Discord-berichten die al verwerkt zijn, ook afgekeurde."""
+        res = await (self.db.table("bingo_inzendingen").select("message_id").eq("bingo_id", bingo_id)
+                     .gte("created_at", sinds.isoformat()).limit(1000).execute())
+        return {str(r["message_id"]) for r in res.data if r.get("message_id")}
+
+    async def ruim_hangende_inzendingen(self, bingo_id: str, voor: datetime) -> int:
+        """Bot stopte tijdens het verwerken: staff kijkt ernaar in plaats van dat de screenshot kwijt is."""
+        res = await (self.db.table("bingo_inzendingen")
+                     .update({"status": "twijfel", "reden": "Verwerken is niet afgerond; staff kijkt ernaar."})
+                     .eq("bingo_id", bingo_id).eq("status", "nieuw").lt("created_at", voor.isoformat()).execute())
+        return len(res.data or [])
+
     async def werk_inzending_bij(self, inzending_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("bingo_inzendingen").update(velden).eq("id", inzending_id).execute()
 
@@ -640,6 +680,8 @@ class Repository:
         """Zonder `soort`: alles behalve DM's, die hebben een eigen tempo."""
         vraag = self.db.table("bot_opdrachten").select("*").eq("status", "wachtend")
         vraag = vraag.eq("soort", soort) if soort else vraag.neq("soort", "lid_dm")
+        # Ingeplande berichten wachten op hun moment en houden de rij niet op.
+        vraag = vraag.or_(f"uitvoeren_vanaf.is.null,uitvoeren_vanaf.lte.{_nu_utc()}")
         res = await vraag.order("created_at").limit(max_).execute()
         return res.data
 
@@ -784,7 +826,7 @@ class Repository:
     # ------------------------------------------------------------------ bewaking
     async def vorige_hartslag(self) -> datetime | None:
         res = await self.db.table("bot_status").select("laatst_gezien").eq("id", 1).limit(1).execute()
-        return _tijd(res.data[0]["laatst_gezien"]) if res.data else None
+        return tijd_van(res.data[0]["laatst_gezien"]) if res.data else None
 
     async def koppeling_statussen(self) -> list[dict[str, Any]]:
         res = await self.db.table("koppeling_status").select("*").execute()

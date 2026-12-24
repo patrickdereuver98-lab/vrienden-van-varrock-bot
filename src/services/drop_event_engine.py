@@ -574,8 +574,11 @@ def stand(inleveringen: Iterable[Inlevering], waarden: Mapping[str, int]) -> lis
     """Per speler aantal items en totale waarde, gesorteerd zoals de hoofdprijs telt:
     meeste items, dan laagste waarde, dan wie zijn laatste item het eerst had."""
     per: dict[str, dict] = {}
+    # Wie voor én na het koppelen inleverde, heeft twee sleutels maar dezelfde naam: dat is één speler.
+    op_naam: dict[str, str] = {}
     for inl in inleveringen:
-        s = per.setdefault(inl.sleutel, {"naam": inl.naam, "items": 0, "waarde": 0, "laatste": inl.moment,
+        sleutel = op_naam.setdefault(normaliseer_rsn(inl.naam) or inl.sleutel, inl.sleutel)
+        s = per.setdefault(sleutel, {"naam": inl.naam, "items": 0, "waarde": 0, "laatste": inl.moment,
                                          "namen": [], "zonder": 0})
         for naam, aantal in inl.items:
             prijs = waarden.get(naam.lower())

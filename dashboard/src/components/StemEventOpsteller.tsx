@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer } from "@/components/EmojiKiezer";
+import { LaterVersturen, useLater } from "@/components/LaterVersturen";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { WikiZoeker } from "@/components/WikiZoeker";
 import { verstuurStemEvent } from "@/lib/acties-berichten";
@@ -22,6 +23,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
   const [intro, setIntro] = useState(STEM_INTRO);
   const [extra, setExtra] = useState("");
   const [schrijft, setSchrijft] = useState(false);
+  const later = useLater();
 
   // Wat er echt in het bericht komt: emoji omgezet naar de vorm die Discord kent.
   const opties = gekozen.map((k) => ({ ...k, emoji: normaliseerEmoji(k.emoji, serverEmojis) }));
@@ -83,11 +85,15 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
             {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
           </select>
         </div>
-        <Knop uit={schrijft || !!probleem || teLang} bevestig={{
+        <Knop uit={schrijft || !!probleem || teLang} bevestig={later.open ? {
+          vraag: `Stemming inplannen voor ${later.tekst ?? "dat moment"}?`,
+          uitleg: "Tot die tijd kun je hem bij Berichten annuleren.", ja: "Inplannen", nee: "Nog niet",
+        } : {
           vraag: "Stemming plaatsen?", uitleg: "Hij staat binnen 30 seconden in Discord, met de reacties eronder.",
           ja: "Plaatsen", nee: "Nog niet",
-        }}>Plaatsen in Discord</Knop>
+        }}>{later.knop("Plaatsen in Discord")}</Knop>
       </div>
+      <LaterVersturen later={later} />
     </ActieFormulier>
   );
 }

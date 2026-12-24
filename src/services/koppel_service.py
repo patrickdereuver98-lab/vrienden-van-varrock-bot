@@ -124,7 +124,10 @@ async def ontkoppel(repo: Any, discord_id: str) -> Uitkomst:
     lid = await repo.lid_op_discord(discord_id)
     if lid is None:
         return Uitkomst(False, "Je bent nog niet gekoppeld.")
-    await repo.werk_lid_bij(lid["id"], {"discord_id": None, "status": "koppeling_nodig"})
+    velden: dict[str, Any] = {"discord_id": None}
+    if lid.get("status") != "verlaten":  # een oud-lid wordt door ontkoppelen niet weer clanlid
+        velden["status"] = "koppeling_nodig"
+    await repo.werk_lid_bij(lid["id"], velden)
     namen = ", ".join(a["rsn"] for a in lid.get("member_accounts") or []) or "je account"
     return Uitkomst(True, f"Koppeling met **{namen}** is verwijderd.")
 

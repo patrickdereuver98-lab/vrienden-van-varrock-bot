@@ -308,7 +308,7 @@ def _cog(repo, rol):
     cog = Progressie.__new__(Progressie)
     cog._sync_slot = asyncio.Lock()
     cog.bot = SimpleNamespace(repo=repo, wom=NepWom([WomLid(1, "speler1", "Speler1", rol, None)]),
-                              get_cog=lambda _naam: SimpleNamespace(vink_rankups=vink))
+                              get_cog=lambda naam: None if naam == "Landing" else SimpleNamespace(vink_rankups=vink))
     return cog, gevinkt
 
 
@@ -336,3 +336,14 @@ def test_fout_bij_ranks_bewaart_wel_wie_erbij_is():
     asyncio.run(cog.ledencheck(Instellingen()))
     assert repo.runs[1][1]["erbij"] == [{"id": "nieuw1", "rsn": "Speler1"}]
     assert any("Niet alle ranks" in r for r in repo.logs)
+
+
+def test_vertrek_wordt_genoteerd_voor_de_status_wijzigt():
+    repo = NepRepo([_lid(i, f"Speler{i}", wom_id=i) for i in range(1, 9)])
+    gezien = []
+
+    async def noteer(ids): gezien.append((ids, dict(repo.lid_updates)))
+
+    wom = NepWom([_wom(i, f"Speler{i}") for i in range(1, 8)])  # Speler8 weg
+    asyncio.run(sync_leden(repo, wom, 1, {"Protector"}, voor_vertrek=noteer))
+    assert gezien == [(["m8"], {})] and repo.lid_updates["m8"] == {"status": "verlaten"}

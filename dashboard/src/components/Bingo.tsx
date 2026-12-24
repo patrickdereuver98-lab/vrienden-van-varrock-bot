@@ -77,13 +77,15 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
 }) {
   const perPositie = new Map(vakjes.map((v) => [v.positie, v]));
   return (
-    <ol className="grid max-w-3xl gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${grootte}, minmax(0, 1fr))` }}>
+    <ol className="grid max-w-3xl gap-1 max-sm:-mx-3 sm:gap-2" style={{ gridTemplateColumns: `repeat(${grootte}, minmax(0, 1fr))` }}>
       {Array.from({ length: grootte * grootte }, (_, positie) => {
         const vakje = perPositie.get(positie);
         const stand = vakje ? standen.get(vakje.id) : undefined;
         const af = !!stand?.af;
         const plaatje = achtergrond ? uitsnede(achtergrond.url, grootte, achtergrond.kop, positie) : undefined;
-        const klasse = `relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-lg border p-1.5 text-center text-[0.7rem] leading-tight transition sm:text-xs ${
+        // Telefoon: hogere tegels met kleinere letters; de hoeken blijven vrij voor het vinkje en de stand.
+        const hoeken = plaatje ? "" : `${af && !(vakje && iconen[vakje.id]) ? "max-sm:pt-3.5" : ""} ${af && stand?.door.length ? "max-sm:pb-7" : !af && stand && stand.nodig > 1 ? "max-sm:pb-4" : ""}`;
+        const klasse = `relative flex w-full flex-col items-center justify-center overflow-hidden rounded-lg border p-0.5 text-center text-[0.625rem] leading-tight transition sm:aspect-square sm:p-1.5 sm:text-xs ${plaatje ? "aspect-square" : "aspect-[3/4]"} ${hoeken} ${
           af ? "border-goed/60 bg-goed-zacht text-tekst" : "border-paneel-rand bg-paneel-hoog text-tekst"}`;
         const titel = vakje ? `${vakje.naam}${eisOmschrijving(vakje) ? ` (${eisOmschrijving(vakje)})` : ""}` : "";
         const inhoud = (
@@ -91,7 +93,7 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
             {plaatje && <span aria-hidden className={`absolute inset-0 ${af ? "opacity-60" : ""}`} style={plaatje} />}
             {af && plaatje && <span aria-hidden className="absolute inset-0 bg-goed/30" />}
             <span className={`absolute left-1.5 top-1 hidden text-[0.65rem] sm:block ${plaatje ? "rounded bg-black/70 px-1 text-white" : "text-tekst-3"}`}>{positie + 1}</span>
-            {af && <Check aria-hidden className="absolute right-1 top-1 size-4 rounded-full bg-goed p-0.5 text-white" />}
+            {af && <Check aria-hidden className="absolute right-0.5 top-0.5 size-3 rounded-full bg-goed p-0.5 text-white sm:right-1 sm:top-1 sm:size-4" />}
             {plaatje
               ? <span className="sr-only">{titel}</span>
               : (
@@ -99,18 +101,18 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
                   {vakje && iconen[vakje.id] && (
                     // eslint-disable-next-line @next/next/no-img-element -- klein wiki-icoon
                     <img src={iconen[vakje.id]} alt="" aria-hidden loading="lazy"
-                      className={`mb-1 size-7 object-contain [image-rendering:pixelated] sm:size-9 ${af ? "opacity-70" : ""}`} />
+                      className={`mb-0.5 size-5 object-contain sm:mb-1 [image-rendering:pixelated] sm:size-9 ${af ? "opacity-70" : ""}`} />
                   )}
                   <span className="line-clamp-3 break-words">{vakje?.naam ?? "—"}</span>
                 </>
               )}
             {stand && !af && stand.nodig > 1 && (
-              <span className={`absolute bottom-1 right-1 rounded-full border px-1.5 text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-goud-zacht text-goud-diep" : "border-paneel-rand bg-paneel text-tekst-2"}`}>
+              <span className={`absolute bottom-0.5 right-0.5 rounded-full border px-1 text-[0.625rem] sm:bottom-1 sm:right-1 sm:px-1.5 sm:text-[0.65rem] tabular-nums ${stand.gehaald ? "border-goud bg-goud-zacht text-goud-diep" : "border-paneel-rand bg-paneel text-tekst-2"}`}>
                 {stand.gehaald}/{stand.nodig}
               </span>
             )}
             {af && stand?.door.length ? (
-              <span className={`mt-1 line-clamp-1 text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-goed-zacht px-1 text-goed" : "text-goed"}`}>
+              <span className={`line-clamp-2 break-words text-[0.625rem] sm:line-clamp-1 sm:mt-1 sm:text-[0.65rem] ${plaatje ? "absolute inset-x-1 bottom-1 rounded bg-goed-zacht px-1 text-goed" : "text-goed max-sm:absolute max-sm:inset-x-0.5 max-sm:bottom-0.5"}`}>
                 {stand.door.join(", ")}
               </span>
             ) : null}

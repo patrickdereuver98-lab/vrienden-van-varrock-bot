@@ -210,6 +210,33 @@ body {
   .tabel-compact td[data-label="Dagen"]::after { content: " d"; }
 }
 
+/* Telefoon: logboek en leaderboard in twee regels per rij. */
+@media (max-width: 639px) {
+  .tabel-kort tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5rem; }
+  .tabel-kort td { display: block; padding-block: 0.1rem !important; text-align: left; }
+  .tabel-kort td::before { content: none; }
+  .tabel-kort td:first-child { font-size: inherit; }
+  .tabel-log td[data-label="Bericht"] { flex-basis: 100%; }
+  /* Plek, RSN en score boven; event, doel en datum eronder. */
+  .tabel-podium tr::after { content: ""; order: 1; flex-basis: 100%; }
+  .tabel-podium td[data-label="Score"] { margin-left: auto; }
+  .tabel-podium :is(td[data-label="Einde"], td[data-label="Event"], td[data-label="Doel"]) {
+    order: 2; font-size: 0.75rem; color: var(--color-tekst-3);
+  }
+  .tabel-fame td[data-label="Winsten"] { margin-left: auto; }
+  .tabel-fame :is(td[data-label="Winsten"], td[data-label="Podiums"])::before { content: attr(data-label) ": "; }
+}
+
+/* Vaste knoppenbalk onderin (Nakijken): wat de focus krijgt, schuift erboven. */
+@media (max-width: 1023px) {
+  html:has(.vaste-balk) { scroll-padding-bottom: 11rem; }
+}
+
+/* Groter tikvlak op een telefoon zonder dat de regel hoger wordt. */
+@utility raak {
+  @media (max-width: 639px) { padding-block: 0.625rem; margin-block: -0.625rem; }
+}
+
 /* Zelf ingestelde kolombreedtes: de inhoud past zich aan de kolom aan. */
 @media (min-width: 640px) {
   .tabel-vast { table-layout: fixed; width: var(--tabelbreedte); } /* alleen hier: op een telefoon zijn rijen regels */

@@ -13,6 +13,8 @@ import type { Teller } from "@/lib/domein/menu";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
+import { nogIngepland } from "@/lib/domein/inplannen";
+import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
 // Alle leesacties van het dashboard. Alleen aanroepen vanuit pagina's die eerst
@@ -58,6 +60,8 @@ export type LogRegel = {
 export type Opdracht = {
   id: number; soort: string; status: string; aangevraagd_door: string | null; resultaat: string | null;
   created_at: string; klaar_op: string | null;
+  /** Ingepland: de bot pakt de opdracht pas op vanaf dit moment. */
+  uitvoeren_vanaf?: string | null;
 };
 
 export type BotStatus = {
@@ -111,7 +115,6 @@ export async function mainKoppelingen(): Promise<Map<string, string> | null> {
 }
 
 const GEEN_TABEL = ["42P01", "PGRST205"]; // bestaat pas na de migratie
-const PAGINA = 1000; // Supabase geeft hooguit 1000 rijen per verzoek
 /** Iedereen in de Discord-server (de bot houdt dit bij). null = de tabel bestaat nog niet. */
 export const discordLeden = cache(async (): Promise<DiscordLid[] | null> => {
   const rijen: DiscordLid[] = [];
@@ -240,8 +243,9 @@ export async function winnaars(): Promise<Winnaar[]> {
   type Rij = { event_id: string; positie: number; rsn: string; gained: number; prijs: string | null;
     prijs_uitgekeerd: boolean; events: { type: string; title: string; metric: string; ends_at: string } | null };
   const [rijen, bingo] = await Promise.all([
-    db().from("event_winners")
-      .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)").then((r) => check<Rij[]>(r)),
+    allePaginas((van, tot) => db().from("event_winners")
+      .select("event_id,positie,rsn,gained,prijs,prijs_uitgekeerd,events(type,title,metric,ends_at)")
+      .order("event_id").order("positie").order("rsn").range(van, tot).then((r) => check<Rij[]>(r))),
     afgelopenBingos(),
   ]);
   return rijen.flatMap((r) =>
@@ -259,12 +263,14 @@ const afgelopenBingos = cache(async (): Promise<Bingo[]> => {
 });
 
 export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
-  let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).limit(limiet);
-  if (niveau) q = q.eq("niveau", niveau);
-  if (sinds) q = q.gte("created_at", sinds);
-  if (door) q = q.eq("door", door);
-  if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
-  return check<LogRegel[]>(await q);
+  return allePaginas((van, tot) => {
+    let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
+    if (niveau) q = q.eq("niveau", niveau);
+    if (sinds) q = q.gte("created_at", sinds);
+    if (door) q = q.eq("door", door);
+    if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+    return q.range(van, tot).then((r) => check<LogRegel[]>(r));
+  }, limiet);
 }
 
 /**
@@ -438,6 +444,25 @@ export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[
     .order("created_at", { ascending: false }).limit(limiet));
 }
 
+export type Ingepland = { opdrachtId: number; vanaf: string; bericht: VerzondenBericht };
+
+/** Berichten en stemmingen die nog op hun moment wachten, eerstvolgende eerst. */
+export const ingeplandeBerichten = cache(async (): Promise<Ingepland[]> => {
+  const res = await db().from("bot_opdrachten").select("id,status,payload,uitvoeren_vanaf").eq("soort", "bericht_sturen")
+    .in("status", ["wachtend", "bezig"]).not("uitvoeren_vanaf", "is", null).order("uitvoeren_vanaf").limit(200);
+  if (res.error) return []; // kolom bestaat pas na de migratie
+  const rijen = (res.data as { id: number; status: string; payload: { bericht_id?: string } | null; uitvoeren_vanaf: string }[])
+    .filter((r) => r.payload?.bericht_id && (r.status === "wachtend" || nogIngepland(r.uitvoeren_vanaf)));
+  if (!rijen.length) return [];
+  const berichten = check<VerzondenBericht[]>(await db().from("verzonden_berichten").select("*")
+    .in("id", rijen.map((r) => r.payload!.bericht_id!)).is("message_id", null));
+  const opId = new Map(berichten.map((b) => [b.id, b]));
+  return rijen.flatMap((r) => {
+    const bericht = opId.get(r.payload!.bericht_id!);
+    return bericht ? [{ opdrachtId: r.id, vanaf: r.uitvoeren_vanaf, bericht }] : [];
+  });
+});
+
 export type RankupMelding = {
   id: number; member_id: string | null; rsn: string | null; van: string | null; naar: string | null; geplaatst: string;
   afgevinkt_op: string | null; afgevinkt_door: string | null;
@@ -480,8 +505,7 @@ export async function lopendeBingo(): Promise<BingoKort | null> {
   const [vakjes, teams, inzendingen] = await Promise.all([
     db().from("bingo_vakjes").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoVakje[]>(r)),
     db().from("bingo_teams").select("*").eq("bingo_id", bingo.id).then((r) => check<BingoTeam[]>(r)),
-    db().from("bingo_inzendingen").select("id,team_id,vakje_id,status,item,aantal,naam,created_at").eq("bingo_id", bingo.id)
-      .eq("status", "goedgekeurd").limit(5000).then((r) => check<Inzending[]>(r)),
+    goedgekeurdeInzendingen(bingo.id),
   ]);
   const [eerste] = ranglijst(bingo.grootte, teams, vakjes, inzendingen);
   const voor = eerste && (eerste.voortgang.vakjes > 0 || eerste.voortgang.lijnen > 0) ? eerste : null;
@@ -491,8 +515,19 @@ export async function lopendeBingo(): Promise<BingoKort | null> {
   };
 }
 
+/** Alle goedgekeurde inzendingen van een bingo: daar rekenen stand en kaart mee, dus zonder grens. */
+function goedgekeurdeInzendingen(bingoId: string): Promise<Inzending[]> {
+  return allePaginas((van, tot) => db().from("bingo_inzendingen")
+    .select("id,team_id,vakje_id,status,item,aantal,naam,created_at").eq("bingo_id", bingoId).eq("status", "goedgekeurd")
+    .order("created_at").order("id").range(van, tot).then((r) => check<Inzending[]>(r)));
+}
+
 export type BingoDetail = {
-  bingo: Bingo; vakjes: BingoVakje[]; teams: BingoTeam[]; inzendingen: Inzending[];
+  bingo: Bingo; vakjes: BingoVakje[]; teams: BingoTeam[];
+  /** De nieuwste 500, voor de lijst. */
+  inzendingen: Inzending[];
+  /** Alle goedgekeurde, voor stand en kaart. */
+  goedgekeurd: Inzending[];
   /** inzending-id → tijdelijke link (1 uur) naar de screenshot */
   screenshots: Record<string, string>;
   /** tijdelijke link naar het geüploade kaartplaatje */
@@ -501,12 +536,13 @@ export type BingoDetail = {
 
 export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const [bingo, vakjes, teams, inzendingen] = await Promise.all([
+  const [bingo, vakjes, teams, inzendingen, goedgekeurd] = await Promise.all([
     db().from("bingos").select("*").eq("id", id).maybeSingle().then((r) => check<Bingo | null>(r)),
     db().from("bingo_vakjes").select("*").eq("bingo_id", id).order("positie").then((r) => check<BingoVakje[]>(r)),
     db().from("bingo_teams").select("*").eq("bingo_id", id).order("naam").then((r) => check<BingoTeam[]>(r)),
     db().from("bingo_inzendingen").select("*").eq("bingo_id", id).order("created_at", { ascending: false }).limit(500)
       .then((r) => check<Inzending[]>(r)),
+    goedgekeurdeInzendingen(id),
   ]);
   if (!bingo) return null;
   // Eerst de te beoordelen screenshots, dan de nieuwste (zo ver als de lijst Inzendingen toont).
@@ -519,7 +555,7 @@ export async function bingoDetail(id: string): Promise<BingoDetail | null> {
   const perPad = new Map((links ?? []).flatMap((l) => (l.path && l.signedUrl ? [[l.path, l.signedUrl]] : [])));
   const screenshots: Record<string, string> = {};
   for (const i of inzendingen) if (i.bestand && perPad.has(i.bestand)) screenshots[i.id] = perPad.get(i.bestand)!;
-  return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, screenshots, achtergrond };
+  return { bingo: { ...bingo, drempel: Number(bingo.drempel) }, vakjes, teams, inzendingen, goedgekeurd, screenshots, achtergrond };
 }
 
 /** Laatste keer dat de bot voor deze bingo teamkanalen maakte, bijwerkte of verwijderde (ook bij de start). */
@@ -590,6 +626,8 @@ export async function itemIconen(namen: string[]): Promise<Map<string, string>> 
 }
 
 // ------------------------------------------------------------------ drop-events (bv. Barrows)
+/** Alleen bij deze statussen telt een besluit over een inzending nog (zie beoordeelDrop). */
+const OPEN_EVENT = ["gepland", "actief"];
 export type EventTemplate = {
   id: string; naam: string; titel: string; teksten: { start?: string; eisen?: string } | null; regels: unknown;
   start_tijd: string | null; eind_tijd: string | null; inlever_kanaal_id: string | null; wachtwoord: string | null;
@@ -637,12 +675,11 @@ export async function aantalTeBeoordelen(): Promise<number> {
 
 /** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
 export const dropTwijfelPerEvent = cache(async (): Promise<{ id: string; titel: string; aantal: number }[]> => {
-  const { data, error } = await db().from("event_inzendingen").select("event_id,events(title,status)").eq("status", "twijfel").limit(1000);
+  const { data, error } = await db().from("event_inzendingen").select("event_id,events!inner(title,status)").eq("status", "twijfel")
+    .in("events.status", OPEN_EVENT).limit(1000);
   if (error || !data) return [];
   const per = new Map<string, { id: string; titel: string; aantal: number }>();
   for (const r of data as unknown as { event_id: string; events: { title: string; status: string } | null }[]) {
-    // Na de uitslag valt er niets meer te beslissen.
-    if (r.events?.status === "afgelopen") continue;
     const huidig = per.get(r.event_id) ?? { id: r.event_id, titel: r.events?.title ?? "Drop-event", aantal: 0 };
     huidig.aantal += 1;
     per.set(r.event_id, huidig);
@@ -652,7 +689,8 @@ export const dropTwijfelPerEvent = cache(async (): Promise<{ id: string; titel: 
 
 /** Aantal twijfel-screenshots per bingo, voor de eventlijst. */
 export const bingoTwijfelPerBingo = cache(async (): Promise<Map<string, number>> => {
-  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id").eq("status", "twijfel").limit(1000);
+  const { data, error } = await db().from("bingo_inzendingen").select("bingo_id,bingos!inner(status)").eq("status", "twijfel")
+    .eq("bingos.status", "actief").limit(1000);
   const per = new Map<string, number>();
   if (error || !data) return per;
   for (const r of data as { bingo_id: string }[]) per.set(r.bingo_id, (per.get(r.bingo_id) ?? 0) + 1);
@@ -667,13 +705,13 @@ export type NakijkItem = {
 
 export async function nakijkRij(): Promise<NakijkItem[]> {
   const [bingo, drop] = await Promise.all([
-    db().from("bingo_inzendingen").select("*,bingos(titel)").eq("status", "twijfel").order("created_at").limit(200),
-    db().from("event_inzendingen").select("*,events(title,status)").eq("status", "twijfel").order("created_at").limit(200),
+    db().from("bingo_inzendingen").select("*,bingos!inner(titel,status)").eq("status", "twijfel")
+      .eq("bingos.status", "actief").order("created_at").limit(200),
+    db().from("event_inzendingen").select("*,events!inner(title,status)").eq("status", "twijfel")
+      .in("events.status", OPEN_EVENT).order("created_at").limit(200),
   ]);
   const bingoRijen = check(bingo) as unknown as (Inzending & { bingos: { titel: string } | null })[];
-  const dropRijen = (check(drop) as unknown as (DropInzending & { events: { title: string; status: string } | null })[])
-    // Na de uitslag telt een besluit niet meer (zie beoordeelDrop).
-    .filter((i) => i.events?.status !== "afgelopen");
+  const dropRijen = check(drop) as unknown as (DropInzending & { events: { title: string; status: string } | null })[];
   const ids = [...new Set(bingoRijen.map((i) => i.bingo_id))];
   const [vakjes, teams] = ids.length ? await Promise.all([
     db().from("bingo_vakjes").select("*").in("bingo_id", ids).order("positie").then((r) => check<BingoVakje[]>(r)),
@@ -758,7 +796,7 @@ export async function laatsteBesluit(door: string): Promise<{ naam: string; goed
       .eq("bingos.status", "actief")
       .eq("bron", "discord").gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
     db().from("event_inzendingen").select("id,event_id,rsn,naam,status,beoordeeld_op,events!inner(status)").eq("beoordeeld_door", door)
-      .neq("events.status", "afgelopen")
+      .in("events.status", OPEN_EVENT)
       .gte("beoordeeld_op", sinds).order("beoordeeld_op", { ascending: false }).limit(1),
   ]);
   type Rij = { id: string; bingo_id?: string; event_id?: string; naam?: string | null; rsn?: string | null; status: string; beoordeeld_op: string };

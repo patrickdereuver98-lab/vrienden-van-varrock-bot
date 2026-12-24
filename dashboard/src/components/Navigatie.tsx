@@ -86,7 +86,7 @@ export function Navigatie({ eigenaar, naam, rol, uitloggen }: {
 
       <header className="op-kop z-40 bg-schild text-white md:sticky md:top-0">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:px-6 md:h-16 lg:px-10">
-          <SnelLink href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg" aria-label="Vrienden van Varrock, naar het overzicht">
+          <SnelLink href="/" className="flex min-h-10 min-w-10 shrink-0 items-center gap-2.5 rounded-lg" aria-label="Vrienden van Varrock, naar het overzicht">
             <Image src={logo} alt="" className="h-8 w-auto md:h-9" priority unoptimized />
             <span className="breed hidden text-sm xl:block">Vrienden van Varrock</span>
           </SnelLink>

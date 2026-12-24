@@ -1,0 +1,21 @@
+/** Namen van alle soorten bot-opdrachten (gelijk aan de soort-check in db/schema.sql, zie de test). */
+export const OPDRACHT_LABEL: Record<string, string> = {
+  wom_sync: "WOM-sync",
+  rankcheck: "Rank-check",
+  commands_sync: "Slash-commands registreren",
+  test_bericht: "Testbericht",
+  event_bericht: "Eventbericht plaatsen",
+  bericht_sturen: "Bericht plaatsen",
+  stemmen_tellen: "Stemmen tellen",
+  rol_sync: "Discord-rol bijwerken",
+  rank_vinken: "Rank-ups afvinken",
+  bingo_kaart: "Bingokaarten plaatsen",
+  bingo_lezen: "Bingokaart lezen",
+  stem_uitslag: "Stemuitslag plaatsen",
+  ai_concept: "AI-concept schrijven",
+  server_lijsten: "Kanalen en rollen ophalen",
+  event_bijwerken: "Event bijwerken in Discord",
+  bingo_kanalen: "Bingo-teamkanalen",
+  voorbeelden_lezen: "Voorbeelden uit Discord lezen",
+  lid_dm: "DM aan een lid",
+};

@@ -99,19 +99,19 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
         <>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
         <Kaart titel="Hall of fame">
-          <Tabel koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
+          <Tabel kort="fame" koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
             leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier."}>
             {hallOfFame(winnaars).map((r) => (
               <tr key={r.rsn}>
                 <td><Plek positie={r.positie} /></td>
-                <td className="font-medium"><SnelLink href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="hover:text-merk hover:underline">{r.rsn}</SnelLink></td>
+                <td className="font-medium"><SnelLink href={`/leden?q=${encodeURIComponent(r.rsn)}`} className="raak hover:text-merk hover:underline max-sm:inline-block">{r.rsn}</SnelLink></td>
                 <td>{r.winsten}</td><td>{r.podiums}</td>
               </tr>
             ))}
           </Tabel>
         </Kaart>
         <Kaart titel="Top 3 per event">
-          <Tabel koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!podium.length}
+          <Tabel kort="podium" koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!podium.length}
             leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Geen winnaars gevonden. Na het eerste afgelopen event staat de top 3 hier."}>
             {podium.map((w, i) => (
               <tr key={i}>
@@ -119,7 +119,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                 <td>{metSoort(w.event_type, w.event_titel)}</td>
                 <td>{doelVan({ type: w.event_type, metric: w.metric })}</td><td><Plek positie={w.positie} /></td>
                 <td className="font-medium">{w.event_type === "BINGO" ? w.rsn /* teamnaam */
-                  : <SnelLink href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="hover:text-merk hover:underline">{w.rsn}</SnelLink>}</td>
+                  : <SnelLink href={`/leden?q=${encodeURIComponent(w.rsn)}`} className="raak hover:text-merk hover:underline max-sm:inline-block">{w.rsn}</SnelLink>}</td>
                 <td>{scoreTekst(w.event_type, w.metric, w.gained)}</td>
               </tr>
             ))}
