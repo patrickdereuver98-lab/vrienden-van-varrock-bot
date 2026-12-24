@@ -13,6 +13,7 @@ export type Aandachtspunt = {
 
 export type EventZonderUitslag = { id: string; titel: string; type: string };
 export type DropTeBeoordelen = { id: string; titel: string; aantal: number };
+export type WielUitkering = { id: string; naam: string; pet: string; prijs: string };
 
 export type AandachtInvoer = {
   botOnline: boolean;
@@ -33,6 +34,7 @@ export type AandachtInvoer = {
   prijzenOpen?: number; // toegekende prijzen die nog niet zijn uitgekeerd
   teKoppelen?: number; // nieuwe leden zonder Discord-koppeling
   teHoog?: number; // leden met een rank waarvoor de dagen niet gehaald zijn
+  wielUitkeringen?: WielUitkering[]; // Wheel of Pets-winnaars die hun prijs nog niet hebben
 };
 
 /** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
@@ -106,6 +108,14 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       id: "prijzen", ernst: "info",
       titel: `${i.prijzenOpen} ${i.prijzenOpen === 1 ? "prijs moet" : "prijzen moeten"} nog uitgekeerd worden`,
       actie: { soort: "link", href: "/winnaars?tab=prijzen", label: "Uitkeren" },
+    });
+  }
+  for (const w of i.wielUitkeringen ?? []) {
+    taak({
+      id: `wiel-${w.id}`, ernst: "info",
+      titel: `Uitkering: ${w.naam}, ${w.prijs}`,
+      uitleg: `Wheel of Pets-winnaar (${w.pet})`,
+      actie: { soort: "link", href: "/events/wiel", label: "Uitkeren" },
     });
   }
   if (i.laatsteSyncMislukt) {

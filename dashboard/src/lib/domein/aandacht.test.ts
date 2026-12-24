@@ -69,6 +69,11 @@ describe("werk dat wacht", () => {
     expect(p[1].titel).toBe("3 prijzen moeten nog uitgekeerd worden");
   });
 
+  it("elke Wheel of Pets-uitkering krijgt een eigen punt met naam en bedrag", () => {
+    const p = aandachtspunten({ ...basis, wielUitkeringen: [{ id: "a", naam: "Sir henk", pet: "Phoenix", prijs: "5.000.000 gp" }] });
+    expect(p).toEqual([expect.objectContaining({ titel: "Uitkering: Sir henk, 5.000.000 gp", uitleg: "Wheel of Pets-winnaar (Phoenix)" })]);
+  });
+
   it("niets te doen = geen punten", () => {
     expect(aandachtspunten({ ...basis, rankupsAfvinken: 0, prijzenOpen: 0 })).toEqual([]);
   });
