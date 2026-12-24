@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst, Emoji } from "@/components/DiscordTekst";
 import { EmojiKiezer } from "@/components/EmojiKiezer";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { LaterVersturen, useLater } from "@/components/LaterVersturen";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { WikiZoeker } from "@/components/WikiZoeker";
@@ -81,9 +82,9 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 sm:max-w-xs">
           <label className="label" htmlFor="kanaal">Kanaal</label>
-          <select id="kanaal" name="kanaal" className="veld" defaultValue="events">
+          <Keuzelijst id="kanaal" name="kanaal" className="veld" defaultValue="events">
             {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
-          </select>
+          </Keuzelijst>
         </div>
         <Knop uit={schrijft || !!probleem || teLang} bevestig={later.open ? {
           vraag: `Stemming inplannen voor ${later.tekst ?? "dat moment"}?`,

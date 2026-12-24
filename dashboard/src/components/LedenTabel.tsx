@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useState, useTransition, type ReactNode } 
 
 import { KolomKeuze, useIndeling } from "@/components/KolomKeuze";
 import { BulkLeden } from "@/components/BulkLeden";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { NiveauBadge } from "@/components/Niveau";
 import { SnelLink } from "@/components/SnelLink";
 import { Badge, Kaart, Tabel } from "@/components/ui";
@@ -241,7 +242,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
               ))}
               <label className="col-span-2">
                 <span className="label">Sorteren op</span>
-                <select value={`${sortering.aflopend ? "-" : ""}${sortering.sleutel}`} className="veld !text-base"
+                <Keuzelijst value={`${sortering.aflopend ? "-" : ""}${sortering.sleutel}`} className="veld !text-base"
                   onChange={(e) => { setSort(e.target.value); onthoud(filter, e.target.value); }}>
                   <option value="rsn">Naam (A tot Z)</option>
                   <option value="-rankVolgorde">Rank (hoogste eerst)</option>
@@ -249,7 +250,7 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
                   <option value="-dagen">Dagen (langst in de clan)</option>
                   <option value="dagen">Dagen (nieuwste eerst)</option>
                   <option value="volgendeDatum">Volgende rank (eerst aan de beurt)</option>
-                </select>
+                </Keuzelijst>
               </label>
             </div>
           )}

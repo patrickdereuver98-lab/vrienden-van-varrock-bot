@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { Keuzelijst } from "@/components/Keuzelijst";
+
 export type Filter = {
   naam: string;
   label: string;
@@ -24,11 +26,11 @@ export function FilterPil({ label, opties, waarde, onKies, leeg }: {
         <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" />
       </svg>
       {/* Het echte menu ligt onzichtbaar over de knop: zo krijg je op telefoon de native keuzelijst. */}
-      <select value={waarde} onChange={(e) => onKies(e.target.value)} aria-label={label}
+      <Keuzelijst value={waarde} onChange={(e) => onKies(e.target.value)} aria-label={label}
         className="absolute inset-0 cursor-pointer appearance-none opacity-0">
         <option value="">{leeg ?? "Alle"}</option>
         {opties.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
-      </select>
+      </Keuzelijst>
     </label>
   );
 }

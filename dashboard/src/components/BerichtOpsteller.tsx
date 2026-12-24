@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { LaterVersturen, useLater } from "@/components/LaterVersturen";
 import { useMenu } from "@/components/MenuContext";
 import { Schrijfveld } from "@/components/Schrijfveld";
@@ -41,9 +42,9 @@ export function BerichtOpsteller({ basis, serverEmojis, inplanbaar }: {
     <ActieFormulier actie={verstuur} className="flex flex-col gap-4" bewaak>
       <div className="sm:max-w-xs">
         <label className="label" htmlFor="bericht-kanaal">Kanaal</label>
-        <select id="bericht-kanaal" name="kanaal" className="veld" value={kanaal} onChange={(e) => setKanaal(e.target.value)}>
+        <Keuzelijst id="bericht-kanaal" name="kanaal" className="veld" value={kanaal} onChange={(e) => setKanaal(e.target.value)}>
           {KANAAL_KEUZES.map((k) => <option key={k} value={k}>{KANALEN[k] ?? k}</option>)}
-        </select>
+        </Keuzelijst>
       </div>
       <Schrijfveld id="bericht-tekst" name="tekst" label="Bericht" serverEmojis={serverEmojis} rows={10} max={maxBericht(false)} required onBezig={setSchrijft}
         placeholder="Typ je bericht, of een paar steekwoorden en laat Gemini het uitschrijven" waarde={tekst} onWaarde={setTekst}

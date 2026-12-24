@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { KoppelVeld } from "@/components/Koppelen";
 import { LidStaf } from "@/components/LidStaf";
 import { LidStats } from "@/components/LidStats";
@@ -114,12 +115,12 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
           {Object.entries(alsFormulier(lid)).map(([k, v]) => <input key={k} type="hidden" name={`${k}_was`} value={v} />)}
           <div>
             <label className="label" htmlFor="kaart-rank">Rank</label>
-            <select key={lid.current_rank ?? ""} id="kaart-rank" name="current_rank" defaultValue={lid.current_rank ?? ""} className="veld">
+            <Keuzelijst key={lid.current_rank ?? ""} id="kaart-rank" name="current_rank" defaultValue={lid.current_rank ?? ""} className="veld">
               {!lid.current_rank && <option value="">Geen rank</option>}
               {/* Een rank die niet (meer) in de ladder staat, mag niet ongemerkt de eerste worden. */}
               {lid.current_rank && !tiers.some((t) => t.name === lid.current_rank) && <option>{lid.current_rank}</option>}
               {tiers.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
-            </select>
+            </Keuzelijst>
           </div>
           <div>
             <label className="label" htmlFor="kaart-joined">Join-datum</label>
@@ -127,12 +128,12 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
           </div>
           <div>
             <label className="label" htmlFor="kaart-niveau">Niveau voor de bingo</label>
-            <select key={lid.niveau_override ?? ""} id="kaart-niveau" name="niveau_override" defaultValue={lid.niveau_override ?? ""} className="veld">
+            <Keuzelijst key={lid.niveau_override ?? ""} id="kaart-niveau" name="niveau_override" defaultValue={lid.niveau_override ?? ""} className="veld">
               <option value="">Automatisch{niveau ? ` (${NIVEAU_LABEL[niveau.berekend]})` : ""}</option>
               <option value="beginner">Beginner</option>
               <option value="midgame">Midgame</option>
               <option value="endgame">Endgame</option>
-            </select>
+            </Keuzelijst>
           </div>
           <label className="flex min-h-11 items-center gap-2 text-sm text-tekst">
             <input key={String(lid.manual_override)} type="checkbox" name="manual_override" defaultChecked={lid.manual_override} className="accent-schild" />

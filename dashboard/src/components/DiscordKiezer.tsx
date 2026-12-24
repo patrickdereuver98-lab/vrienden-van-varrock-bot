@@ -1,3 +1,5 @@
+import { Keuzelijst } from "@/components/Keuzelijst";
+
 // Kanaal of rol kiezen op naam. De lijsten komen van de bot (bot_settings server_kanalen en
 // server_rollen). Is er nog geen lijst, dan valt hij terug op een gewoon ID-veld.
 
@@ -37,12 +39,12 @@ export function DiscordKiezer({ id, naam, soort, waarde, opties, leeg = "Niet in
   const groepen = groepeer(opties);
   const optie = (o: DiscordOptie) => <option key={o.id} value={o.id}>{teken}{o.naam}</option>;
   return (
-    <select id={id} name={naam} defaultValue={huidig} aria-label={ariaLabel} className={className}>
+    <Keuzelijst id={id} name={naam} defaultValue={huidig} aria-label={ariaLabel} className={className}>
       <option value="">{leeg}</option>
       {onbekend && <option value={huidig}>Onbekend {soort} ({huidig})</option>}
       {groepen.length > 1 || groepen[0]?.[0]
         ? groepen.map(([g, lijst]) => <optgroup key={g || "-"} label={g || "Zonder categorie"}>{lijst.map(optie)}</optgroup>)
         : opties.map(optie)}
-    </select>
+    </Keuzelijst>
   );
 }

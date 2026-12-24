@@ -73,7 +73,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
 type Veld = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const velden = (form: HTMLFormElement) => [...form.elements].filter((el): el is Veld =>
-  (el instanceof HTMLInputElement && el.type !== "hidden") || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement);
+  (el instanceof HTMLInputElement && el.type !== "hidden" && !("zoek" in el.dataset)) || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement);
 
 /** De optie die bij "ongedaan maken" terugkomt: de standaard, anders de eerste. */
 const standaardOptie = (el: HTMLSelectElement) => [...el.options].find((o) => o.defaultSelected) ?? el.options[0];

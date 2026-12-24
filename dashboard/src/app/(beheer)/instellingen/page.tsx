@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DiscordKiezer, type DiscordOptie } from "@/components/DiscordKiezer";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { VernieuwLijsten } from "@/components/VernieuwLijsten";
 import { GetalRij, Groep, Onderwerpen, Rij } from "@/components/Onderwerpen";
 import { Kaart, kiesTab, PaginaKop, Schakelaar } from "@/components/ui";
@@ -162,11 +163,11 @@ function StoringDm({ leden, gekozen }: { leden: Awaited<ReturnType<typeof data.l
       <ActieFormulier actie={slaStoringDmOp} className="flex flex-wrap items-end gap-3">
         <div className="min-w-60 flex-1">
           <label className="label" htmlFor="storing_dm">DM naar</label>
-          <select id="storing_dm" name="storing_dm" defaultValue={gekozen} className="veld">
+          <Keuzelijst id="storing_dm" name="storing_dm" defaultValue={gekozen} className="veld">
             <option value="">Niemand</option>
             {gekozen && !opties.some((l) => l.discord_id === gekozen) && <option value={gekozen}>Huidige keuze ({gekozen})</option>}
             {opties.map((l) => <option key={l.id} value={l.discord_id!}>{l.rsn}{l.discord_name ? ` (${l.discord_name})` : ""}</option>)}
-          </select>
+          </Keuzelijst>
         </div>
         <Knop variant="secundair">Opslaan</Knop>
       </ActieFormulier>
@@ -190,10 +191,10 @@ function ServerKaart({ status, admin }: { status: data.BotStatus | null; admin: 
         <ActieFormulier actie={slaServerOp} className="flex flex-wrap items-end gap-3">
           <div className="min-w-60 flex-1">
             <label className="label" htmlFor="actieve_server">Server</label>
-            <select id="actieve_server" name="actieve_server" defaultValue={status?.guild_id ?? ""} className="veld">
+            <Keuzelijst id="actieve_server" name="actieve_server" defaultValue={status?.guild_id ?? ""} className="veld">
               {!status?.guild_id && <option value="">Kies een server</option>}
               {servers.map((s) => <option key={s.id} value={s.id}>{s.naam}</option>)}
-            </select>
+            </Keuzelijst>
           </div>
           <Knop bevestig={{
             vraag: "Bot naar deze server verplaatsen?",

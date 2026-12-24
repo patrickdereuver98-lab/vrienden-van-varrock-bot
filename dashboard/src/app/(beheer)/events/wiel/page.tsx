@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { DiscordKiezer } from "@/components/DiscordKiezer";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { PetZoeker } from "@/components/PetZoeker";
 import { Badge, Kaart, Melding, PaginaKop, Tabel } from "@/components/ui";
 import { VerversTerwijl } from "@/components/VerversTerwijl";
@@ -49,10 +50,10 @@ export default async function WielPagina() {
                   <ActieFormulier actie={keurWiel} className="mt-3">
                     <input type="hidden" name="id" value={i.id} />
                     <div className="flex flex-wrap items-end gap-2">
-                      <select name="ronde_id" aria-label="Welke pet" defaultValue={open.some((r) => r.id === i.ronde_id) ? i.ronde_id! : ""} className="veld w-auto">
+                      <Keuzelijst name="ronde_id" aria-label="Welke pet" defaultValue={open.some((r) => r.id === i.ronde_id) ? i.ronde_id! : ""} className="veld w-auto">
                         <option value="">Welke pet?</option>
                         {open.map((r) => <option key={r.id} value={r.id}>{r.pet}{w.eerder.some((e) => e.id === r.id) ? " (eerder op het wiel)" : ""}</option>)}
-                      </select>
+                      </Keuzelijst>
                       <Knop naam="besluit" waarde="goed">Goedkeuren</Knop>
                       <Knop naam="besluit" waarde="fout" variant="secundair">Afkeuren</Knop>
                     </div>
