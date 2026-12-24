@@ -787,7 +787,7 @@ class Repository:
     async def zet_vooraf(self, discord_id: str, rsn: str, rsn_normalized: str, door: str) -> bool:
         """False als deze RSN al bij iemand anders genoteerd staat."""
         bezet = await (self.db.table("koppel_vooraf").select("discord_id").eq("rsn_normalized", rsn_normalized)
-                       .neq("discord_id", discord_id).neq("status", "afgekeurd").limit(1).execute())
+                       .neq("discord_id", discord_id).limit(1).execute())
         if bezet.data:
             return False
         try:
@@ -931,7 +931,7 @@ class Repository:
 
     async def wiel_hash_bij_ander(self, hash_: str, discord_id: str) -> bool:
         res = await (self.db.table("wiel_inzendingen").select("id").eq("hash", hash_)
-                     .neq("discord_id", discord_id).limit(1).execute())
+                     .neq("discord_id", discord_id).neq("status", "afgekeurd").limit(1).execute())
         return bool(res.data)
 
     async def wiel_aantal_sinds(self, discord_id: str, sinds: str) -> int:
