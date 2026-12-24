@@ -664,15 +664,16 @@ class WheelOfPets(commands.Cog):
         await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ commando's
-    @commands.hybrid_group(name="wiel", description="Wheel of Pets: wat staat erop en wie voert de lijst aan",
-                           fallback="stand", invoke_without_command=True)
-    async def wiel(self, ctx: commands.Context) -> None:
+    @commands.hybrid_group(name="wopets", aliases=["wheelofpets", "wiel"], fallback="stand",
+                           description="Wheel of Pets: wat staat erop en wie voert de lijst aan",
+                           invoke_without_command=True)
+    async def wopets(self, ctx: commands.Context) -> None:
         await ctx.send(embed=await self.bord_inhoud(), ephemeral=True, allowed_mentions=GEEN_MENTIONS)
 
-    @wiel.command(name="draai", description="(Staff) Draai een wiel, of alle wielen")
+    @wopets.command(name="draai", description="(Staff) Draai een wiel, of alle wielen")
     @staff
     @app_commands.describe(categorie="PvM of Skilling; leeg = beide wielen")
-    async def wiel_draai(self, ctx: commands.Context, *, categorie: str | None = None) -> None:
+    async def wopets_draai(self, ctx: commands.Context, *, categorie: str | None = None) -> None:
         await ctx.defer(ephemeral=True)
         try:
             tekst = await self.draai_en_meld(categorie, ctx.author.display_name)
@@ -680,9 +681,9 @@ class WheelOfPets(commands.Cog):
             tekst = str(fout)
         await ctx.send(tekst, ephemeral=True)
 
-    @wiel.command(name="zet", description="(Staff) Zet een pet op het wiel zonder te draaien")
+    @wopets.command(name="zet", description="(Staff) Zet een pet op het wiel zonder te draaien")
     @staff
-    async def wiel_zet(self, ctx: commands.Context, categorie: str, *, pet: str) -> None:
+    async def wopets_zet(self, ctx: commands.Context, categorie: str, *, pet: str) -> None:
         await ctx.defer(ephemeral=True)
         try:
             alle = categorieen(await self._pets(), laad("pets")["categorieen"])
