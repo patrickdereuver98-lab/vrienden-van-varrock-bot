@@ -68,6 +68,9 @@ class NepRepo:
     async def zet_instelling(self, key, waarde):
         self.instellingen[key] = waarde
 
+    async def lid(self, member_id):
+        return None
+
     async def werk_lid_bij(self, member_id, velden):
         self.leden[member_id] = velden
 

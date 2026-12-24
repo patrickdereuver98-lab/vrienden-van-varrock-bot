@@ -58,7 +58,7 @@ def opstelling():
         lid = Lid.__new__(Lid)
         rol = {r.id: r for r in (AKKOORD, VRIEND, STAF, HOOG, PROT, TEMPLAR)}
         guild = SimpleNamespace(get_role=rol.get, roles=list(rol.values()),
-                                me=SimpleNamespace(top_role=Rol(9, "Bot", 9)),
+                                me=SimpleNamespace(top_role=Rol(9, "Bot", 9)), chunked=True,
                                 get_member=lambda _i: lid)
 
         async def geef(*r, **_k):
@@ -264,7 +264,8 @@ async def test_uit_de_clan_rankrol_eraf_en_vrienden(opstelling):
 
     async def lid_(_i): return {"discord_id": "7"}
     cog.bot.repo.lid = lid_
-    await cog.na_vertrek(["m1"], cog.inst)
+    await cog.noteer_vertrek(["m1"])
+    await cog.ruim_vertrokken_op(cog.inst, tijdens_sync=True)
     assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]
     assert cog.opgeslagen["landing_vertrokken"] == []
     assert cog.opgeslagen["landing_vrienden"] == ["7"]  # bij terugkeer volgt de rank-rol weer
@@ -282,3 +283,10 @@ async def test_mislukt_vertrek_komt_terug(opstelling):
     cog.opgeslagen["landing_vertrokken"] = ["7"]
     await cog.ruim_vertrokken_op(cog.inst)
     assert cog.opgeslagen["landing_vertrokken"] == ["7"] and meldingen
+
+
+async def test_vriendenlijst_slaat_net_vertrokken_lid_over(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "verlaten"})
+    cog.opgeslagen["landing_vrienden"] = ["7"]
+    await cog.ruim_vrienden_op({"7": "Templar"}, cog.inst)  # verouderde momentopname
+    assert gebeurd == [] and cog.opgeslagen["landing_vrienden"] == ["7"]

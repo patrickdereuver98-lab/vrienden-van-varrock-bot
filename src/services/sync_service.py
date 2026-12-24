@@ -7,7 +7,7 @@ de uitkomst is een lijst gestructureerde resultaten die de cogs posten.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
@@ -152,7 +152,8 @@ def _primair_account(lid: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: set[str],
-                     naamgeschiedenis: bool = True) -> LedenSyncResultaat:
+                     naamgeschiedenis: bool = True,
+                     voor_vertrek: Callable[[list[str]], Awaitable[None]] | None = None) -> LedenSyncResultaat:
     """Leden gelijktrekken met de WOM-groep. Zonder `naamgeschiedenis` kost dit één WOM-verzoek."""
     resultaat = LedenSyncResultaat()
     wom_leden = await wom.groepsleden(group_id)
@@ -229,6 +230,9 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
     actief = sum(1 for lid in leden if lid.get("status") != "verlaten")
     resultaat.niet_meer_in_wom = [(_primair_account(lid) or {}).get("rsn", "?") for lid in vermist]
     if mag_vertrek_markeren(actief, len(vermist), resultaat.wom_leden):
+        # Eerst noteren wie weggaat: valt de bot hierna om, dan komen ze niet nog eens als vertrokken langs.
+        if vermist and voor_vertrek is not None:
+            await voor_vertrek([lid["id"] for lid in vermist])
         for lid in vermist:
             await repo.werk_lid_bij(lid["id"], {"status": "verlaten"})
             resultaat.weg.append({"id": lid["id"], "rsn": (_primair_account(lid) or {}).get("rsn", "?")})

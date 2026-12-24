@@ -131,7 +131,7 @@ def opstelling(monkeypatch, repo, *mensen, staff=True):
 
     async def ruim_vertrokken_op(_inst): pass
     cog.bot = SimpleNamespace(repo=repo, guild=lambda: guild, guild_id=lambda: 1, stuur=stuur, _kanaal=kanaal,
-                              get_cog=lambda _n: SimpleNamespace(ruim_vrienden_op=ruim_vrienden_op, 
+                              get_cog=lambda _n: SimpleNamespace(ruim_vrienden_op=ruim_vrienden_op,
                                                                  ruim_vertrokken_op=ruim_vertrokken_op,
                                                                 na_koppelen=na_koppelen),
                               instellingen=instellingen, user=None)

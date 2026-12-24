@@ -140,13 +140,14 @@ class Progressie(commands.Cog):
         """Leden en ranks uit WOM verwerken, inclusief Discord-rollen en ✅ onder rank-up-berichten."""
         repo = self.bot.repo
         tiers = await repo.rank_tiers()
-        leden = await sync_service.sync_leden(repo, self.bot.wom, inst.wom_group_id, {t.name for t in tiers},
-                                              naamgeschiedenis)
-        ranks = sync_service.WomRankResultaat()
         landing = self.bot.get_cog("Landing")
+        leden = await sync_service.sync_leden(repo, self.bot.wom, inst.wom_group_id, {t.name for t in tiers},
+                                              naamgeschiedenis,
+                                              voor_vertrek=landing.noteer_vertrek if landing else None)
+        ranks = sync_service.WomRankResultaat()
         if leden.weg and landing is not None:
             try:
-                await landing.na_vertrek([w["id"] for w in leden.weg], inst)
+                await landing.ruim_vertrokken_op(inst, tijdens_sync=True)
             except Exception:  # de rest van de sync gaat door
                 log.exception("Rank-rollen van vertrokken leden niet aangepast")
         try:
@@ -168,6 +169,9 @@ class Progressie(commands.Cog):
             await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het over een uur opnieuw.",
                            "waarschuwing")
         return leden, ranks
+
+    def sync_bezig(self) -> bool:
+        return self._sync_slot.locked()
 
     async def ledencheck(self, inst: Instellingen) -> str:
         """Tussendoor: alleen de ledenlijst van WOM (één verzoek). Schrijft alleen iets op bij nieuws."""
@@ -379,6 +383,8 @@ class Progressie(commands.Cog):
 
     async def _geef_rankup(self, member_id: str, discord_id: str | None, van: str | None, naar: str, tiers: dict,
                            inst: Instellingen) -> None:
+        if ((await self.bot.repo.lid(member_id)) or {}).get("status") == "verlaten":
+            return  # net uit de clan: geen nieuwe rank en geen rol
         await self.bot.repo.werk_lid_bij(member_id, {"current_rank": naar, "skip_auto_rank_until_eligible": False})
         await self.bot.repo.log_rank_wijziging(member_id, van, naar, "auto")
         if discord_id:
@@ -502,7 +508,10 @@ class Progressie(commands.Cog):
                 return
             oud = tiers.get(van or "")
             oude_rol = guild.get_role(int(oud.discord_role_id)) if oud and oud.discord_role_id else None
-            zelf_doen = rol not in lid.roles and (naar in STAFFRANKS or uit_wom and is_staffrol(guild, rol, inst))
+            # Ook als een staffrank-rol per ongeluk aan een lagere rank gekoppeld is, deelt de bot hem niet uit.
+            staf = naar in STAFFRANKS or any(t.discord_role_id == nieuw.discord_role_id
+                                             for n, t in tiers.items() if n in STAFFRANKS)
+            zelf_doen = rol not in lid.roles and (staf or uit_wom and is_staffrol(guild, rol, inst))
             if zelf_doen:
                 await self._waarschuw(f"{lid.display_name} heeft nu rank {naar}. Die rol geef ik niet; geef hem "
                                       "zelf in Discord als het klopt.", inst)
