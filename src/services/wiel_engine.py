@@ -242,13 +242,12 @@ def beslis(lezing: PetLezing | None, wiel: Sequence[OpHetWiel], lid_rsns: Collec
         return PetBesluit(AFGEKEURD, f"{lezing.pet} staat nu niet op het wiel.")
     if ronde is None:
         return PetBesluit(TWIJFEL, "Er is een pet-melding zonder naam, dus staff kijkt welke pet het is.")
-    if lezing.datum:
-        try:
-            datum = datetime.strptime(lezing.datum, "%Y-%m-%d").date()
-        except ValueError:
-            datum = None
-        if datum and datum < ronde.gestart_op.date():
-            return PetBesluit(AFGEKEURD, f"De screenshot is van vóór {ronde.pet} op het wiel kwam.", ronde)
+    try:
+        datum = datetime.strptime(lezing.datum, "%Y-%m-%d").date() if lezing.datum else None
+    except ValueError:
+        datum = None
+    if datum and datum < ronde.gestart_op.date():
+        return PetBesluit(AFGEKEURD, f"De screenshot is van vóór {ronde.pet} op het wiel kwam.", ronde)
     if lezing.lijkt_bewerkt:
         return PetBesluit(TWIJFEL, "De screenshot lijkt bewerkt.", ronde)
     if genoemd is None or lezing.bewijs not in BEWIJS_MET_NAAM:
@@ -262,6 +261,8 @@ def beslis(lezing: PetLezing | None, wiel: Sequence[OpHetWiel], lid_rsns: Collec
         return PetBesluit(TWIJFEL, f"De screenshot lijkt van {lezing.rsn}, niet van jouw account.", ronde)
     if lezing.zekerheid < DREMPEL:
         return PetBesluit(TWIJFEL, "De screenshot is niet goed genoeg leesbaar.", ronde)
+    if datum is None:  # een oude screenshot is zonder datum niet te herkennen
+        return PetBesluit(TWIJFEL, f"Ik denk dat dit goed is ({ronde.pet}), check de datum: die zie ik niet.", ronde)
     return PetBesluit(GOEDGEKEURD, f"{ronde.pet} herkend.", ronde)
 
 
