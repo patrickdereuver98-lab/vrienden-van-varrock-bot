@@ -44,6 +44,8 @@ OPDRACHT_LABELS = {
     "server_lijsten": "kanalen en rollen ophalen",
     "event_bijwerken": "event bijwerken in Discord",
     "lid_dm": "DM aan een lid",
+    "wiel_draai": "wiel draaien",
+    "wiel_zet": "pet op het wiel zetten",
 }
 
 
@@ -315,6 +317,15 @@ class Taken(commands.Cog):
             raise RuntimeError("de progressie-module is niet geladen")
         if soort == "wom_sync":
             return await progressie.volledige_sync(inst)
+        if soort in ("wiel_draai", "wiel_zet"):
+            wiel = self.bot.get_cog("WheelOfPets")
+            if wiel is None:
+                raise RuntimeError("de wiel-module is niet geladen")
+            categorie = str(payload.get("categorie") or "")
+            door = str(payload.get("door") or "dashboard")
+            if soort == "wiel_zet":
+                return await wiel.zet(categorie, str(payload.get("pet") or ""), door)
+            return await wiel.draai_en_meld(categorie or None, door)
         if soort == "rank_vinken":
             return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
         if soort == "rol_sync" and payload.get("na_koppelen"):

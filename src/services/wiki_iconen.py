@@ -15,6 +15,22 @@ import httpx
 log = logging.getLogger(__name__)
 
 BASIS = "https://oldschool.runescape.wiki/images/"
+API = "https://oldschool.runescape.wiki/api.php"
+PET_PAGINA = "Pets/Collection log"
+
+
+async def haal_petpagina(user_agent: str, timeout: float = 10.0) -> str | None:
+    """HTML van de wiki-pagina met alle pets (MediaWiki-API), of None als het niet lukt."""
+    params = {"action": "parse", "page": PET_PAGINA, "prop": "text", "redirects": "1",
+              "format": "json", "formatversion": "2"}
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": user_agent}) as client:
+            res = await client.get(API, params=params)
+            res.raise_for_status()
+            return str(res.json()["parse"]["text"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as fout:
+        log.info("Petlijst van de wiki niet opgehaald (%s)", type(fout).__name__)
+        return None
 
 
 def wiki_bestandsnaam(item: str) -> str:

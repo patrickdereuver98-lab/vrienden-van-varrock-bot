@@ -1,5 +1,6 @@
 import "server-only";
 
+import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
 
 import type { AiVoorbeeld } from "@/lib/domein/ai";
@@ -805,5 +806,36 @@ export async function laatsteBesluit(door: string): Promise<{ naam: string; goed
   return {
     naam: rij.rsn ?? rij.naam ?? "onbekend", goed: rij.status === "goedgekeurd",
     href: rij.bingo_id ? `/bingo/${rij.bingo_id}?tab=inzendingen&herzie=${rij.id}` : `/events/${rij.event_id}?herzie=${rij.id}`,
+  };
+}
+
+// ------------------------------------------------------------------ Wheel of Pets
+
+/** Alles voor de wielpagina: instellingen, wat erop staat, pets en inzendingen (met tijdelijke screenshotlinks). */
+export async function wiel() {
+  const inst = await instellingen();
+  const velden = "id,status,pet,naam,rsn,reden,bestand,ronde_id,prijs,prijs_uitgekeerd,gewonnen_op,created_at";
+  const [pets, rondes, twijfel, winsten] = await Promise.all([
+    db().from("wiel_pets").select("naam,categorie,actief").order("naam").limit(500).then((r) => check<WielPet[]>(r)),
+    db().from("wiel_rondes").select("id,categorie,pet,gestart_op,winnaar_inzending").is("geeindigd_op", null)
+      .then((r) => check<WielRonde[]>(r)),
+    db().from("wiel_inzendingen").select(velden).eq("status", "twijfel").order("created_at").limit(50)
+      .then((r) => check<WielInzending[]>(r)),
+    db().from("wiel_inzendingen").select(velden).not("gewonnen_op", "is", null).order("gewonnen_op", { ascending: false })
+      .limit(100).then((r) => check<WielInzending[]>(r)),
+  ]);
+  // Rondes die al voorbij zijn maar waar nog een screenshot van openstaat: die moet staff kunnen kiezen.
+  const oudeIds = [...new Set(twijfel.flatMap((i) => (i.ronde_id && !rondes.some((r) => r.id === i.ronde_id) ? [i.ronde_id] : [])))];
+  const eerder = oudeIds.length
+    ? check<WielRonde[]>(await db().from("wiel_rondes").select("id,categorie,pet,gestart_op,winnaar_inzending").in("id", oudeIds))
+    : [];
+  const screenshots: Record<string, string> = {};
+  await Promise.all(twijfel.filter((i) => i.bestand).map(async (i) => {
+    const link = await screenshotLink(i.bestand!);
+    if (link) screenshots[i.id] = link;
+  }));
+  const volgende = typeof inst.wiel_volgende === "string" ? inst.wiel_volgende : "";
+  return {
+    config: configUit(inst.wiel), kanaal: String(inst.channel_wiel ?? ""), volgende, pets, rondes, eerder, twijfel, winsten, screenshots,
   };
 }
