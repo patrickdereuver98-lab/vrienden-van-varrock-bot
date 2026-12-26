@@ -32,7 +32,7 @@ export function onbekendePlaceholders(key: string, tekst: string): string[] {
 
 export const VOORBEELD: Record<string, string | number> = {
   mention: "@NieuwLid", naam: "NieuwLid", server: "Vrienden van Varrock", wie: "Jan",
-  grap: "99 Mining voor Jan! Je mag weer naar boven. Dat felle licht heet de zon.", toon: "plagend",
+  grap: "Gefeliciteerd Jan met 99 Woodcutting! Je bent vanaf nu echt een boswachter van formaat. Kei goed!", toon: "plagend",
   skill: "Woodcutting", aantal_99s: 3, rsn: "Jan", dagen: 90, van: "Bulwark", naar: "Justiciar",
   event: "Zulrah-week", plek: 1, score: "412 kc", prijs: "10M gp",
 };
