@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gp, leesBedrag, standBericht, uitkeringBericht, zelfdeHouder } from "./clanpot";
+import { gp, houders, leesBedrag, standBericht, uitkeringBericht, zelfdeHouder } from "./clanpot";
 
 describe("clanpot", () => {
   it("leest bedragen zoals de bot", () => {
@@ -14,6 +14,12 @@ describe("clanpot", () => {
   it("herkent een bestaande houder", () => {
     const delen = [{ houder: "Jesse", bedrag: 323e6 }];
     expect([" jesse ", "Leon"].map((n) => zelfdeHouder(n, delen))).toEqual(["Jesse", "Leon"]);
+  });
+  it("zet elke beheerder erin, ook met een leeg deel", () => {
+    const uit = houders([{ rsn: "NLD", discord: "NLD | Jesse" }, { rsn: "eieren", discord: "Eieren" }],
+      [{ houder: "nld", bedrag: 323e6, uitgekeerd: 20e6 }, { houder: "Leon", bedrag: 50e6 }, { houder: null, bedrag: 5e6 }]);
+    expect(uit.map((h) => [h.label, h.bedrag, h.uitgekeerd]))
+      .toEqual([["NLD | Jesse", 323e6, 20e6], ["Leon", 50e6, 0], ["eieren", 0, 0]]);
   });
   it("schrijft de twee updates", () => {
     expect(standBericht(125e6)).toBe("💰 De waarde in de clanpot is **125M**. Iedereen bedankt voor het doneren!");

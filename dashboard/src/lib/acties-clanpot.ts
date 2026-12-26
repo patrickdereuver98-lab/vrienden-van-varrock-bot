@@ -2,6 +2,7 @@
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gp, leesBedrag, uitkeringBericht, zelfdeHouder, type ClanpotDeel } from "@/lib/domein/clanpot";
+import { clanpotBeheerders } from "@/lib/data";
 import { db } from "@/lib/supabase/admin";
 
 // Clanpot. Het dashboard legt vast; de bot leest screenshots en plaatst de updates (src/cogs/clanpot.py).
@@ -53,9 +54,8 @@ export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieRes
     if (!wie) return fout("Aan wie is uitgekeerd?", "wie");
     const reden = tekst(fd, "reden").slice(0, 200);
     const posten = tekst(fd, "actie") === "posten";
-    const nu = await delen();
-    const houder = zelfdeHouder(tekst(fd, "houder"), nu) || null;
-    if (!houder && nu.some((d) => d.houder)) return fout("Uit wiens deel komt het?", "houder");
+    const houder = zelfdeHouder(tekst(fd, "houder"), await delen()) || null;
+    if (!houder) return fout("Uit wiens deel komt het?", "houder");
     if (posten && await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
     const rij = await schrijf<{ id: string }>(db().from("clanpot_mutaties")
       .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, houder, door }).select("id").single());
@@ -77,7 +77,9 @@ export async function zetStand(_: ActieResultaat, fd: FormData): Promise<ActieRe
     const nieuw = leesBedrag(tekst(fd, "stand"));
     if (nieuw === null) return fout("Vul in wat er nu in dat deel zit, bijvoorbeeld 323M.", "stand");
     const nu = await delen();
-    const houder = zelfdeHouder(tekst(fd, "houder"), nu);
+    // Ook een beheerder met een leeg deel houdt zijn eigen schrijfwijze.
+    const bekend = [...nu, ...(await clanpotBeheerders()).map((b) => ({ houder: b.rsn, bedrag: 0 }))];
+    const houder = zelfdeHouder(tekst(fd, "houder"), bekend);
     if (!houder) return fout("Van wie is dit deel?", "houder");
     const verschil = nieuw - Number(nu.find((d) => d.houder === houder)?.bedrag ?? 0);
     if (!verschil) return ok("Dat klopt al.");

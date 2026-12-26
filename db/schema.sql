@@ -1186,7 +1186,9 @@ revoke all on public.clanpot_stand from anon, authenticated;
 
 -- De pot ligt verdeeld over meerdere leden: per houder zijn deel.
 create or replace view public.clanpot_delen with (security_invoker = true) as
-  select houder, sum(bedrag)::bigint as bedrag from public.clanpot_mutaties where status = 'geteld' group by houder;
+  select houder, sum(bedrag)::bigint as bedrag,
+         coalesce(-sum(bedrag) filter (where soort = 'uitkering'), 0)::bigint as uitgekeerd
+    from public.clanpot_mutaties where status = 'geteld' group by houder;
 revoke all on public.clanpot_delen from anon, authenticated;
 
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;

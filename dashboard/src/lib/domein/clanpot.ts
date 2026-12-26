@@ -44,7 +44,29 @@ export function uitkeringBericht(u: { bedrag: number; wie: string | null; reden:
   return `💸 Er is **${gp(Math.abs(u.bedrag))}** uitgekeerd aan ${u.wie || "onbekend"}${voor}. De clanpot is nu **${gp(stand)}**.`;
 }
 
-export type ClanpotDeel = { houder: string | null; bedrag: number };
+export type ClanpotDeel = { houder: string | null; bedrag: number; uitgekeerd?: number };
+
+/** Ranks die vanzelf een eigen deel in de pot hebben. */
+export const HOUDER_RANKS = ["General", "Deputy owner", "Owner"];
+
+export type Beheerder = { rsn: string; discord: string | null };
+export type Houder = { houder: string; label: string; bedrag: number; uitgekeerd: number };
+
+/** Alle beheerders (ook met een leeg deel) plus iedereen die al iets in de pot heeft, grootste deel eerst. */
+export function houders(beheerders: Beheerder[], delen: ClanpotDeel[]): Houder[] {
+  const uit = new Map<string, Houder>();
+  for (const b of beheerders) {
+    // "NLD | Jesse" zegt meer dan "NLD"; een heel andere Discordnaam juist niet.
+    const label = b.discord?.toLowerCase().includes(b.rsn.toLowerCase()) && b.discord.includes("|") ? b.discord : b.rsn;
+    uit.set(b.rsn.toLowerCase(), { houder: b.rsn, label, bedrag: 0, uitgekeerd: 0 });
+  }
+  for (const d of delen) {
+    if (!d.houder) continue;
+    const nu = uit.get(d.houder.toLowerCase()) ?? { houder: d.houder, label: d.houder, bedrag: 0, uitgekeerd: 0 };
+    uit.set(d.houder.toLowerCase(), { ...nu, bedrag: nu.bedrag + Number(d.bedrag), uitgekeerd: nu.uitgekeerd + Number(d.uitgekeerd ?? 0) });
+  }
+  return [...uit.values()].sort((a, b) => b.bedrag - a.bedrag || a.label.localeCompare(b.label, "nl"));
+}
 
 /** Schrijfwijze van een houder die al bestaat, zodat "jesse" en "Jesse" één deel zijn. */
 export function zelfdeHouder(naam: string, delen: ClanpotDeel[]): string {

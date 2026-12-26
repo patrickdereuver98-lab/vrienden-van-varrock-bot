@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ClanpotDeel, ClanpotMutatie } from "@/lib/domein/clanpot";
+import { HOUDER_RANKS, houders, type ClanpotDeel, type ClanpotMutatie } from "@/lib/domein/clanpot";
 import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
 import { botOnline } from "./status";
@@ -860,13 +860,24 @@ export async function clanpotTwijfel(): Promise<number> {
   return error ? 0 : count ?? 0; // tabel bestaat pas na de migratie
 }
 
+/** Actieve Generals en hoger: zij hebben vanzelf een deel in de pot. */
+export async function clanpotBeheerders(): Promise<{ rsn: string; discord: string | null }[]> {
+  const rijen = check<{ discord_name: string | null; member_accounts: AccountRij[] }[]>(await db().from("members")
+    .select("discord_name,member_accounts(rsn,is_primary)").in("current_rank", HOUDER_RANKS).eq("status", "actief").limit(100));
+  return rijen.flatMap((l) => {
+    const rsn = primaireRsn(l.member_accounts);
+    return rsn ? [{ rsn, discord: l.discord_name }] : [];
+  });
+}
+
 /** Alles voor de clanpotpagina: stand, nakijken, geschiedenis (met tijdelijke screenshotlinks) en de bot. */
 export async function clanpot() {
   const velden = "id,soort,bedrag,status,wie,houder,reden,door,bestand,gemeld_op,created_at";
-  const [inst, standRij, delen, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
+  const [beheerders, inst, standRij, delen, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
+    clanpotBeheerders(),
     instellingen(),
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
-    db().from("clanpot_delen").select("houder,bedrag").then((r) => check<ClanpotDeel[]>(r)),
+    db().from("clanpot_delen").select("houder,bedrag,uitgekeerd").then((r) => check<ClanpotDeel[]>(r)),
     db().from("clanpot_mutaties").select(velden).eq("status", "twijfel").order("created_at").limit(20)
       .then((r) => check<ClanpotMutatie[]>(r)),
     db().from("clanpot_mutaties").select(velden).eq("status", "geteld").order("created_at", { ascending: false }).limit(60)
@@ -886,8 +897,7 @@ export async function clanpot() {
   const taak = taken[0];
   return {
     stand: Number(standRij.stand), twijfel,
-    delen: delen.flatMap((d) => (d.houder ? [{ houder: d.houder, bedrag: Number(d.bedrag) }] : []))
-      .sort((a, b) => b.bedrag - a.bedrag),
+    delen: houders(beheerders, delen),
     onverdeeld: Number(delen.find((d) => !d.houder)?.bedrag ?? 0), geschiedenis, screenshots, kanaal,
     kanaalNaam: inst.test_mode !== false ? "het testkanaal" : naam ? `#${naam}` : "het spaarpot-kanaal",
     // Alleen de nieuwste uitkering die nog niet in Discord gemeld is, en niet ouder dan twee weken.

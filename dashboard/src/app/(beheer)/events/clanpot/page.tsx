@@ -28,13 +28,13 @@ export default async function ClanpotPagina() {
   const voorstellen: Voorstel[] = [{ label: "Stand", tekst: standBericht(c.stand) }];
   if (c.teMelden) voorstellen.unshift({ label: "Uitkering", tekst: uitkeringBericht(c.teMelden, c.stand), mutatieId: c.teMelden.id });
 
-  // Kiezen uit de bestaande delen; bij de eerste keer is er nog niets te kiezen.
-  const houderKeuze = (label: string, leeg: string) => c.delen.length > 0 && (
+  // Kiezen uit de beheerders en wie al een deel heeft.
+  const houderKeuze = (label: string, leeg: string) => (
     <div className="min-w-0">
       <span className="label">{label}</span>
       <Keuzelijst name="houder" aria-label={label} defaultValue="" className="veld">
         <option value="">{leeg}</option>
-        {c.delen.map((d) => <option key={d.houder} value={d.houder}>{d.houder}</option>)}
+        {c.delen.map((d) => <option key={d.houder} value={d.houder}>{d.label}</option>)}
       </Keuzelijst>
     </div>
   );
@@ -132,69 +132,77 @@ export default async function ClanpotPagina() {
         {c.mislukt && <Melding soort="fout">Het laatste bericht is niet geplaatst: {c.mislukt}</Melding>}
 
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-3 lg:grid-rows-1">
-          <div className="flex min-h-0 min-w-0 flex-col gap-4">
-            <Kaart titel="In de pot" className="shrink-0" actie={<Badge soort={c.online ? "goed" : "fout"}>{c.online ? "Bot online" : "Bot offline"}</Badge>} lijst>
-              <div className="p-4">
-                <p className="breed text-3xl tabular-nums text-tekst">{gp(c.stand)}</p>
-                <ul className="mt-2 text-sm">
+          <Kaart titel="In de pot" actie={<Badge soort={c.online ? "goed" : "fout"}>{c.online ? "Bot online" : "Bot offline"}</Badge>} lijst>
+            <div className="p-4">
+              <p className="breed text-4xl tabular-nums text-tekst">{gp(c.stand)}</p>
+              {c.onverdeeld !== 0 && (
+                <ActieFormulier actie={verdeel} className="mt-3 rounded-xl bg-let-op-zacht p-3">
+                  <p className="mb-2 text-sm font-semibold text-let-op">{gp(c.onverdeeld)} nog niet verdeeld</p>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <Keuzelijst name="houder" aria-label="Bij wie zit het" defaultValue="" className="veld">
+                      <option value="">Bij wie zit het?</option>
+                      {c.delen.map((d) => <option key={d.houder} value={d.houder}>{d.label}</option>)}
+                    </Keuzelijst>
+                    <Knop variant="secundair">Zetten</Knop>
+                  </div>
+                </ActieFormulier>
+              )}
+              <table className="mt-3 w-full text-sm tabular-nums">
+                <thead className="text-hulp text-tekst-3">
+                  <tr>
+                    <th scope="col" className="pb-1.5 text-left font-medium">Beheerder</th>
+                    <th scope="col" className="w-24 pb-1.5 text-right font-medium">Uitgekeerd</th>
+                    <th scope="col" className="w-20 pb-1.5 text-right font-medium">In deel</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {c.delen.map((d) => (
-                    <li key={d.houder} className="flex justify-between gap-3 border-t border-paneel-rand py-1">
-                      <span className="truncate">{d.houder}</span>
-                      <span className="shrink-0 font-semibold tabular-nums">{gp(d.bedrag)}</span>
-                    </li>
+                    <tr key={d.houder} className="border-t border-paneel-rand">
+                      <th scope="row" className="max-w-0 truncate py-2 text-left font-medium">{d.label}</th>
+                      <td className="py-2 text-right text-tekst-2">{d.uitgekeerd ? gp(d.uitgekeerd) : "-"}</td>
+                      <td className="py-2 text-right font-semibold">{d.bedrag ? gp(d.bedrag) : "-"}</td>
+                    </tr>
                   ))}
-                  {c.onverdeeld !== 0 && (
-                    <li className="border-t border-paneel-rand py-1">
-                      <div className="flex justify-between gap-3 text-let-op">
-                        <span>Nog niet verdeeld</span>
-                        <span className="font-semibold tabular-nums">{gp(c.onverdeeld)}</span>
-                      </div>
-                      {c.delen.length > 0 && (
-                        <ActieFormulier actie={verdeel} stil className="mt-1.5">
-                          <div className="flex flex-wrap gap-2">
-                            {c.delen.map((d) => <Knop key={d.houder} klein variant="secundair" naam="houder" waarde={d.houder}>Naar {d.houder}</Knop>)}
-                          </div>
-                        </ActieFormulier>
-                      )}
-                    </li>
-                  )}
-                </ul>
-              </div>
-            </Kaart>
-            <Kaart titel="Update posten" className="flex-1" lijst>
-              <ClanpotBericht voorstellen={voorstellen} kanaal={c.kanaalNaam} />
-            </Kaart>
-          </div>
+                </tbody>
+              </table>
+              {!c.delen.length && <LegeStaat>Nog geen beheerders gevonden.</LegeStaat>}
+            </div>
+          </Kaart>
 
           <Kaart titel="Vastleggen" lijst>
             {/* De sleutel kiest opnieuw het eerste onderdeel zodra Nakijken verschijnt of verdwijnt. */}
             <Wissel key={delen[0].label} delen={delen} label="Wat wil je doen" />
           </Kaart>
 
-          <Kaart titel="Geschiedenis" lijst>
-            {c.geschiedenis.length === 0 && <div className="p-5"><LegeStaat>Nog niets geteld.</LegeStaat></div>}
-            <ul className="divide-y divide-paneel-rand">
-            {c.geschiedenis.map((m) => (
-              <li key={m.id} className="relative flex items-center gap-3 px-5 py-2.5 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{m.soort === "correctie" ? "Deel gezet" : m.wie ?? "Onbekend"}</p>
-                  <p className="truncate text-hulp text-tekst-3">
-                    {toonTijd(m.created_at, "datum")}{m.houder && ` · ${m.houder}`}
-                    {m.soort === "uitkering" && ` · ${m.reden ?? "uitkering"}`}
-                    {c.screenshots[m.id] && <> · <a href={c.screenshots[m.id]} target="_blank" rel="noreferrer" className="underline">screenshot</a></>}
-                  </p>
-                </div>
-                <p className={`shrink-0 font-semibold tabular-nums ${m.bedrag < 0 ? "text-fout" : "text-goed"}`}>{m.bedrag > 0 ? "+" : ""}{gp(m.bedrag)}</p>
-                <ActieFormulier actie={haalUitStand} stil>
-                  <input type="hidden" name="id" value={m.id} />
-                  <Knop klein variant="ghost" bevestig={{ vraag: "Deze regel uit de pot halen?", uitleg: `De stand verandert met ${gp(-m.bedrag)}.`, ja: "Weghalen" }}>
-                    <span aria-hidden>✕</span><span className="sr-only">Weghalen</span>
-                  </Knop>
-                </ActieFormulier>
-              </li>
-            ))}
-          </ul>
-          </Kaart>
+          <div className="flex min-h-0 min-w-0 flex-col gap-4">
+            <Kaart titel="Update posten" className="h-64 shrink-0" lijst>
+              <ClanpotBericht voorstellen={voorstellen} kanaal={c.kanaalNaam} />
+            </Kaart>
+            <Kaart titel="Geschiedenis" className="flex-1" lijst>
+              {c.geschiedenis.length === 0 && <div className="p-5"><LegeStaat>Nog niets geteld.</LegeStaat></div>}
+              <ul className="divide-y divide-paneel-rand">
+                {c.geschiedenis.map((m) => (
+                  <li key={m.id} className="relative flex items-center gap-3 px-5 py-2.5 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{m.soort === "correctie" ? "Deel gezet" : m.wie ?? "Onbekend"}</p>
+                      <p className="truncate text-hulp text-tekst-3">
+                        {toonTijd(m.created_at, "datum")}{m.houder && ` · ${m.houder}`}
+                        {m.soort === "uitkering" && ` · ${m.reden ?? "uitkering"}`}
+                        {c.screenshots[m.id] && <> · <a href={c.screenshots[m.id]} target="_blank" rel="noreferrer" className="underline">screenshot</a></>}
+                      </p>
+                    </div>
+                    <p className={`shrink-0 font-semibold tabular-nums ${m.bedrag < 0 ? "text-fout" : "text-goed"}`}>{m.bedrag > 0 ? "+" : ""}{gp(m.bedrag)}</p>
+                    <ActieFormulier actie={haalUitStand} stil>
+                      <input type="hidden" name="id" value={m.id} />
+                      <Knop klein variant="ghost" bevestig={{ vraag: "Deze regel uit de pot halen?", uitleg: `De stand verandert met ${gp(-m.bedrag)}.`, ja: "Weghalen" }}>
+                        <span aria-hidden>✕</span><span className="sr-only">Weghalen</span>
+                      </Knop>
+                    </ActieFormulier>
+                  </li>
+                ))}
+              </ul>
+            </Kaart>
+          </div>
         </div>
       </div>
     </>
