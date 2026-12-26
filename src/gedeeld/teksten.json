@@ -92,12 +92,13 @@
     {
       "key": "dm_rankup",
       "titel": "DM: nieuwe rank",
-      "uitleg": "Persoonlijk berichtje zodra staff een rank-up heeft afgevinkt of zelf een hogere rank geeft. Meerdere versies? Zet er een regel met alleen --- tussen; elk lid krijgt er een van.",
+      "uitleg": "Persoonlijk berichtje zodra de bot een rank-up doorvoert op Discord, of staff zelf een hogere rank geeft. Een regel met {dagen} valt weg als de join-datum onbekend is. Meerdere versies? Zet er een regel met alleen --- tussen; elk lid krijgt er een van.",
       "placeholders": [
         "rsn",
-        "naar"
+        "naar",
+        "dagen"
       ],
-      "standaard": "Gz {rsn}, je bent nu **{naar}** bij Vrienden van Varrock! 🎉 Je rank staat ook in-game klaar. Leuk dat je erbij bent.\n---\nLevel up, {rsn}! Vanaf nu ben je **{naar}** in de clan. ⬆️ Je hoefde er alleen maar niet voor weg te lopen, en zelfs dat is je gelukt.\n---\nHé {rsn}, goed nieuws: je bent nu **{naar}**. Dik verdiend, gz! 🥳 Naast je schoenen lopen mag, maar alleen vandaag.",
+      "standaard": "Gefeliciteerd {rsn}! 🎉 Je rank op Discord is aangepast: je bent nu **{naar}**.\nAl {dagen} dagen bij Vrienden van Varrock, dank je wel dat je erbij bent!\nDe staff past je rank binnenkort ook in-game aan.\n---\nLevel up, {rsn}! ⬆️ Op Discord ben je vanaf nu **{naar}**.\nJe loopt alweer {dagen} dagen met ons mee, dank daarvoor. 🙌\nStaff regelt je nieuwe rank in-game, dus even geduld.\n---\nHé {rsn}, gz! 🥳 Je Discord-rank is nu **{naar}**.\n{dagen} dagen in de clan en nog steeds niet weggerend. Bedankt dat je er bent!\nIn-game past de staff hem binnenkort voor je aan.",
       "groep": "bericht"
     },
     {

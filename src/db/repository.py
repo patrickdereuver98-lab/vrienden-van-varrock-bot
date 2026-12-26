@@ -23,7 +23,7 @@ from src.services.rank_engine import RankTier
 log = logging.getLogger(__name__)
 
 # Wat een DM van een lid nodig heeft (zie dm_service).
-_DM_LID = "discord_id,discord_name,status,current_rank,member_accounts(rsn,is_primary)"
+_DM_LID = "discord_id,discord_name,status,current_rank,joined_clan_at,member_accounts(rsn,is_primary)"
 
 
 def _nu_iso() -> str:
@@ -296,12 +296,12 @@ class Repository:
             uit.update(r["dedupe_key"] for r in res.data)
         return uit
 
-    async def afgevinkte_rankups(self, sinds: datetime) -> list[dict[str, Any]]:
-        """Rank-ups die staff sinds `sinds` als in-game gegeven heeft afgevinkt."""
+    async def gemelde_rankups(self, sinds: datetime) -> list[dict[str, Any]]:
+        """Rank-ups die de bot sinds `sinds` heeft doorgevoerd en in Discord gemeld."""
         res = await (self.db.table("announcements_log")
-                     .select(f"id,dedupe_key,payload,member_id,created_at,afgevinkt_op,members({_DM_LID})")
-                     .eq("kind", "rank_up").gt("afgevinkt_op", sinds.isoformat())
-                     .order("afgevinkt_op").limit(500).execute())
+                     .select(f"id,dedupe_key,payload,member_id,created_at,members({_DM_LID})")
+                     .eq("kind", "rank_up").eq("posted", True).not_.is_("message_id", "null")
+                     .gt("created_at", sinds.isoformat()).order("created_at").limit(500).execute())
         return res.data
 
     async def staff_rankwijzigingen(self, sinds: datetime) -> list[dict[str, Any]]:

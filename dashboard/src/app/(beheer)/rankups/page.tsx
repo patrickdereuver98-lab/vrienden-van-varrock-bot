@@ -79,7 +79,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
 
       {weergave === "doen" && (
         <div className="space-y-6">
-          <Kaart titel={`Rank-up geven (${meldingen.open.length})`} uitleg="Geef de rank in-game. Zodra Wise Old Man hem ziet vinkt de bot hem zelf af; hier afvinken mag ook. Het lid krijgt een DM van de bot.">
+          <Kaart titel={`Rank-up geven (${meldingen.open.length})`} uitleg="Geef de rank in-game. Zodra Wise Old Man hem ziet vinkt de bot hem zelf af; hier afvinken mag ook. Het lid heeft al een DM gehad toen de bot de rank op Discord aanpaste.">
             {meldingen.open.length
               ? <RankupVinklijst meldingen={meldingen.open} datums={datums} />
               : <LegeStaat>Alles is bijgewerkt. Nieuwe rank-ups verschijnen hier vanzelf.</LegeStaat>}

@@ -1,7 +1,7 @@
 """Welke persoonlijke DM's moeten eruit? Puur en deterministisch, zonder Discord of netwerk.
 
 Drie momenten:
-- rank-up doorgevoerd: staff vinkte hem af (dashboard of ✅ in Discord) of zette de rank zelf hoger;
+- nieuwe rank: de bot gaf een rank-up (rank en Discord-rol) of staff zette de rank zelf hoger;
 - event gewonnen: plek 1 of een prijs, zodra de uitslag in Discord staat;
 - nieuwe rank na een eventwinst: staff geeft een recente winnaar een speciale rank.
 
@@ -44,13 +44,14 @@ class DmLid:
 
 @dataclass(frozen=True)
 class RankWijziging:
-    """Een doorgevoerde rank: een afgevinkte rank-up of een wijziging door staff."""
+    """Een doorgevoerde rank: een gemelde rank-up van de bot of een wijziging door staff."""
     id: int
     lid: DmLid
     van: str | None
     naar: str
     op: datetime
-    door_staff: bool = False  # True = uit rank_history, False = afgevinkte rank-up
+    door_staff: bool = False  # True = uit rank_history, False = rank-up van de bot
+    dagen: int | None = None  # dagen in de clan op het moment van de nieuwe rank
 
 
 @dataclass(frozen=True)
@@ -101,9 +102,10 @@ def rank_dms(wijzigingen: Iterable[RankWijziging], winsten: Iterable[Winst], tie
         if w.door_staff and any(x.door_staff and x.lid.member_id == w.lid.member_id and x.van == w.naar and x.op < w.op
                                 for x in wijzigingen):
             continue  # staff herstelt een vergissing: deze rank had het lid al
-        waarden: dict[str, object] = {"rsn": w.lid.rsn, "naar": w.naar}
+        waarden: dict[str, object] = {"rsn": w.lid.rsn, "naar": w.naar,
+                                      "dagen": "" if w.dagen is None else w.dagen}
         if tier.is_auto or not w.door_staff:
-            # Zelfde sleutel voor afvinken en handmatig zetten: samen één DM.
+            # Zelfde sleutel voor een rank-up en handmatig zetten: samen één DM.
             dm = Dm(f"dm:rank:{w.lid.member_id}:{w.naar}", w.lid, "dm_rankup", waarden)
         else:
             winst = max((x for x in winsten if x.lid.member_id == w.lid.member_id

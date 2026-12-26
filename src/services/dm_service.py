@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from src.services.dm_engine import WINST_TELT, Dm, DmLid, RankWijziging, Winst, rank_dms, stil_sleutel, winst_dms
+from src.services.rank_engine import dagen_in_clan
 
 # Begin van de DM's (bot_settings): alles van daarvoor krijgt nooit alsnog een DM.
 DM_VANAF = "dm_vanaf"
 # Verder terug kijkt de bot niet: een DM van een week oud is vreemd.
 VENSTER = timedelta(days=3)
-# Staff vinkt soms een oude achterstand af: daar krijgt niemand meer een DM over.
-MAX_LEEFTIJD_RANKUP = timedelta(days=14)
 
 
 def _tijd(waarde: Any) -> datetime:
@@ -23,6 +22,11 @@ def _lid(member_id: str, rij: dict[str, Any]) -> DmLid:
     accounts = sorted(rij.get("member_accounts") or [], key=lambda a: not a.get("is_primary"))
     rsn = accounts[0]["rsn"] if accounts else rij.get("discord_name") or "clanmaat"
     return DmLid(member_id, rij.get("discord_id"), rsn, rij.get("current_rank"), rij.get("status") or "actief")
+
+
+def _dagen(rij: dict[str, Any], op: datetime) -> int | None:
+    joined = rij.get("joined_clan_at")
+    return dagen_in_clan(date.fromisoformat(str(joined)[:10]) if joined else None, op.date())
 
 
 async def vanaf(repo: Any, aan: bool, test_mode: bool, nu: datetime) -> datetime | None:
@@ -46,15 +50,15 @@ async def vanaf(repo: Any, aan: bool, test_mode: bool, nu: datetime) -> datetime
 async def openstaande_dms(repo: Any, sinds: datetime, nu: datetime, test_mode: bool) -> list[Dm]:
     """Alle DM's sinds `sinds` die nog niet verstuurd (of bewust overgeslagen) zijn."""
     wijzigingen: list[RankWijziging] = []
-    for r in await repo.afgevinkte_rankups(sinds):
-        naar = (r.get("payload") or {}).get("naar")
+    for r in await repo.gemelde_rankups(sinds):
+        p = r.get("payload") or {}
         # Een rank-up uit de testmodus is niet echt doorgevoerd.
-        if (r.get("members") and naar and not str(r["dedupe_key"]).startswith("test:")
-                and nu - _tijd(r["created_at"]) <= MAX_LEEFTIJD_RANKUP):
-            wijzigingen.append(RankWijziging(r["id"], _lid(r["member_id"], r["members"]),
-                                             r["payload"].get("van"), naar, _tijd(r["afgevinkt_op"])))
+        if r.get("members") and p.get("naar") and not str(r["dedupe_key"]).startswith("test:"):
+            wijzigingen.append(RankWijziging(r["id"], _lid(r["member_id"], r["members"]), p.get("van"), p["naar"],
+                                             _tijd(r["created_at"]), dagen=p.get("dagen")))
     door_staff = [RankWijziging(r["id"], _lid(r["member_id"], r["members"]), r.get("from_rank"), r["to_rank"],
-                                _tijd(r["changed_at"]), door_staff=True)
+                                _tijd(r["changed_at"]), door_staff=True,
+                                dagen=_dagen(r["members"], _tijd(r["changed_at"])))
                   for r in await repo.staff_rankwijzigingen(sinds) if r.get("members")]
     if door_staff:
         stil = await repo.bestaande_sleutels([stil_sleutel(w.id) for w in door_staff])
