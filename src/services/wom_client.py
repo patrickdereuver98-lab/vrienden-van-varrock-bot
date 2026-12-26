@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -45,6 +46,7 @@ class WomLid:
     display_name: str
     role: str | None
     lid_sinds: datetime | None
+    bijgewerkt_op: datetime | None = None  # laatste keer dat WOM de hiscores ophaalde
 
 
 @dataclass(frozen=True)
@@ -155,6 +157,33 @@ class WomClient:
         self._start_pauze(None)
         raise WomPauze(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
 
+    async def werk_speler_bij(self, username: str) -> bool:
+        """Laat WOM de hiscores van één speler opnieuw ophalen. False als dat voor deze speler niet lukt.
+
+        Eén poging en geen algemene pauze bij een serverfout: een speler die niet op de hiscores te
+        vinden is, mag syncs en events niet stilleggen. WOM geeft ook 429 (wachttijd tot 60 s) als
+        deze speler net is bijgewerkt; alleen een langere of onbekende wachttijd pauzeert alles."""
+        async with self._slot:
+            if self.pauze_resterend:
+                raise WomPauze(f"WOM-limiet bereikt, nog {max(1, round(self.pauze_resterend / 60))} min pauze")
+            wacht = self._min_interval - (time.monotonic() - self._laatste_verzoek)
+            if wacht > 0:
+                await asyncio.sleep(wacht)
+            self._laatste_verzoek = time.monotonic()
+            try:
+                antwoord = await self._client.post(f"/players/{quote(username, safe='')}")
+            except httpx.HTTPError as fout:
+                log.warning("WOM bijwerken mislukt: %s", type(fout).__name__)
+                return False
+        if antwoord.status_code == 429:
+            retry_after = antwoord.headers.get("retry-after")
+            wachttijd = int(retry_after) if retry_after and retry_after.isdigit() else None
+            if wachttijd is not None and wachttijd <= 60:
+                return False
+            self._start_pauze(wachttijd)
+            raise WomPauze("WOM-limiet bereikt (429) bij bijwerken van een speler")
+        return antwoord.status_code in (200, 201)
+
     async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500,
                            max_aantal: int | None = None) -> list[dict]:
         """Haal pagina's op tot er niets meer komt. Een halve pagina is de laatste: dan geen extra verzoek.
@@ -186,6 +215,7 @@ class WomClient:
                 display_name=speler.get("displayName") or speler.get("username", ""),
                 role=m.get("role"),
                 lid_sinds=_parse_tijd(m.get("createdAt")),
+                bijgewerkt_op=_parse_tijd(speler.get("updatedAt")),
             ))
         return leden
 

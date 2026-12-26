@@ -36,6 +36,7 @@ from src.services.rank_engine import (
     rankup_dag_titel,
 )
 from src.services.teksten import kies_versie, tekst_of_standaard, vul_in
+from src.services.wom_bijwerker import WomBijwerker
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
 log = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ log = logging.getLogger(__name__)
 RANKUP_DAGBERICHT = "rankup_dagbericht"
 
 # Tussen de dagelijkse syncs door: elk uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
-# en alleen de skills waarin iemand bijna 99 is.
+# en de levels van alle skills, zodat een nieuwe 99 snel gemeld wordt.
 SNELLE_CHECK_MINUTEN = 60
 
 
@@ -54,10 +55,13 @@ class Progressie(commands.Cog):
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
         self._laatste_99_check: datetime | None = None
+        self._bijwerker = WomBijwerker()
         self.planner.start()
+        self.bijwerken.start()
 
     def cog_unload(self) -> None:
         self.planner.cancel()
+        self.bijwerken.cancel()
 
     # ------------------------------------------------------------------ planner
     @tasks.loop(minutes=5)
@@ -77,7 +81,7 @@ class Progressie(commands.Cog):
                   and not self.bot.wom.pauze_resterend):
                 self._laatste_99_check = nu
                 await self.ledencheck(inst)
-                await self.snelle_99_check(inst)
+                await self.uurlijkse_99_check(inst)
             if (self._laatste_rankcheck is None
                     or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
                 self._laatste_rankcheck = nu
@@ -89,6 +93,23 @@ class Progressie(commands.Cog):
 
     @planner.before_loop
     async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+    # ------------------------------------------------------------------ spelers bijwerken op WOM
+    @tasks.loop(minutes=1)
+    async def bijwerken(self) -> None:
+        if self.bot.wom.pauze_resterend:
+            return
+        try:
+            inst = await self.bot.instellingen()
+            await self._bijwerker.ronde(self.bot.wom, inst.wom_group_id, datetime.now(timezone.utc))
+        except WomFout as fout:
+            log.warning("Spelers bijwerken op WOM mislukt: %s", fout)
+        except Exception:
+            log.exception("Spelers bijwerken op WOM gecrasht")
+
+    @bijwerken.before_loop
+    async def _wacht_met_bijwerken(self) -> None:
         await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ sync
@@ -196,23 +217,22 @@ class Progressie(commands.Cog):
             await self.bot.repo.log(f"🔄 {tekst}")
             return tekst
 
-    async def snelle_99_check(self, inst: Instellingen) -> str:
-        """Alleen de skills waarin iemand bijna 99 is: een paar WOM-calls in plaats van 24."""
+    async def uurlijkse_99_check(self, inst: Instellingen) -> str:
+        """Levels van alle skills ophalen en nieuwe 99's en max melden."""
         if self._sync_slot.locked():
             return "Er loopt al een sync."
         async with self._sync_slot:
             try:
-                skills, levels = await sync_service.check_99s(self.bot.repo, self.bot.wom, inst.wom_group_id)
+                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
             except WomFout as fout:
                 # Stil: de volgende ronde probeert het opnieuw, de dagelijkse sync meldt storingen.
-                log.warning("Snelle 99-check mislukt: %s", fout)
+                log.warning("99-check mislukt: %s", fout)
                 return f"99-check mislukt: {fout}"
             except Exception:
-                log.exception("Snelle 99-check gecrasht")
+                log.exception("99-check gecrasht")
                 return "99-check mislukt door een interne fout."
             await self._verwerk_mijlpalen(levels, inst)
-            tekst = (f"99-check: {len(skills)} skills bekeken, "
-                     f"{len(levels.nieuwe_mijlpalen)} nieuwe 99/max.")
+            tekst = f"99-check: {len(levels.nieuwe_mijlpalen)} nieuwe 99/max."
             log.info(tekst)
             return tekst
 

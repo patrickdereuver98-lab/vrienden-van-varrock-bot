@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
-from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen, skills_dicht_bij_99
+from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen
 from src.services.rank_engine import (
     KomendeRankup,
     LidRankInvoer,
@@ -335,31 +335,21 @@ async def _bewaar_namen(repo: Any, rijen: list[dict[str, Any]]) -> None:
         log.exception("Naamswijziging opslaan mislukt")
 
 
-async def sync_levels(repo: Any, wom: WomClient, group_id: int,
-                      skills: Iterable[str] | None = None) -> LevelSyncResultaat:
-    """Haal levels op bij WOM en zoek nieuwe 99's en max.
-
-    Zonder `skills` gaat het om alle skills (de dagelijkse sync, die ook de baseline
-    van nieuwe accounts vastlegt). Met `skills` is het een snelle check van alleen die
-    skills; accounts zonder baseline slaan we dan over, die pakt de dagelijkse sync op.
-    """
-    volledig = skills is None
-    te_halen = list(SKILLS if skills is None else skills)
+async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResultaat:
+    """Haal de levels van alle skills op bij WOM en zoek nieuwe 99's en max."""
     resultaat = LevelSyncResultaat()
-    if not te_halen:
-        return resultaat
     leden = await repo.alle_leden()
     acc_per_wom: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
     for lid in leden:
         if lid.get("status") == "verlaten":
             continue
         for acc in lid.get("member_accounts") or []:
-            if acc.get("wom_player_id") and (volledig or acc.get("baseline_done")):
+            if acc.get("wom_player_id"):
                 acc_per_wom[int(acc["wom_player_id"])] = (acc, lid)
 
     nieuw: dict[str, dict[str, int]] = {}
     xp: dict[str, dict[str, int]] = {}
-    for skill in te_halen:
+    for skill in SKILLS:
         for regel in await wom.groep_levels(group_id, skill):
             gevonden = acc_per_wom.get(regel.player_id)
             if not gevonden:
@@ -378,9 +368,7 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int,
         if not levels:
             continue
         oud = vorig.get(acc["id"], {})
-        # Bij een snelle check alleen de opgehaalde skills bijwerken; de rest (nodig voor max) blijft.
-        totaal = levels if volledig else {**oud, **levels}
-        uitkomst = detecteer_mijlpalen(acc["id"], oud, totaal, bool(acc.get("baseline_done")), al_gelogd)
+        uitkomst = detecteer_mijlpalen(acc["id"], oud, levels, bool(acc.get("baseline_done")), al_gelogd)
         for m in uitkomst.baseline_mijlpalen:
             await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
                                      payload={"skill": m.skill, "baseline": True}, posted=False)
@@ -396,16 +384,6 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int,
 
     await repo.sla_levels_op(op_te_slaan)
     return resultaat
-
-
-async def check_99s(repo: Any, wom: WomClient, group_id: int,
-                    marge: int = 500_000) -> tuple[list[str], LevelSyncResultaat]:
-    """Snelle 99/max-check: alleen skills waarin iemand bijna 99 is (een paar WOM-calls)."""
-    actieve_accounts = {acc["id"] for lid in await repo.alle_leden() if lid.get("status") != "verlaten"
-                        for acc in lid.get("member_accounts") or []}
-    xp = {a: per_skill for a, per_skill in (await repo.skill_ervaring()).items() if a in actieve_accounts}
-    skills = skills_dicht_bij_99(xp, marge)
-    return skills, await sync_levels(repo, wom, group_id, skills)
 
 
 def _namen(lijst: list[str], max_aantal: int = 20) -> str:
