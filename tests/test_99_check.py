@@ -1,14 +1,25 @@
 """Tests voor de levelcheck (elk uur en bij de dagelijkse sync)."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from src.services.osrs import SKILLS
+from src.services.progression_engine import liep_achter
 from src.services.sync_service import sync_levels
-from src.services.wom_client import WomLevel
+from src.services.wom_client import WomFout, WomLevel
+
+NU = datetime(2026, 12, 26, tzinfo=timezone.utc)
 
 
 class NepWom:
-    def __init__(self, levels): self.levels, self.gevraagd = levels, []
+    def __init__(self, levels, snapshots=()):
+        self.levels, self.gevraagd, self.standen = levels, [], snapshots
+    async def snapshots(self, username, start, eind):
+        if isinstance(self.standen, Exception):
+            raise self.standen
+        return list(self.standen)
     async def groep_levels(self, group_id, skill):
         self.gevraagd.append(skill)
         return self.levels.get(skill, [])
@@ -47,3 +58,31 @@ def test_account_zonder_baseline_geeft_geen_melding():
     res = asyncio.run(sync_levels(repo, wom, 1))
     assert res.nieuwe_mijlpalen == [] and res.baseline_vastgelegd == 1
     assert repo.acc_updates == {"a1": {"baseline_done": True}}
+
+
+def _stand(dagen_geleden, level):
+    return (NU - timedelta(days=dagen_geleden), {"herblore": level})
+
+
+@pytest.mark.parametrize("standen, oud", [
+    ([_stand(2, 97), _stand(0, 99)], False),
+    ([_stand(0, 99), _stand(8, 97)], True),     # volgorde van WOM maakt niet uit
+    ([_stand(20, 97), _stand(3, 98), _stand(0, 99)], False),
+    ([_stand(0, 99)], True),                    # niets eerder in het venster
+    ([_stand(1, 97)], False),                   # 99 niet terug te vinden: gewoon melden
+])
+def test_liep_achter(standen, oud):
+    assert liep_achter(standen, "herblore") is oud
+
+
+@pytest.mark.parametrize("standen, gemeld", [
+    ([_stand(30, 97), _stand(0, 99)], False),
+    ([_stand(1, 97), _stand(0, 99)], True),
+    (WomFout("weg"), True),
+])
+def test_oude_99_wordt_stil_vastgelegd(standen, gemeld):
+    repo = NepRepo([_lid(1)], {"a1": {"herblore": 97}})
+    wom = NepWom({"herblore": [WomLevel(1, "Speler1", 99, 13_034_431)]}, standen)
+    res = asyncio.run(sync_levels(repo, wom, 1))
+    assert bool(res.nieuwe_mijlpalen) is gemeld
+    assert repo.claims == ([] if gemeld else ["99:a1:herblore"])

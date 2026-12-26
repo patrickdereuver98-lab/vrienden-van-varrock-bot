@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
-from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen
+from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen, liep_achter
 from src.services.rank_engine import (
     KomendeRankup,
     LidRankInvoer,
@@ -335,6 +335,24 @@ async def _bewaar_namen(repo: Any, rijen: list[dict[str, Any]]) -> None:
         log.exception("Naamswijziging opslaan mislukt")
 
 
+# Zo ver terug kijken we in WOM om te zien hoe lang een profiel achterliep.
+SNAPSHOT_VENSTER = timedelta(days=30)
+
+
+async def _oude_mijlpalen(wom: WomClient, rsn: str, mijlpalen: list[Mijlpaal]) -> list[Mijlpaal]:
+    """Welke van deze nieuwe mijlpalen kwamen pas binnen nadat het profiel lang had achtergelopen?
+    Lukt het navragen niet, dan melden we ze gewoon: een echte 99 missen is erger."""
+    if not mijlpalen:
+        return []
+    nu = datetime.now(timezone.utc)
+    try:
+        snapshots = await wom.snapshots(rsn, nu - SNAPSHOT_VENSTER, nu)
+    except WomFout as fout:
+        log.warning("Achterstand van een profiel niet te controleren: %s", fout)
+        return []
+    return [m for m in mijlpalen if liep_achter(snapshots, m.skill)]
+
+
 async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResultaat:
     """Haal de levels van alle skills op bij WOM en zoek nieuwe 99's en max."""
     resultaat = LevelSyncResultaat()
@@ -373,7 +391,13 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResu
             await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
                                      payload={"skill": m.skill, "baseline": True}, posted=False)
             resultaat.baseline_vastgelegd += 1
+        oude = await _oude_mijlpalen(wom, acc["rsn"], uitkomst.nieuwe_mijlpalen)
         for m in uitkomst.nieuwe_mijlpalen:
+            if m in oude:  # wel vastleggen, anders komt hij later alsnog
+                await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
+                                         payload={"skill": m.skill, "rsn": acc["rsn"], "te_oud": True},
+                                         posted=False)
+                continue
             resultaat.nieuwe_mijlpalen.append(NieuweMijlpaal(m, acc["rsn"], lid["id"], lid.get("discord_id")))
         if not acc.get("baseline_done"):
             await repo.werk_account_bij(acc["id"], {"baseline_done": True})

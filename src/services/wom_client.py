@@ -157,6 +157,20 @@ class WomClient:
         self._start_pauze(None)
         raise WomPauze(f"WOM {pad} niet bereikbaar na {self._max_pogingen} pogingen")
 
+    async def snapshots(self, username: str, start: datetime,
+                        eind: datetime) -> list[tuple[datetime, dict[str, int]]]:
+        """De opgeslagen standen van één speler: (moment, levels per skill)."""
+        rijen = await self._gepagineerd(
+            f"/players/{quote(username, safe='')}/snapshots",
+            {"startDate": start.isoformat(), "endDate": eind.isoformat()}, limit=50, max_aantal=1000)
+        uit: list[tuple[datetime, dict[str, int]]] = []
+        for r in rijen:
+            moment = _parse_tijd(r.get("createdAt"))
+            skills = (r.get("data") or {}).get("skills") or {}
+            if moment:
+                uit.append((moment, {naam: int(s.get("level") or 0) for naam, s in skills.items()}))
+        return uit
+
     async def werk_speler_bij(self, username: str) -> bool:
         """Laat WOM de hiscores van één speler opnieuw ophalen. False als dat voor deze speler niet lukt.
 
