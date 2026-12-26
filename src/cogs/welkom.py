@@ -89,9 +89,10 @@ class Welkom(commands.Cog):
             except discord.HTTPException:
                 if link:  # het lid ziet het landingskanaal toch al: geen extra bericht (les 19)
                     await self.bot.repo.log(f"👋 {lid.display_name} is binnen. Een DM lukte niet, "
-                                            "het landingskanaal staat klaar.")
+                                            "het landingskanaal staat klaar.", actie="dm.mislukt")
                     return
                 # DM's dicht (Forbidden) of een andere fout: dan in het welkomstkanaal.
+                await self.bot.repo.log(f"👋 Geen welkomst-DM naar {lid.display_name}.", actie="dm.mislukt")
                 kanaal_tekst = vul_in(tekst_of_standaard("welkom_kanaal", teksten), waarden)
                 bericht = await self.bot.stuur("welkom", kanaal_tekst, instellingen=inst, view=self._koppel_knop())
                 route = "welkomstkanaal"
