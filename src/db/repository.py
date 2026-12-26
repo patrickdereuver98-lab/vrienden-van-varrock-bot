@@ -99,6 +99,21 @@ class Repository:
         except Exception as fout:
             log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
 
+    # ------------------------------------------------------------------ verzendlog
+    async def bewaar_verzonden(self, rij: dict[str, Any]) -> None:
+        await self.db.table("bot_verzonden").upsert(rij, on_conflict="message_id").execute()
+
+    async def werk_verzonden_bij(self, message_id: str, tekst: str, op: str) -> bool:
+        """False = dit bericht staat (nog) niet in het log."""
+        res = await (self.db.table("bot_verzonden").update({"tekst": tekst, "bewerkt_op": op})
+                     .eq("message_id", message_id).execute())
+        return bool(res.data)
+
+    async def ruim_verzonden_op(self, voor: datetime) -> None:
+        grens = voor.isoformat()
+        await (self.db.table("bot_verzonden").delete().lt("created_at", grens)
+               .or_(f'bewerkt_op.is.null,bewerkt_op.lt."{grens}"').execute())
+
     # ------------------------------------------------------------------ ranks
     async def rank_tiers(self) -> list[RankTier]:
         res = await self.db.table("rank_tiers").select("*").order("sort_order").execute()
@@ -189,19 +204,6 @@ class Repository:
                          .range(start, start + 999).execute())
             for r in res.data:
                 uit.setdefault(r["account_id"], {})[r["skill"]] = r["level"]
-            if len(res.data) < 1000:
-                return uit
-            start += 1000
-
-    async def skill_ervaring(self) -> dict[str, dict[str, int]]:
-        """{account_id: {skill: experience}} voor alle accounts (gepagineerd)."""
-        uit: dict[str, dict[str, int]] = {}
-        start = 0
-        while True:
-            res = await (self.db.table("skill_levels").select("account_id,skill,experience")
-                         .range(start, start + 999).execute())
-            for r in res.data:
-                uit.setdefault(r["account_id"], {})[r["skill"]] = int(r["experience"] or 0)
             if len(res.data) < 1000:
                 return uit
             start += 1000

@@ -13,113 +13,134 @@ import zlib
 
 GRAPPEN: dict[str, tuple[str, ...]] = {
     "attack": (
-        "Gefeliciteerd {wie} met 99 Attack! Eindelijk raak je ook eens iets. De goblins in Lumbridge zijn gewaarschuwd.",
-        "99 Attack voor {wie}! Vanaf nu is misslaan geen pech meer, maar gewoon jouw schuld.",
+        "Gefeliciteerd {wie} met 99 Attack! Je bent vanaf nu echt een scherpe jongen. Jammer dat het alleen voor je wapen geldt.",
+        "Gz {wie} met 99 Attack! Je bent vanaf nu echt een mes dat ook eindelijk raakt. De goblins in Lumbridge pakken hun koffers.",
+        "Gefeliciteerd {wie} met 99 Attack! Je bent vanaf nu echt een aanvalskanon. Dik verdiend!",
     ),
     "strength": (
-        "Gz {wie} met 99 Strength! Sterk gedaan. Nu krijg je eindelijk zelf dat potje augurken open.",
-        "99 Strength voor {wie}! Wat een spierballen. De muis had het er zwaarder mee dan jij.",
+        "Gefeliciteerd {wie} met 99 Strength! Je bent vanaf nu echt een krachtpatser. Het potje augurken geeft zich al over.",
+        "Gz {wie} met 99 Strength! Je bent vanaf nu echt een spierbundel. Jammer dat er boven de nek niks is meegetraind.",
+        "Gefeliciteerd {wie} met 99 Strength! Je bent vanaf nu echt een beer van een speler. Sterk gedaan!",
     ),
     "defence": (
-        "Gz {wie} met 99 Defence! Er komt bijna niks meer doorheen, behalve onze grappen.",
-        "99 Defence voor {wie}! Niemand laat zich zo lang in elkaar slaan voor een cape. Daar valt niks tegen in te brengen.",
+        "Gefeliciteerd {wie} met 99 Defence! Je bent vanaf nu echt een wandelende muur. Net zo spraakzaam ook.",
+        "Gz {wie} met 99 Defence! Je bent vanaf nu echt een boksbal met diploma. Niemand liet zich zo lang slaan voor een cape.",
+        "Gefeliciteerd {wie} met 99 Defence! Je bent vanaf nu echt een rots in de branding. Echt knap volgehouden!",
     ),
     "hitpoints": (
-        "Van harte gefeliciteerd {wie}, met 99 harten om precies te zijn! Nog meer Hitpoints om te verspillen aan bosses.",
-        "99 Hitpoints voor {wie}! De enige skill die je haalt door met iets anders bezig te zijn, maar we doen gewoon alsof het knap is.",
+        "Gefeliciteerd {wie} met 99 Hitpoints! Je bent vanaf nu echt een taaie rakker. Zelfs de bosses worden moe van je.",
+        "Gz {wie} met 99 Hitpoints! Je bent vanaf nu echt iemand met een heel groot hart. Jammer van het kleine beetje talent.",
+        "Gefeliciteerd {wie} met 99 Hitpoints! Je bent vanaf nu echt een onverwoestbare. Lekker hoor!",
     ),
     "ranged": (
-        "Gz {wie} met 99 Ranged! Raak geschoten, en lekker vanaf een veilige afstand. Dichterbij komen durfde je toch al niet.",
-        "99 Ranged voor {wie}! Doel bereikt. Over alle pijlen die ernaast gingen hebben we het niet.",
+        "Gefeliciteerd {wie} met 99 Ranged! Je bent vanaf nu echt een scherpschutter. Van heel ver weg, want dichterbij durfde je niet.",
+        "Gz {wie} met 99 Ranged! Je bent vanaf nu echt een pijl uit de boog. Alleen de snelheid ontbreekt nog.",
+        "Gefeliciteerd {wie} met 99 Ranged! Je bent vanaf nu echt een echte Robin Hood van Gielinor. Raak!",
     ),
     "prayer": (
-        "99 Prayer voor {wie}! Onze gebeden zijn verhoord, en je cash stack ruste in vrede.",
-        "Gz {wie} met 99 Prayer! Al je geld letterlijk begraven, bot voor bot. Amen.",
+        "Gefeliciteerd {wie} met 99 Prayer! Je bent vanaf nu echt een heilige. Vooral je bank is nu heilig leeg.",
+        "Gz {wie} met 99 Prayer! Je bent vanaf nu echt een botje-bij-botje miljonair. Zonder het miljonair.",
+        "Gefeliciteerd {wie} met 99 Prayer! Je bent vanaf nu echt een zegen voor de clan. Amen en gz!",
     ),
     "magic": (
-        "Gz {wie} met 99 Magic! Het knapste wat je hebt weggetoverd is je vrije tijd.",
-        "99 Magic voor {wie}! Een eeuwigheid op High Alch klikken en ineens noemen ze je een tovenaar.",
+        "Gefeliciteerd {wie} met 99 Magic! Je bent vanaf nu echt een tovenaar. Je hebt je hele vrije tijd laten verdwijnen.",
+        "Gz {wie} met 99 Magic! Je bent vanaf nu echt een High Alch-goeroe. Klik, klik, wijsheid.",
+        "Gefeliciteerd {wie} met 99 Magic! Je bent vanaf nu echt een magiër om u tegen te zeggen. Betoverend gedaan!",
     ),
     "cooking": (
-        "Gz {wie} met 99 Cooking! Na een berg aangebrande vis mag je jezelf eindelijk chef noemen. Wij bestellen vanavond toch maar pizza.",
-        "99 Cooking voor {wie}! Dat heb je lekker voor elkaar gebakken. Wat er onderweg is aangebrand blijft in de keuken.",
+        "Gefeliciteerd {wie} met 99 Cooking! Je bent vanaf nu echt een chef. Van de brandweer mag je alleen niet meer alleen koken.",
+        "Gz {wie} met 99 Cooking! Je bent vanaf nu echt een keukenprins. Met een spoor van aangebrande vis achter je.",
+        "Gefeliciteerd {wie} met 99 Cooking! Je bent vanaf nu echt een meesterkok. Smakelijk gedaan!",
     ),
     "woodcutting": (
-        "Gefeliciteerd {wie} met 99 Woodcutting! Het duurde even, maar jij bent dan ook niet de scherpste bijl in de schuur.",
-        "99 Woodcutting voor {wie}! Je mag het bos weer uit. De bomen hadden je vast allang zien aankomen, in dat tempo.",
+        "Gefeliciteerd {wie} met 99 Woodcutting! Je bent vanaf nu echt een houtkop. En dat bedoelen we als compliment. Grotendeels.",
+        "Gz {wie} met 99 Woodcutting! Je bent vanaf nu echt de scherpste bijl in de schuur. De concurrentie was dan ook niet groot.",
+        "Gefeliciteerd {wie} met 99 Woodcutting! Je bent vanaf nu echt een boswachter van formaat. Kei goed!",
     ),
     "fletching": (
-        "99 Fletching voor {wie}! Nu heb je eindelijk meer pijlen op je boog dan smoesjes om niet mee te bossen.",
-        "Gz {wie} met 99 Fletching! Serie aan, af en toe klikken, cape ophalen. Knap staaltje snijwerk hoor.",
+        "Gefeliciteerd {wie} met 99 Fletching! Je bent vanaf nu echt een pijlsnelle speler. Alleen bij het fletchen dan.",
+        "Gz {wie} met 99 Fletching! Je bent vanaf nu echt een knutselkoning met een bootlading onverkochte bogen.",
+        "Gefeliciteerd {wie} met 99 Fletching! Je bent vanaf nu echt een vakman met scherpe punten. Mooi snijwerk!",
     ),
     "fishing": (
-        "Gz {wie} met 99 Fishing! Al die uren naar het water staren en nu heb je eindelijk iets aan de haak: een cape.",
-        "99 Fishing voor {wie}! Dikke vangst. Ga nu wel even douchen, we ruiken je tot in Varrock.",
+        "Gefeliciteerd {wie} met 99 Fishing! Je bent vanaf nu echt een vis op het droge. Ga eens douchen.",
+        "Gz {wie} met 99 Fishing! Je bent vanaf nu echt een dobber met een cape. Net zo actief ook.",
+        "Gefeliciteerd {wie} met 99 Fishing! Je bent vanaf nu echt een visserman van het zuiverste water. Dikke vangst!",
     ),
     "firemaking": (
-        "99 Firemaking voor {wie}! Al je tijd in rook opgegaan en er nog een cape voor krijgen ook.",
-        "Gz {wie} met 99 Firemaking! In vuur en vlam voor de nutteloosste skill van het spel. Daar worden wij warm van.",
+        "Gefeliciteerd {wie} met 99 Firemaking! Je bent vanaf nu echt een heethoofd. Met de nutteloosste cape van het spel.",
+        "Gz {wie} met 99 Firemaking! Je bent vanaf nu echt een pyromaan met diploma. Berg de lucifers op.",
+        "Gefeliciteerd {wie} met 99 Firemaking! Je bent vanaf nu echt een vlammende speler. Je bent on fire!",
     ),
     "crafting": (
-        "Gz {wie} met 99 Crafting! Zo'n duur knutselclubje zie je zelden.",
-        "99 Crafting voor {wie}! Een parel van een prestatie. Geslepen hoor.",
+        "Gefeliciteerd {wie} met 99 Crafting! Je bent vanaf nu echt een knutselaar. De duurste van heel Gielinor.",
+        "Gz {wie} met 99 Crafting! Je bent vanaf nu echt een geslepen type. Alleen je edelstenen dan.",
+        "Gefeliciteerd {wie} met 99 Crafting! Je bent vanaf nu echt een parel van een vakman. Prachtig gedaan!",
     ),
     "smithing": (
-        "Gz {wie} met 99 Smithing! Je moet het ijzer smeden als het heet is, maar in jouw tempo was het al drie keer afgekoeld.",
-        "99 Smithing voor {wie}! IJzersterk gedaan. Het aambeeld is blij dat het voorbij is.",
+        "Gefeliciteerd {wie} met 99 Smithing! Je bent vanaf nu echt een smid. Het ijzer was heet, jij iets minder.",
+        "Gz {wie} met 99 Smithing! Je bent vanaf nu echt een held van staal. Met een portemonnee van lucht.",
+        "Gefeliciteerd {wie} met 99 Smithing! Je bent vanaf nu echt een ijzersterke vakman. Goed gesmeed!",
     ),
     "mining": (
-        "99 Mining voor {wie}! Je mag weer naar boven. Dat felle licht heet de zon.",
-        "Gz {wie} met 99 Mining! Zo lang tegen een steen staan slaan, en de steen was nog de slimste van de twee.",
+        "Gefeliciteerd {wie} met 99 Mining! Je bent vanaf nu echt een steengoede speler. Met een steen als beste vriend.",
+        "Gz {wie} met 99 Mining! Je bent vanaf nu echt een mol. Pas op, dat felle licht heet de zon.",
+        "Gefeliciteerd {wie} met 99 Mining! Je bent vanaf nu echt een goudmijn voor de clan. Steengoed gedaan!",
     ),
     "herblore": (
-        "99 Herblore voor {wie}! Je hebt er een potje van gemaakt, en voor deze ene keer is dat een compliment.",
-        "Gz {wie} met 99 Herblore! Je bank is leeg, maar je kruidenrek is eindelijk op orde.",
+        "Gefeliciteerd {wie} met 99 Herblore! Je bent vanaf nu echt een wandelende apotheek. Alles mixen en niks overhouden.",
+        "Gz {wie} met 99 Herblore! Je bent vanaf nu echt een kruidenvrouwtje. Het hoedje staat je prachtig.",
+        "Gefeliciteerd {wie} met 99 Herblore! Je bent vanaf nu echt een meesterbrouwer. Proost op je cape!",
     ),
     "agility": (
-        "99 Agility voor {wie}! Al die rondjes gerend en je staat nog steeds precies waar je begon.",
-        "Gz {wie} met 99 Agility! Soepel hoor. Hoe vaak je van dat dak bent gevallen vertellen we niet door.",
+        "Gefeliciteerd {wie} met 99 Agility! Je bent vanaf nu echt een hardloper die precies nergens is gekomen.",
+        "Gz {wie} met 99 Agility! Je bent vanaf nu echt een dakduif. Al die rondjes en niks dan veren.",
+        "Gefeliciteerd {wie} met 99 Agility! Je bent vanaf nu echt een lenige held. Soepel gedaan!",
     ),
     "thieving": (
-        "Gz {wie} met 99 Thieving! Knap gejat. Kan iedereen even zijn zakken controleren?",
-        "99 Thieving voor {wie}! Die cape heb je eerlijk verdiend. Dat is dan voor het eerst.",
+        "Gefeliciteerd {wie} met 99 Thieving! Je bent vanaf nu echt een boef. Iedereen even de zakken controleren.",
+        "Gz {wie} met 99 Thieving! Je bent vanaf nu echt een langvinger. Die cape is het enige wat je eerlijk hebt.",
+        "Gefeliciteerd {wie} met 99 Thieving! Je bent vanaf nu echt een meesterdief. Je hebt onze harten gestolen!",
     ),
     "slayer": (
-        "Gz {wie} met 99 Slayer! Een moordprestatie. De monsters van Gielinor hebben een dagje vrij gevraagd.",
-        "99 Slayer voor {wie}! Task volbracht. Je kunt nu weer kennismaken met de buitenwereld.",
+        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een moordgozer. Buiten Gielinor kennen ze je niet meer.",
+        "Gz {wie} met 99 Slayer! Je bent vanaf nu echt een monsterlijke speler. Vooral 's ochtends.",
+        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een beul van een speler. Moordprestatie!",
     ),
     "farming": (
-        "Gz {wie} met 99 Farming! Na al die herb runs pluk je er eindelijk de vruchten van.",
-        "99 Farming voor {wie}! Veel boerenverstand kwam er niet bij kijken, wel een hele berg compost.",
+        "Gefeliciteerd {wie} met 99 Farming! Je bent vanaf nu echt een boer. Met bijpassende tafelmanieren.",
+        "Gz {wie} met 99 Farming! Je bent vanaf nu echt een kei in wachten tot onkruid groeit.",
+        "Gefeliciteerd {wie} met 99 Farming! Je bent vanaf nu echt iemand met groene vingers. Je plukt de vruchten!",
     ),
     "runecrafting": (
-        "99 Runecraft voor {wie}! Gefeliciteerd, en ook een beetje gecondoleerd met je vrije tijd.",
-        "Gz {wie} met 99 Runecraft! Wie dit vrijwillig doet, heeft essence waar bij anderen de hersens zitten.",
+        "Gefeliciteerd {wie} met 99 Runecraft! Je bent vanaf nu echt een essence-ezel. Heen, terug, heen, terug.",
+        "Gz {wie} met 99 Runecraft! Je bent vanaf nu echt iemand zonder leven. Gecondoleerd en gefeliciteerd.",
+        "Gefeliciteerd {wie} met 99 Runecraft! Je bent vanaf nu echt een runenmeester. Dit doen er maar weinig je na!",
     ),
     "hunter": (
-        "99 Hunter voor {wie}! Je hebt hem eindelijk te pakken. De chinchompa's vragen of het nu klaar is.",
-        "Gz {wie} met 99 Hunter! Zoveel vallen gezet, en er zelf vast ook een paar keer ingestapt.",
+        "Gefeliciteerd {wie} met 99 Hunter! Je bent vanaf nu echt een jager. De chinchompa's hebben een straatverbod aangevraagd.",
+        "Gz {wie} met 99 Hunter! Je bent vanaf nu echt een valkuil. Vooral voor jezelf.",
+        "Gefeliciteerd {wie} met 99 Hunter! Je bent vanaf nu echt een topjager. Je hebt hem te pakken!",
     ),
     "construction": (
-        "Gz {wie} met 99 Construction! Steeds hetzelfde meubel gebouwd en weer gesloopt. De butler heeft ontslag genomen.",
-        "99 Construction voor {wie}! Op jou kunnen we bouwen. Op je bankrekening niet meer.",
+        "Gefeliciteerd {wie} met 99 Construction! Je bent vanaf nu echt een bouwvakker. Fluiten kun je al, nu nog werken.",
+        "Gz {wie} met 99 Construction! Je bent vanaf nu echt een huisjesmelker met een failliete butler.",
+        "Gefeliciteerd {wie} met 99 Construction! Je bent vanaf nu echt een bouwmeester. Op jou kunnen we bouwen!",
     ),
 }
 
 # Voor een skill die hier nog niet in staat.
 ALGEMEEN = (
-    "Gz {wie} met 99 {skill}! Het duurde even, maar we wisten dat je er ooit zou komen. Nou ja, we hoopten het.",
-    "99 {skill} voor {wie}! Een cape erbij en een hoop vrije tijd minder. Goede ruil toch?",
+    "Gefeliciteerd {wie} met 99 {skill}! Je bent vanaf nu echt een cape-drager met veel te veel vrije tijd.",
+    "Gz {wie} met 99 {skill}! Je bent vanaf nu echt een baas. Dik verdiend!",
 )
 
 PLAGEND = (
-    "plagend. Maak een woordgrap op {skill} of op wat je bij die skill de hele tijd doet, en geef {wie} een "
-    "vriendelijke sneer (traag, onhandig, te veel vrije tijd). Zit er een woord in de naam waar je iets mee kunt, "
-    "speel daar dan mee. Sluit niet braaf af met een compliment.\n"
+    "plagend. De titel na \"nu ben je pas echt\" is een grap over {skill} met een vriendelijke sneer.\n"
     "Zo'n soort grap bedoelen we (niet overschrijven, bedenk zelf iets anders): {grap}")
 AARDIG = (
-    "gewoon aardig. Feliciteer {wie} hartelijk en laat merken dat het echt goed gedaan is. Een kleine woordspeling "
-    "op {skill} mag, maar geen geplaag.")
+    "gewoon aardig. De titel na \"nu ben je pas echt\" is een leuke grap over {skill} die als compliment bedoeld is, "
+    "zonder geplaag.")
 
 
 def _getal(*delen: str) -> int:

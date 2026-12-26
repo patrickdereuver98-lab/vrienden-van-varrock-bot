@@ -148,7 +148,7 @@ class Taken(commands.Cog):
             log.exception("Opdracht %s mislukt", soort)
             resultaat, ok = f"Mislukt: {fout}" if str(fout) else f"Mislukt: {type(fout).__name__}", False
         await self.bot.repo.rond_opdracht_af(opdracht["id"], ok, resultaat)
-        if soort == "lid_dm":  # de tekst hoeft niet bewaard te blijven
+        if soort == "lid_dm":  # niet in de opdracht bewaren; het verzendlog heeft hem 90 dagen
             member_id = str((opdracht.get("payload") or {}).get("member_id") or "")
             await self.bot.repo.wis_dm_tekst(opdracht["id"], member_id)
         await self.bot.repo.log(f"🛠️ {label}: {resultaat}"[:2000], "info" if ok else "fout",
@@ -304,6 +304,7 @@ class Taken(commands.Cog):
             await gebruiker.send(tekst[:2000], allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as fout:
             if fout.code == DMS_DICHT:
+                await self.bot.repo.log(f"✉️ Geen DM naar {rsn}: DM's staan dicht.", actie="dm.mislukt")
                 return f"Geen DM naar {rsn}: DM's staan dicht."
             dms = self.bot.get_cog("Dms")
             if fout.status != 400 and dms is not None:

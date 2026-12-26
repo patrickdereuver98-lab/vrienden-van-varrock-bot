@@ -36,6 +36,7 @@ export const VASTE_TREFFERS: ZoekTreffer[] = [
   { soort: "pagina", titel: "AI", uitleg: "Bot", href: "/ai", extra: ["gemini", "ai-limieten", "ai-opdrachten"], alleenEigenaar: true },
   { soort: "pagina", titel: "Vaste teksten", uitleg: "Bot", href: "/teksten", extra: ["welkom", "regels", "felicitatie"] },
   { soort: "pagina", titel: "Status", href: "/verbindingen", extra: ["verbindingen", "wom", "sync", "bot"] },
+  { soort: "pagina", titel: "Verzendlog", href: "/berichten/verzendlog", extra: ["verstuurde berichten", "dm", "dms"] },
   { soort: "pagina", titel: "Logboek", href: "/logboek", extra: ["log", "wie deed wat"] },
   { soort: "pagina", titel: "Nakijken", uitleg: "Screenshots van bingo en drops", href: "/nakijken", extra: ["beoordelen", "screenshot"] },
   { soort: "actie", titel: "Nieuw event", href: "/events/nieuw", extra: ["los event", "botw", "sotw", "event plannen", "boss", "skill"] },

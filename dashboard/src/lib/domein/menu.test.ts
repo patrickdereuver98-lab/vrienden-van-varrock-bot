@@ -33,6 +33,8 @@ describe("menu", () => {
     expect(actief("/berichten")).toEqual(["Plaatsen"]);
     expect(actief("/berichten", "templates")).toEqual(["Plaatsen"]); // oude link
     expect(actief("/berichten", "geplaatst")).toEqual(["Geplaatst"]);
+    expect(actief("/berichten/verzendlog")).toEqual(["Verzendlog"]);
+    expect(actief("/berichten/verzendlog", "dms")).toEqual(["Verzendlog"]);
     expect(actief("/teksten")).toEqual(["Instellingen"]);
   });
 
