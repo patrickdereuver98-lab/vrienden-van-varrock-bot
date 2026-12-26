@@ -63,8 +63,13 @@ def kies_versie(sjabloon: str, sleutel: str) -> str:
     """Staan er meerdere versies in (gescheiden door een regel `---`), kies er dan één.
 
     Dezelfde sleutel geeft altijd dezelfde versie, zodat een nieuwe poging niets verandert."""
-    versies = [v.strip() for v in _VERSIE.split(sjabloon) if v.strip()]
-    return versies[zlib.crc32(sleutel.encode()) % len(versies)] if versies else ""
+    keuzes = versies(sjabloon)
+    return keuzes[zlib.crc32(sleutel.encode()) % len(keuzes)] if keuzes else ""
+
+
+def versies(sjabloon: str) -> list[str]:
+    """Alle versies in een sjabloon, gescheiden door een regel `---`."""
+    return [v.strip() for v in _VERSIE.split(sjabloon) if v.strip()]
 
 
 def onbekende_placeholders(key: str, tekst: str) -> list[str]:

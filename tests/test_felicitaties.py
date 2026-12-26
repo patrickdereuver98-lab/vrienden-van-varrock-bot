@@ -6,7 +6,7 @@ from src.gedeeld import laad
 from src.services.felicitaties import ALGEMEEN, GRAPPEN, plagend
 from src.services.gemini_writer import Feiten99, FeitenMax, GeminiWriter, fallback_99, fallback_max
 from src.services.osrs import metric_label
-from src.services.teksten import PER_KEY, kies_versie, vul_in
+from src.services.teksten import PER_KEY, kies_versie, versies, vul_in
 from tests.test_gemini_berichtjes import NepGemini
 
 NAMEN = [f"Speler {i}" for i in range(40)]
@@ -44,6 +44,6 @@ def test_ai_opdracht_wisselt_plagend_en_aardig_af():
 def test_kies_versie_en_rankupregels():
     assert kies_versie("A", "x") == "A" and kies_versie(" \n---\n", "x") == ""
     waarden = {"rsn": "Jan", "van": "Bulwark", "naar": "Warden", "dagen": 90}
-    regels = {vul_in(kies_versie(PER_KEY["rankup"].standaard, f"rank_up:{n}"), waarden) for n in NAMEN}
-    assert len(regels) == 4
-    assert all("Bulwark → **Warden**" in r and "90 dagen" in r and "@" not in r and "\n" not in r for r in regels)
+    regels = {vul_in(v, waarden) for v in versies(PER_KEY["rankup"].standaard)}
+    assert len(regels) == 6
+    assert all(r.startswith("**Jan**\nBulwark → **Warden**\n") and "90 dagen" in r and "@" not in r for r in regels)

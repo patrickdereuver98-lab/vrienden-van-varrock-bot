@@ -19,7 +19,7 @@ import discord
 from discord.ext import commands, tasks
 
 from src.bot.commando import is_staff, staff
-from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
+from src.bot.herstel import WACHT, Onbekend, bericht_tekst, geef_op, zoek_bericht
 from src.bot.rollen import is_staffrol
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import sync_service
@@ -35,7 +35,7 @@ from src.services.rank_engine import (
     rankup_dag_tekst,
     rankup_dag_titel,
 )
-from src.services.teksten import kies_versie, tekst_of_standaard, vul_in
+from src.services.teksten import tekst_of_standaard, versies, vul_in
 from src.services.wom_bijwerker import WomBijwerker
 from src.services.wom_client import WomFout, WomPauze, wom_melding
 
@@ -47,6 +47,11 @@ RANKUP_DAGBERICHT = "rankup_dagbericht"
 # Tussen de dagelijkse syncs door: elk uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
 # en de levels van alle skills, zodat een nieuwe 99 snel gemeld wordt.
 SNELLE_CHECK_MINUTEN = 60
+
+
+def _staat_erin(blokjes: list[str], tekst: str) -> str | None:
+    """Het blokje dat als hele regels in de tekst staat, of None."""
+    return next((b for b in blokjes if f"\n{b}\n" in f"\n{tekst}\n"), None)
 
 
 class Progressie(commands.Cog):
@@ -317,12 +322,13 @@ class Progressie(commands.Cog):
             else:  # zonder Gemini: een herhaling mag het dagbudget niet opmaken
                 await self._plaats_mijlpaal(soort, sleutel, payload, inst, teksten, ai=False)
             return
-        # De hele regel vergelijken: op alleen de naam zou "Jan" ook bij "Jantje" passen.
-        regel = self._rankup_regel(sleutel, payload, teksten) if rsn else ""
+        # Het hele blokje vergelijken: op alleen de naam zou "Jan" ook bij "Jantje" passen.
+        # Welke versie erin staat hangt van de plek in het bericht af, dus alle versies tellen.
+        blokjes = self._rankup_versies(payload, teksten) if rsn else []
         # Het dagbericht wordt aangevuld en kan dus eerder op de dag geplaatst zijn.
         bericht = await zoek_bericht(self.bot, inst.kanaal_voor("ranks"), sinds - timedelta(days=1),
                                      ["rank-up"], gedeeld=True,
-                                     past=lambda t: f"\n{regel}\n" in f"\n{t}\n") if rsn else None
+                                     past=lambda t: _staat_erin(blokjes, t) is not None) if rsn else None
         if bericht is None:
             await self.bot.repo.geef_claim_vrij(sleutel)
             self._laatste_rankcheck = None  # deze ronde nog opnieuw
@@ -336,6 +342,7 @@ class Progressie(commands.Cog):
                 # Rank stond al goed, maar de rol kan er nog niet op zitten.
                 await self._zet_rol(int(lid["discord_id"]), payload.get("van"), payload["naar"], tiers, inst)
         # Anders wist de volgende rank-up van vandaag deze regel weer uit het dagbericht.
+        regel = _staat_erin(blokjes, bericht_tekst(bericht))
         opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
         if isinstance(opgeslagen, dict) and str(opgeslagen.get("bericht")) == str(bericht.id) \
                 and regel not in opgeslagen.get("regels", []):
@@ -361,6 +368,9 @@ class Progressie(commands.Cog):
         komen er later die dag nog rank-ups bij, dan wordt dat bericht aangevuld."""
         geclaimd: list[tuple[sync_service.RankKandidaat, str]] = []
         regels: list[str] = []
+        # Versies komen om de beurt, zodat niet twee leden onder elkaar dezelfde grap krijgen.
+        eerder, _ = rankup_dag_regels(await self.bot.repo.instelling(RANKUP_DAGBERICHT), vandaag,
+                                      inst.kanaal_voor("ranks"), [])
         for k in promoties:
             b = k.besluit
             sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
@@ -372,8 +382,9 @@ class Progressie(commands.Cog):
                                                      payload={"van": b.van_rank, "naar": b.naar_rank,
                                                               "dagen": b.dagen_in_clan, "rsn": k.rsn}):
                 continue
-            regels.append(self._rankup_regel(sleutel, {
-                "rsn": k.rsn, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank}, teksten))
+            blokjes = self._rankup_versies({
+                "rsn": k.rsn, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank}, teksten)
+            regels.append(blokjes[(vandaag.toordinal() + len(eerder) + len(regels)) % len(blokjes)])
             geclaimd.append((k, sleutel))
         if not geclaimd:
             return 0
@@ -396,10 +407,12 @@ class Progressie(commands.Cog):
         return len(geclaimd)
 
     @staticmethod
-    def _rankup_regel(sleutel: str, p: dict, teksten: dict[str, str]) -> str:
-        return vul_in(kies_versie(tekst_of_standaard("rankup", teksten), sleutel), {
-            "rsn": p.get("rsn") or "onbekend", "dagen": p.get("dagen"), "van": p.get("van"), "naar": p.get("naar"),
-        }).strip()
+    def _rankup_versies(p: dict, teksten: dict[str, str]) -> list[str]:
+        """Het blokje voor dit lid, in elke versie van de tekst."""
+        waarden = {"rsn": p.get("rsn") or "onbekend", "dagen": p.get("dagen"), "van": p.get("van"),
+                   "naar": p.get("naar")}
+        keuzes = versies(tekst_of_standaard("rankup", teksten)) or versies(tekst_of_standaard("rankup", {}))
+        return [vul_in(v, waarden).strip() for v in keuzes]
 
     async def _geef_rankup(self, member_id: str, discord_id: str | None, van: str | None, naar: str, tiers: dict,
                            inst: Instellingen) -> None:

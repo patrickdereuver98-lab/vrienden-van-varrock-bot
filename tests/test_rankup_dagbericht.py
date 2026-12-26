@@ -100,6 +100,9 @@ def test_rankups_in_een_bericht_per_dag():
     assert n == 3 and len(gestuurd) == 1  # drie rank-ups, één bericht
     assert gestuurd[0].title == "⬆️ 3 rank-ups op 18 december"
     assert "Speler2" in gestuurd[0].description
+    blokjes = gestuurd[0].description.split("\n\n")
+    assert [b.splitlines()[:2] for b in blokjes] == [[f"**Speler{i}**", "Recruit → **Guardian**"] for i in (1, 2, 3)]
+    assert len({b.splitlines()[2] for b in blokjes}) == 3  # niet twee keer dezelfde grap
     assert {b for _, b in repo.bevestigd} == {101}
     assert repo.instellingen[RANKUP_DAGBERICHT]["regels"][0].startswith("**Speler1**")
     assert repo.leden["m1"]["current_rank"] == "Guardian"

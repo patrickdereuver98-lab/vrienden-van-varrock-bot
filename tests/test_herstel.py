@@ -138,7 +138,7 @@ def test_ingepland_te_laat():
 async def test_herstel_rankup_koppelt_niet_aan_een_naam_die_erop_lijkt():
     teksten = {"rankup": "**{rsn}**: {van} → **{naar}**"}
     ander = _bericht(3, "1 rank-up\n**Jantje**: Warden → **Captain**")
-    regel = Progressie._rankup_regel("k", {"rsn": "Jan", "van": "Warden", "naar": "Captain"}, teksten)
+    regel = Progressie._rankup_versies({"rsn": "Jan", "van": "Warden", "naar": "Captain"}, teksten)[0]
 
     async def zoek():
         return await zoek_bericht(_bot([ander]), 5, NU, ["rank-up"], gedeeld=True,
