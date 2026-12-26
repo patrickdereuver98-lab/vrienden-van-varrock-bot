@@ -41,11 +41,11 @@ class WomBijwerker:
 
     async def ronde(self, wom: WomClient, group_id: int, nu: datetime) -> int:
         """Werk maximaal `PER_RONDE` spelers bij; geeft terug hoeveel er lukten."""
-        if not self._wachtrij:
-            if self._lijst_van is not None and nu - self._lijst_van < LIJST_VERVERSEN_NA:
-                return 0
+        # Ook een niet-lege wachtrij verversen: wie intussen al is bijgewerkt, valt er dan uit.
+        if self._lijst_van is None or nu - self._lijst_van >= LIJST_VERVERSEN_NA:
             leden = await wom.groepsleden(group_id)
             self._lijst_van = nu
+            self._wachtrij.clear()
             self._wachtrij.extend(te_updaten(leden, nu, self._geprobeerd))
             if self._wachtrij:
                 log.info("WOM: %d spelers om bij te werken", len(self._wachtrij))

@@ -50,12 +50,24 @@ def test_een_paar_per_ronde_en_een_mislukte_niet_meteen_opnieuw():
     assert wom.bijgewerkt == ["speler 1", "speler 2", "speler 3"] and wom.lijsten == 2
 
 
-def _client(status):
+def test_wachtrij_wordt_elk_half_uur_ververst():
+    wom, bijwerker = NepWom([_lid(i, 20) for i in range(5)]), WomBijwerker()
+
+    async def run():
+        await bijwerker.ronde(wom, 1, NU)
+        wom.leden = [_lid(i, 0) for i in range(5)]  # intussen door de plugin bijgewerkt
+        assert await bijwerker.ronde(wom, 1, NU + timedelta(minutes=31)) == 0
+
+    asyncio.run(run())
+    assert wom.lijsten == 2 and len(wom.bijgewerkt) == PER_RONDE
+
+
+def _client(status, retry_after=None):
     gezien = []
 
     def handler(verzoek):
         gezien.append((verzoek.method, verzoek.url.raw_path.decode()))
-        return httpx.Response(status, json={})
+        return httpx.Response(status, json={}, headers={"retry-after": retry_after} if retry_after else {})
 
     c = WomClient(transport=httpx.MockTransport(handler))
     c._min_interval = 0
@@ -68,6 +80,14 @@ def test_bijwerken_een_poging_zonder_algemene_pauze(status, gelukt):
         c, gezien = _client(status)
         assert await c.werk_speler_bij("gs 13") is gelukt
         assert gezien == [("POST", "/v2/players/gs%2013")] and c.pauze_resterend == 0
+        await c.sluit()
+    asyncio.run(run())
+
+
+def test_speler_net_bijgewerkt_pauzeert_niets():
+    async def run():
+        c, _ = _client(429, "45")
+        assert await c.werk_speler_bij("a") is False and c.pauze_resterend == 0
         await c.sluit()
     asyncio.run(run())
 

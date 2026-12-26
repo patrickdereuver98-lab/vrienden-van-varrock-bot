@@ -161,7 +161,8 @@ class WomClient:
         """Laat WOM de hiscores van één speler opnieuw ophalen. False als dat voor deze speler niet lukt.
 
         Eén poging en geen algemene pauze bij een serverfout: een speler die niet op de hiscores te
-        vinden is, mag syncs en events niet stilleggen. Bij een 429 pauzeert alles wel."""
+        vinden is, mag syncs en events niet stilleggen. WOM geeft ook 429 (wachttijd tot 60 s) als
+        deze speler net is bijgewerkt; alleen een langere of onbekende wachttijd pauzeert alles."""
         async with self._slot:
             if self.pauze_resterend:
                 raise WomPauze(f"WOM-limiet bereikt, nog {max(1, round(self.pauze_resterend / 60))} min pauze")
@@ -176,7 +177,10 @@ class WomClient:
                 return False
         if antwoord.status_code == 429:
             retry_after = antwoord.headers.get("retry-after")
-            self._start_pauze(int(retry_after) if retry_after and retry_after.isdigit() else None)
+            wachttijd = int(retry_after) if retry_after and retry_after.isdigit() else None
+            if wachttijd is not None and wachttijd <= 60:
+                return False
+            self._start_pauze(wachttijd)
             raise WomPauze("WOM-limiet bereikt (429) bij bijwerken van een speler")
         return antwoord.status_code in (200, 201)
 
