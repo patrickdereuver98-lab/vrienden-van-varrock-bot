@@ -16,6 +16,7 @@ export function LidStaf({ id, rsn, notitie, kanDm }: { id: string; rsn: string; 
       {kanDm && (
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-merk">DM sturen via de bot</summary>
+          <p className="mb-2 text-hulp text-tekst-3">Andere staff kan deze DM 90 dagen teruglezen in het verzendlog.</p>
           <ActieFormulier actie={stuurLidDm} className="space-y-2">
             <input type="hidden" name="id" value={id} />
             <textarea name="dm" aria-label="Bericht aan dit lid" rows={5} maxLength={1800} required className="veld text-sm"

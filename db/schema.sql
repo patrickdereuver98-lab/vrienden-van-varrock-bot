@@ -1151,3 +1151,20 @@ end $$;
 revoke execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.wiel_wissel(text, text, text, text, boolean, text, uuid, text) to service_role;
+
+-- Verzendlog: elk bericht en elke DM van de bot, zichtbaar onder Berichten > Verzendlog. De bot ruimt
+-- regels ouder dan 90 dagen op.
+create table if not exists public.bot_verzonden (
+  id              bigint generated always as identity primary key,
+  created_at      timestamptz not null default now(),
+  soort           text not null check (soort in ('kanaal', 'dm')),
+  message_id      text not null unique,
+  kanaal_id       text not null,
+  kanaal_naam     text,
+  ontvanger_id    text,
+  ontvanger_naam  text,
+  tekst           text not null default '',
+  bewerkt_op      timestamptz
+);
+create index if not exists bot_verzonden_soort_idx on public.bot_verzonden (soort, created_at desc);
+alter table public.bot_verzonden enable row level security;
