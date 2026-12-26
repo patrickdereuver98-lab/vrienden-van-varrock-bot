@@ -20,4 +20,5 @@ export const OPDRACHT_LABEL: Record<string, string> = {
   lid_dm: "DM aan een lid",
   wiel_draai: "Wiel draaien",
   wiel_zet: "Pet op het wiel zetten",
+  clanpot_bericht: "Update clanpot plaatsen",
 };

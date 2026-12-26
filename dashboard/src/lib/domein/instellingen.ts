@@ -6,7 +6,7 @@ export const KANALEN: Record<string, string> = gedeeld.kanalen;
 export const AI_FEATURE = "ai_teksten";
 /** Schakelaars per plek in het dashboard: berichten aan leden en events. */
 export const FEATURES_LEDEN = ["welkom", "felicitaties", "rankups", "dms", "koppelen"] as const;
-export const FEATURES_EVENTS = ["events", "bingo", "wiel"] as const;
+export const FEATURES_EVENTS = ["events", "bingo", "wiel", "clanpot"] as const;
 
 /** Landingsbericht (/landing in Discord): rollen en het ticketkanaal. `soort` bepaalt de keuzelijst. */
 export const LANDING = [

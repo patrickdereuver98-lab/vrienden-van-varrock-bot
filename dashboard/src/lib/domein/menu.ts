@@ -5,7 +5,7 @@
 // Alles van één onderwerp staat bij elkaar: eventinstellingen, prijzen en leaderboard horen bij Events,
 // de rank-ladder bij Leden en alle teksten van de bot bij Berichten. Bot opent met "werkt alles?".
 
-export type Teller = "drops" | "bingo" | "prijzen" | "rankups" | "gebruikers";
+export type Teller = "drops" | "bingo" | "clanpot" | "prijzen" | "rankups" | "gebruikers";
 
 export type SubItem = {
   href: string; label: string; teller?: Teller | Teller[];
@@ -26,7 +26,7 @@ const onder = (pad: string, basis: string) => pad === basis || pad.startsWith(`$
 const precies = (basis: string) => (pad: string) => onder(pad, basis);
 
 /** Eigen pagina's onder /events/…; de rest daar is een losse event-pagina (/events/<id>). */
-export const EVENT_PAGINAS = ["instellingen", "stemmen", "agenda", "opruimen", "wiel"];
+export const EVENT_PAGINAS = ["instellingen", "stemmen", "agenda", "opruimen", "wiel", "clanpot"];
 const isEventDetail = (pad: string) => {
   const m = /^\/events\/([^/]+)/.exec(pad);
   return !!m && !EVENT_PAGINAS.includes(m[1]);
@@ -44,6 +44,7 @@ export const SECTIES: Sectie[] = [
         actief: (p) => p === "/events" || isEventDetail(p) || onder(p, "/events/stemmen") || onder(p, "/events/opruimen") || onder(p, "/bingo") || onder(p, "/nakijken") },
       { href: "/events/agenda", label: "Agenda", actief: precies("/events/agenda") },
       { href: "/events/wiel", label: "Wheel of Pets", actief: precies("/events/wiel") },
+      { href: "/events/clanpot", label: "Clanpot", teller: "clanpot", actief: precies("/events/clanpot") },
       { href: "/winnaars?tab=prijzen", label: "Prijzen", teller: "prijzen",
         actief: (p, t) => p === "/winnaars" && (!t || t === "prijzen") },
       { href: "/winnaars?tab=leaderboard", label: "Leaderboard",

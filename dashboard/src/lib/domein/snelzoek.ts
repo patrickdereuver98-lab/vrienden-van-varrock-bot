@@ -20,6 +20,7 @@ export const VASTE_TREFFERS: ZoekTreffer[] = [
   { soort: "pagina", titel: "Events", href: "/events", extra: ["botw", "sotw", "drop", "alle events", "planning", "agenda"] },
   { soort: "pagina", titel: "PvM-bingo", uitleg: "Events", href: "/events?soort=BINGO" },
   { soort: "pagina", titel: "Wheel of Pets", uitleg: "Events", href: "/events/wiel", extra: ["wiel", "pet", "pets"] },
+  { soort: "pagina", titel: "Clanpot", uitleg: "Events", href: "/events/clanpot", extra: ["spaarpot", "donatie", "uitkeren", "doneren"] },
   { soort: "pagina", titel: "Stemevent", uitleg: "Events", href: "/events/stemmen", extra: ["stemmen", "poll", "leden laten kiezen"] },
   { soort: "pagina", titel: "Prijzen", uitleg: "Events", href: "/winnaars?tab=prijzen", extra: ["uitkeren", "winnaars", "prijs"] },
   { soort: "pagina", titel: "Leaderboard", uitleg: "Events", href: "/winnaars?tab=leaderboard", extra: ["hall of fame", "winnaars", "geschiedenis"] },

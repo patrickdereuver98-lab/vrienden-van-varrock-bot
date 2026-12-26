@@ -1,0 +1,221 @@
+"""De clanpot in Discord. Regels: `services/clanpot_engine.py`, overzicht: dashboard Events > Clanpot.
+
+Zo min mogelijk berichten (les 19): onder een screenshot komt alleen een reactie (✅ geteld, 🔎 staff kijkt
+in het dashboard, ♻️ al ingeleverd). Een bericht plaatst de bot alleen als staff daar zelf op klikt.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import discord
+from discord.ext import commands, tasks
+
+from src.bot.vvv_bot import VvvBot
+from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
+from src.services.clanpot_engine import (
+    GENEGEERD,
+    GETELD,
+    PROMPT,
+    TWIJFEL,
+    Besluit,
+    beslis,
+    lees_antwoord,
+)
+from src.services.instellingen import Instellingen
+from src.services.wiel_plaatje import verklein
+
+log = logging.getLogger(__name__)
+
+GEEN_MENTIONS = discord.AllowedMentions.none()
+REACTIE = {GETELD: "✅", TWIJFEL: "🔎", "dubbel": "♻️"}
+ERNST = ("⚠️", "🔎", "♻️", "✅")
+MAX_BIJLAGEN = 4
+MAX_PER_DAG = 10  # screenshots per persoon per etmaal: elke kost een AI-aanroep
+MAX_UPLOAD = 25 * 1024 * 1024
+INHALEN = timedelta(days=2)
+DUBBEL_BINNEN = timedelta(minutes=10)
+
+
+def _bijlagen(bericht: discord.Message) -> list[discord.Attachment]:
+    return [a for a in bericht.attachments
+            if (a.content_type or "").split(";")[0] in TOEGESTANE_TYPES and a.size <= MAX_UPLOAD]
+
+
+class Clanpot(commands.Cog):
+    def __init__(self, bot: VvvBot) -> None:
+        self.bot = bot
+        self._slot = asyncio.Lock()  # één voor één, zodat de dubbelcheck klopt
+        self._ingehaald = False
+        self.ronde.start()
+
+    def cog_unload(self) -> None:
+        self.ronde.cancel()
+
+    # ------------------------------------------------------------------ screenshots
+    @commands.Cog.listener()
+    async def on_message(self, bericht: discord.Message) -> None:
+        if bericht.author.bot or bericht.guild is None or not bericht.attachments:
+            return
+        inst = await self.bot.instellingen()
+        # Bewust het echte kanaal en niet `kanaal_voor`: in testmodus delen alle functies het testkanaal.
+        if not inst.aan("clanpot") or bericht.channel.id != inst.kanalen.get("clanpot"):
+            return
+        bijlagen = _bijlagen(bericht)
+        if not bijlagen:
+            return
+        sinds = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        over = MAX_PER_DAG - await self.bot.repo.clanpot_aantal_sinds(str(bericht.author.id), sinds)
+        if over <= 0:
+            log.info("Clanpot: daggrens bereikt, screenshot %s overgeslagen", bericht.id)
+            return
+        reacties = set()
+        for bijlage in bijlagen[:min(MAX_BIJLAGEN, over)]:
+            reactie = await self._verwerk(bericht, bijlage)
+            if reactie:
+                reacties.add(reactie)
+        if reacties:
+            with contextlib.suppress(discord.HTTPException):
+                await bericht.add_reaction(min(reacties, key=ERNST.index))
+
+    async def _verwerk(self, bericht: discord.Message, bijlage: discord.Attachment) -> str | None:
+        mutatie_id = None
+        try:
+            async with self._slot:
+                data = await bijlage.read()
+                mime = (bijlage.content_type or "image/png").split(";")[0]
+                hash_ = hashlib.sha256(data).hexdigest()
+                lid = await self.bot.repo.lid_op_discord(str(bericht.author.id))
+                rsn = next((a["rsn"] for a in (lid or {}).get("member_accounts") or [] if a.get("is_primary")), None)
+                wie = str(rsn or bericht.author.display_name)[:80]
+                rij = await self.bot.repo.maak_clanpot_mutatie({
+                    "status": "nieuw", "soort": "donatie", "wie": wie, "discord_id": str(bericht.author.id),
+                    "channel_id": str(bericht.channel.id), "message_id": str(bericht.id), "hash": hash_,
+                    "created_at": bericht.created_at.isoformat()})
+                if rij is None:
+                    return None  # dit bericht was al ingelezen
+                mutatie_id = str(rij["id"])
+                if await self.bot.repo.clanpot_hash_bekend(hash_, mutatie_id):
+                    await self.bot.repo.werk_clanpot_bij(mutatie_id, {
+                        "status": GENEGEERD, "reden": "Deze screenshot is al eens ingeleverd."})
+                    return REACTIE["dubbel"]
+                if len(data) > MAX_BESTAND:
+                    kleiner = await asyncio.to_thread(verklein, data, MAX_BESTAND)
+                    if kleiner is None:
+                        raise ValueError("screenshot niet te verkleinen")
+                    data, mime = kleiner
+                pad = f"clanpot/{mutatie_id}.{mime.split('/')[-1]}"
+                opgeslagen = await self.bot.repo.upload_screenshot(pad, data, mime)
+                antwoord = await self.bot.gemini.lees_afbeelding("clanpot", data, mime, PROMPT, max_tokens=200)
+                lezing = lees_antwoord(antwoord)
+                recent = await self.bot.repo.clanpot_recente_donaties(
+                    (bericht.created_at - DUBBEL_BINNEN).isoformat())
+                besluit = beslis(lezing, recent)
+                velden = self._velden(besluit)
+                velden |= {"bestand": pad if opgeslagen else None, "ai": lezing.__dict__ if lezing else None}
+                if lezing and lezing.van:
+                    velden["wie"] = lezing.van
+                # Bij een twijfelachtige donatie staat het bedrag alvast klaar; een saldo of uitkering nooit,
+                # anders telt één klik de hele pot er nog eens bij.
+                if besluit.status == TWIJFEL and lezing and lezing.soort == "donatie" and lezing.bedrag:
+                    velden["bedrag"] = lezing.bedrag
+                await self.bot.repo.werk_clanpot_bij(mutatie_id, velden)
+            return REACTIE.get(besluit.status)
+        except Exception:
+            log.exception("Clanpot-screenshot verwerken mislukt")
+            with contextlib.suppress(Exception):
+                if mutatie_id:
+                    await self.bot.repo.werk_clanpot_bij(mutatie_id, {
+                        "status": TWIJFEL, "reden": "Verwerken mislukt; kijk de screenshot na."})
+            return "⚠️"
+
+    @staticmethod
+    def _velden(besluit: Besluit) -> dict[str, Any]:
+        return {"status": besluit.status, "reden": besluit.reden[:200], "bedrag": besluit.bedrag,
+                "door": "AI" if besluit.status == GETELD else None}
+
+    # ------------------------------------------------------------------ vanuit het dashboard
+    async def plaats(self, payload: dict[str, Any], inst: Instellingen) -> str:
+        """Een update over de clanpot plaatsen; de tekst heeft staff in het dashboard gezien."""
+        tekst = str(payload.get("tekst") or "").strip()
+        if not tekst:
+            raise RuntimeError("geen tekst om te plaatsen")
+        bericht = await self.bot.stuur("clanpot", tekst[:1900], instellingen=inst)
+        if bericht is None:
+            raise RuntimeError("kies eerst het spaarpot-kanaal in het dashboard (Bot > Instellingen)")
+        # In testmodus stond het alleen in #test: het voorstel blijft dan klaarstaan.
+        if (mutatie_id := str(payload.get("mutatie_id") or "")) and not inst.test_mode:
+            try:  # het bericht staat er al: een fout hier mag niet tot nog eens posten leiden
+                await self.bot.repo.werk_clanpot_bij(
+                    mutatie_id, {"gemeld_op": datetime.now(timezone.utc).isoformat()})
+            except Exception:
+                log.exception("Clanpot: uitkering niet als gemeld gemarkeerd")
+        return f"Geplaatst in #{getattr(bericht.channel, 'name', 'spaarpot')}."
+
+    # ------------------------------------------------------------------ ronde
+    async def _haal_in(self, inst: Instellingen, nu: datetime) -> None:
+        """Na een herstart: gemiste screenshots. Nooit van vóór het aanzetten, die zitten al in de beginstand."""
+        kanaal = await self.bot._kanaal(inst.kanalen.get("clanpot"))
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        vanaf = await self.bot.repo.instelling("clanpot_vanaf")
+        if not isinstance(vanaf, str) or not vanaf:
+            await self.bot.repo.zet_instelling("clanpot_vanaf", nu.isoformat())
+            self._ingehaald = True
+            return
+        sinds = max(nu - INHALEN, datetime.fromisoformat(vanaf))
+        berichten = [m async for m in kanaal.history(after=sinds, oldest_first=True, limit=200)
+                     if not m.author.bot and _bijlagen(m)]
+        self._ingehaald = True
+        if berichten:
+            bekend = await self.bot.repo.clanpot_ingelezen([str(m.id) for m in berichten])
+            for m in berichten:
+                if str(m.id) not in bekend:
+                    await self.on_message(m)
+
+    async def _werk_reacties_bij(self) -> None:
+        """Staff besliste in het dashboard. De reactie geldt voor het hele bericht, dus alle screenshots tellen mee."""
+        for m in await self.bot.repo.clanpot_open_reacties():
+            await self.bot.repo.werk_clanpot_bij(str(m["id"]), {"reactie_open": False})
+            if not m.get("channel_id") or not m.get("message_id"):
+                continue
+            kanaal = await self.bot._kanaal(int(m["channel_id"]))
+            if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+                continue
+            statussen = await self.bot.repo.clanpot_statussen(m["message_id"])
+            nieuw = REACTIE[TWIJFEL] if TWIJFEL in statussen else REACTIE[GETELD] if GETELD in statussen else None
+            bericht = kanaal.get_partial_message(int(m["message_id"]))
+            with contextlib.suppress(discord.HTTPException):
+                if self.bot.user:
+                    for oud in (REACTIE[TWIJFEL], REACTIE[GETELD], "⚠️"):
+                        if oud != nieuw:
+                            await bericht.remove_reaction(oud, self.bot.user)
+                if nieuw:
+                    await bericht.add_reaction(nieuw)
+
+    @tasks.loop(minutes=1)
+    async def ronde(self) -> None:
+        try:
+            inst = await self.bot.instellingen()
+            if not inst.aan("clanpot") or inst.kanalen.get("clanpot") is None:
+                return
+            nu = datetime.now(timezone.utc)
+            await self.bot.repo.clanpot_ruim_hangende_op((nu - timedelta(minutes=10)).isoformat())
+            if not self._ingehaald:
+                await self._haal_in(inst, nu)
+            await self._werk_reacties_bij()
+        except Exception:
+            log.exception("Clanpot-ronde mislukt")
+
+    @ronde.before_loop
+    async def _wacht(self) -> None:
+        await self.bot.wait_until_ready()
+
+
+async def setup(bot: VvvBot) -> None:
+    await bot.add_cog(Clanpot(bot))
