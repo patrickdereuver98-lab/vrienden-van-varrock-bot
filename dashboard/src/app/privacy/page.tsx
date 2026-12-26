@@ -52,6 +52,11 @@ export default function PrivacyPagina() {
             aangepast door …&quot;. Daar kan je naam of RSN in staan.
           </li>
           <li>
+            <strong className="text-tekst">Verzendlog:</strong> de berichten en DM&apos;s die de bot zelf verstuurt, met
+            het kanaal of de ontvanger. Staff kan die in het dashboard teruglezen. Wat jij naar de bot stuurt, komt er
+            niet in. Na 90 dagen wist de bot deze regels.
+          </li>
+          <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, het
             versleutelde wachtwoord of de Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
             Mislukte inlogpogingen worden gelogd als de gebruikersnaam bestaat.
@@ -69,7 +74,7 @@ export default function PrivacyPagina() {
           <li>Rank-ups uitrekenen en aan staff doorgeven, en 99&apos;s en maxed accounts feliciteren.</li>
           <li>Events, bingo&apos;s en drop-events draaien: standen bijhouden, screenshots controleren, winnaars bepalen.</li>
           <li>Je welkom heten als je de server binnenkomt.</li>
-          <li>Je een DM sturen als je een nieuwe rank krijgt of een event wint, of als staff je een bericht wil sturen. De tekst van zo&apos;n staffbericht wordt na het versturen gewist.</li>
+          <li>Je een DM sturen als je een nieuwe rank krijgt of een event wint, of als staff je een bericht wil sturen. Die DM&apos;s staan 90 dagen in het verzendlog.</li>
           <li>Staff laten zien wat er gebeurt en fouten opsporen.</li>
         </ul>
         <p>
@@ -112,7 +117,8 @@ export default function PrivacyPagina() {
 
       <Blok titel="Hoe lang we ze bewaren">
         <p>
-          Behalve de gegevens voor het voorstellen van een RSN (hierboven) verwijdert de bot gegevens niet automatisch.
+          Behalve het verzendlog (na 90 dagen) en de gegevens voor het voorstellen van een RSN (hierboven) verwijdert de bot
+          gegevens niet automatisch.
           Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
           zodat je diensttijd klopt als je terugkomt. Wil je dat ze eerder weg zijn, vraag het ons.
