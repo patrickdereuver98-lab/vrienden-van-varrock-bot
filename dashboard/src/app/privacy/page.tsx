@@ -54,7 +54,7 @@ export default function PrivacyPagina() {
           <li>
             <strong className="text-tekst">Verzendlog:</strong> de berichten en DM&apos;s die de bot zelf verstuurt, met
             het kanaal of de ontvanger. Staff kan die in het dashboard teruglezen. Wat jij naar de bot stuurt, komt er
-            niet in. Na 90 dagen wist de bot deze regels.
+            niet in. Een regel blijft staan als het bericht in Discord wordt weggehaald. Na 90 dagen wist de bot hem.
           </li>
           <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, het

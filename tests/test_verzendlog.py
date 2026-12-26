@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import discord
@@ -29,11 +30,12 @@ class Repo:
 
     async def werk_verzonden_bij(self, message_id, tekst, op):
         self.bewerkt.append((message_id, tekst, op))
+        return True
 
 
 def bericht(kanaal, auteur=1, ephemeral=False, loading=False, soort=discord.MessageType.default):
     return SimpleNamespace(id=10, author=SimpleNamespace(id=auteur), type=soort, channel=kanaal, content="Hoi",
-                           embeds=[], attachments=[],
+                           embeds=[], attachments=[], created_at=datetime(2026, 12, 26, tzinfo=timezone.utc),
                            flags=SimpleNamespace(ephemeral=ephemeral, loading=loading))
 
 
@@ -75,3 +77,13 @@ def test_alleen_een_echte_bewerking_werkt_het_log_bij():
 
     asyncio.run(draai())
     assert c.bot.repo.bewerkt == [("10", "Nieuw", "2026-12-26T10:00:00+00:00")]
+
+
+def test_antwoord_dat_alleen_de_vrager_ziet_komt_er_niet_in():
+    c = cog()
+    kanaal = SimpleNamespace(id=6, name="events")
+    oud = SimpleNamespace(flags=SimpleNamespace(loading=True, ephemeral=True))
+    payload = SimpleNamespace(message_id=10, cached_message=oud, data={"author": {"id": "1"}},
+                              message=bericht(kanaal, ephemeral=True))
+    asyncio.run(c.on_raw_message_edit(payload))
+    assert c.bot.repo.rijen == []

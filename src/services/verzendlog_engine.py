@@ -15,6 +15,8 @@ def bericht_tekst(inhoud: str | None, embeds: Iterable[Mapping[str, Any]] = (),
     """Alles wat de ontvanger las: de tekst, de embeds (als `dict`) en de namen van de bijlagen."""
     delen = [inhoud or ""]
     for e in embeds:
+        if e.get("type", "rich") != "rich":  # Discords eigen linkvoorbeeld, geen tekst van de bot
+            continue
         regels = [(e.get("author") or {}).get("name"), f"**{e['title']}**" if e.get("title") else None,
                   e.get("description")]
         for veld in e.get("fields") or []:

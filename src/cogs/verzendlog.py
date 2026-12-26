@@ -47,25 +47,32 @@ class Verzendlog(commands.Cog):
         if self.bot.user is None or str((data.get("author") or {}).get("id")) != str(self.bot.user.id):
             return
         oud = payload.cached_message
-        if oud is not None and oud.flags.loading:
-            await self._bewaar(payload.message)
+        if oud is not None and oud.flags.loading:  # het antwoord na "de bot denkt na"
+            if self._eigen(payload.message) and not oud.flags.ephemeral:
+                await self._bewaar(payload.message)
             return
         if not data.get("edited_timestamp"):  # vastpinnen en linkvoorbeelden zijn geen bewerking
             return
         tekst = bericht_tekst(data.get("content"), data.get("embeds") or [],
                               [a.get("filename", "") for a in data.get("attachments") or []])
         try:
-            await self.bot.repo.werk_verzonden_bij(str(payload.message_id), tekst, data["edited_timestamp"])
+            bekend = await self.bot.repo.werk_verzonden_bij(str(payload.message_id), tekst, data["edited_timestamp"])
         except Exception as fout:
             log.warning("Verzendlog niet bijgewerkt: %s", type(fout).__name__)
+            return
+        # Een oud scorebord of bord dat nog bijgewerkt wordt, hoort er ook in te staan.
+        if not bekend and self._eigen(payload.message):
+            await self._bewaar(payload.message, data["edited_timestamp"])
 
-    async def _bewaar(self, bericht: discord.Message) -> None:
+    async def _bewaar(self, bericht: discord.Message, bewerkt_op: str | None = None) -> None:
         try:
             kanaal = bericht.channel
             dm = isinstance(kanaal, discord.DMChannel)
             ontvanger = await self._ontvanger(kanaal) if dm else None
             await self.bot.repo.bewaar_verzonden({
                 "message_id": str(bericht.id),
+                "created_at": bericht.created_at.isoformat(),
+                "bewerkt_op": bewerkt_op,
                 "soort": "dm" if dm else "kanaal",
                 "kanaal_id": str(kanaal.id),
                 "kanaal_naam": None if dm else getattr(kanaal, "name", None),

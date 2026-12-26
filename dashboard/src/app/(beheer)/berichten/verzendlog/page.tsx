@@ -47,7 +47,7 @@ export default async function VerzendlogPagina({ searchParams }: { searchParams:
         tabs={[{ sleutel: "kanalen", label: "In kanalen" }, { sleutel: "dms", label: "DM's" }]} />
       <div className="min-w-0 flex-1">
       <Zoekbalk key={dms ? "dms" : "kanalen"} placeholder={dms ? "Zoek op naam of tekst" : "Zoek op kanaal of tekst"}
-        waarden={waarden} aantal={regels.length} totaal={alles.length} eenheid={dms ? "DM's" : "berichten"} filters={[
+        waarden={waarden} aantal={regels.length} totaal={alles.length} eenheid={`${dms ? "DM's" : "berichten"}${alles.length === 1000 ? " (alleen de nieuwste 1000)" : ""}`} filters={[
           { naam: "aan", label: dms ? "Aan" : "Kanaal",
             opties: [...new Set(alles.map(aan))].sort((a, b) => a.localeCompare(b, "nl")).map((n) => ({ waarde: n, label: n })) },
           { naam: "periode", label: "Periode", opties: Object.entries(LOG_PERIODES).map(([k, v]) => ({ waarde: k, label: v.label })) },
