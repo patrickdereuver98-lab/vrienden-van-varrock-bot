@@ -144,7 +144,7 @@
         "aantal_99s",
         "toon"
       ],
-      "standaard": "Schrijf een felicitatie voor {wie}, die net 99 {skill} heeft gehaald. Gebruik precies deze opbouw:\n\"Gefeliciteerd {wie} met 99 {skill}! Je bent vanaf nu echt een ...\"\nVul de puntjes aan met een verzonnen titel of woordgrap die bij {skill} past, eventueel met één korte zin erachter. De grap is het belangrijkste: geen \"lekker bezig\", geen \"makkie\", niets over het aantal 99's en niet nog een keer feliciteren. Hooguit één emoji.\nToon van de grap: {toon}",
+      "standaard": "Schrijf een felicitatie voor {wie}, die net 99 {skill} heeft gehaald. Gebruik precies deze opbouw:\n\"Gefeliciteerd {wie} met 99 {skill}! Je bent vanaf nu echt een ...\"\nVul de puntjes aan met een titel of woordgrap waarin de naam {wie} en {skill} samenkomen, eventueel met één korte zin erachter. Kijk eerst wat er in de naam zit (een woord, voornaam, dier, eten, eigenschap, getal of klank) en koppel dat aan {skill}. Bijvoorbeeld: \"trage jappie\" met Woodcutting wordt \"de traagste houthakker van Varrock\". Een grap die bij iedere speler zou passen is niet goed genoeg. De grap is het belangrijkste: geen \"lekker bezig\", geen \"makkie\", niets over het aantal 99's en niet nog een keer feliciteren. Hooguit één emoji.\nToon van de grap: {toon}",
       "groep": "ai"
     },
     {

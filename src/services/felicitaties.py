@@ -136,12 +136,12 @@ ALGEMEEN = (
 )
 
 PLAGEND = (
-    "plagend. De titel na \"je bent vanaf nu echt\" is een woordgrap op {skill} of op wat je bij die skill de hele "
-    "tijd doet, met een vriendelijke sneer. Zit er een woord in de naam waar je iets mee kunt, speel daar dan mee.\n"
+    "plagend. De titel na \"je bent vanaf nu echt\" is een woordgrap die de naam {wie} koppelt aan {skill}, "
+    "met een vriendelijke sneer.\n"
     "Zo'n soort grap bedoelen we (niet overschrijven, bedenk zelf iets anders): {grap}")
 AARDIG = (
-    "gewoon aardig. De titel na \"je bent vanaf nu echt\" is een leuke woordspeling op {skill} die als compliment "
-    "bedoeld is, zonder geplaag.")
+    "gewoon aardig. De titel na \"je bent vanaf nu echt\" is een leuke woordspeling die de naam {wie} koppelt aan {skill}, "
+    "bedoeld als compliment, zonder geplaag.")
 
 
 def _getal(*delen: str) -> int:
