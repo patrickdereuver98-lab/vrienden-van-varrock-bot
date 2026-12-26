@@ -43,6 +43,8 @@ log = logging.getLogger(__name__)
 
 # Bewaarde gegevens van het rank-up-bericht van vandaag (bot_settings).
 RANKUP_DAGBERICHT = "rankup_dagbericht"
+# Lijst in bot_settings met geplaatste felicitaties die een betere tekst krijgen.
+MELDING_CORRECTIES = "melding_correcties"
 
 # Tussen de dagelijkse syncs door: elk uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
 # en de levels van alle skills, zodat een nieuwe 99 snel gemeld wordt.
@@ -69,6 +71,7 @@ class Progressie(commands.Cog):
         try:
             inst = await self.bot.instellingen()
             nu = datetime.now(timezone.utc)
+            await self._corrigeer_meldingen()
             await self._herstel_hangende(inst, nu)
             laatste = datetime.fromisoformat(inst.last_wom_sync) if inst.last_wom_sync else None
             # Tijdens een WOM-pauze (rate limit) geen nieuwe sync starten; de volgende ronde kijkt opnieuw.
@@ -90,6 +93,25 @@ class Progressie(commands.Cog):
                 await self.werk_rankup_overzicht_bij(inst)
         except Exception:
             log.exception("Planner-ronde mislukt")
+
+    async def _corrigeer_meldingen(self) -> None:
+        """Eenmalige verbeteringen van geplaatste felicitaties: de bot bewerkt zijn eigen bericht."""
+        correcties = await self.bot.repo.instelling(MELDING_CORRECTIES)
+        if not correcties:
+            return
+        for c in correcties:
+            try:
+                kanaal = await self.bot._kanaal(int(c["kanaal"]))
+                if kanaal is None:
+                    raise ValueError("kanaal niet gevonden")
+                bericht = await kanaal.fetch_message(int(c["bericht"]))
+                nieuw = bericht.embeds[0].copy()
+                nieuw.description = str(c["tekst"])
+                await bericht.edit(embed=nieuw)
+            except (discord.HTTPException, ValueError, KeyError, IndexError) as fout:
+                log.warning("Felicitatie corrigeren mislukt: %s", type(fout).__name__)
+                await self.bot.repo.log("⚠️ Een felicitatie kon niet worden aangepast.", "waarschuwing")
+        await self.bot.repo.zet_instelling(MELDING_CORRECTIES, [])
 
     @planner.before_loop
     async def _wacht(self) -> None:
