@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { gp, leesBedrag, uitkeringBericht } from "@/lib/domein/clanpot";
+import { gp, leesBedrag, uitkeringBericht, zelfdeHouder, type ClanpotDeel } from "@/lib/domein/clanpot";
 import { db } from "@/lib/supabase/admin";
 
 // Clanpot. Het dashboard legt vast; de bot leest screenshots en plaatst de updates (src/cogs/clanpot.py).
@@ -13,6 +13,8 @@ async function stand(): Promise<number> {
   const rij = await schrijf<{ stand: number }>(db().from("clanpot_stand").select("stand").single());
   return Number(rij.stand);
 }
+
+const delen = () => schrijf<ClanpotDeel[]>(db().from("clanpot_delen").select("houder,bedrag"));
 
 async function botBezig(): Promise<boolean> {
   const open = await schrijf<unknown[]>(db().from("bot_opdrachten").select("id")
@@ -35,7 +37,8 @@ export async function doneer(_: ActieResultaat, fd: FormData): Promise<ActieResu
     if (!bedrag) return fout("Vul een bedrag in, bijvoorbeeld 20M.", "bedrag");
     const wie = tekst(fd, "wie").slice(0, 80);
     if (!wie) return fout("Van wie is de donatie?", "wie");
-    await schrijf(db().from("clanpot_mutaties").insert({ soort: "donatie", bedrag, wie, door }));
+    const houder = zelfdeHouder(tekst(fd, "houder"), await delen()) || null;
+    await schrijf(db().from("clanpot_mutaties").insert({ soort: "donatie", bedrag, wie, houder, door }));
     await log(`Clanpot: donatie van ${gp(bedrag)} door ${wie}`, door, "info", { actie: "clanpot.donatie" });
     return ok(`${gp(bedrag)} van ${wie} toegevoegd.`);
   });
@@ -50,10 +53,13 @@ export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieRes
     if (!wie) return fout("Aan wie is uitgekeerd?", "wie");
     const reden = tekst(fd, "reden").slice(0, 200);
     const posten = tekst(fd, "actie") === "posten";
+    const nu = await delen();
+    const houder = zelfdeHouder(tekst(fd, "houder"), nu) || null;
+    if (!houder && nu.some((d) => d.houder)) return fout("Uit wiens deel komt het?", "houder");
     if (posten && await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
     const rij = await schrijf<{ id: string }>(db().from("clanpot_mutaties")
-      .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, door }).select("id").single());
-    await log(`Clanpot: ${gp(bedrag)} uitgekeerd aan ${wie}`, door, "info", { actie: "clanpot.uitkering", details: { reden } });
+      .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, houder, door }).select("id").single());
+    await log(`Clanpot: ${gp(bedrag)} uitgekeerd aan ${wie}`, door, "info", { actie: "clanpot.uitkering", details: { reden, houder } });
     if (!posten) return ok("Vastgelegd. Het bericht staat klaar bij Update posten.");
     try {
       await zetBericht(uitkeringBericht({ bedrag, wie, reden }, await stand()), door, rij.id);
@@ -65,16 +71,30 @@ export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieRes
   });
 }
 
-/** De stand gelijkzetten met wat er echt in de pot zit; het verschil wordt een correctie. */
+/** Zetten wat er echt in iemands deel zit; het verschil wordt een correctie. */
 export async function zetStand(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(PAD, async (door) => {
     const nieuw = leesBedrag(tekst(fd, "stand"));
-    if (nieuw === null) return fout("Vul in wat er nu in de pot zit, bijvoorbeeld 125M.", "stand");
-    const verschil = nieuw - await stand();
-    if (!verschil) return ok("De stand klopt al.");
-    await schrijf(db().from("clanpot_mutaties").insert({ soort: "correctie", bedrag: verschil, door }));
-    await log(`Clanpot: stand gelijkgezet op ${gp(nieuw)}`, door, "info", { actie: "clanpot.stand", details: { verschil } });
-    return ok(`De stand is nu ${gp(nieuw)}.`);
+    if (nieuw === null) return fout("Vul in wat er nu in dat deel zit, bijvoorbeeld 323M.", "stand");
+    const nu = await delen();
+    const houder = zelfdeHouder(tekst(fd, "houder"), nu);
+    if (!houder) return fout("Van wie is dit deel?", "houder");
+    const verschil = nieuw - Number(nu.find((d) => d.houder === houder)?.bedrag ?? 0);
+    if (!verschil) return ok("Dat klopt al.");
+    await schrijf(db().from("clanpot_mutaties").insert({ soort: "correctie", bedrag: verschil, houder, door }));
+    await log(`Clanpot: deel van ${houder} gezet op ${gp(nieuw)}`, door, "info", { actie: "clanpot.stand", details: { houder, verschil } });
+    return ok(`Deel van ${houder} is nu ${gp(nieuw)}.`);
+  });
+}
+
+/** Alles wat nog niet verdeeld is in iemands deel zetten. De totale stand verandert niet. */
+export async function verdeel(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd(PAD, async (door) => {
+    const houder = zelfdeHouder(tekst(fd, "houder"), await delen());
+    if (!houder) return fout("Kies een deel.");
+    await schrijf(db().from("clanpot_mutaties").update({ houder }).eq("status", "geteld").is("houder", null));
+    await log(`Clanpot: nieuwe donaties bij ${houder} gezet`, door, "info", { actie: "clanpot.verdeel", details: { houder } });
+    return ok(`Staat nu bij ${houder}.`);
   });
 }
 

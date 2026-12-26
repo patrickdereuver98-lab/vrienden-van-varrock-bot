@@ -1,7 +1,7 @@
 // Clanpot in het dashboard. Bedragen lezen en tonen zoals de bot (services/clanpot_engine.py).
 
 export type ClanpotMutatie = {
-  id: string; soort: "donatie" | "uitkering" | "correctie"; bedrag: number; status: string; wie: string | null;
+  id: string; soort: "donatie" | "uitkering" | "correctie"; bedrag: number; status: string; wie: string | null; houder: string | null;
   reden: string | null; door: string | null; bestand: string | null; gemeld_op: string | null; created_at: string;
 };
 
@@ -42,4 +42,12 @@ export const standBericht = (stand: number) =>
 export function uitkeringBericht(u: { bedrag: number; wie: string | null; reden: string | null }, stand: number): string {
   const voor = u.reden ? ` voor ${u.reden}` : "";
   return `💸 Er is **${gp(Math.abs(u.bedrag))}** uitgekeerd aan ${u.wie || "onbekend"}${voor}. De clanpot is nu **${gp(stand)}**.`;
+}
+
+export type ClanpotDeel = { houder: string | null; bedrag: number };
+
+/** Schrijfwijze van een houder die al bestaat, zodat "jesse" en "Jesse" één deel zijn. */
+export function zelfdeHouder(naam: string, delen: ClanpotDeel[]): string {
+  const schoon = naam.trim().replace(/\s+/g, " ").slice(0, 40);
+  return delen.find((d) => d.houder?.toLowerCase() === schoon.toLowerCase())?.houder ?? schoon;
 }

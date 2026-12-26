@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ClanpotMutatie } from "@/lib/domein/clanpot";
+import type { ClanpotDeel, ClanpotMutatie } from "@/lib/domein/clanpot";
 import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
 import { botOnline } from "./status";
@@ -862,10 +862,11 @@ export async function clanpotTwijfel(): Promise<number> {
 
 /** Alles voor de clanpotpagina: stand, nakijken, geschiedenis (met tijdelijke screenshotlinks) en de bot. */
 export async function clanpot() {
-  const velden = "id,soort,bedrag,status,wie,reden,door,bestand,gemeld_op,created_at";
-  const [inst, standRij, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
+  const velden = "id,soort,bedrag,status,wie,houder,reden,door,bestand,gemeld_op,created_at";
+  const [inst, standRij, delen, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
     instellingen(),
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+    db().from("clanpot_delen").select("houder,bedrag").then((r) => check<ClanpotDeel[]>(r)),
     db().from("clanpot_mutaties").select(velden).eq("status", "twijfel").order("created_at").limit(20)
       .then((r) => check<ClanpotMutatie[]>(r)),
     db().from("clanpot_mutaties").select(velden).eq("status", "geteld").order("created_at", { ascending: false }).limit(60)
@@ -884,7 +885,10 @@ export async function clanpot() {
   const naam = kanalen.find((k) => k.id === kanaal)?.naam;
   const taak = taken[0];
   return {
-    stand: Number(standRij.stand), twijfel, geschiedenis, screenshots, kanaal,
+    stand: Number(standRij.stand), twijfel,
+    delen: delen.flatMap((d) => (d.houder ? [{ houder: d.houder, bedrag: Number(d.bedrag) }] : []))
+      .sort((a, b) => b.bedrag - a.bedrag),
+    onverdeeld: Number(delen.find((d) => !d.houder)?.bedrag ?? 0), geschiedenis, screenshots, kanaal,
     kanaalNaam: inst.test_mode !== false ? "het testkanaal" : naam ? `#${naam}` : "het spaarpot-kanaal",
     // Alleen de nieuwste uitkering die nog niet in Discord gemeld is, en niet ouder dan twee weken.
     teMelden: geschiedenis.find((m) => m.soort === "uitkering" && !m.gemeld_op

@@ -1162,6 +1162,7 @@ create table if not exists public.clanpot_mutaties (
   bedrag       bigint not null default 0,          -- met teken: uitkering is negatief
   status       text not null default 'geteld' check (status in ('nieuw', 'geteld', 'twijfel', 'genegeerd')),
   wie          text,                               -- gever of ontvanger
+  houder       text,                               -- in wiens deel van de pot het zit; leeg = nog niet verdeeld
   reden        text,                               -- waarvoor, of waarom staff moet kijken
   door         text,                               -- 'AI' of wie het in het dashboard deed
   discord_id   text,
@@ -1182,6 +1183,11 @@ alter table public.clanpot_mutaties enable row level security;
 create or replace view public.clanpot_stand with (security_invoker = true) as
   select coalesce(sum(bedrag), 0)::bigint as stand from public.clanpot_mutaties where status = 'geteld';
 revoke all on public.clanpot_stand from anon, authenticated;
+
+-- De pot ligt verdeeld over meerdere leden: per houder zijn deel.
+create or replace view public.clanpot_delen with (security_invoker = true) as
+  select houder, sum(bedrag)::bigint as bedrag from public.clanpot_mutaties where status = 'geteld' group by houder;
+revoke all on public.clanpot_delen from anon, authenticated;
 
 alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
 alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
