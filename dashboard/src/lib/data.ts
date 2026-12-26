@@ -447,6 +447,39 @@ export async function verzondenBerichten(limiet = 25): Promise<VerzondenBericht[
     .order("created_at", { ascending: false }).limit(limiet));
 }
 
+export type Verzonden = {
+  id: number; created_at: string; soort: "kanaal" | "dm"; kanaal_id: string; kanaal_naam: string | null;
+  ontvanger_id: string | null; ontvanger_naam: string | null; tekst: string; bewerkt_op: string | null;
+};
+
+/** Zelfde termijn als BEWAAR_DAGEN in de bot; staat de bot stil, dan toont het dashboard toch niets ouders. */
+const bewaardSinds = () => new Date(Date.now() - 90 * 86_400_000).toISOString();
+
+/** Wat de bot verstuurde, nieuwste eerst. */
+export async function verzendlog(soort: Verzonden["soort"], limiet = 1000): Promise<Verzonden[]> {
+  return allePaginas((van, tot) => db().from("bot_verzonden").select("*").eq("soort", soort)
+    .or(`created_at.gte."${bewaardSinds()}",bewerkt_op.gte."${bewaardSinds()}"`)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).range(van, tot)
+    .then((r) => check<Verzonden[]>(r)), limiet);
+}
+
+/** RSN per Discord-account, voor de ontvangers van DM's. */
+export async function rsnPerDiscord(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rijen = check<{ discord_id: string; member_accounts: AccountRij[] | null }[]>(await db().from("members")
+    .select("discord_id,member_accounts(rsn,is_primary)").in("discord_id", ids));
+  return new Map(rijen.flatMap((r) => {
+    const rsn = primaireRsn(r.member_accounts);
+    return rsn ? [[r.discord_id, rsn] as const] : [];
+  }));
+}
+
+/** DM's die niet aankwamen (DM's dicht, account weg). */
+export async function mislukteDms(limiet = 50): Promise<LogRegel[]> {
+  return check<LogRegel[]>(await db().from("bot_log").select("*").eq("actie", "dm.mislukt")
+    .gte("created_at", bewaardSinds()).order("created_at", { ascending: false }).limit(limiet));
+}
+
 export type Ingepland = { opdrachtId: number; vanaf: string; bericht: VerzondenBericht };
 
 /** Berichten en stemmingen die nog op hun moment wachten, eerstvolgende eerst. */
