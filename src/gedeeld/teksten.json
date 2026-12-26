@@ -79,25 +79,26 @@
     {
       "key": "rankup",
       "titel": "Rank-up-regel (dagbericht in #ranks)",
-      "uitleg": "Eén regel per rank-up. De bot zet alle rank-ups van een dag in één bericht in #ranks; komt er later die dag nog iemand bij, dan wordt dat bericht aangevuld. Niemand wordt getagd. Meerdere versies scheid je met een regel ---.",
+      "uitleg": "Eén blokje per rank-up, met een witregel ertussen. De bot zet alle rank-ups van een dag in één bericht in #ranks; komt er later die dag nog iemand bij, dan wordt dat bericht aangevuld. Niemand wordt getagd. Meerdere versies scheid je met een regel ---; ze komen om de beurt aan bod.",
       "placeholders": [
         "rsn",
         "dagen",
         "van",
         "naar"
       ],
-      "standaard": "**{rsn}**: {van} → **{naar}**. Al {dagen} dagen in de clan en nog steeds niet gekickt, knap hoor.\n---\n**{rsn}**: {van} → **{naar}**. {dagen} dagen erbij en we zijn er nog steeds blij mee. Lekker bezig!\n---\n**{rsn}**: {van} → **{naar}**. Hier was geen talent voor nodig, alleen {dagen} dagen blijven zitten. Gz!\n---\n**{rsn}**: {van} → **{naar}**. Na {dagen} dagen dik verdiend, gefeliciteerd!",
+      "standaard": "**{rsn}**\n{van} → **{naar}**\nAl {dagen} dagen in de clan en nog steeds niet gekickt, knap hoor.\n---\n**{rsn}**\n{van} → **{naar}**\n{dagen} dagen erbij en we zijn er nog steeds blij mee. Lekker bezig!\n---\n**{rsn}**\n{van} → **{naar}**\nHier was geen talent voor nodig, alleen {dagen} dagen blijven zitten. Gz!\n---\n**{rsn}**\n{van} → **{naar}**\nNa {dagen} dagen dik verdiend, gefeliciteerd!\n---\n**{rsn}**\n{van} → **{naar}**\n{dagen} dagen volgehouden. Die grind is langer dan menig 99, gz!\n---\n**{rsn}**\n{van} → **{naar}**\nWeer een trapje hoger na {dagen} dagen. Echt goed gedaan!",
       "groep": "bericht"
     },
     {
       "key": "dm_rankup",
       "titel": "DM: nieuwe rank",
-      "uitleg": "Persoonlijk berichtje zodra staff een rank-up heeft afgevinkt of zelf een hogere rank geeft. Meerdere versies? Zet er een regel met alleen --- tussen; elk lid krijgt er een van.",
+      "uitleg": "Persoonlijk berichtje zodra de bot een rank-up doorvoert op Discord, of staff zelf een hogere rank geeft. Een regel met {dagen} valt weg als de join-datum onbekend is. Meerdere versies? Zet er een regel met alleen --- tussen; elk lid krijgt er een van.",
       "placeholders": [
         "rsn",
-        "naar"
+        "naar",
+        "dagen"
       ],
-      "standaard": "Gz {rsn}, je bent nu **{naar}** bij Vrienden van Varrock! 🎉 Je rank staat ook in-game klaar. Leuk dat je erbij bent.\n---\nLevel up, {rsn}! Vanaf nu ben je **{naar}** in de clan. ⬆️ Je hoefde er alleen maar niet voor weg te lopen, en zelfs dat is je gelukt.\n---\nHé {rsn}, goed nieuws: je bent nu **{naar}**. Dik verdiend, gz! 🥳 Naast je schoenen lopen mag, maar alleen vandaag.",
+      "standaard": "Gefeliciteerd {rsn}! 🎉 Je rank op Discord is aangepast: je bent nu **{naar}**.\nAl {dagen} dagen bij Vrienden van Varrock, dank je wel dat je erbij bent!\nDe staff past je rank binnenkort ook in-game aan.\n---\nLevel up, {rsn}! ⬆️ Op Discord ben je vanaf nu **{naar}**.\nJe loopt alweer {dagen} dagen met ons mee, dank daarvoor. 🙌\nStaff regelt je nieuwe rank in-game, dus even geduld.\n---\nHé {rsn}, gz! 🥳 Je Discord-rank is nu **{naar}**.\n{dagen} dagen in de clan en nog steeds niet weggerend. Bedankt dat je er bent!\nIn-game past de staff hem binnenkort voor je aan.",
       "groep": "bericht"
     },
     {

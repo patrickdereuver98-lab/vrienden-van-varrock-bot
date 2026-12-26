@@ -260,17 +260,17 @@ def rankup_dag_regels(opgeslagen: object, vandaag: date, kanaal_id: int | str | 
 
 
 def rankup_dag_tekst(regels: list[str], max_tekens: int = RANKUP_DAG_MAX_TEKENS) -> str:
-    """Alle regels onder elkaar; past het niet in één embed, dan een telling aan het eind."""
+    """De blokjes per lid met een witregel ertussen; past het niet in één embed, dan een telling aan het eind."""
     uit: list[str] = []
     lengte = 0
     for i, r in enumerate(regels):
         rest = len(regels) - i
-        if lengte + len(r) + 1 > max_tekens - 40:
+        if lengte + len(r) + 2 > max_tekens - 40:
             uit.append(f"…en nog {rest} (zie het dashboard bij Ranks)")
             break
         uit.append(r)
-        lengte += len(r) + 1
-    return "\n".join(uit)
+        lengte += len(r) + 2
+    return "\n\n".join(uit)
 
 
 def rankup_dag_titel(vandaag: date, aantal: int) -> str:
