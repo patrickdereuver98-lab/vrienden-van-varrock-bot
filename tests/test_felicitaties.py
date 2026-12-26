@@ -16,14 +16,15 @@ def test_elke_skill_heeft_grappen_met_naam_en_skill():
     assert set(GRAPPEN) == set(laad("osrs")["skills"])
     for skill, grappen in GRAPPEN.items():
         for g in grappen:
-            assert "{wie}" in g and metric_label(skill) in g and "@" not in g, g
+            assert "{wie}" in g and f"{metric_label(skill)}! Je bent vanaf nu echt" in g and "@" not in g, g
     assert all("{wie}" in g and "{skill}" in g for g in ALGEMEEN)
 
 
 def test_vaste_felicitatie_wisselt_af_en_vult_alles_in():
     for skill in [*GRAPPEN, "onbekende_skill"]:
         teksten = {fallback_99(Feiten99(n, skill, 1)).replace(n, "X") for n in NAMEN}
-        assert len(teksten) == 4  # twee grappen en twee gewoon aardige
+        assert len(teksten) == (3 if skill in GRAPPEN else 2)
+        assert all("Je bent vanaf nu echt" in t for t in teksten)
         assert all("{" not in t and "---" not in t and "@" not in t and "99" in t for t in teksten)
     assert fallback_99(Feiten99("Jan", "mining", 1)) == fallback_99(Feiten99("Jan", "mining", 1))
     assert len({fallback_max(FeitenMax(n, 23)).replace(n, "X") for n in NAMEN}) == 3
@@ -36,7 +37,7 @@ def test_ai_opdracht_wisselt_plagend_en_aardig_af():
         nep = NepGemini(f"Gz {n}!")
         asyncio.run(GeminiWriter(api_key=None, client=nep).schrijf_99(Feiten99(n, "mining", 2)))
         opdracht = nep.opdrachten[0][0]
-        assert ("woordgrap" in opdracht) is plagend(n, "mining")
+        assert ("vriendelijke sneer" in opdracht) is plagend(n, "mining")
         assert "{" not in opdracht and "<@" not in opdracht
 
 
