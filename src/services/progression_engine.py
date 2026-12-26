@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from src.services.osrs import MAX_LEVEL, SKILLS
 
@@ -33,6 +34,22 @@ def skills_op_99(levels: dict[str, int]) -> set[str]:
 
 def is_max(levels: dict[str, int]) -> bool:
     return all(levels.get(s, 0) >= MAX_LEVEL for s in SKILLS)
+
+
+# Liep het WOM-profiel vóór de update met de 99 langer achter dan dit, dan is de 99 oud nieuws.
+MAX_ACHTERSTAND = timedelta(days=7)
+
+
+def liep_achter(snapshots: list[tuple[datetime, dict[str, int]]], skill: str | None) -> bool:
+    """Zat er meer dan `MAX_ACHTERSTAND` tussen de eerste snapshot met deze 99 (of max, bij `skill`
+    None) en de snapshot ervoor? Geen eerdere snapshot in de reeks telt ook als achterlopen.
+    Staat de 99 nergens in de reeks, dan weten we het niet en is het antwoord nee."""
+    vorige: datetime | None = None
+    for moment, levels in sorted(snapshots, key=lambda s: s[0]):
+        if is_max(levels) if skill is None else levels.get(skill, 0) >= MAX_LEVEL:
+            return vorige is None or moment - vorige > MAX_ACHTERSTAND
+        vorige = moment
+    return False
 
 
 def detecteer_mijlpalen(
