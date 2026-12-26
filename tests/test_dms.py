@@ -35,7 +35,7 @@ def wijziging(naar="Warden", van="Sentry", **kw):
 
 
 # ---------------------------------------------------------------- engine
-def test_afvinken_en_handmatig_zetten_geven_samen_een_dm():
+def test_rankup_en_handmatig_zetten_geven_samen_een_dm():
     dms = rank_dms([wijziging(), wijziging(id=8, door_staff=True)], [], TIERS, NU)
     assert [(d.sleutel, d.tekst_key) for d in dms] == [("dm:rank:m1:Warden", "dm_rankup")]
 
@@ -96,8 +96,8 @@ class NepRepo:
     async def zet_instelling(self, key, waarde):
         self.inst[key] = waarde
 
-    async def afgevinkte_rankups(self, sinds):
-        return [r for r in self.rankups if datetime.fromisoformat(r["afgevinkt_op"]) > sinds]
+    async def gemelde_rankups(self, sinds):
+        return [r for r in self.rankups if datetime.fromisoformat(r["created_at"]) > sinds]
 
     async def staff_rankwijzigingen(self, sinds):
         return self.staff
@@ -133,10 +133,9 @@ LID = {"discord_id": "11", "discord_name": "jan", "status": "actief", "current_r
        "member_accounts": [{"rsn": "Alt", "is_primary": False}, {"rsn": "Jan", "is_primary": True}]}
 
 
-def rankup(i=1, op=NU - UUR, sleutel="rank_up", leeftijd=timedelta(days=2)):
-    return {"id": i, "dedupe_key": f"{sleutel}:{i}", "payload": {"van": "Sentry", "naar": "Warden"},
-            "member_id": f"m{i}", "created_at": (NU - leeftijd).isoformat(), "afgevinkt_op": op.isoformat(),
-            "members": LID}
+def rankup(i=1, op=NU - UUR, sleutel="rank_up"):
+    return {"id": i, "dedupe_key": f"{sleutel}:{i}", "payload": {"van": "Sentry", "naar": "Warden", "dagen": 365},
+            "member_id": f"m{i}", "created_at": op.isoformat(), "members": LID}
 
 
 def maak_cog(repo, monkeypatch, fout=None):
@@ -205,9 +204,19 @@ def test_stil_en_testrankups_geven_geen_dm(monkeypatch):
     assert draai(cog) == 1
 
 
-def test_oude_achterstand_afvinken_geeft_geen_dm(monkeypatch):
-    cog, _ = maak_cog(NepRepo([rankup(leeftijd=timedelta(days=30))]), monkeypatch)
-    assert draai(cog) == 0
+def test_rankup_dm_noemt_de_dagen_en_wacht_niet_op_afvinken(monkeypatch):
+    cog, gestuurd = maak_cog(NepRepo([rankup()]), monkeypatch)
+    assert draai(cog) == 1
+    assert "365" in gestuurd[0][1] and "in-game" in gestuurd[0][1]
+
+
+def test_dagen_bij_handmatige_rank_en_zonder_join_datum(monkeypatch):
+    for joined, verwacht in (("2025-12-22", "365"), (None, None)):
+        repo = NepRepo(staff=[{"id": 9, "member_id": "m9", "from_rank": "Sentry", "to_rank": "Warden",
+                               "changed_at": (NU - UUR).isoformat(), "members": {**LID, "joined_clan_at": joined}}])
+        cog, gestuurd = maak_cog(repo, monkeypatch)
+        assert draai(cog) == 1
+        assert "{" not in gestuurd[0][1] and (verwacht in gestuurd[0][1] if verwacht else "dagen" not in gestuurd[0][1])
 
 
 def test_vergissing_herstellen_geeft_geen_dm():
