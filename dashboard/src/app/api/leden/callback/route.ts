@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { gelijk, leesPoging, maakCode } from "@/lib/domein/leden-login";
 import { meldServerFout } from "@/lib/fout-melden";
 import { POGING_COOKIE, POGING_OPTIES } from "@/lib/leden-cookie";
-import { discordIdVoorCode } from "@/lib/leden-discord";
+import { discordIdVoorCode, foutcode } from "@/lib/leden-discord";
 import { binnenDeRem, ledenInstellingen, ledenLog, opslag } from "@/lib/leden-login";
 
 // Stap 2: terug van Discord. Bij toegang gaat de bezoeker met een eenmalige code naar de website.
@@ -21,15 +21,25 @@ export async function GET(request: NextRequest) {
   };
   const melding = (soort: string) => naar(`${inst.siteLeden}?melding=${soort}`);
 
+  // Waarom het misging, voor het logboek en de Vercel-logs; nooit codes, state of tokens.
+  const mislukt = async (reden: string) => {
+    console.warn(`Ledenlogin mislukt: ${reden}`);
+    await ledenLog(`Ledenlogin mislukt: ${reden}`).catch(() => undefined);
+    return melding("mislukt");
+  };
+
   const q = request.nextUrl.searchParams;
   const code = q.get("code");
   const poging = leesPoging(request.cookies.get(POGING_COOKIE)?.value);
-  if (!poging || !code || code.length > 200 || !gelijk(q.get("state") ?? "", poging.discordState)) return melding("mislukt");
+  if (!poging) return mislukt("geen inlogcookie (andere browser of app, of langer dan 10 minuten)");
+  if (!gelijk(q.get("state") ?? "", poging.discordState)) return mislukt("state hoort bij een andere poging");
+  if (!code || code.length > 200) return mislukt(`Discord gaf geen code (${foutcode(q.get("error"))})`);
   try {
-    const discordId = await discordIdVoorCode(code, poging.verifier, inst);
-    if (!discordId) return melding("mislukt");
-    const uit = await maakCode(opslag, poging, discordId, inst.serverId, Date.now());
+    const wie = await discordIdVoorCode(code, poging.verifier, inst);
+    if ("reden" in wie) return mislukt(wie.reden);
+    const uit = await maakCode(opslag, poging, wie.id, inst.serverId, Date.now());
     if ("fout" in uit) {
+      if (uit.fout === "mislukt") return mislukt("deze inlogpoging was al gebruikt");
       await ledenLog(uit.fout === "storing"
         ? "Ledenlogin geweigerd: de toegangslijst van de bot is verouderd of ontbreekt"
         : "Ledenlogin geweigerd");
