@@ -1220,6 +1220,39 @@ create unique index if not exists bot_opdrachten_een_clanpot on public.bot_opdra
   where soort = 'clanpot_bericht' and status in ('wachtend', 'bezig');
 
 -- ---------------------------------------------------------------------
+-- Ledenomgeving van vriendenvv.nl: de bot vult de toegangslijst, het dashboard (/api/leden) logt in.
+-- Codes en sessies staan er alleen als SHA-256-hash in; Discord-tokens bewaren we niet.
+-- ---------------------------------------------------------------------
+create table if not exists public.leden_toegang (
+  discord_id text primary key
+);
+-- Eén rij: wanneer de bot de lijst voor het laatst helemaal heeft nagelopen.
+create table if not exists public.leden_toegang_stand (
+  id            integer primary key default 1 check (id = 1),
+  guild_id      text not null,
+  bijgewerkt_op timestamptz not null
+);
+-- Kortlevend: eenmalige codes voor de website ('code') en gebruikte inlog-states ('state').
+create table if not exists public.leden_inlog (
+  hash        text primary key,
+  soort       text not null check (soort in ('code', 'state')),
+  discord_id  text,
+  challenge   text,
+  verloopt_op timestamptz not null
+);
+create table if not exists public.leden_sessies (
+  hash        text primary key,
+  discord_id  text not null,
+  verloopt_op timestamptz not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists leden_sessies_discord_idx on public.leden_sessies (discord_id);
+alter table public.leden_toegang       enable row level security;
+alter table public.leden_toegang_stand enable row level security;
+alter table public.leden_inlog         enable row level security;
+alter table public.leden_sessies       enable row level security;
+
+-- ---------------------------------------------------------------------
 -- Vangnet (27-12): bot en dashboard werken alleen met de service-role key. De publieke rollen krijgen
 -- dus nergens rechten, ook niet op tabellen die er later bij komen. RLS blijft daarnaast aan.
 -- ---------------------------------------------------------------------

@@ -24,7 +24,7 @@ COGS = ("src.cogs.admin", "src.cogs.linking", "src.cogs.progression", "src.cogs.
         "src.cogs.welkom", "src.cogs.leaderboard", "src.cogs.taken", "src.cogs.polls",
         "src.cogs.bingo", "src.cogs.bewaking", "src.cogs.drop_events", "src.cogs.snelmenu",
         "src.cogs.dms", "src.cogs.koppelvoorstel", "src.cogs.landing", "src.cogs.wiel",
-        "src.cogs.clanpot", "src.cogs.verzendlog")
+        "src.cogs.clanpot", "src.cogs.verzendlog", "src.cogs.ledenlogin")
 VVV_KLEUR = discord.Colour.from_rgb(201, 162, 39)
 
 
