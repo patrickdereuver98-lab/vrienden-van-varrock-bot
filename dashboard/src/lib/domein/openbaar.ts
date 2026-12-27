@@ -1,6 +1,7 @@
 /** Paden die zonder inlog bereikbaar zijn (proxy.ts); de rest stuurt naar /login. */
-export const OPENBARE_PADEN = ["/login", "/aanmelden", "/auth/", "/privacy", "/voorwaarden"];
+export const OPENBARE_PADEN = ["/login", "/auth/", "/privacy", "/voorwaarden"];
 
 export function isOpenbaar(pad: string): boolean {
-  return OPENBARE_PADEN.some((p) => pad.startsWith(p));
+  // Alleen paden die op "/" eindigen gelden ook voor alles eronder; de rest moet precies kloppen.
+  return OPENBARE_PADEN.some((p) => (p.endsWith("/") ? pad.startsWith(p) : pad === p));
 }

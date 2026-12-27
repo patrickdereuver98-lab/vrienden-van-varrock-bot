@@ -5,57 +5,10 @@ import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { huidigeToegang, vereisAdmin } from "@/lib/auth";
-import {
-  MAX_WACHTENDE_AANVRAGEN, controleerGebruikersnaam, controleerWachtwoord, internEmail, loginNaarEmail,
-  normaliseerGebruikersnaam,
-} from "@/lib/domein/accounts";
 import { db } from "@/lib/supabase/admin";
 import { authClient } from "@/lib/supabase/server";
 
-// Inloggen, aanmelden en het beheer van dashboardaccounts.
-
-const remRaden = () => new Promise((r) => setTimeout(r, 800));
-
-/**
- * Mislukte inlogpoging in het logboek. Alleen de naam als die echt bestaat (een getypt wachtwoord
- * in het naamveld komt er zo nooit in), en hooguit 20 regels per 10 minuten tegen volspammen.
- */
-async function logMisluktInloggen(invoer: string) {
-  const { count } = await db().from("bot_log").select("id", { count: "exact", head: true })
-    .eq("actie", "inloggen.mislukt").gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
-  if ((count ?? 0) >= 20) return;
-  const naam = normaliseerGebruikersnaam(invoer);
-  const { data } = controleerGebruikersnaam(naam) ? { data: null }
-    : await db().from("dashboard_gebruikers").select("gebruikersnaam").eq("gebruikersnaam", naam).maybeSingle();
-  await log(data ? `Mislukte inlogpoging voor ${data.gebruikersnaam}` : "Mislukte inlogpoging (onbekende naam)",
-    data?.gebruikersnaam ?? "onbekend", "waarschuwing", { actie: "inloggen.mislukt" });
-}
-
-// ------------------------------------------------------------------ inloggen
-export async function inloggen(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const invoer = tekst(fd, "naam");
-  const wachtwoord = String(fd.get("wachtwoord") ?? "");
-  const supabase = await authClient();
-  const { error } = invoer && wachtwoord
-    ? await supabase.auth.signInWithPassword({ email: loginNaarEmail(invoer), password: wachtwoord })
-    : { error: true };
-  if (error) {
-    if (invoer) await logMisluktInloggen(invoer);
-    await remRaden();
-    return fout("Inloggen mislukt. Controleer je gebruikersnaam en wachtwoord.");
-  }
-  const toegang = await huidigeToegang();
-  if (toegang.soort === "toegang") await log("Ingelogd met wachtwoord", toegang.naam, "info", { actie: "inloggen" });
-  if (toegang.soort !== "toegang") {
-    await supabase.auth.signOut();
-    return fout({
-      wachtend: "Je aanvraag is nog niet goedgekeurd. Een admin moet je eerst toegang geven.",
-      geweigerd: "Je hebt geen toegang (meer) tot het dashboard.",
-      geen: "Dit account heeft geen toegang tot het dashboard.",
-    }[toegang.soort]);
-  }
-  redirect("/");
-}
+// Inloggen (alleen met Discord) en het beheer van dashboardaccounts.
 
 export async function inloggenMetDiscord() {
   const h = await headers();
@@ -75,48 +28,6 @@ export async function uitloggen() {
   const supabase = await authClient();
   await supabase.auth.signOut();
   redirect("/login");
-}
-
-// ------------------------------------------------------------------ aanmelden
-export async function aanmelden(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
-  const naam = normaliseerGebruikersnaam(tekst(fd, "naam"));
-  const wachtwoord = String(fd.get("wachtwoord") ?? "");
-  const naamFout = controleerGebruikersnaam(naam);
-  if (naamFout) return fout(naamFout, "naam");
-  const wachtwoordFout = controleerWachtwoord(wachtwoord, String(fd.get("herhaling") ?? ""), naam);
-  if (wachtwoordFout) return fout(wachtwoordFout, "wachtwoord");
-
-  try {
-    const { count } = await db().from("dashboard_gebruikers")
-      .select("user_id", { count: "exact", head: true }).eq("status", "wachtend");
-    if ((count ?? 0) >= MAX_WACHTENDE_AANVRAGEN) {
-      return fout("Er staan al veel aanvragen open. Probeer het later opnieuw of vraag een admin.");
-    }
-    const bestaand = await schrijf<{ user_id: string } | null>(
-      db().from("dashboard_gebruikers").select("user_id").eq("gebruikersnaam", naam).maybeSingle());
-    if (bestaand) {
-      await remRaden();
-      return fout("Deze gebruikersnaam is al bezet.");
-    }
-
-    // Via de admin-API: openbare aanmeldingen in Supabase kunnen dichtblijven.
-    const { data, error } = await db().auth.admin.createUser({
-      email: internEmail(naam), password: wachtwoord, email_confirm: true,
-      user_metadata: { gebruikersnaam: naam },
-    });
-    if (error || !data.user) {
-      return fout(error?.code === "email_exists" ? "Deze gebruikersnaam is al bezet." : "Aanmelden mislukt, probeer het later opnieuw.");
-    }
-    const { error: rijFout } = await db().from("dashboard_gebruikers").insert({ user_id: data.user.id, gebruikersnaam: naam });
-    if (rijFout) {
-      await db().auth.admin.deleteUser(data.user.id); // geen half account achterlaten
-      return fout("Aanmelden mislukt, probeer het later opnieuw.");
-    }
-    await log(`Nieuwe aanvraag voor dashboardtoegang: ${naam}`, naam);
-  } catch {
-    return fout("Aanmelden mislukt, probeer het later opnieuw.");
-  }
-  redirect(`/aanmelden/ontvangen?naam=${encodeURIComponent(naam)}`); // buiten try: redirect gooit door
 }
 
 // ------------------------------------------------------------------ gebruikersbeheer (admin)

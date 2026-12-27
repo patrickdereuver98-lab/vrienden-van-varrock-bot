@@ -1219,3 +1219,15 @@ alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
 -- Nooit twee clanpot-berichten tegelijk in de wachtrij (dubbel klikken, twee staffleden).
 create unique index if not exists bot_opdrachten_een_clanpot on public.bot_opdrachten (soort)
   where soort = 'clanpot_bericht' and status in ('wachtend', 'bezig');
+
+-- ---------------------------------------------------------------------
+-- Vangnet (27-12): bot en dashboard werken alleen met de service-role key. De publieke rollen krijgen
+-- dus nergens rechten, ook niet op tabellen die er later bij komen. RLS blijft daarnaast aan.
+-- ---------------------------------------------------------------------
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on all functions in schema public to service_role;
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;

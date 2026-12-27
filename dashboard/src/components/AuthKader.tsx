@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import logo from "@/components/logo.webp";
 
-/** Gecentreerd kader voor de inlog- en aanmeldpagina. */
+/** Gecentreerd kader voor de inlogpagina. */
 export function AuthKader({ uitleg, children }: { uitleg: string; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">

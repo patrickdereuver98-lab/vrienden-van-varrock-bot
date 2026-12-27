@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { log } from "@/lib/actie-hulp";
 import { huidigeToegang } from "@/lib/auth";
-import { naamUitDiscord, vrijeNaam } from "@/lib/domein/accounts";
+import { MAX_WACHTENDE_AANVRAGEN, naamUitDiscord, vrijeNaam } from "@/lib/domein/accounts";
 import { db } from "@/lib/supabase/admin";
 import { authClient } from "@/lib/supabase/server";
 
@@ -20,7 +20,10 @@ export async function GET(request: NextRequest) {
 
   if (user.app_metadata?.provider === "discord") {
     const { data: rij } = await db().from("dashboard_gebruikers").select("user_id").eq("user_id", user.id).maybeSingle();
-    if (!rij) {
+    // Vol = geen nieuwe aanvragen meer, zodat niemand de wachtrij kan volspammen.
+    const { count } = rij ? { count: 0 } : await db().from("dashboard_gebruikers")
+      .select("user_id", { count: "exact", head: true }).eq("status", "wachtend");
+    if (!rij && (count ?? 0) < MAX_WACHTENDE_AANVRAGEN) {
       const basis = naamUitDiscord(user.user_metadata);
       const { data: bezet } = await db().from("dashboard_gebruikers").select("gebruikersnaam").like("gebruikersnaam", `${basis}%`);
       const naam = vrijeNaam(basis, new Set((bezet ?? []).map((r) => r.gebruikersnaam)));

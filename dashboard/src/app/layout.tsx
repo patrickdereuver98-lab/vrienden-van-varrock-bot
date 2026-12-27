@@ -10,6 +10,9 @@ const archivo = localFont({
   declarations: [{ prop: "font-stretch", value: "100% 112%" }],
 });
 
+// Elke pagina per verzoek opbouwen: alleen dan krijgen de scripts de nonce uit de Content-Security-Policy.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: { default: "VvV-bot beheer", template: "%s · VvV-bot beheer" },
   description: "Beheerdashboard van de Vrienden van Varrock Discord-bot",

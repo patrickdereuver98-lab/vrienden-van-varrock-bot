@@ -59,7 +59,7 @@ Map `dashboard/` (Next.js, App Router). Zoeken door alles met Ctrl+K (of ⌘K), 
 nurses, rank-ups, rank-ladder), **Berichten** (plaatsen, geplaatst, vaste teksten) en **Bot** (status en
 taken, instellingen, AI voor de eigenaar, logboek, gebruikers voor admins).
 
-Beveiliging: inloggen via Supabase Auth (Discord of gebruikersnaam/wachtwoord). Alleen goedgekeurde
+Beveiliging: inloggen kan alleen met Discord (via Supabase Auth). Alleen goedgekeurde
 accounts (`dashboard_gebruikers`) en adressen in `DASHBOARD_ADMIN_EMAILS` komen binnen. Elke pagina
 en elke server action controleert dat opnieuw. De service-role key staat alleen op de server
 (`server-only`), nooit in de browser.

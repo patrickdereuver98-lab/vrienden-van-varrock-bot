@@ -1,33 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  controleerGebruikersnaam, controleerWachtwoord, internEmail, loginNaarEmail, naamUitDiscord, normaliseerGebruikersnaam,
-  toonNaam, vrijeNaam,
-} from "./accounts";
+import { INTERN_DOMEIN, naamUitDiscord, toonNaam, viaDiscord, vrijeNaam } from "./accounts";
 
 describe("accounts", () => {
-  it("normaliseert en controleert gebruikersnamen", () => {
-    expect(normaliseerGebruikersnaam("  Zezima ")).toBe("zezima");
-    expect(controleerGebruikersnaam("zezima")).toBeNull();
-    expect(controleerGebruikersnaam("b_o.b-1")).toBeNull();
-    expect(controleerGebruikersnaam("ab")).not.toBeNull();
-    expect(controleerGebruikersnaam("met spatie")).not.toBeNull();
-    expect(controleerGebruikersnaam("x".repeat(25))).not.toBeNull();
-    expect(controleerGebruikersnaam("a@b")).not.toBeNull();
-  });
-
-  it("controleert wachtwoorden", () => {
-    expect(controleerWachtwoord("lang-genoeg-1", "lang-genoeg-1", "zezima")).toBeNull();
-    expect(controleerWachtwoord("kort", "kort", "zezima")).toMatch(/minstens/);
-    expect(controleerWachtwoord("zezima-123456", "zezima-123456", "zezima")).toMatch(/gebruikersnaam/);
-    expect(controleerWachtwoord("lang-genoeg-1", "lang-genoeg-2", "zezima")).toMatch(/niet gelijk/);
-  });
-
-  it("vertaalt inlognaam naar e-mail en terug", () => {
-    expect(loginNaarEmail("Zezima")).toBe(internEmail("zezima"));
-    expect(loginNaarEmail(" Iemand@Voorbeeld.nl ")).toBe("iemand@voorbeeld.nl");
-    expect(toonNaam(internEmail("zezima"))).toBe("zezima");
+  it("toont bij een intern adres de gebruikersnaam", () => {
+    expect(toonNaam(`zezima@${INTERN_DOMEIN}`)).toBe("zezima");
     expect(toonNaam("iemand@voorbeeld.nl")).toBe("iemand@voorbeeld.nl");
+  });
+});
+
+describe("viaDiscord", () => {
+  const discord = { providers: ["discord"] };
+
+  it("laat een Discord-sessie door", () => {
+    expect(viaDiscord([{ method: "oauth", timestamp: 1 }], discord)).toBe(true);
+    expect(viaDiscord(["oauth"], discord)).toBe(true);
+  });
+
+  it("weigert een wachtwoordsessie, ook op een account met Discord eraan", () => {
+    expect(viaDiscord([{ method: "password" }], { providers: ["email", "discord"] })).toBe(false);
+    expect(viaDiscord(undefined, discord)).toBe(false);
+    expect(viaDiscord([{ method: "oauth" }], { providers: ["email"] })).toBe(false);
   });
 });
 
