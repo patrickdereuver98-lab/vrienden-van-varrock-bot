@@ -12,7 +12,7 @@ const winnaar = (deel: Partial<Winnaar>): Winnaar => ({
   event_type: "BOTW", event_titel: "Vorkath", metric: "vorkath", geeindigd_op: "2026-12-20T12:00:00Z",
   positie: 1, rsn: "Zezima", gained: 40, event_id: "a", ...deel,
 });
-const leeg = { events: [], bingos: [], winnaars: [], clanpot: 0, rsns: ["Zezima", "B"] };
+const leeg = { events: [], bingos: [], winnaars: [], clanpot: 0, rsns: ["Zezima", "B"], leden: [] };
 
 describe("openbareGegevens", () => {
   it("geeft lopende en geplande events, geen afgelopen of geannuleerde", () => {
@@ -50,6 +50,19 @@ describe("openbareGegevens", () => {
   it("geeft geen score bij een eigen event waarvan staff de winnaar koos", () => {
     const uit = openbareGegevens({ ...leeg, winnaars: [winnaar({ event_type: "LOS", metric: "", gained: 0 })] }, nu);
     expect(uit.uitslagen[0]).toMatchObject({ eenheid: "", winnaars: [{ score: null }] });
+  });
+
+  it("geeft de ledenlijst op naam met alleen RSN en join-datum", () => {
+    const rij = { joined_clan_at: "2026-03-12", source: "wom", discord_id: "123456789012345678", notes: "prive",
+      member_accounts: [{ rsn: "Oud", is_primary: false }, { rsn: "zezima", is_primary: true }] };
+    const uit = openbareGegevens({ ...leeg, leden: [
+      rij, { joined_clan_at: null, source: "excel", member_accounts: [{ rsn: "Anna", is_primary: true }] },
+      { joined_clan_at: null, source: "excel", member_accounts: [] },
+    ] }, nu);
+    expect(uit.leden).toEqual([
+      { naam: "Anna", lid_sinds: null, lid_sinds_geschat: false },
+      { naam: "zezima", lid_sinds: "2026-03-12", lid_sinds_geschat: true },
+    ]);
   });
 
   it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {

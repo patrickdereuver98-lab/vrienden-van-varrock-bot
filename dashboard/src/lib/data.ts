@@ -17,7 +17,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
-import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent } from "@/lib/domein/openbare-gegevens";
+import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenLid } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
@@ -947,7 +947,7 @@ export async function clanpot() {
  * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
  */
 export async function openbaar(): Promise<OpenbareGegevens> {
-  const [events, bingos, uitslagen, pot, accounts] = await Promise.all([
+  const [events, bingos, uitslagen, pot, accounts, leden] = await Promise.all([
     db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand")
       .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
     db().from("bingos").select("titel,gestart_op,eind_op,prijzen").eq("status", "actief")
@@ -956,6 +956,8 @@ export async function openbaar(): Promise<OpenbareGegevens> {
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
     allePaginas((van, tot) => db().from("member_accounts").select("rsn").order("rsn").range(van, tot)
       .then((r) => check<{ rsn: string }[]>(r))),
+    allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,member_accounts(rsn,is_primary)")
+      .neq("status", "verlaten").order("id").range(van, tot).then((r) => check<OpenLid[]>(r))),
   ]);
-  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: accounts.map((a) => a.rsn) });
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: accounts.map((a) => a.rsn), leden });
 }

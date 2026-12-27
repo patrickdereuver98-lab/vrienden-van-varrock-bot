@@ -10,6 +10,11 @@ export type OpenEvent = {
   id: string; type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
   prijzen: unknown; live_stand: unknown;
 };
+/** Zoals uit de database, met alleen deze kolommen. `source` 'wom' = join-datum geschat. */
+export type OpenLid = {
+  joined_clan_at: string | null; source: string; member_accounts: { rsn: string; is_primary: boolean }[] | null;
+};
+export type PubliekLid = { naam: string; lid_sinds: string | null; lid_sinds_geschat: boolean };
 export type OpenBingo = { titel: string; gestart_op: string | null; eind_op: string | null; prijzen: string[] | null };
 
 /** `score` is null als er niets te tellen valt (eigen event waarvan staff de winnaar koos). */
@@ -27,6 +32,7 @@ export type OpenbareGegevens = {
   events: PubliekEvent[];
   uitslagen: PubliekeUitslag[];
   leaderboard: HofRegel[];
+  leden: PubliekLid[];
   clanpot: { waarde: number; tekst: string };
 };
 
@@ -56,6 +62,15 @@ function lopendEnGepland(events: OpenEvent[], bingos: OpenBingo[], nu: Date): Pu
   return uit.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
 }
 
+/** De ledenlijst op naam: alleen de hoofd-RSN en sinds wanneer. */
+function ledenlijst(leden: OpenLid[]): PubliekLid[] {
+  return leden.flatMap((l) => {
+    const account = l.member_accounts?.find((a) => a.is_primary) ?? l.member_accounts?.[0];
+    if (!account) return [];
+    return [{ naam: account.rsn, lid_sinds: l.joined_clan_at, lid_sinds_geschat: l.source === "wom" && !!l.joined_clan_at }];
+  }).sort((a, b) => a.naam.localeCompare(b.naam, "nl", { sensitivity: "base" }));
+}
+
 /** De laatste uitslagen, nieuwste eerst, met hooguit tien namen per event. */
 function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
   const per = new Map<string, Winnaar[]>();
@@ -78,7 +93,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[] },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[] },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -94,6 +109,7 @@ export function openbareGegevens(
     events: lopendEnGepland(events, bron.bingos, nu),
     uitslagen: uitslagen(winnaars),
     leaderboard: hallOfFame(winnaars, 10),
+    leden: ledenlijst(bron.leden),
     clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },
   };
 }
