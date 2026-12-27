@@ -1,5 +1,6 @@
 // Wat iedereen mag zien (vriendenvv.nl). Alleen velden die hier worden opgebouwd gaan naar buiten: nooit rijen
 // doorgeven, want events bevatten ook het wachtwoord van een drop-event en Discord-ID's.
+import { eisOmschrijving, ranglijst, tegelStanden, type BingoTeam, type BingoVakje, type Inzending } from "./bingo";
 import { gp } from "./clanpot";
 import { dropStandUit } from "./drop";
 import { doelVan, eenheid, liveStandUit, prijzenUit, SOORT_LABELS, statusNu } from "./events";
@@ -15,7 +16,23 @@ export type OpenLid = {
   joined_clan_at: string | null; source: string; member_accounts: { rsn: string; is_primary: boolean }[] | null;
 };
 export type PubliekLid = { naam: string; lid_sinds: string | null; lid_sinds_geschat: boolean };
-export type OpenBingo = { titel: string; gestart_op: string | null; eind_op: string | null; prijzen: string[] | null };
+export type OpenBingo = {
+  id: string; titel: string; grootte: number; gestart_op: string | null; eind_op: string | null; prijzen: string[] | null;
+};
+/** De kaart van de lopende bingo. Zonder namen van inzenders: dat zijn Discord-namen. */
+export type OpenKaart = {
+  vakjes: Pick<BingoVakje, "id" | "positie" | "naam" | "aliassen" | "eis">[];
+  teams: Pick<BingoTeam, "id" | "naam">[];
+  inzendingen: Pick<Inzending, "team_id" | "vakje_id" | "status" | "item" | "aantal" | "created_at">[];
+};
+export type PubliekeBingo = {
+  titel: string; grootte: number; start: string | null; eind: string | null;
+  tegels: { positie: number; naam: string; eis: string | null }[];
+  teams: {
+    naam: string; vakjes: number; totaal: number; lijnen: number; vol: boolean;
+    tegels: { positie: number; gehaald: number; nodig: number; af: boolean }[];
+  }[];
+};
 
 /** `score` is null als er niets te tellen valt (eigen event waarvan staff de winnaar koos). */
 type Score = { positie: number; naam: string; score: number | null };
@@ -33,6 +50,7 @@ export type OpenbareGegevens = {
   uitslagen: PubliekeUitslag[];
   leaderboard: HofRegel[];
   leden: PubliekLid[];
+  bingo: PubliekeBingo | null;
   clanpot: { waarde: number; tekst: string };
 };
 
@@ -65,10 +83,30 @@ function lopendEnGepland(events: OpenEvent[], bingos: OpenBingo[], nu: Date): Pu
 /** De ledenlijst op naam: alleen de hoofd-RSN en sinds wanneer. */
 function ledenlijst(leden: OpenLid[]): PubliekLid[] {
   return leden.flatMap((l) => {
-    const account = l.member_accounts?.find((a) => a.is_primary) ?? l.member_accounts?.[0];
+    const account = l.member_accounts?.find((a) => a.is_primary); // nooit een alt als terugval
     if (!account) return [];
     return [{ naam: account.rsn, lid_sinds: l.joined_clan_at, lid_sinds_geschat: l.source === "wom" && !!l.joined_clan_at }];
   }).sort((a, b) => a.naam.localeCompare(b.naam, "nl", { sensitivity: "base" }));
+}
+
+/** De live kaart: per team de stand van elke tegel, beste team eerst. */
+function bingoKaart(b: OpenBingo, kaart: OpenKaart): PubliekeBingo {
+  const vakjes = [...kaart.vakjes].sort((a, c) => a.positie - c.positie) as BingoVakje[];
+  const inzendingen = kaart.inzendingen.map((i) => ({ ...i, naam: null })) as Inzending[];
+  return {
+    titel: b.titel, grootte: b.grootte, start: b.gestart_op, eind: b.eind_op,
+    tegels: vakjes.map((v) => ({ positie: v.positie, naam: v.naam, eis: eisOmschrijving(v) })),
+    teams: ranglijst(b.grootte, kaart.teams as BingoTeam[], vakjes, inzendingen).map(({ team, voortgang }) => {
+      const standen = tegelStanden(vakjes, inzendingen, team.id);
+      return {
+        naam: team.naam, ...voortgang,
+        tegels: vakjes.map((v) => {
+          const s = standen.get(v.id)!;
+          return { positie: v.positie, gehaald: s.gehaald, nodig: s.nodig, af: s.af };
+        }),
+      };
+    }),
+  };
 }
 
 /** De laatste uitslagen, nieuwste eerst, met hooguit tien namen per event. */
@@ -93,7 +131,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[] },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -110,6 +148,7 @@ export function openbareGegevens(
     uitslagen: uitslagen(winnaars),
     leaderboard: hallOfFame(winnaars, 10),
     leden: ledenlijst(bron.leden),
+    bingo: bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
     clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },
   };
 }

@@ -65,6 +65,21 @@ describe("openbareGegevens", () => {
     ]);
   });
 
+  it("geeft de live bingokaart per team zonder namen van inzenders", () => {
+    const inzending = { team_id: "t2", vakje_id: "v1", status: "goedgekeurd" as const, item: "Black mask", aantal: 1,
+      created_at: "2026-12-27T10:00:00Z", naam: "Jan de Vries", discord_id: "123456789012345678" };
+    const uit = openbareGegevens({ ...leeg,
+      bingos: [{ id: "b", titel: "Winterbingo", grootte: 2, gestart_op: null, eind_op: null, prijzen: null }],
+      kaart: {
+        vakjes: [{ id: "v1", positie: 0, naam: "Black mask", aliassen: [], eis: null }],
+        teams: [{ id: "t1", naam: "Blauw" }, { id: "t2", naam: "Rood" }], inzendingen: [inzending],
+      },
+    }, nu);
+    expect(uit.bingo?.teams.map((t) => [t.naam, t.vakjes])).toEqual([["Rood", 1], ["Blauw", 0]]);
+    expect(uit.bingo?.teams[0].tegels[0]).toEqual({ positie: 0, gehaald: 1, nodig: 1, af: true });
+    expect(JSON.stringify(uit)).not.toMatch(/Jan de Vries|123456789012345678/);
+  });
+
   it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {
     const uit = openbareGegevens({ ...leeg, winnaars: [
       winnaar({ positie: 2, rsn: "B" }), winnaar({}),
