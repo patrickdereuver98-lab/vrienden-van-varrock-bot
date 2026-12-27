@@ -80,6 +80,18 @@ describe("openbareGegevens", () => {
     expect(JSON.stringify(uit)).not.toMatch(/Jan de Vries|123456789012345678/);
   });
 
+  it("toont in testmodus niets dat loopt of klaarstaat", () => {
+    const uit = openbareGegevens({ ...leeg, testmodus: true, events: [event({})] }, nu);
+    expect([uit.events, uit.bingo]).toEqual([[], null]);
+  });
+
+  it("geeft het doel mee, en een bingo na zijn einde loopt niet meer", () => {
+    const uit = openbareGegevens({ ...leeg, events: [event({ doel: 100, doel_winnaars: 3 })],
+      bingos: [{ id: "b", titel: "Bingo", grootte: 3, gestart_op: null, eind_op: "2026-12-27T11:00:00Z", prijzen: null }] }, nu);
+    expect(uit.events.find((e) => e.soort === "Bingo")?.status).toBe("uitslag volgt");
+    expect(uit.events.find((e) => e.soort !== "Bingo")).toMatchObject({ doel: 100, doel_winnaars: 3 });
+  });
+
   it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {
     const uit = openbareGegevens({ ...leeg, winnaars: [
       winnaar({ positie: 2, rsn: "B" }), winnaar({}),

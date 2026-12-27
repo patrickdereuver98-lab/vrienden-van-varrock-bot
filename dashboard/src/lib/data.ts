@@ -947,8 +947,8 @@ export async function clanpot() {
  * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
  */
 export async function openbaar(): Promise<OpenbareGegevens> {
-  const [events, bingos, uitslagen, pot, accounts, leden] = await Promise.all([
-    db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand")
+  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst] = await Promise.all([
+    db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand,doel,doel_winnaars")
       .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
     db().from("bingos").select("id,titel,grootte,gestart_op,eind_op,prijzen").eq("status", "actief")
       .then((r) => check<OpenBingo[]>(r)),
@@ -958,8 +958,13 @@ export async function openbaar(): Promise<OpenbareGegevens> {
       .then((r) => check<{ rsn: string }[]>(r))),
     allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,member_accounts(rsn,is_primary)")
       .neq("status", "verlaten").order("id").range(van, tot).then((r) => check<OpenLid[]>(r))),
+    // Na een naamswijziging staat een oude drop-winnaar nog onder zijn vorige RSN.
+    allePaginas((van, tot) => db().from("rsn_historie").select("oude_rsn").order("id").range(van, tot)
+      .then((r) => check<{ oude_rsn: string }[]>(r))),
+    instellingen(),
   ]);
-  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: accounts.map((a) => a.rsn), leden,
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
+    testmodus: inst.test_mode !== false,
     kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
 }
 

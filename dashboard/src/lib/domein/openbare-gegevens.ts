@@ -9,7 +9,7 @@ import { normaliseerRsn } from "./osrs";
 
 export type OpenEvent = {
   id: string; type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
-  prijzen: unknown; live_stand: unknown;
+  prijzen: unknown; live_stand: unknown; doel?: number | null; doel_winnaars?: number | null;
 };
 /** Zoals uit de database, met alleen deze kolommen. `source` 'wom' = join-datum geschat. */
 export type OpenLid = {
@@ -39,6 +39,8 @@ type Score = { positie: number; naam: string; score: number | null };
 export type PubliekEvent = {
   soort: string; titel: string; onderdeel: string; status: "loopt" | "uitslag volgt" | "gepland";
   start: string | null; eind: string | null; prijzen: string[]; eenheid: string; stand: Score[];
+  /** Bij een doel krijgt iedereen die het haalt de eerste prijs (hooguit `doel_winnaars`, null = iedereen). */
+  doel: number | null; doel_winnaars: number | null;
 };
 export type PubliekeUitslag = {
   soort: string; titel: string; geeindigd_op: string; eenheid: string;
@@ -68,13 +70,16 @@ function lopendEnGepland(events: OpenEvent[], bingos: OpenBingo[], nu: Date): Pu
     if (!status) return [];
     return [{
       soort: soortNaam(e.type), titel: e.title, onderdeel: doelVan(e), status, start: e.starts_at, eind: e.ends_at,
-      prijzen: prijzenUit(e.prijzen), eenheid: e.type === "LOS" && !e.metric ? "" : eenheid(e.type, e.metric), stand: status === "gepland" ? [] : standVan(e),
+      prijzen: prijzenUit(e.prijzen), eenheid: e.type === "LOS" && !e.metric ? "" : eenheid(e.type, e.metric),
+      stand: status === "gepland" ? [] : standVan(e), doel: e.doel || null, doel_winnaars: e.doel_winnaars || null,
     }];
   });
   for (const b of bingos) {
     uit.push({
-      soort: "Bingo", titel: b.titel, onderdeel: "Bingo", status: "loopt", start: b.gestart_op, eind: b.eind_op,
-      prijzen: prijzenUit(b.prijzen), eenheid: "vakjes", stand: [],
+      soort: "Bingo", titel: b.titel, onderdeel: "Bingo",
+      // De bot sluit een bingo zelf af; staat die stil, dan loopt hij na het einde niet meer.
+      status: b.eind_op && new Date(b.eind_op) <= nu ? "uitslag volgt" : "loopt", start: b.gestart_op, eind: b.eind_op,
+      prijzen: prijzenUit(b.prijzen), eenheid: "vakjes", stand: [], doel: null, doel_winnaars: null,
     });
   }
   return uit.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
@@ -131,7 +136,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -142,13 +147,15 @@ export function openbareGegevens(
     ...e, live_stand: { regels: dropStandUit(e.live_stand).map((r) => ({ ...r, rsn: veilig(r.rsn) })) },
   }));
   const winnaars = bron.winnaars.map((w) => (w.event_type === "DROP" ? { ...w, rsn: veilig(w.rsn) } : w));
+  // In testmodus is wat er loopt of klaarstaat een proef: dat hoort niet op de website.
+  const proef = !!bron.testmodus;
   return {
     bijgewerkt_op: nu.toISOString(),
-    events: lopendEnGepland(events, bron.bingos, nu),
+    events: proef ? [] : lopendEnGepland(events, bron.bingos, nu),
     uitslagen: uitslagen(winnaars),
     leaderboard: hallOfFame(winnaars, 10),
     leden: ledenlijst(bron.leden),
-    bingo: bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
+    bingo: !proef && bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
     clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },
   };
 }
