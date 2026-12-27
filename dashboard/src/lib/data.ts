@@ -17,6 +17,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
+import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
@@ -940,4 +941,41 @@ export async function clanpot() {
     bezig: taak?.status === "wachtend" || taak?.status === "bezig",
     mislukt: taak?.status === "fout" ? taak.resultaat ?? "onbekende fout" : "",
   };
+}
+
+/**
+ * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
+ */
+export async function openbaar(): Promise<OpenbareGegevens> {
+  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst] = await Promise.all([
+    db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand,doel,doel_winnaars")
+      .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
+    db().from("bingos").select("id,titel,grootte,gestart_op,eind_op,prijzen").eq("status", "actief")
+      .then((r) => check<OpenBingo[]>(r)),
+    winnaars(),
+    db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+    allePaginas((van, tot) => db().from("member_accounts").select("rsn").order("rsn").range(van, tot)
+      .then((r) => check<{ rsn: string }[]>(r))),
+    allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,member_accounts(rsn,is_primary)")
+      .neq("status", "verlaten").order("id").range(van, tot).then((r) => check<OpenLid[]>(r))),
+    // Na een naamswijziging staat een oude drop-winnaar nog onder zijn vorige RSN.
+    allePaginas((van, tot) => db().from("rsn_historie").select("oude_rsn").order("id").range(van, tot)
+      .then((r) => check<{ oude_rsn: string }[]>(r))),
+    instellingen(),
+  ]);
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
+    testmodus: inst.test_mode !== false,
+    kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
+}
+
+async function openKaart(bingoId: string): Promise<OpenKaart> {
+  const [vakjes, teams, inzendingen] = await Promise.all([
+    db().from("bingo_vakjes").select("id,positie,naam,aliassen,eis").eq("bingo_id", bingoId)
+      .then((r) => check<OpenKaart["vakjes"]>(r)),
+    db().from("bingo_teams").select("id,naam").eq("bingo_id", bingoId).then((r) => check<OpenKaart["teams"]>(r)),
+    allePaginas((van, tot) => db().from("bingo_inzendingen").select("team_id,vakje_id,status,item,aantal,created_at")
+      .eq("bingo_id", bingoId).eq("status", "goedgekeurd").order("created_at").order("id").range(van, tot)
+      .then((r) => check<OpenKaart["inzendingen"]>(r))),
+  ]);
+  return { vakjes, teams, inzendingen };
 }

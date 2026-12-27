@@ -75,6 +75,7 @@ export default function PrivacyPagina() {
           <li>Events, bingo&apos;s en drop-events draaien: standen bijhouden, screenshots controleren, winnaars bepalen.</li>
           <li>Je welkom heten als je de server binnenkomt.</li>
           <li>Je een DM sturen als je een nieuwe rank krijgt of een event wint, of als staff je een bericht wil sturen. Die DM&apos;s staan 90 dagen in het verzendlog.</li>
+          <li>De clan en zijn events laten zien op de openbare clanwebsite.</li>
           <li>Staff laten zien wat er gebeurt en fouten opsporen.</li>
         </ul>
         <p>
@@ -113,6 +114,12 @@ export default function PrivacyPagina() {
           Alleen staff met een goedgekeurd account kan in het dashboard bij de gegevens. Wat de bot in Discord
           plaatst, zoals rank-ups, standen en uitslagen, is zichtbaar voor wie in dat kanaal kan kijken.
         </p>
+        <p>
+          Op de openbare clanwebsite (vriendenvv.nl) kan iedereen de ledenlijst zien (je RSN en sinds wanneer je lid
+          bent), de events met hun stand en uitslag (met je
+          RSN, score en prijs), de hall of fame, de bingokaart met de stand per team en het totaalbedrag in de clanpot.
+          Discord-gegevens en wie er aan de clanpot heeft gegeven of eruit kreeg, staan daar niet.
+        </p>
       </Blok>
 
       <Blok titel="Hoe lang we ze bewaren">
@@ -121,7 +128,8 @@ export default function PrivacyPagina() {
           gegevens niet automatisch.
           Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
-          zodat je diensttijd klopt als je terugkomt. Wil je dat ze eerder weg zijn, vraag het ons.
+          zodat je diensttijd klopt als je terugkomt. Uit de openbare ledenlijst verdwijn je dan; je RSN kan wel in oude
+          uitslagen en de hall of fame blijven staan. Wil je dat ze eerder weg zijn, vraag het ons.
         </p>
       </Blok>
 
