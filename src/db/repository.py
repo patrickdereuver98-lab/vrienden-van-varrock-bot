@@ -80,6 +80,34 @@ class Repository:
     async def zet_instelling(self, key: str, value: Any) -> None:
         await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
 
+    # ------------------------------------------------------------------ ledenomgeving (vriendenvv.nl)
+    async def vertrokken_discord_ids(self) -> set[str]:
+        res = await (self.db.table("members").select("discord_id").eq("status", "verlaten")
+                     .not_.is_("discord_id", "null").limit(5000).execute())
+        return {str(r["discord_id"]) for r in res.data}
+
+    async def zet_leden_toegang(self, guild_id: str, mag: set[str]) -> None:
+        """Eerst weghalen, dan toevoegen en pas daarna de stand verversen: mislukt iets, dan veroudert die."""
+        res = await self.db.table("leden_toegang").select("discord_id").limit(5000).execute()
+        nu = {str(r["discord_id"]) for r in res.data}
+        weg = sorted(nu - mag)
+        for i in range(0, len(weg), 100):
+            await self.db.table("leden_toegang").delete().in_("discord_id", weg[i:i + 100]).execute()
+        if erbij := sorted(mag - nu):
+            await self.db.table("leden_toegang").upsert([{"discord_id": i} for i in erbij]).execute()
+        await self.db.table("leden_toegang_stand").upsert(
+            {"id": 1, "guild_id": guild_id, "bijgewerkt_op": _nu_iso()}).execute()
+
+    async def zet_lid_toegang(self, discord_id: str, mag: bool) -> None:
+        if mag:
+            await self.db.table("leden_toegang").upsert({"discord_id": discord_id}).execute()
+        else:
+            await self.db.table("leden_toegang").delete().eq("discord_id", discord_id).execute()
+
+    async def ruim_leden_sessies_op(self) -> None:
+        for tabel in ("leden_inlog", "leden_sessies"):
+            await self.db.table(tabel).delete().lt("verloopt_op", _nu_utc()).execute()
+
     # ------------------------------------------------------------------ teksten
     async def teksten(self) -> dict[str, str]:
         res = await self.db.table("bot_texts").select("key,inhoud").execute()

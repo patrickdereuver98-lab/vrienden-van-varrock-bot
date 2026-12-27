@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { csp, SESSIE_COOKIE } from "@/lib/domein/beveiliging";
 import { isOpenbaar } from "@/lib/domein/openbaar";
 
+// /api/openbaar en /api/leden (website vriendenvv.nl) staan hier buiten: die controleren zelf.
 // Ververst de Supabase-sessie en stuurt bezoekers zonder sessie naar /login.
 // Dit is een snelle eerste check; de echte autorisatie (toegangslijst) zit in
 // vereisBeheerder() op elke pagina en in elke server action.
@@ -46,5 +47,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/openbaar/|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico)$).*)"],
+  matcher: ["/((?!api/openbaar/|api/leden/|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico)$).*)"],
 };

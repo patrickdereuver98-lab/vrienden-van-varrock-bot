@@ -57,6 +57,12 @@ export default function PrivacyPagina() {
             niet in. Een regel blijft staan als het bericht in Discord wordt weggehaald. Na 90 dagen wist de bot hem.
           </li>
           <li>
+            <strong className="text-tekst">Ledenomgeving op vriendenvv.nl:</strong> log je daar in met Discord, dan
+            vragen we alleen wie je bent (je Discord-ID). We bewaren dat ID bij je inlogsessie, die na 7 dagen of bij
+            uitloggen vervalt, en de bot houdt bij welke Discord-ID&apos;s een clanrol hebben. Een Discord-wachtwoord
+            of -token bewaren we niet.
+          </li>
+          <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, de
             Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
           </li>
@@ -149,8 +155,8 @@ export default function PrivacyPagina() {
 
       <Blok titel="Cookies">
         <p>
-          Deze pagina en de voorwaarden zetten geen cookies. Het dashboard gebruikt alleen een inlogcookie voor
-          staff, geen cookies voor reclame of statistieken.
+          Deze pagina en de voorwaarden zetten geen cookies. Het dashboard gebruikt een inlogcookie voor staff, en de
+          ledenlogin gebruikt cookies om je ingelogd te houden. Er zijn geen cookies voor reclame of statistieken.
         </p>
       </Blok>
 
