@@ -14,6 +14,11 @@ describe("isOpenbaar", () => {
     expect(isOpenbaar("/auth/callback")).toBe(true);
   });
 
+  it("laat de openbare gegevens voor de website door, andere api-paden niet", () => {
+    expect(isOpenbaar("/api/openbaar/clan")).toBe(true);
+    expect(isOpenbaar("/api/leden")).toBe(false);
+  });
+
   it("houdt beheerpagina's achter de inlog", () => {
     expect(isOpenbaar("/")).toBe(false);
     expect(isOpenbaar("/leden")).toBe(false);

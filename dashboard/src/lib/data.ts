@@ -17,6 +17,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
+import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
@@ -940,4 +941,17 @@ export async function clanpot() {
     bezig: taak?.status === "wachtend" || taak?.status === "bezig",
     mislukt: taak?.status === "fout" ? taak.resultaat ?? "onbekende fout" : "",
   };
+}
+
+/** Voor vriendenvv.nl, zonder inlog. Alleen de genoemde kolommen ophalen: nooit `*`. */
+export async function openbaar(): Promise<OpenbareGegevens> {
+  const [events, bingos, uitslagen, pot] = await Promise.all([
+    db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand")
+      .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
+    db().from("bingos").select("titel,gestart_op,eind_op,prijzen").eq("status", "actief")
+      .then((r) => check<OpenBingo[]>(r)),
+    winnaars(),
+    db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+  ]);
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand });
 }

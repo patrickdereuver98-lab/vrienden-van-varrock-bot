@@ -113,6 +113,11 @@ export default function PrivacyPagina() {
           Alleen staff met een goedgekeurd account kan in het dashboard bij de gegevens. Wat de bot in Discord
           plaatst, zoals rank-ups, standen en uitslagen, is zichtbaar voor wie in dat kanaal kan kijken.
         </p>
+        <p>
+          Op de openbare clanwebsite (vriendenvv.nl) kan iedereen de events met hun stand en uitslag zien (met je
+          RSN, score en prijs), de hall of fame, teamnamen van bingo&apos;s en het totaalbedrag in de clanpot.
+          Discord-gegevens en wie er aan de clanpot heeft gegeven of eruit kreeg, staan daar niet.
+        </p>
       </Blok>
 
       <Blok titel="Hoe lang we ze bewaren">

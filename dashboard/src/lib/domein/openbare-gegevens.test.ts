@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import type { Winnaar } from "./leaderboard";
+import { openbareGegevens, type OpenEvent } from "./openbare-gegevens";
+
+const nu = new Date("2026-12-27T12:00:00Z");
+const event = (deel: Partial<OpenEvent>): OpenEvent => ({
+  id: "1", type: "BOTW", title: "Zulrah-week", metric: "zulrah", status: "actief",
+  starts_at: "2026-12-26T12:00:00Z", ends_at: "2026-12-30T12:00:00Z", prijzen: ["10M"], live_stand: null, ...deel,
+});
+const winnaar = (deel: Partial<Winnaar>): Winnaar => ({
+  event_type: "BOTW", event_titel: "Vorkath", metric: "vorkath", geeindigd_op: "2026-12-20T12:00:00Z",
+  positie: 1, rsn: "Zezima", gained: 40, event_id: "a", ...deel,
+});
+const leeg = { events: [], bingos: [], winnaars: [], clanpot: 0 };
+
+describe("openbareGegevens", () => {
+  it("geeft lopende en geplande events, geen afgelopen of geannuleerde", () => {
+    const uit = openbareGegevens({ ...leeg, events: [
+      event({ live_stand: { regels: [{ positie: 1, rsn: "Zezima", gained: 12 }] } }),
+      event({ title: "Later", status: "gepland", starts_at: "2026-12-28T12:00:00Z" }),
+      event({ title: "Weg", status: "geannuleerd" }),
+      event({ title: "Klaar", status: "afgelopen" }),
+    ] }, nu);
+    expect(uit.events.map((e) => [e.titel, e.status])).toEqual([["Zulrah-week", "loopt"], ["Later", "gepland"]]);
+    expect(uit.events[0].stand).toEqual([{ positie: 1, naam: "Zezima", score: 12 }]);
+  });
+
+  it("lekt geen wachtwoord, regels, GE-waarden of Discord-gegevens", () => {
+    const rij = {
+      ...event({ type: "DROP", metric: "", live_stand: { regels: [{ positie: 1, rsn: "Zezima", items: 3, waarde: 999 }] } }),
+      wachtwoord: "geheim", regels: { items: [] }, created_by: "123456789012345678",
+    };
+    const tekst = JSON.stringify(openbareGegevens({ ...leeg, events: [rij] }, nu));
+    for (const verboden of ["geheim", "123456789012345678", "999", "wachtwoord", "regels\""]) {
+      expect(tekst).not.toContain(verboden);
+    }
+  });
+
+  it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {
+    const uit = openbareGegevens({ ...leeg, winnaars: [
+      winnaar({ positie: 2, rsn: "B" }), winnaar({}),
+      winnaar({ event_id: "b", event_titel: "Nieuwer", geeindigd_op: "2026-12-25T12:00:00Z" }),
+    ] }, nu);
+    expect(uit.uitslagen.map((u) => u.titel)).toEqual(["Nieuwer", "Vorkath"]);
+    expect(uit.uitslagen[1].winnaars.map((w) => w.naam)).toEqual(["Zezima", "B"]);
+    expect(uit.leaderboard[0]).toMatchObject({ rsn: "Zezima", winsten: 2 });
+  });
+
+  it("geeft van de clanpot alleen het totaal", () => {
+    expect(openbareGegevens({ ...leeg, clanpot: 373_000_000 }, nu).clanpot).toEqual({ waarde: 373000000, tekst: "373M" });
+  });
+});

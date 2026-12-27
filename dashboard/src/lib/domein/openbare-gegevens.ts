@@ -1,0 +1,85 @@
+// Wat iedereen mag zien (vriendenvv.nl). Alleen velden die hier worden opgebouwd gaan naar buiten: nooit rijen
+// doorgeven, want events bevatten ook het wachtwoord van een drop-event en Discord-ID's.
+import { gp } from "./clanpot";
+import { dropStandUit } from "./drop";
+import { doelVan, eenheid, liveStandUit, prijzenUit, SOORT_LABELS, statusNu } from "./events";
+import { hallOfFame, type HofRegel, type Winnaar } from "./leaderboard";
+
+export type OpenEvent = {
+  id: string; type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
+  prijzen: unknown; live_stand: unknown;
+};
+export type OpenBingo = { titel: string; gestart_op: string | null; eind_op: string | null; prijzen: string[] | null };
+
+type Score = { positie: number; naam: string; score: number };
+export type PubliekEvent = {
+  soort: string; titel: string; onderdeel: string; status: "loopt" | "uitslag volgt" | "gepland";
+  start: string | null; eind: string | null; prijzen: string[]; eenheid: string; stand: Score[];
+};
+export type PubliekeUitslag = {
+  soort: string; titel: string; geeindigd_op: string; eenheid: string;
+  winnaars: (Score & { prijs: string | null })[];
+};
+export type OpenbareGegevens = {
+  bijgewerkt_op: string;
+  events: PubliekEvent[];
+  uitslagen: PubliekeUitslag[];
+  leaderboard: HofRegel[];
+  clanpot: { waarde: number; tekst: string };
+};
+
+const soortNaam = (type: string) => (type === "BINGO" ? "Bingo" : SOORT_LABELS[type] ?? type);
+const STATUS = { actief: "loopt", uitslag: "uitslag volgt", gepland: "gepland" } as const;
+
+function standVan(e: OpenEvent): Score[] {
+  if (e.type === "DROP") return dropStandUit(e.live_stand).slice(0, 10).map((r) => ({ positie: r.positie, naam: r.rsn, score: r.items }));
+  return (liveStandUit(e.live_stand)?.regels ?? []).map((r) => ({ positie: r.positie, naam: r.rsn, score: r.gained }));
+}
+
+function lopendEnGepland(events: OpenEvent[], bingos: OpenBingo[], nu: Date): PubliekEvent[] {
+  const uit: PubliekEvent[] = events.flatMap((e) => {
+    const status = STATUS[statusNu(e, nu) as keyof typeof STATUS];
+    if (!status) return [];
+    return [{
+      soort: soortNaam(e.type), titel: e.title, onderdeel: doelVan(e), status, start: e.starts_at, eind: e.ends_at,
+      prijzen: prijzenUit(e.prijzen), eenheid: eenheid(e.type, e.metric), stand: status === "gepland" ? [] : standVan(e),
+    }];
+  });
+  for (const b of bingos) {
+    uit.push({
+      soort: "Bingo", titel: b.titel, onderdeel: "Bingo", status: "loopt", start: b.gestart_op, eind: b.eind_op,
+      prijzen: prijzenUit(b.prijzen), eenheid: "vakjes", stand: [],
+    });
+  }
+  return uit.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+}
+
+/** De laatste uitslagen, nieuwste eerst, met hooguit tien namen per event. */
+function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
+  const per = new Map<string, Winnaar[]>();
+  for (const w of winnaars) {
+    const sleutel = w.event_id ?? `${w.event_titel}|${w.geeindigd_op}`;
+    per.set(sleutel, [...(per.get(sleutel) ?? []), w]);
+  }
+  return [...per.values()]
+    .sort((a, b) => Date.parse(b[0].geeindigd_op) - Date.parse(a[0].geeindigd_op))
+    .slice(0, aantal)
+    .map((rijen) => ({
+      soort: soortNaam(rijen[0].event_type), titel: rijen[0].event_titel, geeindigd_op: rijen[0].geeindigd_op,
+      eenheid: eenheid(rijen[0].event_type, rijen[0].metric),
+      winnaars: [...rijen].sort((a, b) => a.positie - b.positie).slice(0, 10)
+        .map((w) => ({ positie: w.positie, naam: w.rsn, score: w.gained, prijs: w.prijs || null })),
+    }));
+}
+
+export function openbareGegevens(
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number }, nu: Date = new Date(),
+): OpenbareGegevens {
+  return {
+    bijgewerkt_op: nu.toISOString(),
+    events: lopendEnGepland(bron.events, bron.bingos, nu),
+    uitslagen: uitslagen(bron.winnaars),
+    leaderboard: hallOfFame(bron.winnaars, 10),
+    clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },
+  };
+}
