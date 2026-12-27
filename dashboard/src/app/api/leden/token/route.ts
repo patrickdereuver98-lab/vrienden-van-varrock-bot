@@ -7,5 +7,6 @@ export const dynamic = "force-dynamic";
 
 export const POST = (request: Request) => vanWebsite(request, "/api/leden/token", async (body, inst) => {
   const uit = await wisselCode(opslag, body.code, body.code_verifier, inst.serverId, Date.now());
+  if (uit === "storing") return antwoord({ toegang: false }, 503);
   return uit ? antwoord({ toegang: true, sessie: uit.sessie, verloopt_op: uit.verlooptOp }) : antwoord({ toegang: false }, 403);
 });

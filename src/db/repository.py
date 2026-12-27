@@ -81,18 +81,36 @@ class Repository:
         await self.db.table("bot_settings").upsert({"key": key, "value": value}).execute()
 
     # ------------------------------------------------------------------ ledenomgeving (vriendenvv.nl)
+    async def _alle_discord_ids(self, tabel: str, **filters: str) -> set[str]:
+        """Per 1000, want meer geeft Supabase niet in één keer."""
+        uit: set[str] = set()
+        start = 0
+        while True:
+            vraag = self.db.table(tabel).select("discord_id").not_.is_("discord_id", "null")
+            for kolom, waarde in filters.items():
+                vraag = vraag.eq(kolom, waarde)
+            res = await vraag.order("discord_id").range(start, start + 999).execute()
+            uit.update(str(r["discord_id"]) for r in res.data)
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
     async def vertrokken_discord_ids(self) -> set[str]:
-        res = await (self.db.table("members").select("discord_id").eq("status", "verlaten")
-                     .not_.is_("discord_id", "null").limit(5000).execute())
-        return {str(r["discord_id"]) for r in res.data}
+        return await self._alle_discord_ids("members", status="verlaten")
+
+    async def _trek_leden_toegang_in(self, discord_ids: list[str]) -> None:
+        """Lijst, sessies en openstaande codes: een teruggegeven rol laat niets herleven."""
+        for i in range(0, len(discord_ids), 100):
+            deel = discord_ids[i:i + 100]
+            for tabel in ("leden_toegang", "leden_sessies", "leden_inlog"):
+                await self.db.table(tabel).delete().in_("discord_id", deel).execute()
 
     async def zet_leden_toegang(self, guild_id: str, mag: set[str]) -> None:
-        """Eerst weghalen, dan toevoegen en pas daarna de stand verversen: mislukt iets, dan veroudert die."""
-        res = await self.db.table("leden_toegang").select("discord_id").limit(5000).execute()
-        nu = {str(r["discord_id"]) for r in res.data}
-        weg = sorted(nu - mag)
-        for i in range(0, len(weg), 100):
-            await self.db.table("leden_toegang").delete().in_("discord_id", weg[i:i + 100]).execute()
+        """Eerst intrekken, dan toevoegen en pas daarna de stand verversen: mislukt iets, dan veroudert die."""
+        nu = await self._alle_discord_ids("leden_toegang")
+        # Ook sessies van wie al niet meer op de lijst staat (eerder half mislukt intrekken).
+        weg = (nu | await self._alle_discord_ids("leden_sessies")) - mag
+        await self._trek_leden_toegang_in(sorted(weg))
         if erbij := sorted(mag - nu):
             await self.db.table("leden_toegang").upsert([{"discord_id": i} for i in erbij]).execute()
         await self.db.table("leden_toegang_stand").upsert(
@@ -102,7 +120,7 @@ class Repository:
         if mag:
             await self.db.table("leden_toegang").upsert({"discord_id": discord_id}).execute()
         else:
-            await self.db.table("leden_toegang").delete().eq("discord_id", discord_id).execute()
+            await self._trek_leden_toegang_in([discord_id])
 
     async def ruim_leden_sessies_op(self) -> None:
         for tabel in ("leden_inlog", "leden_sessies"):

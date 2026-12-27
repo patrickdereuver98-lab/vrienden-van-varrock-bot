@@ -68,13 +68,17 @@ export async function maakCode(opslag: Opslag, p: Poging, discordId: string, ser
   return { code };
 }
 
+/** "storing" = we weten het niet (lijst verouderd): weigeren, maar niets weggooien. */
+export type Storing = "storing";
+
 /** De server van de website wisselt de code in voor een sessie. */
 export async function wisselCode(opslag: Opslag, code: unknown, verifier: unknown, serverId: string, nu: number):
-  Promise<{ sessie: string; verlooptOp: string } | null> {
+  Promise<{ sessie: string; verlooptOp: string } | Storing | null> {
   if (!geldigeState(code) || !geldigeVerifier(verifier)) return null;
   const rij = await opslag.neemCode(hash(code));
   if (!rij || !(Date.parse(rij.verlooptOp) > nu) || !gelijk(s256(verifier), rij.challenge)) return null;
-  if ((await heeftToegang(opslag, rij.discordId, serverId, nu)) !== "ja") return null;
+  const toegang = await heeftToegang(opslag, rij.discordId, serverId, nu);
+  if (toegang !== "ja") return toegang === "onbekend" ? "storing" : null;
   const sessie = toeval();
   const verlooptOp = new Date(nu + SESSIE_MS);
   await opslag.bewaarSessie(hash(sessie), rij.discordId, verlooptOp);
@@ -83,14 +87,14 @@ export async function wisselCode(opslag: Opslag, code: unknown, verifier: unknow
 
 /** Bij elke beveiligde pagina en aanvraag. */
 export async function controleerSessie(opslag: Opslag, sessie: unknown, serverId: string, nu: number):
-  Promise<{ verlooptOp: string } | null> {
+  Promise<{ verlooptOp: string } | Storing | null> {
   if (!geldigeState(sessie)) return null;
   const sleutel = hash(sessie);
   const rij = await opslag.sessie(sleutel);
   if (!rij || !(Date.parse(rij.verlooptOp) > nu)) return null;
   const toegang = await heeftToegang(opslag, rij.discordId, serverId, nu);
-  // Rol of lidmaatschap weg: de sessie gaat er ook uit, zodat hij later niet herleeft. Bij een
-  // verouderde lijst weigeren we alleen.
+  if (toegang === "onbekend") return "storing";
+  // Rol of lidmaatschap weg: de sessie gaat er ook uit. De bot doet dat ook meteen bij het intrekken.
   if (toegang === "nee") await opslag.wisSessie(sleutel);
   return toegang === "ja" ? { verlooptOp: rij.verlooptOp } : null;
 }

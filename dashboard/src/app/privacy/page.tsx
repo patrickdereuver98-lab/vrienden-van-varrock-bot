@@ -81,6 +81,7 @@ export default function PrivacyPagina() {
           <li>Je welkom heten als je de server binnenkomt.</li>
           <li>Je een DM sturen als je een nieuwe rank krijgt of een event wint, of als staff je een bericht wil sturen. Die DM&apos;s staan 90 dagen in het verzendlog.</li>
           <li>De clan en zijn events laten zien op de openbare clanwebsite.</li>
+          <li>Clanleden toegang geven tot de ledenomgeving van die website.</li>
           <li>Staff laten zien wat er gebeurt en fouten opsporen.</li>
         </ul>
         <p>
@@ -96,7 +97,11 @@ export default function PrivacyPagina() {
             datacenter in Ierland. De screenshots staan in een afgeschermde opslag, niet openbaar.
           </li>
           <li><strong className="text-tekst">Railway</strong> draait de bot zelf.</li>
-          <li><strong className="text-tekst">Vercel</strong> draait het beheerdashboard voor staff.</li>
+          <li><strong className="text-tekst">Vercel</strong> draait het beheerdashboard voor staff en de ledenlogin.</li>
+          <li>
+            <strong className="text-tekst">ChatGPT Sites</strong> (OpenAI) host de clanwebsite. Ben je daar ingelogd,
+            dan verwerkt die je sessiecookie.
+          </li>
           <li>
             <strong className="text-tekst">Google Gemini</strong> leest ingeleverde screenshots (welk item, welke
             RSN, welke tijd) en schrijft sommige berichtjes, zoals een felicitatie. Gemini krijgt daarvoor de
@@ -130,7 +135,8 @@ export default function PrivacyPagina() {
       <Blok titel="Hoe lang we ze bewaren">
         <p>
           Behalve het verzendlog (na 90 dagen) en de gegevens voor het voorstellen van een RSN (hierboven) verwijdert de bot
-          gegevens niet automatisch.
+          gegevens niet automatisch. Inlogsessies voor de ledenomgeving en de lijst van wie erin mag, worden ook vanzelf
+          opgeschoond.
           Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
           zodat je diensttijd klopt als je terugkomt. Uit de openbare ledenlijst verdwijn je dan; je RSN kan wel in oude

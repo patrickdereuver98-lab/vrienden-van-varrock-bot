@@ -61,12 +61,15 @@ class Ledenlogin(commands.Cog):
     async def werk_bij(self) -> bool:
         """De hele lijst gelijktrekken met de server. False = overgeslagen."""
         guild = self._guild()
-        # Zonder volledige ledenlijst lijkt iedereen weg uit de server.
-        if guild is None or not guild.chunked or not self._verbonden:
+        if guild is None or guild.unavailable or not self._verbonden:
+            log.warning("Ledentoegang overgeslagen: clanserver niet bereikbaar (controleer DISCORD_GUILD_ID)")
             return False
         async with self._slot:
             rollen, vertrokken = await self._regels()
-            mag = {str(lid.id) for lid in guild.members if mag_naar_binnen(_server_lid(lid), rollen, vertrokken)}
+            # Vers bij Discord ophalen: na een serverstoring kan de cache oude rollen houden. Mislukt
+            # dit, dan gaat de fout omhoog en veroudert de stand.
+            leden = [lid async for lid in guild.fetch_members(limit=None)]
+            mag = {str(lid.id) for lid in leden if mag_naar_binnen(_server_lid(lid), rollen, vertrokken)}
             await self.bot.repo.zet_leden_toegang(str(guild.id), mag)
         return True
 

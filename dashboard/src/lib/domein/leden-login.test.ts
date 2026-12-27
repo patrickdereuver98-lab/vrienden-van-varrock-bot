@@ -46,7 +46,7 @@ async function code(): Promise<string> {
   if (!("code" in uit)) throw new Error(uit.fout);
   return uit.code;
 }
-const sessie = async () => (await wisselCode(opslag, await code(), verifier, SERVER, NU))!.sessie;
+const sessie = async () => ((await wisselCode(opslag, await code(), verifier, SERVER, NU)) as { sessie: string }).sessie;
 
 describe("ledenlogin", () => {
   it("geeft een clanlid een code, een sessie en toegang; alles alleen gehasht", async () => {
@@ -70,7 +70,7 @@ describe("ledenlogin", () => {
   ])("weigert iedereen als de stand %s", async (_, stand) => {
     const t = await sessie();
     s.stand = stand;
-    expect(await controleerSessie(opslag, t, SERVER, NU)).toBeNull();
+    expect(await controleerSessie(opslag, t, SERVER, NU)).toBe("storing");
     expect(s.sessies.size).toBe(1); // een storing wist geen sessies
     poging.discordState = toeval();
     expect(await maakCode(opslag, poging, LID, SERVER, NU)).toEqual({ fout: "storing" });
@@ -112,7 +112,7 @@ describe("ledenlogin", () => {
     const t = await sessie();
     const later = NU + 7 * 24 * 60 * MINUUT;
     s.stand = { guildId: SERVER, bijgewerktOp: new Date(later).toISOString() };
-    expect(await controleerSessie(opslag, t, SERVER, later)).toBeNull();
+    expect(await controleerSessie(opslag, t, SERVER, later)).toBeNull(); // verlopen, ook met verse lijst
     s.stand = { guildId: SERVER, bijgewerktOp: new Date(NU).toISOString() };
     await beeindigSessie(opslag, t);
     expect(await controleerSessie(opslag, t, SERVER, NU)).toBeNull();
