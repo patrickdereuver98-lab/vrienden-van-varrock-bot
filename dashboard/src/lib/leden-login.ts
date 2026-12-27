@@ -75,8 +75,16 @@ export function binnenDeRem(request: Request): boolean {
 }
 
 const gelogd = new Map<string, number>();
-/** Regel in het logboek, geremd en zonder codes, tokens of Discord-gegevens. */
-export async function ledenLog(bericht: string): Promise<void> {
+/**
+ * Elke stap van het inloggen, zodat te zien is waar het stopt. In de Vercel-logs en (geremd) in het
+ * logboek; alleen vaste teksten, nooit codes, tokens of Discord-gegevens. Mag het inloggen niet breken.
+ */
+export async function ledenLog(bericht: string, niveau: "info" | "waarschuwing" = "waarschuwing"): Promise<void> {
+  console.warn(bericht);
   if (!magLoggen(gelogd, bericht, Date.now())) return;
-  await db().from("bot_log").insert({ bericht, niveau: "waarschuwing", bron: "dashboard", actie: "leden.login", door: null });
+  try {
+    await db().from("bot_log").insert({ bericht, niveau, bron: "dashboard", actie: "leden.login", door: null });
+  } catch {
+    // Het logboek is bijzaak.
+  }
 }
