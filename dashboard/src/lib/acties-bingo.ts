@@ -376,6 +376,8 @@ export async function beoordeel(_: ActieResultaat, fd: FormData): Promise<ActieR
     const teamId = tekst(fd, "team_id") || inz.team_id;
     if (goed && (!vakjeId || !teamId)) return fout("Kies de tegel en het team.");
     if (goed) {
+      const { data: team } = await db().from("bingo_teams").select("id").eq("id", teamId).eq("bingo_id", bingoId).maybeSingle();
+      if (!team) return fout("Dat team hoort niet bij deze bingo.");
       const [{ data: vakje }, { data: eerder }] = await Promise.all([
         db().from("bingo_vakjes").select("*").eq("id", vakjeId).eq("bingo_id", bingoId).maybeSingle(),
         db().from("bingo_inzendingen").select("item,aantal,naam").eq("team_id", teamId).eq("vakje_id", vakjeId)
@@ -410,6 +412,11 @@ export async function wisselVakje(_: ActieResultaat, fd: FormData): Promise<Acti
     const vakjeId = tekst(fd, "vakje_id");
     if (!teamId || !vakjeId) return fout("Kies een team en vakje.");
     const nu = new Date().toISOString();
+    const [{ data: team }, { data: vakje }] = await Promise.all([
+      db().from("bingo_teams").select("id").eq("id", teamId).eq("bingo_id", bingoId).maybeSingle(),
+      db().from("bingo_vakjes").select("id").eq("id", vakjeId).eq("bingo_id", bingoId).maybeSingle(),
+    ]);
+    if (!team || !vakje) return fout("Dat team of vakje hoort niet bij deze bingo.");
     if (tekst(fd, "naar") === "uit") {
       await schrijf(db().from("bingo_inzendingen").update({
         status: "afgekeurd", reden: "Uitgevinkt door staff.", beoordeeld_door: door, beoordeeld_op: nu,

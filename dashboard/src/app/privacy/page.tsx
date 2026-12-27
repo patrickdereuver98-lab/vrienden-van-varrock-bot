@@ -57,9 +57,8 @@ export default function PrivacyPagina() {
             niet in. Een regel blijft staan als het bericht in Discord wordt weggehaald. Na 90 dagen wist de bot hem.
           </li>
           <li>
-            <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, het
-            versleutelde wachtwoord of de Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
-            Mislukte inlogpogingen worden gelogd als de gebruikersnaam bestaat.
+            <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, de
+            Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
           </li>
         </ul>
         <p>

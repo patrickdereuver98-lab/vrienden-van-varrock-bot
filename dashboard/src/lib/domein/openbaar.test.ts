@@ -8,9 +8,8 @@ describe("isOpenbaar", () => {
     expect(isOpenbaar("/voorwaarden")).toBe(true);
   });
 
-  it("laat inloggen, aanmelden en de auth-callback door", () => {
+  it("laat inloggen en de auth-callback door", () => {
     expect(isOpenbaar("/login")).toBe(true);
-    expect(isOpenbaar("/aanmelden/ontvangen")).toBe(true);
     expect(isOpenbaar("/auth/callback")).toBe(true);
   });
 
@@ -23,5 +22,7 @@ describe("isOpenbaar", () => {
     expect(isOpenbaar("/")).toBe(false);
     expect(isOpenbaar("/leden")).toBe(false);
     expect(isOpenbaar("/instellingen")).toBe(false);
+    expect(isOpenbaar("/login-nep")).toBe(false);
+    expect(isOpenbaar("/aanmelden")).toBe(false);
   });
 });

@@ -28,21 +28,27 @@ export default async function GebruikersPagina() {
   const wachtend = gebruikers.filter((g) => g.status === "wachtend");
   const actief = gebruikers.filter((g) => g.status === "goedgekeurd");
   const geweigerd = gebruikers.filter((g) => g.status === "geweigerd");
+  const clanleden = await data.clanledenPerDiscord(wachtend.flatMap((g) => (g.discord_id ? [g.discord_id] : [])));
 
   return (
     <>
       <PaginaKop
         titel="Gebruikers"
-        uitleg="Wie in het dashboard mag. Nieuwe mensen loggen in met Discord of maken een account aan; jij keurt ze hier goed. Beheerders kunnen alles behalve accounts beheren; admins kunnen ook dat. De AI-instellingen zijn alleen voor de eigenaar."
+        uitleg="Wie in het dashboard mag. Nieuwe mensen loggen in met Discord; jij keurt ze hier goed. Beheerders kunnen alles behalve accounts beheren; admins kunnen ook dat. De AI-instellingen zijn alleen voor de eigenaar."
       />
       <div className="grid gap-6">
         {wachtend.length > 0 && <Kaart titel={`Aanvragen (${wachtend.length})`}>
-          <Tabel koppen={["Gebruikersnaam", "Via", "Aangevraagd", ""]} leeg={!wachtend.length}
+          <Tabel koppen={["Gebruikersnaam", "Clanlid", "Aangevraagd", ""]} leeg={!wachtend.length}
             leegTekst="Niemand wacht op toegang.">
             {wachtend.map((g) => (
               <tr key={g.user_id}>
                 <td className="font-medium text-tekst">{g.gebruikersnaam}</td>
-                <td><Badge soort={g.methode === "discord" ? "goud" : "neutraal"}>{g.methode}</Badge></td>
+                <td>
+                  <Badge soort={clanleden.has(g.discord_id ?? "") ? "goud" : "neutraal"}>
+                    {clanleden.get(g.discord_id ?? "") ?? "niet gekoppeld"}
+                  </Badge>
+                  <span className="block text-hulp text-tekst-3">Discord-ID {g.discord_id ?? "onbekend"}</span>
+                </td>
                 <td className="whitespace-nowrap text-tekst-2">{toonTijd(g.aangevraagd_op)}</td>
                 <td><Acties id={g.user_id} knoppen={[
                   { actie: "goedkeuren", label: "Goedkeuren", variant: "primair" },

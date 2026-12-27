@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { isEigenaar, vereisEigenaar } from "@/lib/auth";
+import { huidigeToegang, isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, rankTiers, serverRollen } from "@/lib/data";
 import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
@@ -156,6 +156,8 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     let extra: Parameters<typeof log>[3];
     let regel = `Instellingen opgeslagen: ${naam}`;
     if (onderdeel === "server") {
+      // Wie deze rol heeft mag alle staff-commando's: dat kiest alleen een admin.
+      await vereisAdmin();
       const rol = tekst(fd, "rol");
       if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
       const rolNaam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
@@ -213,6 +215,13 @@ export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<Acti
     const uitkomst = leesLadder(tiers, (veld) => (fd.has(veld) ? String(fd.get(veld)) : null), parseDiscordId);
     if ("fout" in uitkomst) return fout(uitkomst.fout.bericht, uitkomst.fout.veld);
     if (!uitkomst.wijzigingen.length) return ok("Er was niets veranderd.");
+    // De bot deelt deze rollen uit: welke rol bij een rank hoort, kiest alleen een admin.
+    const rolAnders = uitkomst.wijzigingen.some((w) => "discord_role_id" in w
+      && w.discord_role_id !== tiers.find((t) => t.name === w.naam)?.discord_role_id);
+    if (rolAnders) {
+      const toegang = await huidigeToegang();
+      if (toegang.soort !== "toegang" || toegang.rol !== "admin") return fout("Alleen een admin kan een Discord-rol kiezen.");
+    }
     for (const { naam, ...velden } of uitkomst.wijzigingen) {
       await schrijf(db().from("rank_tiers").update(velden).eq("name", naam));
     }

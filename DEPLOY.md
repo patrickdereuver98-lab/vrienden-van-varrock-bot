@@ -60,8 +60,8 @@ docker compose up -d --build && docker compose logs -f bot
 
 4. *Deploy*.
 
-**Accounts.** Wie in het dashboard wil, logt in met Discord of maakt op `/aanmelden` een account met
-gebruikersnaam en wachtwoord. Die aanvraag verschijnt bij **Gebruikers**, waar een admin hem goedkeurt
+**Accounts.** Wie in het dashboard wil, logt in met Discord. Een nieuwe gebruiker komt als aanvraag
+bij **Gebruikers**, waar een admin hem goedkeurt
 of weigert. Adressen in `DASHBOARD_ADMIN_EMAILS` zijn altijd admin (handig voor de eerste admin: is je
 Discord-mailadres dat adres, dan kom je direct binnen). Rollen: *beheerder* mag alles behalve accounts
 beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.

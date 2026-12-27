@@ -3,7 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { toonNaam } from "@/lib/domein/accounts";
+import { discordBevestigt, toonNaam, viaDiscord } from "@/lib/domein/accounts";
 import { env } from "@/lib/env";
 import { db } from "@/lib/supabase/admin";
 import { authClient } from "@/lib/supabase/server";
@@ -36,7 +36,9 @@ export const huidigeToegang = cache(async (): Promise<Toegang> => {
   const user = data.user;
   const email = user?.email?.toLowerCase();
   if (error || !user || !email || user.id !== id) return { soort: "geen" };
-  if (env.beheerders.has(email)) return { soort: "toegang", userId: user.id, naam: email, rol: "admin", eigenaar: true };
+  // Ook wie buiten het dashboard om een wachtwoordaccount maakt (met het adres van een admin) komt er niet in.
+  if (!viaDiscord(token.claims.amr, user.app_metadata)) return { soort: "geen" };
+  if (env.beheerders.has(email) && discordBevestigt(email, user.identities)) return { soort: "toegang", userId: user.id, naam: email, rol: "admin", eigenaar: true };
 
   if (!rij) return { soort: "geen" };
   if (rij.status === "wachtend" || rij.status === "geweigerd") return { soort: rij.status };

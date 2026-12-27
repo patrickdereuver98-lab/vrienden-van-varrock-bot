@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { AuthKader } from "@/components/AuthKader";
-import { inloggen, inloggenMetDiscord } from "@/lib/acties-accounts";
+import { inloggenMetDiscord } from "@/lib/acties-accounts";
 import { huidigeBeheerder } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Inloggen" };
@@ -13,6 +11,7 @@ const MELDINGEN: Record<string, string> = {
   wachtend: "Je aanvraag staat klaar. Je kunt erin zodra een admin je heeft goedgekeurd.",
   geweigerd: "Je hebt geen toegang (meer) tot het dashboard.",
   geen: "Dit account heeft geen toegang tot het dashboard.",
+  vol: "Er staan te veel aanvragen open. Vraag een admin in Discord en probeer het later opnieuw.",
   mislukt: "Inloggen met Discord is niet gelukt. Probeer het opnieuw.",
 };
 
@@ -27,28 +26,7 @@ export default async function LoginPagina({ searchParams }: { searchParams: Prom
           Inloggen met Discord
         </button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-hulp text-tekst-3">
-        <span className="h-px flex-1 bg-paneel-rand" />of met gebruikersnaam<span className="h-px flex-1 bg-paneel-rand" />
-      </div>
-      <ActieFormulier actie={inloggen} className="space-y-4">
-        <div>
-          <label className="label" htmlFor="naam">Gebruikersnaam of e-mail</label>
-          <input id="naam" name="naam" autoComplete="username" autoCapitalize="none" required className="veld" />
-        </div>
-        <div>
-          <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
-          <input id="wachtwoord" name="wachtwoord" type="password" autoComplete="current-password" required className="veld" />
-        </div>
-        <Knop>Inloggen</Knop>
-      </ActieFormulier>
-      <div className="mt-6 border-t border-paneel-rand pt-5 text-center">
-        <p className="mb-3 text-sm text-tekst-2">Nog geen account?</p>
-        <Link href="/aanmelden"
-          className="knop-secundair w-full">
-          Account aanmaken
-        </Link>
-        <p className="mt-2 text-hulp text-tekst-3">Een admin keurt je aanvraag goed voordat je erin kunt.</p>
-      </div>
+      <p className="mt-4 text-center text-hulp text-tekst-3">Nieuw? Log in met Discord, dan staat je aanvraag klaar voor een admin.</p>
     </AuthKader>
   );
 }

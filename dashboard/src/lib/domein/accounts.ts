@@ -1,40 +1,25 @@
-// Regels voor dashboardaccounts. Supabase Auth werkt met e-mailadressen; een account
-// met alleen een gebruikersnaam krijgt daarom een intern adres op een gereserveerd
-// domein (.invalid, RFC 2606) waar nooit mail naartoe gaat.
+// Regels voor dashboardaccounts. Inloggen kan alleen met Discord. Oude accounts met alleen een
+// gebruikersnaam hebben een intern adres op een gereserveerd domein (.invalid, RFC 2606).
 
 export const INTERN_DOMEIN = "gebruikers.vvv-dashboard.invalid";
-export const MIN_WACHTWOORD = 10;
 export const MAX_WACHTENDE_AANVRAGEN = 25;
 
-export function normaliseerGebruikersnaam(invoer: string): string {
-  return invoer.trim().toLowerCase();
+/** Is deze sessie echt via Discord (OAuth) ontstaan? `amr` komt uit het ondertekende token. */
+export function viaDiscord(amr: unknown, appMetadata: Record<string, unknown> | undefined): boolean {
+  const oauth = Array.isArray(amr) && amr.some((m) => m === "oauth" || (m as { method?: unknown })?.method === "oauth");
+  const providers = appMetadata?.providers;
+  return oauth && Array.isArray(providers) && providers.includes("discord");
 }
 
-/** Foutmelding, of null als de gebruikersnaam geldig is. */
-export function controleerGebruikersnaam(naam: string): string | null {
-  if (!/^[a-z0-9_.-]{3,24}$/.test(naam)) {
-    return "Gebruikersnaam: 3 tot 24 tekens, alleen letters, cijfers, punt, streepje of underscore.";
-  }
-  return null;
-}
-
-/** Foutmelding, of null als het wachtwoord goed genoeg is. */
-export function controleerWachtwoord(wachtwoord: string, herhaling: string, naam: string): string | null {
-  if (wachtwoord.length < MIN_WACHTWOORD) return `Wachtwoord moet minstens ${MIN_WACHTWOORD} tekens lang zijn.`;
-  if (wachtwoord.length > 72) return "Wachtwoord mag maximaal 72 tekens lang zijn.";
-  if (wachtwoord.toLowerCase().includes(naam)) return "Wachtwoord mag je gebruikersnaam niet bevatten.";
-  if (wachtwoord !== herhaling) return "De twee wachtwoorden zijn niet gelijk.";
-  return null;
-}
-
-export function internEmail(naam: string): string {
-  return `${naam}@${INTERN_DOMEIN}`;
-}
-
-/** Inlogveld accepteert een gebruikersnaam of een e-mailadres. */
-export function loginNaarEmail(invoer: string): string {
-  const schoon = invoer.trim().toLowerCase();
-  return schoon.includes("@") ? schoon : internEmail(schoon);
+/**
+ * Heeft Discord zelf dit e-mailadres bevestigd? Alleen dan telt het voor DASHBOARD_ADMIN_EMAILS:
+ * het adres van een Auth-account alleen zegt niet dat de Discord-gebruiker het ook bezit.
+ */
+export function discordBevestigt(
+  email: string, identities: { provider: string; identity_data?: Record<string, unknown> }[] | undefined,
+): boolean {
+  return (identities ?? []).some((i) => i.provider === "discord" && i.identity_data?.email_verified === true
+    && String(i.identity_data.email ?? "").toLowerCase() === email);
 }
 
 /** Toonbare naam bij een Auth-account: gebruikersnaam voor interne adressen. */
