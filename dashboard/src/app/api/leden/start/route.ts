@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { geldigeChallenge, geldigeState, pogingCookie, s256, STATE_MS, toeval } from "@/lib/domein/leden-login";
-import { binnenDeRem, ledenInstellingen } from "@/lib/leden-login";
+import { binnenDeRem, ledenInstellingen, ledenLog } from "@/lib/leden-login";
 import { POGING_COOKIE, POGING_OPTIES } from "@/lib/leden-cookie";
 
 // Stap 1: de website stuurt de bezoeker hierheen met haar eigen state en PKCE-challenge.
@@ -15,8 +15,10 @@ export async function GET(request: NextRequest) {
   const siteState = q.get("state");
   const siteChallenge = q.get("code_challenge");
   if (!geldigeState(siteState) || !geldigeChallenge(siteChallenge) || q.get("code_challenge_method") !== "S256") {
+    await ledenLog("Ledenlogin mislukt: de website stuurde geen geldige state of code_challenge");
     return NextResponse.redirect(`${inst.siteLeden}?melding=mislukt`);
   }
+  await ledenLog("Ledenlogin stap 1: door naar Discord", "info");
   const poging = { discordState: toeval(), verifier: toeval(), siteState, siteChallenge };
   const naar = new URL("https://discord.com/oauth2/authorize");
   naar.search = new URLSearchParams({

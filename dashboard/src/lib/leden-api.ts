@@ -2,7 +2,7 @@ import "server-only";
 
 import { gelijk } from "@/lib/domein/leden-login";
 import { meldServerFout } from "@/lib/fout-melden";
-import { ledenInstellingen, type LedenInstellingen } from "@/lib/leden-login";
+import { ledenInstellingen, ledenLog, type LedenInstellingen } from "@/lib/leden-login";
 
 const KOPPEN = { "Cache-Control": "no-store" };
 export const antwoord = (body: object, status = 200) => Response.json(body, { status, headers: KOPPEN });
@@ -15,7 +15,10 @@ export async function vanWebsite(request: Request, pad: string,
   doe: (body: Record<string, unknown>, inst: LedenInstellingen) => Promise<Response>): Promise<Response> {
   const inst = ledenInstellingen();
   if (!inst) return antwoord({ toegang: false }, 503);
-  if (!gelijk(request.headers.get("authorization") ?? "", `Bearer ${inst.siteGeheim}`)) return antwoord({ toegang: false }, 401);
+  if (!gelijk(request.headers.get("authorization") ?? "", `Bearer ${inst.siteGeheim}`)) {
+    await ledenLog("Ledenlogin mislukt: de website gebruikt een ander LEDEN_SITE_GEHEIM");
+    return antwoord({ toegang: false }, 401);
+  }
   try {
     const tekst = await request.text();
     if (tekst.length > 2000) return antwoord({ toegang: false }, 400);

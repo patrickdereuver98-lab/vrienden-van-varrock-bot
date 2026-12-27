@@ -23,8 +23,7 @@ export async function GET(request: NextRequest) {
 
   // Waarom het misging, voor het logboek en de Vercel-logs; nooit codes, state of tokens.
   const mislukt = async (reden: string) => {
-    console.warn(`Ledenlogin mislukt: ${reden}`);
-    await ledenLog(`Ledenlogin mislukt: ${reden}`).catch(() => undefined);
+    await ledenLog(`Ledenlogin mislukt: ${reden}`);
     return melding("mislukt");
   };
 
@@ -45,6 +44,7 @@ export async function GET(request: NextRequest) {
         : "Ledenlogin geweigerd");
       return melding(uit.fout);
     }
+    await ledenLog("Ledenlogin stap 2: Discord gelukt, door naar de website", "info");
     const terug = new URL(inst.siteCallback);
     terug.search = new URLSearchParams({ code: uit.code, state: poging.siteState }).toString();
     return naar(terug.toString());
