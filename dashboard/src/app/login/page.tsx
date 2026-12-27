@@ -11,6 +11,7 @@ const MELDINGEN: Record<string, string> = {
   wachtend: "Je aanvraag staat klaar. Je kunt erin zodra een admin je heeft goedgekeurd.",
   geweigerd: "Je hebt geen toegang (meer) tot het dashboard.",
   geen: "Dit account heeft geen toegang tot het dashboard.",
+  vol: "Er staan te veel aanvragen open. Vraag een admin in Discord en probeer het later opnieuw.",
   mislukt: "Inloggen met Discord is niet gelukt. Probeer het opnieuw.",
 };
 

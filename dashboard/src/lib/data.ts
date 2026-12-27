@@ -386,13 +386,23 @@ export async function opdrachten(limiet = 15): Promise<Opdracht[]> {
 
 export type DashboardGebruiker = {
   user_id: string; gebruikersnaam: string; status: "wachtend" | "goedgekeurd" | "geweigerd"; rol: "beheerder" | "admin";
-  eigenaar?: boolean; methode: "wachtwoord" | "discord"; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
+  eigenaar?: boolean; methode: "wachtwoord" | "discord"; discord_id?: string | null; aangevraagd_op: string; beoordeeld_door: string | null; beoordeeld_op: string | null;
 };
 
 export async function dashboardGebruikers(): Promise<DashboardGebruiker[]> {
   return check<DashboardGebruiker[]>(
     await db().from("dashboard_gebruikers").select("*").order("aangevraagd_op", { ascending: false }),
   );
+}
+
+/** Welke Discord-ID's horen bij een clanlid? Zo ziet een admin wie er echt om toegang vraagt. */
+export async function clanledenPerDiscord(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rijen = check<{ discord_id: string; member_accounts: { rsn: string; is_primary: boolean }[] }[]>(
+    await db().from("members").select("discord_id,member_accounts(rsn,is_primary)").in("discord_id", ids).neq("status", "verlaten"),
+  );
+  return new Map(rijen.map((r) => [String(r.discord_id),
+    r.member_accounts.find((a) => a.is_primary)?.rsn ?? r.member_accounts[0]?.rsn ?? "clanlid"]));
 }
 
 export const aantalWachtendeAanvragen = cache(async (): Promise<number> => {

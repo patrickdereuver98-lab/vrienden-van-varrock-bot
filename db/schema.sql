@@ -328,9 +328,8 @@ alter table public.bot_status add column if not exists servers        jsonb;
 -- ---------------------------------------------------------------------
 -- Dashboardaccounts met goedkeuring
 -- ---------------------------------------------------------------------
--- Dashboardaccounts: iedereen kan zich aanmelden met gebruikersnaam + wachtwoord,
--- een admin keurt de aanvraag goed. Het Auth-account (auth.users) heeft een intern
--- e-mailadres; deze tabel bepaalt wie toegang heeft en met welke rol.
+-- Dashboardaccounts: inloggen kan alleen met Discord; een admin keurt de aanvraag goed. Deze tabel
+-- bepaalt wie toegang heeft en met welke rol. methode 'wachtwoord' is alleen nog geschiedenis.
 create table if not exists public.dashboard_gebruikers (
   user_id         uuid primary key references auth.users (id) on delete cascade,
   gebruikersnaam  text not null unique check (gebruikersnaam ~ '^[a-z0-9_.-]{2,32}$'),
@@ -1231,3 +1230,6 @@ grant execute on all functions in schema public to service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke execute on functions from anon, authenticated;
+-- Nieuwe functies krijgen standaard rechten voor iedereen (PUBLIC); dat kan alleen zonder "in schema".
+alter default privileges revoke execute on functions from public;
+alter default privileges in schema public grant execute on functions to service_role;

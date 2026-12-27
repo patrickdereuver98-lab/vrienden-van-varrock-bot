@@ -20,7 +20,7 @@ from discord.ext import commands, tasks
 
 from src.bot.commando import is_staff, staff
 from src.bot.herstel import WACHT, Onbekend, bericht_tekst, geef_op, zoek_bericht
-from src.bot.rollen import is_staffrol
+from src.bot.rollen import is_staffrol, rol_info
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import sync_service
 from src.services.event_engine import lokale_datum
@@ -566,7 +566,9 @@ class Progressie(commands.Cog):
             # Ook als een staffrank-rol per ongeluk aan een lagere rank gekoppeld is, deelt de bot hem niet uit.
             staf = naar in STAFFRANKS or any(t.discord_role_id == nieuw.discord_role_id
                                              for n, t in tiers.items() if n in STAFFRANKS)
-            zelf_doen = rol not in lid.roles and (staf or uit_wom and is_staffrol(guild, rol, inst))
+            # Een rol die iets mag beheren deelt de bot nooit uit, wie de rank ook koos.
+            beheerrol = bool(rol_info(guild, rol, inst).rechten)
+            zelf_doen = rol not in lid.roles and (staf or beheerrol or uit_wom and is_staffrol(guild, rol, inst))
             if zelf_doen:
                 await self._waarschuw(f"{lid.display_name} heeft nu rank {naar}. Die rol geef ik niet; geef hem "
                                       "zelf in Discord als het klopt.", inst)

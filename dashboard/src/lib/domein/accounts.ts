@@ -11,6 +11,17 @@ export function viaDiscord(amr: unknown, appMetadata: Record<string, unknown> | 
   return oauth && Array.isArray(providers) && providers.includes("discord");
 }
 
+/**
+ * Heeft Discord zelf dit e-mailadres bevestigd? Alleen dan telt het voor DASHBOARD_ADMIN_EMAILS:
+ * het adres van een Auth-account alleen zegt niet dat de Discord-gebruiker het ook bezit.
+ */
+export function discordBevestigt(
+  email: string, identities: { provider: string; identity_data?: Record<string, unknown> }[] | undefined,
+): boolean {
+  return (identities ?? []).some((i) => i.provider === "discord" && i.identity_data?.email_verified === true
+    && String(i.identity_data.email ?? "").toLowerCase() === email);
+}
+
 /** Toonbare naam bij een Auth-account: gebruikersnaam voor interne adressen. */
 export function toonNaam(email: string): string {
   return email.endsWith(`@${INTERN_DOMEIN}`) ? email.slice(0, -INTERN_DOMEIN.length - 1) : email;

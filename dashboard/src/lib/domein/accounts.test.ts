@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { INTERN_DOMEIN, naamUitDiscord, toonNaam, viaDiscord, vrijeNaam } from "./accounts";
+import { INTERN_DOMEIN, discordBevestigt, naamUitDiscord, toonNaam, viaDiscord, vrijeNaam } from "./accounts";
 
 describe("accounts", () => {
   it("toont bij een intern adres de gebruikersnaam", () => {
@@ -21,6 +21,17 @@ describe("viaDiscord", () => {
     expect(viaDiscord([{ method: "password" }], { providers: ["email", "discord"] })).toBe(false);
     expect(viaDiscord(undefined, discord)).toBe(false);
     expect(viaDiscord([{ method: "oauth" }], { providers: ["email"] })).toBe(false);
+  });
+});
+
+describe("discordBevestigt", () => {
+  const id = (data: Record<string, unknown>) => [{ provider: "discord", identity_data: data }];
+
+  it("vraagt een door Discord bevestigd en gelijk adres", () => {
+    expect(discordBevestigt("a@b.nl", id({ email: "A@b.nl", email_verified: true }))).toBe(true);
+    expect(discordBevestigt("a@b.nl", id({ email: "a@b.nl", email_verified: false }))).toBe(false);
+    expect(discordBevestigt("a@b.nl", id({ email: "x@b.nl", email_verified: true }))).toBe(false);
+    expect(discordBevestigt("a@b.nl", undefined)).toBe(false);
   });
 });
 
