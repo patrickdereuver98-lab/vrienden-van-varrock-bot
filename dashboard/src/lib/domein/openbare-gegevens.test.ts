@@ -12,7 +12,7 @@ const winnaar = (deel: Partial<Winnaar>): Winnaar => ({
   event_type: "BOTW", event_titel: "Vorkath", metric: "vorkath", geeindigd_op: "2026-12-20T12:00:00Z",
   positie: 1, rsn: "Zezima", gained: 40, event_id: "a", ...deel,
 });
-const leeg = { events: [], bingos: [], winnaars: [], clanpot: 0 };
+const leeg = { events: [], bingos: [], winnaars: [], clanpot: 0, rsns: ["Zezima", "B"] };
 
 describe("openbareGegevens", () => {
   it("geeft lopende en geplande events, geen afgelopen of geannuleerde", () => {
@@ -35,6 +35,21 @@ describe("openbareGegevens", () => {
     for (const verboden of ["geheim", "123456789012345678", "999", "wachtwoord", "regels\""]) {
       expect(tekst).not.toContain(verboden);
     }
+  });
+
+  it("toont bij een drop-event geen naam die geen bekende RSN is", () => {
+    const uit = openbareGegevens({ ...leeg,
+      events: [event({ type: "DROP", metric: "", live_stand: { regels: [{ positie: 1, rsn: "Jan de Vries", items: 2 }] } })],
+      winnaars: [winnaar({ event_type: "DROP", metric: "", rsn: "Jan de Vries" })],
+    }, nu);
+    expect(JSON.stringify(uit)).not.toContain("Jan de Vries");
+    expect(uit.events[0].stand[0].naam).toBe("Onbekend");
+    expect(uit.uitslagen[0].winnaars[0].naam).toBe("Onbekend");
+  });
+
+  it("geeft geen score bij een eigen event waarvan staff de winnaar koos", () => {
+    const uit = openbareGegevens({ ...leeg, winnaars: [winnaar({ event_type: "LOS", metric: "", gained: 0 })] }, nu);
+    expect(uit.uitslagen[0]).toMatchObject({ eenheid: "", winnaars: [{ score: null }] });
   });
 
   it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {

@@ -1,15 +1,18 @@
+import { unstable_cache } from "next/cache";
+
 import { openbaar } from "@/lib/data";
 
 // Openbare clangegevens voor vriendenvv.nl: alleen lezen, zonder inlog. Wat eruit gaat staat in
-// lib/domein/openbare-gegevens.ts. De site staat op een ander domein, vandaar de CORS-kop; het CDN van Vercel
-// bewaart het antwoord een minuut, zodat bezoekers de database niet belasten.
+// lib/domein/openbare-gegevens.ts. De site staat op een ander domein, vandaar de CORS-kop. De gegevens worden een
+// minuut bewaard, ook op de server: een ?x=... in de link slaat het CDN over, maar niet deze cache.
 export const dynamic = "force-dynamic";
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
+const haal = unstable_cache(openbaar, ["openbaar-clan"], { revalidate: 60 });
 
 export async function GET() {
   try {
-    return Response.json(await openbaar(), {
+    return Response.json(await haal(), {
       headers: { ...CORS, "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300" },
     });
   } catch (fout) {

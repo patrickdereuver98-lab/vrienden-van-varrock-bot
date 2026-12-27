@@ -8,6 +8,7 @@ let client: SupabaseClient | null = null;
 
 /**
  * Client met de service-role key. Omzeilt RLS, dus alleen gebruiken ná `vereisBeheerder()`.
+ * Enige uitzondering: `openbaar()` in data.ts, voor de website.
  * Dankzij "server-only" kan deze module nooit in de browserbundel belanden.
  */
 export function db(): SupabaseClient {

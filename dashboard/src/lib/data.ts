@@ -943,15 +943,19 @@ export async function clanpot() {
   };
 }
 
-/** Voor vriendenvv.nl, zonder inlog. Alleen de genoemde kolommen ophalen: nooit `*`. */
+/**
+ * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
+ */
 export async function openbaar(): Promise<OpenbareGegevens> {
-  const [events, bingos, uitslagen, pot] = await Promise.all([
+  const [events, bingos, uitslagen, pot, accounts] = await Promise.all([
     db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand")
       .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
     db().from("bingos").select("titel,gestart_op,eind_op,prijzen").eq("status", "actief")
       .then((r) => check<OpenBingo[]>(r)),
     winnaars(),
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+    allePaginas((van, tot) => db().from("member_accounts").select("rsn").order("rsn").range(van, tot)
+      .then((r) => check<{ rsn: string }[]>(r))),
   ]);
-  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand });
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: accounts.map((a) => a.rsn) });
 }
