@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
+
+from src.services.osrs import normaliseer_rsn
 
 STANDAARD_DREMPEL = 0.8
 MIN_GROOTTE, MAX_GROOTTE = 3, 7
@@ -168,6 +170,8 @@ class AiLezing:
     uitleg: str
     geen_drop: bool = False
     aantal: int = 1
+    rsn: str = ""     # speler die de drop kreeg, als dat te lezen is
+    datum: str = ""   # JJJJ-MM-DD, als er een datum in beeld staat
 
 
 @dataclass(frozen=True)
@@ -322,6 +326,8 @@ def bingo_prompt(vakjes: Iterable[Vakje]) -> str:
         '{"vakje": <nummer van de tegel of null>, '
         '"item": "<itemnaam precies zoals in de lijst hierboven, of wat je ziet als het er niet in staat>", '
         '"aantal": <hoeveel van dat item de drop geeft, meestal 1>, '
+        '"rsn": "<naam van de speler die deze drop kreeg, precies zoals op het scherm, of leeg als je die niet ziet>", '
+        '"datum": "<datum in beeld als JJJJ-MM-DD, of leeg>", '
         '"geen_drop": <true als er geen drop te zien is>, "zekerheid": <0 tot 1>, '
         '"uitleg": "<één korte zin in het Nederlands: wat je ziet>"}'
     )
@@ -329,6 +335,11 @@ def bingo_prompt(vakjes: Iterable[Vakje]) -> str:
 
 # Zo schrijft Gemini soms op dat het niets zag; dat is geen itemnaam.
 GEEN_ITEM = {"", "null", "none", "geen", "geen item", "niets", "onbekend", "onbekend item", "unknown", "n a"}
+
+
+def _leesbaar(waarde: object) -> str:
+    tekst = waarde.strip() if isinstance(waarde, str) else ""
+    return "" if normaliseer(tekst) in GEEN_ITEM else tekst
 
 
 def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
@@ -364,6 +375,8 @@ def lees_ai_antwoord(tekst: str | None) -> AiLezing | None:
         zekerheid=min(1.0, max(0.0, zekerheid)),
         uitleg=str(data.get("uitleg") or "")[:300],
         geen_drop=data.get("geen_drop") is True,
+        rsn=_leesbaar(data.get("rsn"))[:40],
+        datum=_leesbaar(data.get("datum"))[:10],
     )
 
 
@@ -389,8 +402,25 @@ def limiet_tekst(aantal: int, maximum: int) -> str | None:
 # Beslissen
 # ---------------------------------------------------------------------------
 
+def niet_eigen(lezing: AiLezing, lid_rsns: Collection[str], gestart_op: datetime | None) -> str | None:
+    """Reden om staff te laten kijken: de drop is van een ander, of van vóór de bingo. None = niets gezien.
+
+    Alleen als het te lezen is: veel goede screenshots tonen geen naam of datum."""
+    eigen = {normaliseer_rsn(r) for r in lid_rsns}
+    if lezing.rsn and eigen and normaliseer_rsn(lezing.rsn) not in eigen:
+        return f"de drop lijkt van {lezing.rsn}, niet van de inzender."
+    try:
+        datum = datetime.strptime(lezing.datum, "%Y-%m-%d").date() if lezing.datum else None
+    except ValueError:
+        datum = None
+    if datum and gestart_op and datum < gestart_op.astimezone(timezone.utc).date():
+        return f"de screenshot is van {datum:%d-%m-%Y}, vóór de start van de bingo."
+    return None
+
+
 def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], bijdragen: Mapping[str, Sequence[Bijdrage]], *,
-           drempel: float = STANDAARD_DREMPEL, automatisch: bool = True) -> Beslissing:
+           drempel: float = STANDAARD_DREMPEL, automatisch: bool = True,
+           lid_rsns: Collection[str] = (), gestart_op: datetime | None = None) -> Beslissing:
     """Bepaal wat er met een inzending gebeurt.
 
     `bijdragen`: vakje_id → wat het team al heeft goedgekeurd voor die tegel.
@@ -439,6 +469,8 @@ def beslis(lezing: AiLezing | None, vakjes: Iterable[Vakje], bijdragen: Mapping[
     if lezing.zekerheid < drempel:
         return Beslissing(TWIJFEL, vakje.id,
                           f"Waarschijnlijk {item.naam} ({round(lezing.zekerheid * 100)}% zeker).", item.naam, aantal)
+    if vreemd := niet_eigen(lezing, lid_rsns, gestart_op):
+        return Beslissing(TWIJFEL, vakje.id, f"{item.naam} herkend, maar {vreemd}", item.naam, aantal)
     if not automatisch:
         return Beslissing(TWIJFEL, vakje.id, f"{item.naam} herkend; staff keurt goed.", item.naam, aantal)
     return Beslissing(GOEDGEKEURD, vakje.id, f"{item.naam} herkend.", item.naam, aantal)

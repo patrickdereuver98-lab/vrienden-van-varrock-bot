@@ -97,6 +97,7 @@ class Uitkomst:
     reden: str
     besluit: DropBesluit | None = None
     inzending_id: str | None = None
+    ai_op: bool = False         # het AI-budget van vandaag is op: elke volgende screenshot gaat zo naar staff
 
 
 class DropEventService:
@@ -164,6 +165,10 @@ class DropEventService:
                 event_tijdzone=tijdzone,
             )
             besluit = beslis(lezing, regels, ctx, iconen)
+            budget = getattr(self.gemini, "budget", None)
+            ai_op = antwoord is None and budget is not None and budget.dag_op(datetime.now(timezone.utc))
+            if ai_op:
+                besluit = replace(besluit, reden="De AI heeft zijn maximum voor vandaag gehad; staff kijkt dit na.")
             if besluit.status != AFGEKEURD and await self.repo.hash_bij_ander_event(rij["hash"], event_id):
                 c = Controle("hergebruik", TWIJFEL, "Deze screenshot is al bij een eerder event ingeleverd.")
                 besluit = replace(besluit, status=TWIJFEL, controles=(*besluit.controles, c), reden=c.tekst)
@@ -185,7 +190,7 @@ class DropEventService:
                 "status": TWIJFEL, "reden": "Verwerken mislukt; staff kijkt ernaar."})
             raise
         log.info("Drop-inzending %s: %s", inzending_id, besluit.status)
-        return Uitkomst(besluit.status, besluit.reden, besluit, inzending_id)
+        return Uitkomst(besluit.status, besluit.reden, besluit, inzending_id, ai_op)
 
     async def _eerder(self, event_id: str, zelf: str, discord_id: str, member_id: str | None) -> tuple[EerderItem, ...]:
         uit: list[EerderItem] = []

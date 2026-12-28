@@ -119,6 +119,7 @@ class DropLezing:
     plugin_zichtbaar: bool = False
     bron: str = "anders"               # chest / clanchat / beide / anders
     items: tuple[tuple[str, int], ...] = ()
+    ontvangers: tuple[tuple[str, str], ...] = ()  # (item, speler in de chatregel) voor drops uit de chat
     zekerheid: float = 0.0
     lijkt_bewerkt: bool = False
     geen_drop: bool = False
@@ -147,6 +148,10 @@ def drop_prompt(items: Sequence[str]) -> str:
         "(chest) of in een clanchatbericht zoals 'X received a drop: ...' of 'Valuable drop'.\n\n"
         f"Items die meetellen:\n{lijst}\n\n"
         "Tel alleen items uit deze lijst. Staat hetzelfde item er in kist én clanchat, dan is dat één drop.\n"
+        "In de clanchat staan ook drops van ANDERE spelers. Zet daarom bij elk item uit een chatregel in "
+        "'ontvanger' de naam van de speler die het volgens die regel kreeg. Bij een persoonlijke melding zonder "
+        "naam ('Valuable drop: ...') is dat de speler zelf: vul dan zijn RSN in. Komt het item alleen uit de kist, "
+        "laat 'ontvanger' dan leeg.\n"
         "Bekijk ELK icoon in het venster 'Barrows chest' apart. Een Barrows-kist geeft verder alleen: munten "
         "(coins), runes, bolt racks, een half key, een dragon med helm of een clue scroll. Elk ander icoon in de "
         "kist is dus vrijwel zeker een Barrows-item: kies het best passende item uit de lijst. Wapens zijn kleine "
@@ -160,7 +165,7 @@ def drop_prompt(items: Sequence[str]) -> str:
         '"tijd_bron": "<plugin | ingame_chat | onbekend>", "wachtwoord": "<precies zoals te zien, of leeg>", '
         '"plugin_zichtbaar": <true als de Clan Events-overlay te zien is>, '
         '"bron": "<chest | clanchat | beide | anders>", '
-        '"items": [{"naam": "<itemnaam precies zoals in de lijst>", "aantal": 1}], '
+        '"items": [{"naam": "<itemnaam precies zoals in de lijst>", "aantal": 1, "ontvanger": "<speler of leeg>"}], '
         '"geen_drop": <true als er geen item uit de lijst te zien is>, '
         '"kist_waarde": <het getal uit de chatregel "Your chest is worth around X coins", of 0>, '
         '"lijkt_bewerkt": <true als de screenshot bewerkt of in elkaar geplakt lijkt>, '
@@ -188,6 +193,7 @@ def lees_drop_antwoord(tekst: str | None) -> DropLezing | None:
     if not isinstance(data, Mapping):
         return None
     items: list[tuple[str, int]] = []
+    ontvangers: list[tuple[str, str]] = []
     ruwe = data.get("items")
     if isinstance(ruwe, list):
         for r in ruwe[:20]:
@@ -198,6 +204,8 @@ def lees_drop_antwoord(tekst: str | None) -> DropLezing | None:
                 naam, aantal = str(r or "").strip()[:120], 1
             if naam:
                 items.append((naam, aantal))
+                if isinstance(r, Mapping) and (van := _tekst(r, "ontvanger", 40)):
+                    ontvangers.append((naam, van))
     try:
         zekerheid = min(1.0, max(0.0, float(data.get("zekerheid") or 0)))
     except (TypeError, ValueError):
@@ -212,6 +220,7 @@ def lees_drop_antwoord(tekst: str | None) -> DropLezing | None:
         plugin_zichtbaar=data.get("plugin_zichtbaar") is True,
         bron=_tekst(data, "bron", 20).lower() or "anders",
         items=tuple(items),
+        ontvangers=tuple(ontvangers),
         zekerheid=zekerheid,
         lijkt_bewerkt=data.get("lijkt_bewerkt") is True,
         geen_drop=data.get("geen_drop") is True,
@@ -227,7 +236,7 @@ def lezing_json(lezing: DropLezing) -> dict:
         "wachtwoord": lezing.wachtwoord, "plugin_zichtbaar": lezing.plugin_zichtbaar, "bron": lezing.bron,
         "items": [{"naam": n, "aantal": a} for n, a in lezing.items], "zekerheid": lezing.zekerheid,
         "lijkt_bewerkt": lezing.lijkt_bewerkt, "geen_drop": lezing.geen_drop, "uitleg": lezing.uitleg,
-        "kist_waarde": lezing.kist_waarde,
+        "kist_waarde": lezing.kist_waarde, "ontvangers": [list(o) for o in lezing.ontvangers],
     }
 
 
@@ -407,6 +416,51 @@ def controleer_rsn(rsn: str, ctx: Context) -> Controle:
     return Controle("rsn", TWIJFEL, f"RSN {rsn} hoort niet bij jouw gekoppelde account.")
 
 
+def controleer_ontvanger(lezing: DropLezing, regels: DropRegels, ctx: Context) -> Controle | None:
+    """Een drop uit de clanchat kan van een ander zijn. None = niets op aan te merken.
+
+    Alleen twijfel, nooit afkeuren: een misgelezen letter in een naam mag geen drop kosten."""
+    toegestaan = [Item(n) for n in regels.items]
+    telt = [(item.naam, van) for naam, van in lezing.ontvangers if (item := zoek_item(naam, toegestaan))]
+    # Zonder RSN-controle (staff post voor anderen) telt de speler die op de screenshot speelt.
+    zelf = set(ctx.lid_rsns) if regels.rsn_controleren else set()
+    if lezing.rsn and (not regels.rsn_controleren or not zelf):
+        zelf.add(normaliseer_rsn(lezing.rsn))
+    if anders := [f"{naam} van {van}" for naam, van in telt if normaliseer_rsn(van) not in zelf]:
+        return Controle("ontvanger", TWIJFEL, f"Volgens de chat is {', '.join(anders)}, niet van jou.")
+    if lezing.bron == "clanchat" and lezing.items and not telt:
+        return Controle("ontvanger", TWIJFEL, "Ik kan niet lezen wie deze drop kreeg.")
+    return None
+
+
+def na_vinkje(rijen: Sequence[Mapping]) -> tuple[list[Mapping], list[Mapping], bool]:
+    """Staff zet ✅ onder een bericht met een of meer screenshots: (goedkeuren, zelfde drop, kan niet hier).
+
+    Het vinkje geldt voor wat nog open staat. Is er niets open en niets goedgekeurd, dan draait staff een
+    afkeuring terug. Kist en chat van één drop tellen samen één keer. Een screenshot zonder item, of met deels
+    dezelfde items, kan alleen in het dashboard: daar kiest staff wat telt."""
+    goed = [r for r in rijen if r.get("status") == GOEDGEKEURD]
+    doel = [r for r in rijen if r.get("status") == TWIJFEL]
+    if not doel and not goed:
+        doel = [r for r in rijen if r.get("status") == AFGEKEURD]
+
+    def namen(r: Mapping) -> set[str]:
+        return {str(i.get("naam") or "").lower() for i in r.get("items") or [] if isinstance(i, Mapping)} - {""}
+
+    gezien = {n for r in goed for n in namen(r)}
+    keuren, zelfde, in_dashboard = [], [], False
+    for r in sorted(doel, key=lambda r: -len(namen(r))):  # de volledigste eerst
+        eigen = namen(r)
+        if not eigen or (eigen & gezien and not eigen <= gezien):
+            in_dashboard = True
+        elif eigen <= gezien:
+            zelfde.append(r)
+        else:
+            keuren.append(r)
+            gezien |= eigen
+    return keuren, zelfde, in_dashboard
+
+
 def herken_items(lezing: DropLezing, toegestaan: Sequence[str]) -> tuple[tuple[tuple[str, int], ...], list[str]]:
     """(items uit de lijst met aantal, namen die Gemini zag maar niet in de lijst staan)."""
     kandidaten = [Item(n) for n in toegestaan]
@@ -519,6 +573,8 @@ def beslis(lezing: DropLezing | None, regels: DropRegels, ctx: Context,
     controles.append(tijd)
     if regels.rsn_controleren:
         controles.append(controleer_rsn(lezing.rsn, ctx))
+    if ontvanger := controleer_ontvanger(lezing, regels, ctx):
+        controles.append(ontvanger)
 
     if not lezing.plugin_zichtbaar and lezing.tijd_bron != "ingame_chat":
         controles.append(Controle("plugin", TWIJFEL, "De Clan Events-plugin is niet te zien."))

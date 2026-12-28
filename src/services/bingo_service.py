@@ -34,6 +34,7 @@ from src.services.bingo_engine import (
     voortgang,
 )
 from src.services.bingo_kaart import KaartInfo, teken_kaart
+from src.services.osrs import normaliseer_rsn
 
 log = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ class BingoService:
         inzending_id = str(rij["id"])
         pad = f"{bingo_id}/{inzending_id}.{mime.split('/')[-1]}"
         try:
-            return await self._beoordeel(staat, team, inzending_id, pad, data, mime, naam)
+            return await self._beoordeel(staat, team, inzending_id, pad, data, mime, naam, discord_id)
         except Exception:
             # De rij staat er al, dus opnieuw posten telt als dubbel. Staff kijkt ernaar.
             log.exception("Bingo-inzending %s verwerken mislukt", inzending_id)
@@ -146,17 +147,22 @@ class BingoService:
             return Uitkomst(TWIJFEL, reden, team, inzending_id=inzending_id)
 
     async def _beoordeel(self, staat: BingoStaat, team: Team, inzending_id: str, pad: str, data: bytes, mime: str,
-                         naam: str) -> Uitkomst:
+                         naam: str, discord_id: str) -> Uitkomst:
         opgeslagen = await self.repo.upload_screenshot(pad, data, mime)
         if opgeslagen:  # meteen vastleggen: gaat het lezen mis, dan ziet staff de screenshot wel
             await self.repo.werk_inzending_bij(inzending_id, {"bestand": pad})
 
         antwoord = await self.gemini.lees_afbeelding("bingo", data, mime, bingo_prompt(staat.vakjes))
         lezing = lees_ai_antwoord(antwoord)
+        lid = await self.repo.lid_op_discord(discord_id)
+        gestart = staat.bingo.get("gestart_op")
         besluit: Beslissing = beslis(
             lezing, staat.vakjes, staat.bijdragen(team.id),
             drempel=float(staat.bingo.get("drempel") or STANDAARD_DREMPEL),
             automatisch=staat.bingo.get("automatisch") is not False,
+            lid_rsns=frozenset(normaliseer_rsn(a["rsn"]) for a in (lid or {}).get("member_accounts") or []
+                               if a.get("rsn")),
+            gestart_op=datetime.fromisoformat(gestart) if gestart else None,
         )
         velden: dict[str, Any] = {
             "status": besluit.status, "vakje_id": besluit.vakje_id, "reden": besluit.reden[:300],
@@ -164,6 +170,7 @@ class BingoService:
             "ai": None if lezing is None else {
                 "vakje": lezing.vakje, "item": lezing.item, "zekerheid": lezing.zekerheid,
                 "uitleg": lezing.uitleg, "geen_drop": lezing.geen_drop, "aantal": lezing.aantal,
+                "rsn": lezing.rsn, "datum": lezing.datum,
             },
         }
         if besluit.status != TWIJFEL:

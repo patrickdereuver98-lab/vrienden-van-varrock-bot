@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -41,6 +42,7 @@ from src.services.drop_event_engine import (
     inlever_einde,
     inleveren_open,
     live_json,
+    na_vinkje,
     prijzen_regels,
     stand_regels,
     stand_sleutel,
@@ -93,6 +95,7 @@ class DropEvents(commands.Cog):
         self._agenda_gezien: dict[str, str] = {}  # event-ID → wat er nu in de Discord-agenda staat
         self._behandeld: set[int] = set()  # Discord-bericht-ID's die deze sessie al zijn opgepakt
         self._ingehaald: set[str] = set()  # events waarvoor de kanaalgeschiedenis al is nagelopen (na herstart)
+        self._ai_op_gemeld: set[str] = set()  # events waarbij staff al weet dat de AI vandaag niet meer meekijkt
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
 
@@ -192,28 +195,34 @@ class DropEvents(commands.Cog):
         goed = emoji == REACTIE[GOEDGEKEURD]
         nu = datetime.now(timezone.utc).isoformat()
         door = f"discord:{lid.display_name}"
-        zonder_item = False
-        for r in rijen:
-            if goed and not r.get("items"):
-                zonder_item = True  # welk item? dat kan alleen in het dashboard
-                continue
+        keuren, zelfde, in_dashboard = na_vinkje(rijen) if goed else ([], [], False)
+        besluiten = [(r, GOEDGEKEURD, f"Goedgekeurd door staff ({lid.display_name}).") for r in keuren]
+        besluiten += [(r, AFGEKEURD, "Zelfde drop als op de andere screenshot; telt één keer.") for r in zelfde]
+        if not goed:
+            besluiten = [(r, AFGEKEURD, f"Afgekeurd door staff ({lid.display_name}).") for r in rijen]
+        if not besluiten and not in_dashboard:
+            return  # alles was al goedgekeurd; een eerdere afkeuring blijft staan
+        for r, status, reden in besluiten:
             await self.bot.repo.werk_drop_inzending_bij(str(r["id"]), {
-                "status": GOEDGEKEURD if goed else AFGEKEURD, "gemeld": True,
-                "reden": f"{'Goedgekeurd' if goed else 'Afgekeurd'} door staff ({lid.display_name}).",
-                "beoordeeld_door": door, "beoordeeld_op": nu,
-            })
+                "status": status, "gemeld": True, "reden": reden, "beoordeeld_door": door, "beoordeeld_op": nu})
         kanaal = await self.bot._kanaal(payload.channel_id)
         if not isinstance(kanaal, discord.TextChannel | discord.Thread) or self.bot.user is None:
             return
         bericht = kanaal.get_partial_message(payload.message_id)
         with contextlib.suppress(discord.HTTPException):
-            if zonder_item:
-                await bericht.reply("🔎 De AI zag geen item op deze screenshot. Kies het item in het dashboard "
-                                    "(Events) en keur daar goed.", allowed_mentions=GEEN_MENTIONS,
+            if in_dashboard:
+                await bericht.reply("🔎 Van een screenshot hier is niet duidelijk welk item telt. Kies het item in "
+                                    "het dashboard (Events) en keur daar goed.", allowed_mentions=GEEN_MENTIONS,
                                     mention_author=False)
-                return
-            for oud in (REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD]):
-                await bericht.remove_reaction(oud, self.bot.user)
+            elif zelfde:
+                await bericht.reply("Hetzelfde item staat op twee screenshots; dat telt één keer. Waren het twee "
+                                    "drops, keur de tweede dan goed in het dashboard (Events).",
+                                    allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            if not in_dashboard:  # anders blijft 🔎 staan tot staff in het dashboard kiest
+                for oud in (REACTIE[TWIJFEL], REACTIE[GOEDGEKEURD], REACTIE[AFGEKEURD]):
+                    await bericht.remove_reaction(oud, self.bot.user)
+        if not besluiten:
+            return
         await self.bot.repo.log(f"Drop-screenshot {'goedgekeurd' if goed else 'afgekeurd'} via Discord door "
                                 f"{lid.display_name}")
         await self._werk_stand_bij(event, inst)
@@ -260,7 +269,13 @@ class DropEvents(commands.Cog):
             if uitkomst.soort == AFGEKEURD:
                 await bericht.reply(f"❌ Telt niet: {uitkomst.reden}", allowed_mentions=GEEN_MENTIONS,
                                     mention_author=False)
+            if uitkomst.soort == TWIJFEL and uitkomst.ai_op and str(event["id"]) in self._ai_op_gemeld:
+                return REACTIE[TWIJFEL]  # niet bij elke volgende screenshot opnieuw staff taggen
             if uitkomst.soort == TWIJFEL:
+                if uitkomst.ai_op:
+                    self._ai_op_gemeld.add(str(event["id"]))
+                    uitkomst = replace(uitkomst, reden=uitkomst.reden + " Dat geldt ook voor de volgende "
+                                       "screenshots: kies het item in het dashboard (Events).")
                 # Patrick (2026-12-19): bij 🔎 staff erbij halen, met de reden van de twijfel.
                 rol_id = inst.staff_role_id or inst.event_staff_vanaf_rol
                 rol = f"<@&{rol_id}> " if rol_id and not inst.test_mode else "Staff, "
@@ -465,7 +480,8 @@ class DropEvents(commands.Cog):
 
     async def _haal_in(self, event: dict, inst: Instellingen) -> None:
         """Na een herstart (of een reset door staff): screenshots in het kanaal die nog niet in de database
-        staan alsnog beoordelen. Oude reacties en antwoorden van de bot op die berichten gaan eerst weg."""
+        staan alsnog beoordelen, ook als inleveren intussen dicht is (alleen wat op tijd geplaatst is). Oude
+        reacties en antwoorden van de bot op die berichten gaan eerst weg."""
         event_id = str(event["id"])
         if event_id in self._ingehaald:
             return
@@ -474,9 +490,10 @@ class DropEvents(commands.Cog):
             return
         bekend = {str(r.get("message_id")) for r in await self.bot.repo.drop_inzendingen(event_id)}
         start = _tijd(event["starts_at"])
+        dicht = inlever_einde(_tijd(event["ends_at"]), regels_van(event))
         te_doen: list[tuple[discord.Message, list[discord.Attachment]]] = []
         antwoorden: dict[int, list[discord.Message]] = {}
-        async for m in kanaal.history(after=start, oldest_first=True, limit=500):
+        async for m in kanaal.history(after=start, before=dicht, oldest_first=True, limit=2000):
             if m.author.bot:
                 if self.bot.user and m.author.id == self.bot.user.id and m.reference and m.reference.message_id:
                     antwoorden.setdefault(m.reference.message_id, []).append(m)
@@ -689,8 +706,9 @@ class DropEvents(commands.Cog):
         if event.get("status") == "gepland":
             await self.bot.repo.werk_event_bij(str(event["id"]), {"status": "actief"})
         await self._werk_stand_bij(event, inst)
-        if inleveren_open(nu, start, eind, regels):
+        if str(event["id"]) not in self._ingehaald:
             await self._haal_in(event, inst)
+            rijen = await self.bot.repo.drop_inzendingen(str(event["id"]))  # anders volgt de uitslag te vroeg
         if (nu < eind and not inst.test_mode and str(event.get("announce_message_id") or "").isdigit()):
             await self._start_bijwerken(event, regels, inst)
         if nu >= eind and event.get("announce_message_id"):
