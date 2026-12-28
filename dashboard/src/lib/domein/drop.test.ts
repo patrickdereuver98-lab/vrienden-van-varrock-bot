@@ -16,6 +16,8 @@ describe("gp", () => {
     expect(leesGp("20m")).toBe(20_000_000);
     expect(leesGp("2,5M gp")).toBe(2_500_000);
     expect(leesGp("500k")).toBe(500_000);
+    expect(leesGp("500.000")).toBe(500_000);
+    expect(leesGp("1.500")).toBe(1_500);
     expect(leesGp("")).toBe(0);
     expect(leesGp("veel")).toBeNull();
   });

@@ -10,11 +10,11 @@ import { LidZoekKnop } from "@/components/Zoekpalet";
 import { Badge, Kaart, KaartLink, PaginaKop } from "@/components/ui";
 import { SnelLink } from "@/components/SnelLink";
 import { laadAandacht } from "@/lib/aandacht-laden";
-import { vinkRankupsAf } from "@/lib/acties-rankups";
+import { vinkRankupsAf, zetRankupTerug } from "@/lib/acties-rankups";
 import { huidigeToegang, vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { eenheid, liveStandUit } from "@/lib/domein/events";
-import { volgendeRankup } from "@/lib/domein/ranks";
+import { volgendeRankup, WOM_DOOR } from "@/lib/domein/ranks";
 import { mutatieLijst, mutatiesPerMaand, telMutaties, type Mutatie } from "@/lib/domein/statistiek";
 import { uitslag } from "@/lib/domein/templates";
 import { geleden, plusDagen, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
@@ -118,6 +118,10 @@ export default async function OverzichtPagina() {
   const nodig = punten.filter((p) => p.id !== "test" && p.id !== "afvinken");
   // Met een lijstje "Binnenkort" eronder passen er minder rank-ups in het blok.
   const maxRankups = aankomend.length ? 3 : 5;
+  // Misklik? De laatste die een mens afvinkte, blijft een kwartier terug te zetten.
+  const kwartierTerug = new Date();
+  kwartierTerug.setMinutes(kwartierTerug.getMinutes() - 15);
+  const netAfgevinkt = rankups.afgevinkt.find((m) => m.afgevinkt_door !== WOM_DOOR && new Date(m.afgevinkt_op!) > kwartierTerug);
   const lopend = lopendeZaken(bingo, komendeEvents, berichten);
 
   return (
@@ -176,7 +180,18 @@ export default async function OverzichtPagina() {
             ))}
             {!rankups.open.length && <li className={`${RIJ} text-sm text-tekst-3`}>Niets af te vinken.</li>}
             {rankups.open.length > maxRankups && (
-              <li className={`${RIJ} text-sm text-tekst-3`}>En nog {rankups.open.length - maxRankups} af te vinken.</li>
+              <li className={`${RIJ} text-sm`}>
+                <SnelLink href="/rankups" className="raak text-merk hover:underline">En nog {rankups.open.length - maxRankups} af te vinken</SnelLink>
+              </li>
+            )}
+            {netAfgevinkt && (
+              <li className={RIJ}>
+                <span className="min-w-0 flex-1 truncate text-sm text-tekst-3">{netAfgevinkt.rsn ?? "Onbekend lid"} net afgevinkt</span>
+                <ActieFormulier actie={zetRankupTerug} stil className="shrink-0">
+                  <input type="hidden" name="id" value={netAfgevinkt.id} />
+                  <Knop variant="ghost" klein>Terugzetten</Knop>
+                </ActieFormulier>
+              </li>
             )}
           </ul>
           {aankomend.length > 0 && (

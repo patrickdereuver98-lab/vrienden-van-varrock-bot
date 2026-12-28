@@ -7,10 +7,10 @@ import { Zoekbalk } from "@/components/Zoekbalk";
 import { Kaart, LegeStaat, PaginaKop, Tabel } from "@/components/ui";
 import { SelecteerAlles } from "@/components/SelecteerAlles";
 import { SnelLink } from "@/components/SnelLink";
-import { rankKloptZo, rankVerlaagd, teHogeRanks } from "@/lib/acties-rankups";
+import { rankKloptZo, rankVerlaagd, teHogeRanks, zetRankupTerug } from "@/lib/acties-rankups";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
+import { teHogeRank, volgendeRankup, WOM_DOOR } from "@/lib/domein/ranks";
 import { dagenTussen, geleden, toonTijd, vandaagLokaal } from "@/lib/domein/tijd";
 import { bevatAlles, parseZoek } from "@/lib/domein/zoek";
 
@@ -152,8 +152,8 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
       )}
 
       {weergave === "gedaan" && (
-        <Kaart titel="Afgevinkt" uitleg="Laatste 14 dagen.">
-          <Tabel koppen={["RSN", "Rank", "Door", "Wanneer"]} leeg={!meldingen.afgevinkt.length} leegTekst="Nog niets afgevinkt.">
+        <Kaart titel="Afgevinkt" uitleg="Laatste 14 dagen. Per ongeluk afgevinkt? Zet hem terug, dan staat hij weer bij Rank-up geven.">
+          <Tabel koppen={["RSN", "Rank", "Door", "Wanneer", ""]} leeg={!meldingen.afgevinkt.length} leegTekst="Nog niets afgevinkt.">
             {meldingen.afgevinkt.slice(0, 100).map((m) => (
               <tr key={m.id}>
                 <td className="font-medium">{m.member_id && m.rsn
@@ -161,6 +161,12 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
                 <td>{m.naar ?? "—"}</td>
                 <td className="text-tekst-3">{(m.afgevinkt_door ?? "—").replace(/^(dashboard|discord):/, "")}</td>
                 <td className="text-tekst-3">{toonTijd(m.afgevinkt_op, "kort")}</td>
+                <td className="text-right">{m.afgevinkt_door !== WOM_DOOR && (
+                  <ActieFormulier actie={zetRankupTerug} stil>
+                    <input type="hidden" name="id" value={m.id} />
+                    <Knop variant="ghost" klein>Terugzetten<span className="sr-only">: {m.rsn ?? "onbekend lid"}</span></Knop>
+                  </ActieFormulier>
+                )}</td>
               </tr>
             ))}
           </Tabel>

@@ -2,7 +2,7 @@
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import * as data from "@/lib/data";
-import { teHogeRank } from "@/lib/domein/ranks";
+import { teHogeRank, WOM_DOOR } from "@/lib/domein/ranks";
 import { ruimNaVerlaging } from "@/lib/rank-verlagen";
 import { dagenTussen, vandaagLokaal } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
@@ -23,6 +23,23 @@ export async function vinkRankupsAf(_: ActieResultaat, fd: FormData): Promise<Ac
     const n = rijen.length;
     await log(`${n} rank-up${n === 1 ? "" : "s"} afgevinkt`, door);
     return ok(`${n} rank-up${n === 1 ? "" : "s"} afgevinkt. Staan alle rank-ups van een dagbericht afgevinkt, dan zet de bot binnen een minuut ✅ onder dat bericht in Discord.`);
+  });
+}
+
+/** Per ongeluk afgevinkt: de rank-up staat weer open. Wat Wise Old Man afvinkte is echt gegeven en blijft staan. */
+export async function zetRankupTerug(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
+  return beveiligd("*", async (door) => {
+    const id = Number(tekst(fd, "id"));
+    if (!Number.isInteger(id) || id <= 0) return fout("Rank-up niet gevonden.");
+    const rijen = await schrijf<{ id: number; payload: { naar?: string } | null }[]>(db().from("announcements_log")
+      .update({ afgevinkt_op: null, afgevinkt_door: null })
+      .eq("id", id).eq("kind", "rank_up").not("afgevinkt_op", "is", null).neq("afgevinkt_door", WOM_DOOR).select("id,payload"));
+    if (!rijen?.length) return fout("Deze rank-up staat al open, of Wise Old Man heeft gezien dat hij gegeven is.");
+    await schrijf(db().from("bot_opdrachten").insert({
+      soort: "rank_vinken", aangevraagd_door: door, payload: { ids: [id], terug: true },
+    }));
+    await log(`Rank-up naar ${rijen[0].payload?.naar ?? "?"} weer opengezet`, door);
+    return ok("Staat weer open. De bot haalt ✅ onder het bericht in Discord weg.");
   });
 }
 

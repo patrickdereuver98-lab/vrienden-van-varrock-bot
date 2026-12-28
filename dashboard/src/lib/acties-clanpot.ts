@@ -3,6 +3,8 @@
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { gp, leesBedrag, uitkeringBericht, zelfdeHouder, type ClanpotDeel } from "@/lib/domein/clanpot";
 import { clanpotBeheerders } from "@/lib/data";
+import { normaliseerRsn } from "@/lib/domein/osrs";
+import { geleden } from "@/lib/domein/tijd";
 import { db } from "@/lib/supabase/admin";
 
 // Clanpot. Het dashboard legt vast; de bot leest screenshots en plaatst de updates (src/cogs/clanpot.py).
@@ -32,12 +34,31 @@ async function zetBericht(bericht: string, door: string, mutatieId = "") {
   if (error) throw new Error(`Opslaan mislukt: ${error.message}`);
 }
 
+/** Hoe lang dezelfde boeking nog als dubbele klik telt. */
+const DUBBEL_MINUTEN = 10;
+
+/** Is precies deze regel net al geboekt? Dan eerst vragen: het kan een tweede klik of tweede tabblad zijn. */
+async function netGeboekt(fd: FormData, soort: "donatie" | "uitkering", bedrag: number, wie: string): Promise<ActieResultaat> {
+  if (fd.get("bevestigd") === "ja") return null;
+  const rijen = await schrijf<{ wie: string | null; created_at: string; door: string | null }[]>(db().from("clanpot_mutaties")
+    .select("wie,created_at,door").eq("soort", soort).eq("bedrag", bedrag).neq("status", "genegeerd")
+    .gte("created_at", new Date(Date.now() - DUBBEL_MINUTEN * 60_000).toISOString()));
+  const eerder = rijen.find((r) => normaliseerRsn(r.wie) === normaliseerRsn(wie));
+  if (!eerder) return null;
+  return {
+    ok: false, toch: "Toch nog een keer boeken",
+    bericht: `${gp(Math.abs(bedrag))} ${soort === "donatie" ? "van" : "aan"} ${wie} is net al geboekt${eerder.door ? ` door ${eerder.door}` : ""}, ${geleden(eerder.created_at)}.`,
+  };
+}
+
 export async function doneer(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(PAD, async (door) => {
     const bedrag = leesBedrag(tekst(fd, "bedrag"));
     if (!bedrag) return fout("Vul een bedrag in, bijvoorbeeld 20M.", "bedrag");
     const wie = tekst(fd, "wie").slice(0, 80);
     if (!wie) return fout("Van wie is de donatie?", "wie");
+    const dubbel = await netGeboekt(fd, "donatie", bedrag, wie);
+    if (dubbel) return dubbel;
     const houder = zelfdeHouder(tekst(fd, "houder"), await delen()) || null;
     await schrijf(db().from("clanpot_mutaties").insert({ soort: "donatie", bedrag, wie, houder, door }));
     await log(`Clanpot: donatie van ${gp(bedrag)} door ${wie}`, door, "info", { actie: "clanpot.donatie" });
@@ -56,6 +77,8 @@ export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieRes
     const posten = tekst(fd, "actie") === "posten";
     const houder = zelfdeHouder(tekst(fd, "houder"), await delen()) || null;
     if (!houder) return fout("Uit wiens deel komt het?", "houder");
+    const dubbel = await netGeboekt(fd, "uitkering", -bedrag, wie);
+    if (dubbel) return dubbel;
     if (posten && await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
     const rij = await schrijf<{ id: string }>(db().from("clanpot_mutaties")
       .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, houder, door }).select("id").single());

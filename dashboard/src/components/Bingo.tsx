@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { ActieFormulier } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Badge, type BadgeSoort } from "@/components/ui";
 import { wisselVakje } from "@/lib/acties-bingo";
 import {
@@ -126,11 +126,16 @@ export function KaartRaster({ bingoId, teamId, grootte, vakjes, standen, bewerkb
                 <input type="hidden" name="team_id" value={teamId} />
                 <input type="hidden" name="vakje_id" value={vakje.id} />
                 <input type="hidden" name="naar" value={af ? "uit" : "aan"} />
-                <button type="submit" className={`${klasse} hover:border-merk`}
-                  title={af ? `${titel}: klik om uit te vinken` : `${titel}: klik om de hele tegel met de hand af te vinken`}>
+                <Knop stijl={`${klasse} hover:border-merk`} variant="gevaar"
+                  titel={af ? `${titel}: klik om uit te vinken` : `${titel}: klik om de hele tegel met de hand af te vinken`}
+                  bevestig={af ? {
+                    vraag: `${vakje.naam} uitvinken?`,
+                    uitleg: `${stand.inzendingen === 1 ? "De goedgekeurde drop" : `Alle ${stand.inzendingen} goedgekeurde drops`} van dit team op deze tegel ${stand.inzendingen === 1 ? "wordt" : "worden"} afgekeurd.`,
+                    ja: "Uitvinken",
+                  } : undefined}>
                   {inhoud}
                   <span className="sr-only">{af ? "uitvinken" : "afvinken"}</span>
-                </button>
+                </Knop>
               </ActieFormulier>
             ) : <div className={klasse} title={titel}>{inhoud}</div>}
           </li>

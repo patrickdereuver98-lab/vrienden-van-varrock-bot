@@ -1,6 +1,8 @@
 // Drop-events (bv. het Barrows-event): invoer controleren en tonen. Zelfde regels als
 // src/services/drop_event_engine.py in de bot; de bot rekent de stand en de uitslag uit.
 
+import { leesBedrag } from "./clanpot";
+
 export const MAX_ITEMS = 100;
 export const PLACEHOLDERS = ["titel", "datum", "start", "einde", "inleveren_tot", "pot", "hoofdprijs", "wachtwoord", "kanaal"] as const;
 
@@ -13,14 +15,9 @@ export function gpTekst(gp: number): string {
   return `${n} gp`;
 }
 
-/** "20m", "2,5M gp", "500k", "1500000" → gp. Onleesbaar → null. */
+/** "20m", "2,5M gp", "500.000" → gp. Leeg = 0, onleesbaar → null. */
 export function leesGp(tekst: string): number | null {
-  const t = tekst.trim().toLowerCase().replace(/gp/g, "").replace(/\s+/g, "");
-  if (!t) return 0;
-  const m = /^(\d+(?:[.,]\d+)?)([kmb]?)$/.exec(t);
-  if (!m) return null;
-  const factor = { "": 1, k: 1_000, m: 1_000_000, b: 1_000_000_000 }[m[2] as "" | "k" | "m" | "b"];
-  return Math.round(Number(m[1].replace(",", ".")) * factor);
+  return tekst.trim() ? leesBedrag(tekst) : 0;
 }
 
 /** Eén item per regel (of komma's); dubbele en lege vallen weg. */

@@ -2,6 +2,7 @@
 
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
 import { PingKiezer } from "@/components/PingKiezer";
+import { GelezenBedrag } from "@/components/BedragVeld";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { DROP_STARTTEKST } from "@/lib/domein/veldtekst";
 import { X } from "lucide-react";
@@ -160,10 +161,12 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           <div>
             <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>
             <input id="pot" name="pot" value={bedragen.pot} onChange={(e) => setBedragen({ ...bedragen, pot: e.target.value })} placeholder="bv. 20m" className="veld" />
+            <GelezenBedrag tekst={bedragen.pot} />
           </div>
           <div>
             <label className="label" htmlFor="hoofdprijs">Hoofdprijs</label>
             <input id="hoofdprijs" name="hoofdprijs" value={bedragen.hoofdprijs} onChange={(e) => setBedragen({ ...bedragen, hoofdprijs: e.target.value })} placeholder="bv. 5m (leeg = geen)" className="veld" />
+            <GelezenBedrag tekst={bedragen.hoofdprijs} />
           </div>
         </div>
         <p className="-mt-2 text-hulp text-tekst-3">

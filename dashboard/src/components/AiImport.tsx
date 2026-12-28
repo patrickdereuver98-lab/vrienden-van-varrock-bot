@@ -3,7 +3,7 @@
 import { ArrowUp, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop, useWegWaarschuwing } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
 import { EmojiTekstveld, laadEmojis } from "@/components/EmojiKiezer";
 import { Keuzelijst } from "@/components/Keuzelijst";
@@ -51,6 +51,7 @@ export function AiImport({ voorbeelden, serverEmojis }: { voorbeelden: AiVoorbee
   const opgeslagen = (r: Rij) => bestaand.has(berichtSleutel(r.tekst));
   const dubbel = (r: Rij) => opgeslagen(r) || eerste.get(berichtSleutel(r.tekst)) !== r.sleutel;
   const mee = rijen.filter((r) => r.aan && !dubbel(r));
+  useWegWaarschuwing(rijen.length ? mee.length > 0 : ruw.trim() !== "");
   const teLang = mee.filter((r) => r.tekst.length > MAX_TEKENS).length;
 
   return (

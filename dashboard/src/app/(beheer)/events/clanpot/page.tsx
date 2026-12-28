@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { BedragVeld } from "@/components/BedragVeld";
 import { ClanpotBericht, type Voorstel } from "@/components/ClanpotBericht";
 import { Keuzelijst } from "@/components/Keuzelijst";
 import { Badge, Kaart, LegeStaat, Melding, PaginaKop } from "@/components/ui";
@@ -73,9 +74,9 @@ export default async function ClanpotPagina() {
 
   // Beide formulieren hebben dezelfde opbouw: velden boven, knoppen onderaan op één lijn met "Posten".
   const uitkeren = (
-    <ActieFormulier actie={keerUit} className="flex flex-1 flex-col">
+    <ActieFormulier actie={keerUit} leegNaOk className="flex flex-1 flex-col">
       <div className="grid grid-cols-2 gap-3">
-        {veld("Bedrag", "bedrag", "bv. 20M")}
+        <BedragVeld label="Bedrag" naam="bedrag" hint="bv. 20M" />
         {veld("Aan wie", "wie", "RSN")}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -90,9 +91,9 @@ export default async function ClanpotPagina() {
   );
 
   const donatie = (
-    <ActieFormulier actie={doneer} className="flex flex-1 flex-col">
+    <ActieFormulier actie={doneer} leegNaOk className="flex flex-1 flex-col">
       <div className="grid grid-cols-2 gap-3">
-        {veld("Bedrag", "bedrag", "bv. 5M")}
+        <BedragVeld label="Bedrag" naam="bedrag" hint="bv. 5M" />
         {veld("Van wie", "wie", "RSN")}
       </div>
       <div className="mt-3">{houderKeuze("In deel van", "Nog niet verdeeld")}</div>
@@ -102,13 +103,13 @@ export default async function ClanpotPagina() {
   );
 
   const deelZetten = (
-    <ActieFormulier actie={zetStand} className="flex flex-1 flex-col">
+    <ActieFormulier actie={zetStand} leegNaOk className="flex flex-1 flex-col">
       <div className="grid grid-cols-2 gap-3">
         <label className="block min-w-0">
           <span className="label">Van wie</span>
           <input name="houder" placeholder="bv. Jesse" required list="houders" autoComplete="off" maxLength={40} className="veld" />
         </label>
-        {veld("Zit er nu in", "stand", "bv. 323M")}
+        <BedragVeld label="Zit er nu in" naam="stand" hint="bv. 323M" />
       </div>
       <datalist id="houders">{c.delen.map((d) => <option key={d.houder} value={d.houder} />)}</datalist>
       <p className="mt-3 text-hulp text-tekst-3">Zet iemands deel van de pot op wat er echt in zit.</p>
