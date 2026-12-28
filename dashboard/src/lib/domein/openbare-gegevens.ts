@@ -13,9 +13,17 @@ export type OpenEvent = {
 };
 /** Zoals uit de database, met alleen deze kolommen. `source` 'wom' = join-datum geschat. */
 export type OpenLid = {
-  joined_clan_at: string | null; source: string; member_accounts: { rsn: string; is_primary: boolean }[] | null;
+  joined_clan_at: string | null; source: string; current_rank: string | null; member_accounts: { rsn: string; is_primary: boolean }[] | null;
 };
 export type PubliekLid = { naam: string; lid_sinds: string | null; lid_sinds_geschat: boolean };
+/** Ranks die je verdient met een prestatie in plaats van met diensttijd. */
+export const ACHIEVEMENT_RANKS = ["Berserker", "Gnome child", "Gamer", "Legend", "Bob"];
+/** De twee die de Hall of Fame toont (wens van Patrick, 28-12). */
+const EREPLEKKEN = [
+  { rank: "Berserker", titel: "PvM-winnaar" },
+  { rank: "Gnome child", titel: "Skilling-winnaar" },
+];
+export type Ereplek = { rank: string; titel: string; leden: string[] };
 export type OpenBingo = {
   id: string; titel: string; grootte: number; gestart_op: string | null; eind_op: string | null; prijzen: string[] | null;
 };
@@ -51,6 +59,7 @@ export type OpenbareGegevens = {
   events: PubliekEvent[];
   uitslagen: PubliekeUitslag[];
   leaderboard: HofRegel[];
+  achievement_ranks: Ereplek[];
   leden: PubliekLid[];
   bingo: PubliekeBingo | null;
   clanpot: { waarde: number; tekst: string };
@@ -85,12 +94,23 @@ function lopendEnGepland(events: OpenEvent[], bingos: OpenBingo[], nu: Date): Pu
   return uit.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
 }
 
+/** De hoofd-RSN; nooit een alt als terugval. */
+export const hoofdRsn = (l: Pick<OpenLid, "member_accounts">) => l.member_accounts?.find((a) => a.is_primary)?.rsn ?? null;
+
+function ereplekken(leden: OpenLid[]): Ereplek[] {
+  return EREPLEKKEN.map((e) => ({
+    ...e,
+    leden: leden.filter((l) => l.current_rank === e.rank).flatMap((l) => hoofdRsn(l) ?? [])
+      .sort((a, b) => a.localeCompare(b, "nl", { sensitivity: "base" })),
+  }));
+}
+
 /** De ledenlijst op naam: alleen de hoofd-RSN en sinds wanneer. */
 function ledenlijst(leden: OpenLid[]): PubliekLid[] {
   return leden.flatMap((l) => {
-    const account = l.member_accounts?.find((a) => a.is_primary); // nooit een alt als terugval
-    if (!account) return [];
-    return [{ naam: account.rsn, lid_sinds: l.joined_clan_at, lid_sinds_geschat: l.source === "wom" && !!l.joined_clan_at }];
+    const naam = hoofdRsn(l);
+    if (!naam) return [];
+    return [{ naam, lid_sinds: l.joined_clan_at, lid_sinds_geschat: l.source === "wom" && !!l.joined_clan_at }];
   }).sort((a, b) => a.naam.localeCompare(b.naam, "nl", { sensitivity: "base" }));
 }
 
@@ -154,6 +174,7 @@ export function openbareGegevens(
     events: proef ? [] : lopendEnGepland(events, bron.bingos, nu),
     uitslagen: uitslagen(winnaars),
     leaderboard: hallOfFame(winnaars, 10),
+    achievement_ranks: ereplekken(bron.leden),
     leden: ledenlijst(bron.leden),
     bingo: !proef && bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
     clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },

@@ -53,11 +53,11 @@ describe("openbareGegevens", () => {
   });
 
   it("geeft de ledenlijst op naam met alleen RSN en join-datum", () => {
-    const rij = { joined_clan_at: "2026-03-12", source: "wom", discord_id: "123456789012345678", notes: "prive",
+    const rij = { joined_clan_at: "2026-03-12", source: "wom", current_rank: null, discord_id: "123456789012345678", notes: "prive",
       member_accounts: [{ rsn: "Oud", is_primary: false }, { rsn: "zezima", is_primary: true }] };
     const uit = openbareGegevens({ ...leeg, leden: [
-      rij, { joined_clan_at: null, source: "excel", member_accounts: [{ rsn: "Anna", is_primary: true }] },
-      { joined_clan_at: null, source: "excel", member_accounts: [] },
+      rij, { joined_clan_at: null, source: "excel", current_rank: null, member_accounts: [{ rsn: "Anna", is_primary: true }] },
+      { joined_clan_at: null, source: "excel", current_rank: null, member_accounts: [] },
     ] }, nu);
     expect(uit.leden).toEqual([
       { naam: "Anna", lid_sinds: null, lid_sinds_geschat: false },
@@ -90,6 +90,17 @@ describe("openbareGegevens", () => {
       bingos: [{ id: "b", titel: "Bingo", grootte: 3, gestart_op: null, eind_op: "2026-12-27T11:00:00Z", prijzen: null }] }, nu);
     expect(uit.events.find((e) => e.soort === "Bingo")?.status).toBe("uitslag volgt");
     expect(uit.events.find((e) => e.soort !== "Bingo")).toMatchObject({ doel: 100, doel_winnaars: 3 });
+  });
+
+  it("toont wie Berserker en Gnome child is, en geen andere ranks", () => {
+    const met = (rsn: string, current_rank: string) =>
+      ({ joined_clan_at: null, source: "bot", current_rank, member_accounts: [{ rsn, is_primary: true }] });
+    const uit = openbareGegevens({ ...leeg, leden: [met("Zezima", "Berserker"), met("Anna", "Captain")] }, nu);
+    expect(uit.achievement_ranks).toEqual([
+      { rank: "Berserker", titel: "PvM-winnaar", leden: ["Zezima"] },
+      { rank: "Gnome child", titel: "Skilling-winnaar", leden: [] },
+    ]);
+    expect(JSON.stringify(uit)).not.toContain("Captain");
   });
 
   it("zet de nieuwste uitslag vooraan en telt de hall of fame", () => {
