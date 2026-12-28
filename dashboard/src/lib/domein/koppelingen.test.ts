@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actueel, dashboardCheck, geminiCheck, metBotControle, totaal, type Check } from "./koppelingen";
+import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, totaal, type Check } from "./koppelingen";
 
 const ok: Check = { naam: "Wise Old Man", staat: "ok", detail: "Groep bereikbaar" };
 const sinds = (iso: string) => iso.slice(11, 16);
@@ -31,6 +31,14 @@ describe("dashboardCheck", () => {
     expect(dashboardCheck(0, null, undefined).staat).toBe("ok");
     expect(dashboardCheck(1, "Fout op /leden: x", undefined).detail).toBe("1 fout in de laatste 24 uur, laatste: Fout op /leden: x. Zie het logboek.");
     expect(dashboardCheck(5, null, { staat: "storing", detail: "5 fouten", storing_sinds: null }).staat).toBe("probleem");
+  });
+});
+
+describe("backupCheck", () => {
+  it("oud is een probleem, niet ingesteld een aandachtspunt", () => {
+    const bot = (staat: "ok" | "storing" | "onbekend") => backupCheck({ staat, detail: "x", storing_sinds: null });
+    expect([bot("ok"), bot("storing"), bot("onbekend"), backupCheck(undefined)].map((c) => c.staat))
+      .toEqual(["ok", "probleem", "optioneel", "onbekend"]);
   });
 });
 

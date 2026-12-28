@@ -1,7 +1,7 @@
 import "server-only";
 
 import * as data from "@/lib/data";
-import { actueel, dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
+import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
 import { geleden, toonTijd } from "@/lib/domein/tijd";
 import { WIKI } from "@/lib/domein/wiki";
 import { botOnline } from "@/lib/status";
@@ -108,6 +108,7 @@ export async function laadChecks(inst: data.Instellingen, status: data.BotStatus
     geminiCheck(status?.gemini_actief, !!status, bot.gemini),
     wiki,
     dashboardCheck(fouten.aantal, fouten.laatste?.bericht ?? null, bot.dashboard),
+    backupCheck(bot.backup),
     {
       naam: "Wise Old Man API-sleutel", staat: !status ? "onbekend" : status.wom_api_key ? "ok" : "optioneel",
       detail: !status ? "Onbekend tot de bot online is."

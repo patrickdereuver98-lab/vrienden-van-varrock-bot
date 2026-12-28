@@ -44,7 +44,39 @@ cp .env.example .env && nano .env
 docker compose up -d --build && docker compose logs -f bot
 ```
 
-## 3. Dashboard op Vercel
+## 3. Back-up van de database
+
+Supabase maakt op het gratis pakket zelf geen back-ups. De bot zet daarom elke nacht om 04:00 een kopie van alle
+tabellen in een bucket bij Railway en bewaart die 30 dagen. Screenshots en inlogsessies zitten er niet in.
+
+**Instellen (eenmalig)**
+1. Railway → het project → *Create → Bucket*, regio Amsterdam.
+2. Bij de bot-service → *Variables*, met de naam van je bucket in plaats van `Bucket`:
+
+   | Variabele | Waarde |
+   |---|---|
+   | `BACKUP_ENDPOINT` | `${{Bucket.ENDPOINT}}` |
+   | `BACKUP_BUCKET` | `${{Bucket.BUCKET}}` |
+   | `BACKUP_REGION` | `${{Bucket.REGION}}` |
+   | `BACKUP_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` |
+   | `BACKUP_SECRET` | `${{Bucket.SECRET_ACCESS_KEY}}` |
+
+3. Na de herstart maakt de bot meteen de eerste. Bot > Status in het dashboard laat zien wanneer de laatste is
+   gemaakt; is die ouder dan anderhalve dag, dan komt er een storingsmelding.
+
+**Terugzetten**
+1. Zet de bot stil (Railway → service → *Remove deployment*), anders schrijft hij er tussendoor.
+2. Zet de `BACKUP_…`-waarden in je lokale `.env` en maak het SQL-bestand:
+   `python -m scripts.herstel_backup laatste herstel.sql` (`--lijst` toont welke er zijn).
+3. Draai op de database eerst `db/schema.sql` en dan het herstel, met de verbinding uit Supabase → *Connect*:
+   `psql "<verbinding>" -v ON_ERROR_STOP=1 -f db/schema.sql -f herstel.sql`.
+   **Dit maakt de tabellen eerst leeg.** Gaat er iets mis, dan verandert er niets: het is één transactie.
+4. Gooi `herstel.sql` weg (er staan persoonsgegevens in) en start de bot weer.
+
+Bij een nieuw Supabase-project vraagt iedereen behalve `DASHBOARD_ADMIN_EMAILS` opnieuw toegang tot het dashboard
+aan: de inlogaccounts zelf horen bij Supabase Auth en zitten niet in de back-up.
+
+## 4. Dashboard op Vercel
 
 1. Ga naar [vercel.com/new](https://vercel.com/new) en importeer deze GitHub-repo als **nieuw project**
    (bijvoorbeeld `vvv-dashboard`; gebruik niet het project van een andere site).
@@ -66,7 +98,7 @@ of weigert. Adressen in `DASHBOARD_ADMIN_EMAILS` zijn altijd admin (handig voor 
 Discord-mailadres dat adres, dan kom je direct binnen). Rollen: *beheerder* mag alles behalve accounts
 beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
 
-## 4. Na de eerste start
+## 5. Na de eerste start
 
 1. Dashboard → **Bot-instellingen**: vul de kanaal-ID's in (gz, events, ranks, welkom, bot-logs, test)
    en de Discord-rol-ID's bij de rank-ladder. Of in Discord met `/config kanaal` en `/config rol`.

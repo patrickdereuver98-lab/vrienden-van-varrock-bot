@@ -96,7 +96,10 @@ export default function PrivacyPagina() {
             <strong className="text-tekst">Supabase</strong> (database en opslag van screenshots), in een
             datacenter in Ierland. De screenshots staan in een afgeschermde opslag, niet openbaar.
           </li>
-          <li><strong className="text-tekst">Railway</strong> draait de bot zelf.</li>
+          <li>
+            <strong className="text-tekst">Railway</strong> draait de bot zelf en bewaart elke nacht een back-up van de
+            database, zonder screenshots. Die staat in een afgeschermde opslag en verdwijnt na 30 dagen.
+          </li>
           <li><strong className="text-tekst">Vercel</strong> draait het beheerdashboard voor staff en de ledenlogin.</li>
           <li>
             <strong className="text-tekst">ChatGPT Sites</strong> (OpenAI) host de clanwebsite. Ben je daar ingelogd,
@@ -141,7 +144,7 @@ export default function PrivacyPagina() {
           Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
           zodat je diensttijd klopt als je terugkomt. Uit de openbare ledenlijst verdwijn je dan; je RSN kan wel in oude
-          uitslagen en de hall of fame blijven staan. Wil je dat ze eerder weg zijn, vraag het ons.
+          uitslagen en de hall of fame blijven staan. Wil je dat ze eerder weg zijn, vraag het ons. In een back-up kunnen ze dan nog hooguit 30 dagen staan.
         </p>
       </Blok>
 

@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest>=8
 pytest-asyncio>=0.23
-ruff>=0.8
+ruff>=0.17,<0.18  # vast, anders keurt een nieuwe versie ineens oude code af

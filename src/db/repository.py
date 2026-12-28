@@ -145,6 +145,18 @@ class Repository:
         except Exception as fout:
             log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
 
+    async def tabel_inhoud(self, tabel: str, sleutel: Sequence[str]) -> list[dict[str, Any]]:
+        """Alle rijen van een tabel voor de back-up, op volgorde van de primaire sleutel."""
+        uit: list[dict[str, Any]] = []
+        while True:
+            vraag = self.db.table(tabel).select("*")
+            for kolom in sleutel:
+                vraag = vraag.order(kolom)
+            res = await vraag.range(len(uit), len(uit) + 999).execute()
+            uit.extend(res.data)
+            if len(res.data) < 1000:
+                return uit
+
     # ------------------------------------------------------------------ verzendlog
     async def bewaar_verzonden(self, rij: dict[str, Any]) -> None:
         await self.db.table("bot_verzonden").upsert(rij, on_conflict="message_id").execute()

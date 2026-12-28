@@ -7,6 +7,7 @@ voert hem uit en schrijft het resultaat terug (en in het logboek).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import time
@@ -175,6 +176,16 @@ class Taken(commands.Cog):
                 log.warning("✅ zetten mislukt op %s: %s", m["message_id"], fout)
         return f"{len(ids)} rank-ups afgevinkt, ✅ gezet onder {gelukt} Discord-bericht(en)."
 
+    async def haal_vinkje_weg(self, ids: list[int]) -> str:
+        """Een rank-up staat weer open: ✅ van de bot onder dat bericht klopt dan niet meer."""
+        for bericht in {(m["channel_id"], m["message_id"]) for m in await self.bot.repo.meldingen(ids)
+                        if m.get("channel_id") and m.get("message_id")}:
+            kanaal = self.bot.get_channel(int(bericht[0]))
+            if isinstance(kanaal, discord.abc.Messageable) and self.bot.user:
+                with contextlib.suppress(discord.NotFound):  # er stond nog geen ✅
+                    await kanaal.get_partial_message(int(bericht[1])).remove_reaction("✅", self.bot.user)
+        return f"{len(ids)} rank-up(s) weer opengezet."
+
     def _events(self):
         events = self.bot.get_cog("Events")
         if events is None:
@@ -334,7 +345,8 @@ class Taken(commands.Cog):
                 raise RuntimeError("de clanpot-module is niet geladen")
             return await clanpot.plaats(payload, inst)
         if soort == "rank_vinken":
-            return await self.vink_rankups([int(i) for i in payload.get("ids") or []])
+            ids = [int(i) for i in payload.get("ids") or []]
+            return await (self.haal_vinkje_weg(ids) if payload.get("terug") else self.vink_rankups(ids))
         if soort == "rol_sync" and payload.get("na_koppelen"):
             lid = await self.bot.repo.lid(str(payload.get("member_id") or ""))
             landing = self.bot.get_cog("Landing")

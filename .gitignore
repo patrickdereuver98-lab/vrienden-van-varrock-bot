@@ -17,6 +17,8 @@ dist/
 data/
 *.xlsx
 *.csv
+*.json.gz
+herstel*.sql
 import_rapport*.json
 
 # Editors / OS

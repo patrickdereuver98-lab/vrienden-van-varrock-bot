@@ -1,0 +1,98 @@
+"""Schema en back-up op een echte Postgres. Draait in CI, of lokaal met TEST_DATABASE_URL.
+
+De database wordt leeggemaakt: wijs hem nooit naar een echte.
+"""
+
+import json
+import os
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from src.services import backup_engine as be
+
+URL = os.getenv("TEST_DATABASE_URL", "")
+DB = Path(__file__).parent.parent / "db"
+LID = "00000000-0000-4000-8000-000000000001"
+ACC = "00000000-0000-4000-8000-000000000002"
+EVENT = "00000000-0000-4000-8000-000000000003"
+
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL niet ingesteld")
+
+
+def psql(sql: str) -> str:
+    r = subprocess.run(["psql", URL, "-v", "ON_ERROR_STOP=1", "-qAtX"], input=sql, text=True, capture_output=True)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return r.stdout
+
+
+@pytest.fixture(scope="module", autouse=True)
+def schema():
+    assert "supabase" not in URL
+    psql("drop schema if exists public, auth, storage cascade; create schema public;"
+         "drop role if exists anon, authenticated, service_role;")
+    psql((DB / "ci_basis.sql").read_text())
+    psql((DB / "schema.sql").read_text())
+
+
+def _alles() -> dict[str, list[dict]]:
+    return {t: json.loads(psql(f"select coalesce(json_agg(x order by {', '.join(k)}), '[]') from public.{t} x"))
+            for t, k in be.TABELLEN.items()}
+
+
+def test_schema_kan_opnieuw_draaien_met_gegevens_erin():
+    sql = (DB / "schema.sql").read_text()
+    lijst = re.findall(r"bot_opdrachten_soort_check\s+check \(soort in \(([^)]*)\)", sql)
+    assert len(lijst) == 1  # één lijst, anders keurt een oude lijst bestaande rijen af
+    for soort in re.findall(r"'(\w+)'", lijst[0]):
+        psql(f"insert into public.bot_opdrachten (soort, status) values ('{soort}', 'klaar')")
+    psql(sql)
+
+
+def test_verplichte_json_kolommen_zijn_bekend():
+    rijen = psql("select table_name || '.' || column_name from information_schema.columns c"
+                 " join information_schema.tables t using (table_schema, table_name)"
+                 " where table_schema = 'public' and table_type = 'BASE TABLE'"
+                 " and data_type = 'jsonb' and c.is_nullable = 'NO'").split()
+    assert set(rijen) == {f"{t}.{k}" for t, ks in be.JSON_VERPLICHT.items() for k in ks}
+
+
+def test_backup_terugzetten_geeft_precies_dezelfde_database():
+    psql(f"""
+        insert into public.members (id, status, current_rank, notes)
+            select '{LID}', 'actief', name, E'Zoë\\'s "notitie"\\n🎉 \\\\ $$' from public.rank_tiers limit 1;
+        insert into public.member_accounts (id, member_id, rsn, rsn_normalized, is_primary)
+            values ('{ACC}', '{LID}', 'Test Speler', 'test speler', true);
+        insert into public.skill_levels (account_id, skill, level, experience)
+            select '{ACC}', 'skill' || n, 99, 4600000000 + n from generate_series(1, 1200) n;
+        insert into public.events (id, type, title, metric, starts_at, ends_at)
+            values ('{EVENT}', 'BOTW', 'Zulrah', 'zulrah', now(), now() + interval '7 days');
+        insert into public.announcements_log (kind, dedupe_key, member_id) values ('rank_up', 'rank_up:1', '{LID}');
+        insert into public.bot_settings (key, value) values ('proef', '{{"a": [1, null, "x"]}}'), ('leeg', 'null');
+        insert into public.clanpot_mutaties (soort, bedrag, wie, door) values ('donatie', 378000000, 'x', 'test');
+    """)
+    voor = _alles()
+    assert len(voor["skill_levels"]) == 1200
+    herstel = be.herstel_sql(be.pak_uit(be.pak_in(voor, datetime.now(timezone.utc))))
+
+    # Alles kwijt en daarna zelfs verkeerde gegevens erin: het herstel moet dat overschrijven.
+    psql("truncate public.members, public.events, public.clanpot_mutaties, public.bot_settings cascade;"
+         "insert into public.bot_settings (key, value) values ('fout', 'true');")
+    psql(herstel)
+    assert _alles() == voor
+
+    # Nieuwe regels botsen niet met teruggezette id's.
+    hoogste = max(r["id"] for r in voor["announcements_log"])
+    nieuw = psql("insert into public.announcements_log (kind, dedupe_key) values ('max', 'max:1') returning id")
+    assert int(nieuw) == hoogste + 1
+
+
+def test_herstel_is_alles_of_niets():
+    voor = _alles()
+    kapot = be.herstel_sql({**voor, "members": [{"id": LID, "bestaat_niet": 1}]})
+    r = subprocess.run(["psql", URL, "-v", "ON_ERROR_STOP=1", "-qX"], input=kapot, text=True, capture_output=True)
+    assert r.returncode != 0
+    assert _alles() == voor

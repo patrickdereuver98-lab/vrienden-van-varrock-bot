@@ -32,7 +32,9 @@ class NepRepo:
     async def alle_leden(self): return self.leden
     async def skill_levels(self): return self.levels
     async def gelogde_sleutels(self, prefix): return set()
-    async def claim_melding(self, soort, sleutel, **kw): self.claims.append(sleutel); return True
+    async def claim_melding(self, soort, sleutel, **kw):
+        self.claims.append(sleutel)
+        return True
     async def werk_account_bij(self, acc_id, velden): self.acc_updates[acc_id] = velden
     async def sla_levels_op(self, rijen): self.opgeslagen.extend(rijen)
 

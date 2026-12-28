@@ -12,7 +12,8 @@ def kanaal(kid, naam, zichtbaar, cat=None, pos=0):
 
 async def test_verborgen_kanalen_en_categorieen_vallen_weg():
     open_cat = SimpleNamespace(name="Info", position=0, permissions_for=lambda _m: SimpleNamespace(view_channel=True))
-    dicht_cat = SimpleNamespace(name="___hidden___", position=1, permissions_for=lambda _m: SimpleNamespace(view_channel=False))
+    dicht_cat = SimpleNamespace(name="___hidden___", position=1,
+                                permissions_for=lambda _m: SimpleNamespace(view_channel=False))
     guild = SimpleNamespace(
         me=object(), emojis=[], roles=[],
         text_channels=[kanaal(1, "welkom", True, open_cat), kanaal(2, "___hidden___", False, dicht_cat),

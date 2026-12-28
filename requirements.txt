@@ -8,4 +8,5 @@ openpyxl>=3.1
 tzdata>=2024.1
 Pillow>=10.1
 numpy>=1.26
+boto3>=1.35,<2  # back-ups naar de bucket (S3)
 opencv-python-headless>=5.1,<5.2  # drempels in icoon_herkenning zijn hierop gemeten
