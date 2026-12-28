@@ -116,7 +116,9 @@ describe("elke week herhalen", () => {
   it("vindt een datum in de tekst, maar geen weekdag of tijd", () => {
     expect(datumInTekst("Vrijdag 2 januari om 20:00")).toBe("2 januari");
     expect(datumInTekst("Kom op 02-01!")).toBe("02-01");
+    expect(datumInTekst("Start 2-1-2027")).toBe("2-1-2027");
     expect(datumInTekst("Vanavond gaan we los")).toBe("Vanavond");
+    for (const goed of ["3-5 spelers", "Kans van 1/50", "24/7 gezellig", "Elke zondag morgen koffie", "Elke zondagmorgen"]) expect(datumInTekst(goed)).toBeNull();
     expect(datumInTekst("Elke vrijdag om 20:00 op world 444, 3 decent teams, 40+ combat")).toBeNull();
   });
   it("mag alleen bij een kort eigen event", () => {
@@ -124,7 +126,10 @@ describe("elke week herhalen", () => {
     const uur = (n: number) => new Date(start.getTime() + n * 3_600_000);
     expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag")).toBeNull();
     expect(herhaalProbleem("BOTW", start, uur(2), "")?.veld).toBe("herhaal");
-    expect(herhaalProbleem("LOS", start, uur(24 * 7), "")?.veld).toBe("eind");
+    expect(herhaalProbleem("LOS", start, uur(24 * 7), "Elke week")?.veld).toBe("eind");
     expect(herhaalProbleem("LOS", start, uur(2), "Morgen!")?.veld).toBe("aankondiging");
+    expect(herhaalProbleem("LOS", start, uur(2), "")?.veld).toBe("aankondiging");
+    expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag", { herinnering: "Vanavond!" })).toBeNull();
+    expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag", { herinnering: "Op 8 januari" })?.veld).toBe("tekst_herinnering");
   });
 });

@@ -57,7 +57,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
     const herhaal = fd.get("herhaal") === "ja";
-    const herhaalFout = herhaal ? herhaalProbleem(type, start, eind, aankondiging) : null;
+    const herhaalFout = herhaal ? herhaalProbleem(type, start, eind, aankondiging, teksten) : null;
     if (herhaalFout) return fout(herhaalFout.tekst, herhaalFout.veld);
     const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
     const meedoen = fd.get("meedoen") === "ja";

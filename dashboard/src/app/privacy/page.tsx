@@ -44,7 +44,7 @@ export default function PrivacyPagina() {
           </li>
           <li>
             <strong className="text-tekst">Events en bingo:</strong> je deelname, scores, teamindeling en gewonnen
-            prijzen, en de screenshots die je inlevert. Bij een screenshot bewaren we ook wat erop te lezen was
+            prijzen, en de screenshots die je inlevert (ook als je RuneLite-plugin Dink ze instuurt). Bij een screenshot bewaren we ook wat erop te lezen was
             (RSN, tijd, items), een controlegetal om dubbele inzendingen te herkennen en het oordeel van staff.
           </li>
           <li>

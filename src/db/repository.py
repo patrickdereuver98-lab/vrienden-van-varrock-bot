@@ -603,7 +603,7 @@ class Repository:
         return len(res.data or [])
 
     async def drop_inzendingen_van_bericht(self, message_id: str) -> list[dict[str, Any]]:
-        res = await (self.db.table("event_inzendingen").select("id,event_id,status,items,rsn,naam")
+        res = await (self.db.table("event_inzendingen").select("id,event_id,status,items,rsn,naam,bron")
                      .eq("message_id", message_id).execute())
         return res.data
 
@@ -612,7 +612,7 @@ class Repository:
 
     async def drop_inzendingen(self, event_id: str) -> list[dict[str, Any]]:
         res = await (self.db.table("event_inzendingen")
-                     .select("id,status,member_id,discord_id,naam,rsn,items,screenshot_tijd,created_at,gemeld,"
+                     .select("id,status,bron,member_id,discord_id,naam,rsn,items,screenshot_tijd,created_at,gemeld,"
                              "channel_id,message_id,reden,beoordeeld_door")
                      .eq("event_id", event_id).order("created_at").limit(2000).execute())
         return res.data

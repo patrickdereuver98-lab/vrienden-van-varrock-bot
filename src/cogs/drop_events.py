@@ -27,7 +27,7 @@ from src.bot.commando import is_staff
 from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
-from src.services.dink import haal_plaatje, lees_dink
+from src.services.dink import DinkDrop, haal_plaatje, lees_dink
 from src.services.drop_event_engine import (
     AFGEKEURD,
     GOEDGEKEURD,
@@ -50,7 +50,7 @@ from src.services.drop_event_engine import (
     tekst_waarden,
     uitslag_json,
 )
-from src.services.drop_event_service import OPEN, DropEventService, regels_van
+from src.services.drop_event_service import DINK, OPEN, DropEventService, regels_van
 from src.services.event_engine import met_ping
 from src.services.ge_prijzen import haal_waarden
 from src.services.instellingen import Instellingen
@@ -83,25 +83,14 @@ def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
     return uit[:MAX_BIJLAGEN]
 
 
-class DinkBeeld:
-    """Screenshot uit een Dink-bericht. Discord zet dat in de embed en niet bij de bijlagen."""
-
-    def __init__(self, rsn: str, adres: str) -> None:
-        self.rsn, self._adres, self.content_type = rsn, adres, "image/png"
-
-    async def read(self) -> bytes:
-        data, self.content_type = await haal_plaatje(self._adres, TOEGESTANE_TYPES, MAX_BESTAND)
-        return data
-
-
-def _inzendingen(bericht: discord.Message, regels: DropRegels) -> list[discord.Attachment | DinkBeeld]:
+def _inzendingen(bericht: discord.Message, regels: DropRegels) -> list[discord.Attachment | DinkDrop]:
     """Wat er in dit bericht te beoordelen valt. Van webhooks alleen Dink, en alleen als het event dat toestaat."""
     if not bericht.author.bot:
         return list(_afbeeldingen(bericht))
     if not regels.dink or not bericht.webhook_id:
         return []
     drop = lees_dink([e.to_dict() for e in bericht.embeds], regels.items)
-    return [DinkBeeld(drop.rsn, drop.plaatje)] if drop else []
+    return [drop] if drop else []
 
 
 class DropEvents(commands.Cog):
@@ -174,8 +163,8 @@ class DropEvents(commands.Cog):
             return
         try:
             rijen = await self.bot.repo.drop_inzendingen_van_bericht(str(payload.message_id))
-            if not rijen:
-                return
+            if not rijen or any(r.get("bron") == DINK for r in rijen):
+                return  # met het webhookadres kan iedereen een Dink-bericht wissen, dus de inzending blijft staan
             event = await self.bot.repo.event(str(rijen[0]["event_id"]))
             if event is None or event.get("status") not in ("gepland", "actief"):
                 return  # na de uitslag blijft alles staan
@@ -217,6 +206,15 @@ class DropEvents(commands.Cog):
         if event is None or event.get("status") not in ("gepland", "actief"):
             return  # uitslag al gepost of geannuleerd
         goed = emoji == REACTIE[GOEDGEKEURD]
+        if goed and any(r.get("bron") == DINK for r in rijen):
+            kanaal = await self.bot._kanaal(payload.channel_id)
+            if isinstance(kanaal, discord.TextChannel | discord.Thread):
+                with contextlib.suppress(discord.HTTPException):
+                    await kanaal.get_partial_message(payload.message_id).reply(
+                        "🔎 Drops via Dink keur je goed in het dashboard (Events). Daar zie je of hij al is "
+                        "ingeleverd.",
+                        allowed_mentions=GEEN_MENTIONS, mention_author=False)
+            return
         nu = datetime.now(timezone.utc).isoformat()
         door = f"discord:{lid.display_name}"
         keuren, zelfde, in_dashboard = na_vinkje(rijen) if goed else ([], [], False)
@@ -261,7 +259,7 @@ class DropEvents(commands.Cog):
         m = payload.cached_message
         return {payload.message_id} if m is not None and m.author.bot and not m.webhook_id else set()
 
-    async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment | DinkBeeld], event: dict,
+    async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment | DinkDrop], event: dict,
                         inst: Instellingen) -> None:
         if bericht.id in self._behandeld:  # on_message en het inhalen na een herstart niet allebei
             return
@@ -284,7 +282,20 @@ class DropEvents(commands.Cog):
             # Eén reactie per bericht: de ernstigste uitkomst (bij meerdere screenshots).
             await bericht.add_reaction(min(reacties, key=lambda r: ERNST.index(r) if r in ERNST else 0))
 
-    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment | DinkBeeld, event: dict,
+    async def _verwerk_dink(self, bericht: discord.Message, drop: DinkDrop, event: dict) -> str:
+        """Alleen een reactie: Dink stuurt bij elke drop iets, dus geen antwoorden en geen tags."""
+        try:
+            uitkomst = await self.service.verwerk_dink(
+                event, drop, lambda: haal_plaatje(drop.plaatje, TOEGESTANE_TYPES, MAX_BESTAND),
+                channel_id=str(bericht.channel.id), message_id=str(bericht.id), geplaatst_op=bericht.created_at)
+        except Exception as fout:
+            log.warning("Dink-drop niet verwerkt: %s", fout)
+            await self.bot.repo.log(f"⚠️ Drop via Dink van {drop.rsn} niet verwerkt. Vraag om de screenshot.",
+                                    "waarschuwing")
+            return "⚠️"
+        return REACTIE["dicht"] if uitkomst.soort == "vol" else REACTIE.get(uitkomst.soort, REACTIE[TWIJFEL])
+
+    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment | DinkDrop, event: dict,
                                inst: Instellingen) -> str:
         try:
             async with self._slot:
@@ -292,15 +303,13 @@ class DropEvents(commands.Cog):
                 vers = await self.bot.repo.event(str(event["id"])) or event
                 if vers.get("status") not in ("gepland", "actief"):
                     return REACTIE["dicht"]
-                dink = bijlage.rsn if isinstance(bijlage, DinkBeeld) else ""
-                data = await bijlage.read()  # eerst: bij Dink is het soort bestand pas daarna bekend
+                if isinstance(bijlage, DinkDrop):
+                    return await self._verwerk_dink(bericht, bijlage, vers)
                 uitkomst = await self.service.verwerk(
-                    vers, data=data, mime=(bijlage.content_type or "image/png").split(";")[0],
-                    discord_id=None if dink else str(bericht.author.id), naam=dink or bericht.author.display_name,
+                    vers, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
+                    discord_id=str(bericht.author.id), naam=bericht.author.display_name,
                     channel_id=str(bericht.channel.id), message_id=str(bericht.id),
-                    geplaatst_op=bericht.created_at, tijdzone=inst.timezone, dink_rsn=dink)
-            if dink:  # bij elke drop, dus alleen de reactie en geen bericht met een tag
-                return REACTIE.get(uitkomst.soort, REACTIE[TWIJFEL])
+                    geplaatst_op=bericht.created_at, tijdzone=inst.timezone)
             if uitkomst.soort == AFGEKEURD:
                 await bericht.reply(f"❌ Telt niet: {uitkomst.reden}", allowed_mentions=GEEN_MENTIONS,
                                     mention_author=False)
@@ -525,7 +534,7 @@ class DropEvents(commands.Cog):
         start = _tijd(event["starts_at"])
         regels = regels_van(event)
         dicht = inlever_einde(_tijd(event["ends_at"]), regels)
-        te_doen: list[tuple[discord.Message, list[discord.Attachment | DinkBeeld]]] = []
+        te_doen: list[tuple[discord.Message, list[discord.Attachment | DinkDrop]]] = []
         antwoorden: dict[int, list[discord.Message]] = {}
         try:
             async for m in kanaal.history(after=start, before=dicht, oldest_first=True, limit=2000):

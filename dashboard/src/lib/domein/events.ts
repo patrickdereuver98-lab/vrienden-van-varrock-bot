@@ -57,17 +57,30 @@ type EventTijden = { type: string; metric: string; status: string; starts_at: st
  * Hoe staat het event er nu echt voor? De bot werkt `status` pas bij in zijn eigen ronde (en helemaal niet als hij
  * offline is of eventmeldingen uit staan), dus voor open events tellen de tijden. "uitslag" = voorbij, uitslag volgt.
  */
-const DATUM_IN_TEKST = /\b\d{1,2}(?:e|ste|de)?[\s-]+(?:jan(?:uari)?|feb(?:ruari)?|maart|mrt|apr(?:il)?|mei|juni?|juli?|aug(?:ustus)?|sept?(?:ember)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\b\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?\b|<t:\d+|\b(?:vandaag|vanavond|morgen|overmorgen)\b/i;
+const DAG = "(?:maan|dins|woens|donder|vrij|zater|zon)dag";
+const MAAND = "(?:jan(?:uari)?|feb(?:ruari)?|maart|mrt|apr(?:il)?|mei|juni?|juli?|aug(?:ustus)?|sept?(?:ember)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+// "3-5 spelers", "24/7" en "1/50" zijn geen datum; "op 02-01" en "02-01-2027" wel.
+const DATUM_IN_TEKST = new RegExp([
+  String.raw`\b\d{1,2}(?:e|ste|de)?[\s-]+${MAAND}\b`, String.raw`\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b`,
+  String.raw`(?<=\b(?:op|d\.d\.|${DAG}) )\d{1,2}[-/]\d{1,2}\b`, String.raw`<t:\d+`,
+].join("|"), "i");
+const RELATIEF = new RegExp(String.raw`\b(?:vandaag|vanavond|overmorgen|(?<!${DAG}\s)morgen)\b`, "i");
 
 /** Een datum of "morgen" in de aankondiging klopt niet meer als het event elke week terugkomt. Geeft het stukje tekst terug. */
 export function datumInTekst(tekst: string): string | null {
-  return DATUM_IN_TEKST.exec(tekst)?.[0] ?? null;
+  return (DATUM_IN_TEKST.exec(tekst) ?? RELATIEF.exec(tekst))?.[0] ?? null;
 }
 
 /** Mag dit event elke week terugkomen? Geeft anders de reden. */
-export function herhaalProbleem(type: string, start: Date, eind: Date, aankondiging: string): { tekst: string; veld: string } | null {
+export function herhaalProbleem(type: string, start: Date, eind: Date, aankondiging: string, teksten: Record<string, unknown> = {}): { tekst: string; veld: string } | null {
   if (type !== "LOS") return { tekst: "Alleen een eigen event kan elke week terugkomen.", veld: "herhaal" };
   if (eind.getTime() - start.getTime() >= 6 * 86_400_000) return { tekst: "Dit event duurt te lang om elke week terug te komen.", veld: "eind" };
+  if (!aankondiging) return { tekst: "Schrijf eerst de aankondiging; die komt elke week terug.", veld: "aankondiging" };
+  for (const [soort, tekst] of Object.entries(teksten)) {
+    // "Vanavond" klopt daar wel: die berichten komen op de dag zelf.
+    const vast = DATUM_IN_TEKST.exec(String(tekst ?? ""))?.[0];
+    if (vast) return { tekst: `Dit bericht komt elke week terug, dus "${vast}" klopt volgende week niet meer.`, veld: `tekst_${soort}` };
+  }
   const datum = datumInTekst(aankondiging);
   if (datum) return { tekst: `Dezelfde tekst komt elke week terug, dus "${datum}" klopt volgende week niet meer. Noem alleen de dag, bv. "elke vrijdag".`, veld: "aankondiging" };
   return null;

@@ -64,7 +64,7 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
     // Een leeg veld is null in de database, zodat "niets veranderd" klopt. De velden staan alleen bij een eigen event.
     const eigen = e.type === "LOS" ? { locatie: knip(tekst(fd, "locatie"), MAX_LOCATIE) || null, meedoen: fd.get("meedoen") === "ja", herhaal: fd.get("herhaal") === "ja" } : {};
-    const herhaalFout = eigen.herhaal ? herhaalProbleem(e.type, start, eind, aankondiging) : null;
+    const herhaalFout = eigen.herhaal ? herhaalProbleem(e.type, start, eind, aankondiging, teksten) : null;
     if (herhaalFout) return fout(herhaalFout.tekst, herhaalFout.veld);
     const nieuw = { ...eigen, ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(prijsVelden) };
     const veranderd = wijzigingen(

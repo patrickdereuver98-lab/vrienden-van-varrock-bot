@@ -27,6 +27,7 @@ _RSN = re.compile(r"[A-Za-z0-9 _\-\u00a0]{1,12}")
 class DinkDrop:
     rsn: str
     plaatje: str  # adres bij Discord zelf
+    items: tuple[str, ...]  # items van dit event die in de tekst staan
 
 
 def _plat(tekst: str) -> str:
@@ -35,7 +36,7 @@ def _plat(tekst: str) -> str:
 
 def lees_dink(embeds: Iterable[Mapping[str, Any]], items: Iterable[str]) -> DinkDrop | None:
     """De drop uit een Dink-bericht, of None als er geen RSN, geen screenshot of geen item van dit event in staat."""
-    zoek = [_plat(i) for i in items if i.strip()]
+    zoek = {i: _plat(i) for i in items if i.strip()}
     for e in embeds:
         rsn = str((e.get("author") or {}).get("name") or "").strip()
         plaatje = str((e.get("image") or {}).get("url") or "")
@@ -43,8 +44,8 @@ def lees_dink(embeds: Iterable[Mapping[str, Any]], items: Iterable[str]) -> Dink
             continue
         velden = " ".join(f"{v.get('name', '')} {v.get('value', '')}" for v in e.get("fields") or [])
         tekst = _plat(f"{e.get('title') or ''} {e.get('description') or ''} {velden}")
-        if any(i in tekst for i in zoek):
-            return DinkDrop(rsn, plaatje)
+        if gevonden := tuple(i for i, plat in zoek.items() if plat in tekst):
+            return DinkDrop(rsn, plaatje, gevonden)
     return None
 
 

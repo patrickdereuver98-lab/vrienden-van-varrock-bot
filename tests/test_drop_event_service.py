@@ -46,9 +46,6 @@ class NepRepo:
     async def lid_op_discord(self, discord_id):
         return {"id": "m1", "member_accounts": [{"rsn": "Pietje"}]} if discord_id == "1" else None
 
-    async def account_op_rsn(self, rsn):
-        return {"rsn": "Pietje", "members": {"id": "m1", "discord_id": "1"}} if rsn == "pietje" else None
-
     async def maak_drop_inzending(self, velden):
         if velden["hash"] in self.hashes:
             return None

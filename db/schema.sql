@@ -995,6 +995,11 @@ alter table public.bingos add column if not exists aankondiging text
 -- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
 alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';
 
+-- Drops via de Dink-plugin (proef, zie src/services/dink.py): apart te herkennen, want alleen staff keurt ze goed.
+alter table public.event_inzendingen drop constraint if exists event_inzendingen_bron_check;
+alter table public.event_inzendingen add constraint event_inzendingen_bron_check
+    check (bron in ('discord', 'handmatig', 'dink'));
+
 -- Eigen event dat elke week terugkomt (clanavond): na afloop zet de bot het volgende klaar. `herhaald_van` is uniek,
 -- dus elk event krijgt hooguit één opvolger.
 alter table public.events add column if not exists herhaal boolean not null default false;

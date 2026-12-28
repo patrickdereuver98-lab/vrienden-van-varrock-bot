@@ -123,4 +123,6 @@ beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
 [Dink](https://github.com/pajlads/DinkPlugin) is een RuneLite-plugin die bij een drop zelf een screenshot plaatst.
 Zet bij het drop-event **Drops via Dink aannemen** aan en maak in Discord een webhook op het inleverkanaal. Deelnemers
 vullen dat adres in bij Dink, onder *Loot*, met screenshots aan. De bot pakt alleen items uit het event op en staff
-keurt elke drop zelf goed. Wie het webhookadres kent, kan in dat kanaal plaatsen: verwijder de webhook na het event.
+keurt elke drop zelf goed. Wie het webhookadres kent, kan in dat kanaal berichten
+plaatsen, wijzigen en wissen, ook onder een andere naam. Daarom keur je Dink-drops alleen in het dashboard goed, naar de
+screenshot die de bot zelf bewaarde. Verwijder de webhook na het event.
