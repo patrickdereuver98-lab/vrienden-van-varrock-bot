@@ -18,6 +18,7 @@ export const BOT_RECHTEN: { naam: string; /** bitnummer in Discords rechtenveld 
   { naam: "Spreken", bit: 21, waarom: "teamleden spreekrecht geven in hun voicekanaal" },
   { naam: "Bijnaam wijzigen", bit: 26, waarom: "eigen bijnaam uit de instellingen" },
   { naam: "Rollen beheren", bit: 28, waarom: "rank-rollen na een rank-up en rechten op teamkanalen" },
+  { naam: "Webhooks beheren", bit: 29, waarom: "in #bot-logs melden dat de bot zelf weg is" },
   { naam: "Evenementen beheren", bit: 33, waarom: "geplande Discord-events maken en bijwerken" },
   { naam: "Berichten sturen in threads", bit: 38, waarom: "antwoorden in threads" },
   { naam: "Berichten vastzetten", bit: 51, waarom: "eventbericht en bingokaart vastpinnen" },

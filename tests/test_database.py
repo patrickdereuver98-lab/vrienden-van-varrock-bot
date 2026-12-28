@@ -121,3 +121,38 @@ def test_herstel_is_alles_of_niets():
     r = subprocess.run(["psql", URL, "-v", "ON_ERROR_STOP=1", "-qX"], input=kapot, text=True, capture_output=True)
     assert r.returncode != 0
     assert _alles() == voor
+
+
+def test_uitval_van_de_bot_wordt_een_keer_gemeld():
+    # Nagemaakte pg_net: legt vast wat er verstuurd zou worden.
+    psql("""
+        create schema net; create table net.verstuurd (url text, body jsonb);
+        create function net.http_post(url text, body jsonb) returns bigint language sql as
+          $$ insert into net.verstuurd values (url, body); select 1::bigint $$;
+        delete from public.bot_uitval; delete from public.bot_status;
+    """)
+    meld = "select public.meld_bot_uitval();"
+    try:
+        assert psql(meld).strip() == "f"  # de bot draaide nog nooit
+        psql("insert into public.bot_status (id, laatst_gezien) values (1, now() - interval '20 minutes');")
+        assert psql(meld).strip() == "f"  # nog geen webhook
+        psql("insert into public.bot_uitval (webhook) values ('https://discord.com/api/webhooks/1/geheim');")
+        assert psql(meld + meld).split() == ["t", "f"]
+        psql("update public.bot_status set laatst_gezien = now();")
+        assert psql(meld).strip() == "f"
+        psql("update public.bot_status set laatst_gezien = now() - interval '11 minutes';")
+        assert psql(meld).strip() == "t"  # een nieuwe uitval telt weer
+        assert psql("select count(*), min(url), bool_and(body->>'content' like '%De bot is offline%')"
+                    " from net.verstuurd").strip() == "2|https://discord.com/api/webhooks/1/geheim|t"
+    finally:
+        psql("drop schema net cascade; delete from public.bot_uitval; delete from public.bot_status;")
+
+
+def test_prijs_kan_maar_een_keer_uit_de_clanpot():
+    rij = "insert into public.clanpot_mutaties (soort, bedrag, prijs, status) values ('uitkering', -5, 'e|piet', '{}');"
+    psql(rij.format("geteld"))
+    r = subprocess.run(["psql", URL, "-v", "ON_ERROR_STOP=1", "-qX"], input=rij.format("geteld"),
+                       text=True, capture_output=True)
+    assert r.returncode != 0
+    psql("update public.clanpot_mutaties set status = 'genegeerd' where prijs = 'e|piet';" + rij.format("geteld")
+         + "delete from public.clanpot_mutaties where prijs = 'e|piet';")

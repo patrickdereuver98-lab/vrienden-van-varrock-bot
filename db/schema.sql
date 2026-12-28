@@ -1187,6 +1187,10 @@ create table if not exists public.clanpot_mutaties (
   created_at   timestamptz not null default now(),
   unique (message_id, hash)
 );
+-- Prijs van een event die uit de pot is betaald ("event_id|rsn_normalized"): nooit twee keer dezelfde.
+alter table public.clanpot_mutaties add column if not exists prijs text;
+create unique index if not exists clanpot_prijs_idx on public.clanpot_mutaties (prijs)
+  where prijs is not null and status <> 'genegeerd';
 create index if not exists clanpot_status_idx on public.clanpot_mutaties (status, created_at desc);
 create index if not exists clanpot_hash_idx on public.clanpot_mutaties (hash) where hash is not null;
 alter table public.clanpot_mutaties enable row level security;
@@ -1246,6 +1250,52 @@ alter table public.leden_toegang       enable row level security;
 alter table public.leden_toegang_stand enable row level security;
 alter table public.leden_inlog         enable row level security;
 alter table public.leden_sessies       enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Melding als de bot zelf wegvalt. De bot zet hier een Discord-webhook voor #bot-logs neer; de database kijkt elke
+-- 5 minuten naar de hartslag en meldt het één keer per uitval. De bot vertelt zelf wanneer hij terug is.
+-- ---------------------------------------------------------------------
+create table if not exists public.bot_uitval (
+  id         integer primary key default 1 check (id = 1),
+  kanaal_id  text,
+  webhook    text check (webhook like 'https://discord.com/api/webhooks/%'),
+  fout       text,                -- waarom er geen webhook is (bv. een ontbrekend recht)
+  gemeld_op  timestamptz
+);
+alter table public.bot_uitval enable row level security;
+
+create or replace function public.meld_bot_uitval(p_na interval default interval '10 minutes')
+returns boolean language plpgsql set search_path = '' as $$
+declare
+  v_gezien timestamptz;
+  v_url    text;
+begin
+  select laatst_gezien into v_gezien from public.bot_status where id = 1;
+  if v_gezien is null then return false; end if;
+  if v_gezien >= now() - p_na then
+    update public.bot_uitval set gemeld_op = null where gemeld_op is not null;
+    return false;
+  end if;
+  update public.bot_uitval set gemeld_op = now() where webhook is not null and gemeld_op is null returning webhook into v_url;
+  if v_url is null then return false; end if;
+  perform net.http_post(url := v_url, body := jsonb_build_object(
+    'content', '🔴 **De bot is offline** sinds ' || to_char(v_gezien at time zone 'Europe/Amsterdam', 'HH24:MI')
+      || '. Tot hij terug is gebeurt er niets: geen felicitaties, ranks of events. Kijk in Railway of hij draait.',
+    'allowed_mentions', jsonb_build_object('parse', '[]'::jsonb)));
+  return true;
+end $$;
+
+-- Alleen waar deze uitbreidingen bestaan (Supabase wel, een kale Postgres in de tests niet).
+do $$ begin
+  if (select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net')) = 2 then
+    create extension if not exists pg_net;
+    create extension if not exists pg_cron;
+    perform cron.schedule('bot-uitval', '*/5 * * * *', 'select public.meld_bot_uitval()');
+    -- Het logboek van pg_cron groeit anders door.
+    perform cron.schedule('cron-logboek', '17 3 * * *',
+      $c$delete from cron.job_run_details where end_time < now() - interval '7 days'$c$);
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Vangnet (27-12): bot en dashboard werken alleen met de service-role key. De publieke rollen krijgen

@@ -1,7 +1,7 @@
 import "server-only";
 
 import * as data from "@/lib/data";
-import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, type Check } from "@/lib/domein/koppelingen";
+import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, uitvalCheck, type Check } from "@/lib/domein/koppelingen";
 import { geleden, toonTijd } from "@/lib/domein/tijd";
 import { WIKI } from "@/lib/domein/wiki";
 import { botOnline } from "@/lib/status";
@@ -84,11 +84,12 @@ async function metGeheugen(sleutel: string, live: boolean, controleer: () => Pro
  */
 export async function laadChecks(inst: data.Instellingen, status: data.BotStatus | null, live = true): Promise<Check[]> {
   const groep = Number(inst.wom_group_id) || 24359;
-  const [supabase, wom, wiki, bot, fouten] = await Promise.all([
+  const [supabase, wom, wiki, bot, fouten, uitval] = await Promise.all([
     checkSupabase(), metGeheugen(`wom:${groep}`, live, () => checkWom(groep)), metGeheugen("wiki", live, checkWiki),
     data.koppelingStatus().catch(() => ({} as Record<string, data.KoppelingStatus>))
       .then((rijen) => Object.fromEntries(Object.entries(rijen).map(([k, v]) => [k, actueel(v)]))),
     data.dashboardFouten(24).catch(() => ({ aantal: 0, laatste: null })),
+    data.uitvalMelding().catch(() => null),
   ]);
   const online = botOnline(status);
   const sinds = (iso: string) => toonTijd(iso, "kort");
@@ -109,6 +110,7 @@ export async function laadChecks(inst: data.Instellingen, status: data.BotStatus
     wiki,
     dashboardCheck(fouten.aantal, fouten.laatste?.bericht ?? null, bot.dashboard),
     backupCheck(bot.backup),
+    uitvalCheck(uitval),
     {
       naam: "Wise Old Man API-sleutel", staat: !status ? "onbekend" : status.wom_api_key ? "ok" : "optioneel",
       detail: !status ? "Onbekend tot de bot online is."

@@ -33,3 +33,15 @@ export function balken<T extends { van: string; tot: string }>(items: T[], start
       return { ...b, regel };
     });
 }
+
+/**
+ * Beginwaarde ("2026-12-30T20:00") voor een nieuw event op elke lege dag; null = de dag is bezet of voorbij.
+ * Een stemming houdt geen dag bezet. `nu` is de Nederlandse tijd als "2026-12-28T21:00".
+ */
+export function legeDagen(items: { soort: string; van: string; tot: string }[], start: string, nu: string, dagen = AGENDA_DAGEN): (string | null)[] {
+  return Array.from({ length: dagen }, (_, i) => {
+    const dag = plusDagen(start, i);
+    const begin = `${dag}T20:00`;
+    return begin <= nu || items.some((x) => x.soort !== "STEM" && x.van <= dag && x.tot >= dag) ? null : begin;
+  });
+}

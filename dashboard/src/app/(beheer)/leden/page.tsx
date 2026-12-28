@@ -136,7 +136,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       </div>
       {kaart && (
         <LidPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref}>
-          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null}
+          <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null} xp30={xp?.[String(kaart.lid.womId)] ?? null}
             leden={leden} koppelingen={mains} kaartHref={kaartHref} kanKoppelen={vrij.length > 0} />
         </LidPaneel>
       )}

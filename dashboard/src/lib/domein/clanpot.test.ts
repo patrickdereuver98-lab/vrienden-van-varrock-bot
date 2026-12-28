@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gp, houders, leesBedrag, standBericht, uitkeringBericht, zelfdeHouder } from "./clanpot";
+import { gp, houders, leesBedrag, prijsBoekingen, standBericht, uitkeringBericht, zelfdeHouder } from "./clanpot";
 
 describe("clanpot", () => {
   it("leest bedragen zoals de bot", () => {
@@ -25,5 +25,14 @@ describe("clanpot", () => {
     expect(standBericht(125e6)).toBe("💰 De waarde in de clanpot is **125M**. Iedereen bedankt voor het doneren!");
     expect(uitkeringBericht({ bedrag: -20e6, wie: "Zezima", reden: "de bingo" }, 105e6))
       .toBe("💸 Er is **20M** uitgekeerd aan Zezima voor de bingo. De clanpot is nu **105M**.");
+  });
+});
+
+describe("prijsBoekingen", () => {
+  it("boekt gp en houdt andere prijzen apart", () => {
+    const p = (rsn: string, prijs: string | null) => ({ sleutel: `e|${rsn}`, rsn, prijs, event: "BOTW Zulrah" });
+    const { boekingen, geenBedrag } = prijsBoekingen([p("Piet", "20M"), p("Jan", "bond"), p("Kees", null)]);
+    expect(boekingen).toEqual([{ sleutel: "e|Piet", wie: "Piet", bedrag: 20_000_000, reden: "BOTW Zulrah" }]);
+    expect(geenBedrag.map((x) => x.rsn)).toEqual(["Jan", "Kees"]);
   });
 });

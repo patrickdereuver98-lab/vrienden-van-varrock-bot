@@ -44,6 +44,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
     sleutel: `${w.event_id}|${normaliseerRsn(w.rsn)}`, rsn: w.rsn, prijs: w.prijs ?? "", event: metSoort(w.event_type, w.event_titel),
     plek: w.positie, datum: toonTijd(w.geeindigd_op, "datum"),
   }));
+  const potHouders = open.length ? await data.clanpotHouders() : [];
   const uitgekeerd = prijzen.filter((w) => w.prijs_uitgekeerd);
   const podium = winnaars.filter((w) => w.positie <= 3);
   // Twee tabbladen (in de navigatie onder Events): Prijzen en Leaderboard.
@@ -62,7 +63,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"
             uitleg={openPrijzen ? `${openPrijzen} ${openPrijzen === 1 ? "prijs" : "prijzen"} nog uit te keren. Vink aan wat je hebt gegeven.` : "Alle prijzen zijn uitgekeerd."}>
-            {open.length ? <PrijzenVinklijst prijzen={open} /> : <LegeStaat>Niets meer uit te keren.</LegeStaat>}
+            {open.length ? <PrijzenVinklijst prijzen={open} houders={potHouders} /> : <LegeStaat>Niets meer uit te keren.</LegeStaat>}
           </Kaart>
           {uitgekeerd.length > 0 && (
             <Kaart titel="Historie" uitleg="De laatste 30 prijzen die je hebt uitgekeerd. Per ongeluk afgevinkt? Zet hem terug.">

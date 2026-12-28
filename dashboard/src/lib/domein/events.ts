@@ -57,6 +57,20 @@ type EventTijden = { type: string; metric: string; status: string; starts_at: st
  * Hoe staat het event er nu echt voor? De bot werkt `status` pas bij in zijn eigen ronde (en helemaal niet als hij
  * offline is of eventmeldingen uit staan), dus voor open events tellen de tijden. "uitslag" = voorbij, uitslag volgt.
  */
+/**
+ * Loopt er niets en begint er binnen `dagen` dagen ook niets? Een bingo telt mee als hij loopt of een geplande start heeft.
+ */
+export function nietsGepland(
+  events: { status: string; starts_at: string; ends_at: string }[],
+  bingos: { status: string; start_op?: string | null }[], nu: Date = new Date(), dagen = 7,
+): boolean {
+  const grens = nu.getTime() + dagen * 86_400_000;
+  return !events.some((e) => e.status !== "geannuleerd" && e.status !== "annuleren" && e.status !== "afgelopen"
+      && Date.parse(e.ends_at) > nu.getTime() && Date.parse(e.starts_at) < grens)
+    && !bingos.some((b) => b.status === "actief" || (b.status === "concept" && !!b.start_op
+      && Date.parse(b.start_op) > nu.getTime() && Date.parse(b.start_op) < grens));
+}
+
 export function statusNu(e: EventTijden, nu: Date = new Date()): string {
   if (e.status !== "gepland" && e.status !== "actief") return e.status;
   if (new Date(e.ends_at) <= nu) return e.type === "LOS" && !e.metric ? "afgelopen" : "uitslag";

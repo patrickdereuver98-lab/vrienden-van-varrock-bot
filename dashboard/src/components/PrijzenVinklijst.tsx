@@ -3,12 +3,14 @@
 import { useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { Keuzelijst } from "@/components/Keuzelijst";
 import { zetPrijzenUitgekeerd } from "@/lib/acties-events";
 
 export type OpenPrijs = { sleutel: string; rsn: string; prijs: string; event: string; plek: number; datum: string };
 
 /** Open prijzen; meerdere tegelijk afvinken als uitgekeerd. */
-export function PrijzenVinklijst({ prijzen }: { prijzen: OpenPrijs[] }) {
+export function PrijzenVinklijst({ prijzen, houders }: { prijzen: OpenPrijs[]; houders: { houder: string; label: string }[] }) {
+  const [uitPot, setUitPot] = useState(false);
   const [keuze, setGekozen] = useState<Set<string>>(new Set());
   // Na "uitgekeerd" verdwijnen prijzen uit de lijst; hun vinkjes tellen dan niet meer mee.
   const gekozen = new Set(prijzen.map((p) => p.sleutel).filter((k) => keuze.has(k)));
@@ -28,6 +30,18 @@ export function PrijzenVinklijst({ prijzen }: { prijzen: OpenPrijs[] }) {
           Alles selecteren
         </label>
         <Knop uit={!gekozen.size}>{gekozen.size ? `${gekozen.size} uitgekeerd` : "Uitgekeerd"}</Knop>
+      </div>
+      <div className="mb-3 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-tekst-2">
+          <input type="checkbox" name="clanpot" value="ja" className="size-4 accent-schild" checked={uitPot} onChange={() => setUitPot(!uitPot)} />
+          Betaald uit de clanpot
+        </label>
+        {uitPot && (
+          <Keuzelijst name="houder" aria-label="Uit wiens deel van de clanpot" defaultValue="" className="veld w-full sm:w-56">
+            <option value="">Uit wiens deel?</option>
+            {houders.map((h) => <option key={h.houder} value={h.houder}>{h.label}</option>)}
+          </Keuzelijst>
+        )}
       </div>
       <ul className="divide-y divide-paneel-rand overflow-hidden rounded-lg border border-paneel-rand">
         {prijzen.map((p) => {

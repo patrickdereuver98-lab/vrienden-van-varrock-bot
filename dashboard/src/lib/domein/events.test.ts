@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { doelVan, eenheid, legePlekTussen, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijsRegels, prijzenUit, scoreTekst, staffKiestWinnaar, statusNu } from "./events";
+import { doelVan, eenheid, legePlekTussen, liveKop, liveStandUit, looptEnKomt, metSoort, nietsGepland, parsePrijzen, prijsRegels, prijzenUit, scoreTekst, staffKiestWinnaar, statusNu } from "./events";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "./tijd";
 
 describe("prijzen", () => {
@@ -92,5 +92,22 @@ describe("eigen event met prijzen", () => {
   it("toont geen score als er niets te tellen viel", () => {
     expect(scoreTekst("LOS", "", 0)).toBe("—");
     expect(scoreTekst("LOS", "callisto", 12)).toBe("12 kc");
+  });
+});
+
+describe("nietsGepland", () => {
+  const nu = new Date("2026-12-28T12:00:00Z");
+  const e = (starts_at: string, ends_at: string, status = "gepland") => ({ status, starts_at, ends_at });
+  it("kijkt een week vooruit", () => {
+    expect(nietsGepland([], [], nu)).toBe(true);
+    expect(nietsGepland([e("2027-01-02T19:00:00Z", "2027-01-09T19:00:00Z")], [], nu)).toBe(false);
+    expect(nietsGepland([e("2027-01-06T19:00:00Z", "2027-01-09T19:00:00Z")], [], nu)).toBe(true);
+    expect(nietsGepland([e("2026-12-20T19:00:00Z", "2026-12-29T19:00:00Z", "actief")], [], nu)).toBe(false);
+  });
+  it("telt geannuleerd en voorbij niet mee, een bingo wel", () => {
+    expect(nietsGepland([e("2026-12-30T19:00:00Z", "2026-12-31T19:00:00Z", "geannuleerd"),
+      e("2026-12-01T19:00:00Z", "2026-12-08T19:00:00Z")], [{ status: "concept" }], nu)).toBe(true);
+    expect(nietsGepland([], [{ status: "actief" }], nu)).toBe(false);
+    expect(nietsGepland([], [{ status: "concept", start_op: "2026-12-30T19:00:00Z" }], nu)).toBe(false);
   });
 });

@@ -38,6 +38,7 @@ export type AandachtInvoer = {
   teHoog?: number; // leden met een rank waarvoor de dagen niet gehaald zijn
   clanpotTwijfel?: number; // screenshots uit #spaarpot die nog niet geteld zijn
   wielUitkeringen?: WielUitkering[]; // Wheel of Pets-winnaars die hun prijs nog niet hebben
+  nietsGepland?: boolean; // er loopt niets en er begint de komende week niets
 };
 
 /** "WOM /groups/24359 niet bereikbaar na 4 pogingen" → "Wise Old Man was niet bereikbaar." */
@@ -127,6 +128,12 @@ export function aandachtspunten(i: AandachtInvoer): Aandachtspunt[] {
       uitleg: `Wheel of Pets-winnaar (${w.pet})`,
       actie: { soort: "link", href: "/events/wiel", label: "Uitkeren" },
       afstaan: w.id,
+    });
+  }
+  if (i.nietsGepland) {
+    taak({
+      id: "niets-gepland", ernst: "info", titel: "De komende 7 dagen staat er geen event",
+      actie: { soort: "link", href: "/events/nieuw", label: "Event plannen" },
     });
   }
   if (i.laatsteSyncMislukt) {

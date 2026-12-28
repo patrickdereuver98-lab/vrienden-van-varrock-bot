@@ -21,7 +21,7 @@ function Tegel({ label, waarde }: { label: string; waarde: ReactNode }) {
 export type BekendeStats = { combat: number; totaal: number; ehb: number; ehp: number | null; raids: number | null };
 
 /** Stats van een lid: eerst wat de bot al weet, daarna live van Wise Old Man (skills en top 5 bosses). */
-export function LidStats({ rsn, bekend }: { rsn: string; bekend: BekendeStats | null }) {
+export function LidStats({ rsn, bekend, xp30 }: { rsn: string; bekend: BekendeStats | null; xp30: number | null }) {
   const [stats, setStats] = useState<SpelerStats | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [laden, start] = useTransition();
@@ -52,6 +52,7 @@ export function LidStats({ rsn, bekend }: { rsn: string; bekend: BekendeStats | 
         <Tegel label="EHP" waarde={ehp != null ? getal(ehp) : "—"} />
         <Tegel label="EHB" waarde={ehb != null ? getal(ehb) : "—"} />
         <Tegel label="Raids-KC" waarde={bekend?.raids != null ? getal(bekend.raids) : "—"} />
+        <Tegel label="XP in 30 dagen" waarde={xp30 != null ? getal(xp30) : "—"} />
       </div>
       {laden && <p className="flex items-center gap-2 text-sm text-tekst-3"><Loader2 aria-hidden className="size-4 animate-spin" />Stats ophalen bij Wise Old Man…</p>}
       {fout && <p className="text-sm text-let-op">{fout}</p>}

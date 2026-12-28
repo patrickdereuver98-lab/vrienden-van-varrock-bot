@@ -901,6 +901,11 @@ class Repository:
         res = await self.db.table("bot_status").select("laatst_gezien").eq("id", 1).limit(1).execute()
         return tijd_van(res.data[0]["laatst_gezien"]) if res.data else None
 
+    async def zet_uitval_webhook(self, kanaal_id: str, webhook: str | None, fout: str | None) -> None:
+        """Webhook waarmee de database meldt dat de bot weg is (`meld_bot_uitval` in schema.sql)."""
+        await self.db.table("bot_uitval").upsert(
+            {"id": 1, "kanaal_id": kanaal_id, "webhook": webhook, "fout": fout}).execute()
+
     async def koppeling_statussen(self) -> list[dict[str, Any]]:
         res = await self.db.table("koppeling_status").select("*").execute()
         return res.data

@@ -350,6 +350,11 @@ export async function koppelingStatus(): Promise<Record<string, KoppelingStatus>
   return Object.fromEntries(rijen.map((r) => [r.koppeling, r]));
 }
 
+/** Staat de melding "de bot is weg" klaar? De webhook zelf is geheim en gaat nooit mee. */
+export async function uitvalMelding(): Promise<{ fout: string | null } | null> {
+  return check<{ fout: string | null } | null>(await db().from("bot_uitval").select("fout").eq("id", 1).maybeSingle());
+}
+
 /** Onverwachte fouten in het dashboard sinds `uren` uur geleden. */
 export async function dashboardFouten(uren = 24): Promise<{ aantal: number; laatste: LogRegel | null }> {
   const { data, count, error } = await db().from("bot_log").select("*", { count: "exact" })
@@ -941,6 +946,15 @@ export async function clanpotBeheerders(): Promise<{ rsn: string; discord: strin
     const rsn = primaireRsn(l.member_accounts);
     return rsn ? [{ rsn, discord: l.discord_name }] : [];
   });
+}
+
+/** Wie een deel van de pot heeft, voor "betaald uit de clanpot" bij Prijzen. */
+export async function clanpotHouders() {
+  const [beheerders, delen] = await Promise.all([
+    clanpotBeheerders(),
+    db().from("clanpot_delen").select("houder,bedrag,uitgekeerd").then((r) => check<ClanpotDeel[]>(r)),
+  ]);
+  return houders(beheerders, delen);
 }
 
 /** Alles voor de clanpotpagina: stand, nakijken, geschiedenis (met tijdelijke screenshotlinks) en de bot. */

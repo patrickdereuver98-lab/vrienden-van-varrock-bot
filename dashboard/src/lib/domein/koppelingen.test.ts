@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, totaal, type Check } from "./koppelingen";
+import { actueel, backupCheck, dashboardCheck, geminiCheck, metBotControle, totaal, uitvalCheck, type Check } from "./koppelingen";
 
 const ok: Check = { naam: "Wise Old Man", staat: "ok", detail: "Groep bereikbaar" };
 const sinds = (iso: string) => iso.slice(11, 16);
@@ -56,5 +56,13 @@ describe("actueel", () => {
     const c = { staat: "storing" as const, detail: null, storing_sinds: null, laatst_gecontroleerd: "2026-12-19T07:40:00Z" };
     expect(actueel(c, nu)).toBe(c);
     expect(actueel({ ...c, laatst_gecontroleerd: "2026-12-19T07:30:00Z" }, nu)).toBeUndefined();
+  });
+});
+
+describe("uitvalCheck", () => {
+  it("zegt of de melding klaarstaat en waarom niet", () => {
+    expect(uitvalCheck(null).staat).toBe("onbekend");
+    expect(uitvalCheck({ fout: null }).staat).toBe("ok");
+    expect(uitvalCheck({ fout: "De bot mist het recht Webhooks beheren." })).toMatchObject({ staat: "optioneel" });
   });
 });

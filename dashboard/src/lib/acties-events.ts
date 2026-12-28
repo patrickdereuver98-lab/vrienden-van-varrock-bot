@@ -11,6 +11,7 @@ import { lokaalNaarUtc } from "@/lib/domein/tijd";
 import { vereisEigenaar } from "@/lib/auth";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, tekstenVoor } from "@/lib/domein/eventteksten";
 import { laatsteKanalenTaak } from "@/lib/data";
+import { boekUitPot, haalPrijsUitPot, potKeuze, type PotKeuze } from "@/lib/prijs-clanpot";
 import { db } from "@/lib/supabase/admin";
 
 // Events aanpassen, prijzen en de eventinstellingen.
@@ -132,7 +133,9 @@ export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promi
     }
     if (!rijen?.length) return fout("Winnaar niet gevonden.");
     await log(`Prijs ${uitgekeerd ? "uitgekeerd" : "teruggezet"}: ${rijen[0].prijs ?? "?"} aan ${rijen[0].rsn}`, door);
-    return ok(uitgekeerd ? "Gemarkeerd als uitgekeerd." : "Teruggezet naar nog uit te keren.");
+    if (uitgekeerd) return ok("Gemarkeerd als uitgekeerd.");
+    const uitPot = await haalPrijsUitPot(`${eventId}|${tekst(fd, "rsn_normalized")}`, door);
+    return ok(uitPot ? "Teruggezet. Het bedrag staat ook weer in de clanpot." : "Teruggezet naar nog uit te keren.");
   });
 }
 
@@ -162,6 +165,15 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
       .filter((d): d is [string, string] => d.length === 2 && /^(bingo:)?[0-9a-f-]{36}$/i.test(d[0]) && !!d[1] && d[1].length <= 80)
       .slice(0, 200);
     if (!keuzes.length) return fout("Vink eerst minstens één prijs aan.");
+    let pot: PotKeuze | null = null;
+    if (tekst(fd, "clanpot") === "ja") {
+      const keuze = await potKeuze(keuzes.map((k) => k.join("|")), tekst(fd, "houder"), fd.get("bevestigd") === "ja");
+      if ("melding" in keuze) return keuze.melding;
+      pot = keuze;
+    }
+    const zetTerug = (eventId: string, rsn: string) => (eventId.startsWith("bingo:")
+      ? zetBingoPrijs(eventId.slice(6), rsn, false)
+      : schrijf(db().from("event_winners").update({ prijs_uitgekeerd: false }).eq("event_id", eventId).eq("rsn_normalized", rsn)));
     const namen: string[] = [];
     for (const [eventId, rsn] of keuzes) {
       const bingoId = eventId.startsWith("bingo:") ? eventId.slice(6) : null;
@@ -169,12 +181,20 @@ export async function zetPrijzenUitgekeerd(_: ActieResultaat, fd: FormData): Pro
         : await schrijf<{ rsn: string; prijs: string | null }[]>(db().from("event_winners")
           .update({ prijs_uitgekeerd: true }).eq("event_id", eventId).eq("rsn_normalized", rsn)
           .eq("prijs_uitgekeerd", false).select("rsn,prijs"));
+      if (pot && rijen?.length) {
+        try {
+          await boekUitPot(pot, `${eventId}|${rsn}`, door);
+        } catch (e) {
+          await zetTerug(eventId, rsn); // niet geboekt, dus ook niet afgevinkt
+          throw e;
+        }
+      }
       for (const r of rijen ?? []) namen.push(`${r.prijs ?? "?"} aan ${r.rsn}`);
     }
     if (!namen.length) return fout("Deze prijzen waren al uitgekeerd.");
-    await log(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} uitgekeerd: ${namen.join(", ")}`, door, "info",
+    await log(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} uitgekeerd${pot ? ` uit het deel van ${pot.houder}` : ""}: ${namen.join(", ")}`, door, "info",
       { actie: "prijzen.uitgekeerd" });
-    return ok(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} gemarkeerd als uitgekeerd.`);
+    return ok(`${namen.length} ${namen.length === 1 ? "prijs" : "prijzen"} gemarkeerd als uitgekeerd${pot ? " en uit de clanpot geboekt" : ""}.`);
   });
 }
 

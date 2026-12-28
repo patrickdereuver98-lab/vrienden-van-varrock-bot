@@ -2,7 +2,7 @@ import "server-only";
 
 import * as data from "@/lib/data";
 import { aandachtspunten, type Aandachtspunt } from "@/lib/domein/aandacht";
-import { statusNu } from "@/lib/domein/events";
+import { nietsGepland, statusNu } from "@/lib/domein/events";
 import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { vandaagLokaal } from "@/lib/domein/tijd";
 import { botOnline, syncAchter } from "@/lib/status";
@@ -11,7 +11,7 @@ export const KANALEN_NODIG = ["events", "ranks", "gz", "bot_logs"];
 
 /** Haalt alles op wat Overzicht en Verbindingen nodig hebben om "wat vraagt aandacht" te tonen. */
 export async function laadAandacht(admin: boolean) {
-  const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, prijzen, gewijzigd, teKoppelen, wiel, clanpot] = await Promise.all([
+  const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, prijzen, gewijzigd, teKoppelen, wiel, clanpot, bingos] = await Promise.all([
     data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
     admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
     data.aantalTeBeoordelen(),
@@ -21,6 +21,7 @@ export async function laadAandacht(admin: boolean) {
     data.aantalNieuwTeKoppelen(),
     data.wielUitkeringen(),
     data.clanpotTwijfel(),
+    data.bingos(),
   ]);
   const vandaag = vandaagLokaal();
   const teLaat = leden.filter((l) => l.status !== "verlaten")
@@ -49,6 +50,8 @@ export async function laadAandacht(admin: boolean) {
     wielUitkeringen: wiel,
     clanpotTwijfel: clanpot,
     teKoppelen,
+    // Staan eventmeldingen uit, dan plant staff bewust niets.
+    nietsGepland: inst.feature_events !== false && nietsGepland(events, bingos, nu),
     // Stil tenzij er iets nieuws is: alleen wie deze week een andere rank kreeg. De hele lijst staat bij Ranks.
     teHoog: leden.filter((l) => gewijzigd.has(l.id) && teHogeRank(l, tiers, vandaag)).length,
   });

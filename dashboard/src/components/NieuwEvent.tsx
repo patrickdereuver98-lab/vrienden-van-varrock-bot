@@ -40,8 +40,9 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
 
   const [titel, setTitel] = useState<string | null>(voorstel.titel ?? (voorstel.item ? `Haal de ${voorstel.item}` : null));
   // Een onleesbare ?start= uit een link telt niet.
-  const [periode, setPeriode] = useState<Periode | null>(() => (voorstel.start && datumTekst(voorstel.start)
-    ? { start: voorstel.start, eind: voorstel.type === "LOS" ? veldPlusMinuten(voorstel.start, 120)! : plusZevenDagen(voorstel.start) } : null));
+  const uitStart = (type?: string): Periode | null => (voorstel.start && datumTekst(voorstel.start)
+    ? { start: voorstel.start, eind: type === "LOS" ? veldPlusMinuten(voorstel.start, 120)! : plusZevenDagen(voorstel.start) } : null);
+  const [periode, setPeriode] = useState<Periode | null>(() => uitStart(voorstel.type));
   // Een aangeklikte drop-template wint van wat er al stond. Leeg (null) = DropEventFormulier toont de naam en
   // tijden van de template zelf, zodat ze niet meeverhuizen naar een bingo of een ander soort event.
   const [vorigeTemplate, setVorigeTemplate] = useState(template?.id);
@@ -65,6 +66,9 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
     if (nieuw === soort) return;
     if (soort && EIGEN_VELDEN.includes(soort) && stap2.current?.querySelector("[data-gewijzigd]")
       && !window.confirm("Wat je hieronder hebt ingevuld, gaat dan weg. Toch wisselen?")) return;
+    // Tijden uit de link (agenda) die nog niet zijn aangepast: een eigen event duurt twee uur, de rest een week.
+    const oudeTijd = uitStart(soort);
+    if (oudeTijd && periode?.start === oudeTijd.start && periode.eind === oudeTijd.eind) setPeriode(uitStart(nieuw));
     setKeuze((oud) => ({
       soort: nieuw, metric: oud && nieuw !== "LOS" && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
     }));
