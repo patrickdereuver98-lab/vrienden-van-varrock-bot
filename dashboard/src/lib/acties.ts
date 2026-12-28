@@ -4,12 +4,13 @@ import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { huidigeToegang, isEigenaar, vereisEigenaar } from "@/lib/auth";
-import { botStatus, rankTiers, serverRollen } from "@/lib/data";
+import { botStatus, instellingen, rankTiers, serverKanalen, serverRollen } from "@/lib/data";
 import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
 import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { alleenGewijzigd, gewijzigdeVelden } from "@/lib/domein/gewijzigd";
 import {
-  AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
+  AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, liveOverzicht, parseDiscordId,
   splitsInstellingen,
 } from "@/lib/domein/instellingen";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
@@ -125,7 +126,8 @@ async function zetInstellingen(waarden: Record<string, unknown>) {
 /**
  * De instellingenpagina's (Bot en Events) bewaren per onderwerp. Het formulier noemt in `onderdeel`
  * welk onderwerp het is; alleen de sleutels van dat onderwerp worden gelezen en geschreven, dus een
- * veld dat niet in beeld stond wordt nooit leeggemaakt. De AI-instellingen gaan via slaAiLimietenOp.
+ * veld dat niet in beeld stond wordt nooit leeggemaakt. Van die sleutels gaat alleen naar de database wat staff
+ * echt wijzigde (gewijzigd.ts), zodat twee mensen tegelijk elkaars keuzes niet terugzetten. De AI-instellingen gaan via slaAiLimietenOp.
  */
 export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const onderdeel = tekst(fd, "onderdeel");
@@ -169,15 +171,31 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       regel = `Staff-rol: ${rol ? `${rolNaam ?? rol} en hoger` : "standaard (Captain en hoger)"}`;
       extra = { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } };
     }
-    const aanUit = schakelaars.map((k) => `${k} ${waarden[k === "test_mode" ? k : `feature_${k}`] ? "aan" : "uit"}`).join(", ");
+    const gewijzigd = gewijzigdeVelden(fd);
+    if (gewijzigd?.has("rol")) gewijzigd.add("event_staff_vanaf_rol");
+    const zet = alleenGewijzigd(waarden, gewijzigd);
+    if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
+
+    if (zet.test_mode === false && fd.get("bevestigd") !== "ja") {
+      const huidig = await instellingen();
+      if (huidig.test_mode !== false) {
+        const regels = liveOverzicht(huidig, await serverKanalen());
+        return { ok: false, toch: "Ja, zet live", bericht: ["Testmodus uit? Dit gaat dan meteen naar de echte kanalen en leden, en de bot zet Discord-rollen om:",
+          ...regels.map((r) => `• ${r}`), "Klopt een kanaal niet, pas dat dan eerst aan bij Kanalen."].join("\n") };
+      }
+    }
+
+    const aanUit = schakelaars.map((k) => (k === "test_mode" ? k : `feature_${k}`)).filter((k) => k in zet)
+      .map((k) => `${k.replace("feature_", "")} ${zet[k] ? "aan" : "uit"}`).join(", ");
     const ingevuld = [
-      ...getallen.map((g) => `${g.naam.toLowerCase()} ${waarden[g.sleutel]}`),
-      ...(onderdeel === "algemeen" ? [`prefix '${waarden.bot_prefix}'`, `bijnaam '${waarden.bot_bijnaam ?? "—"}'`] : []),
+      ...getallen.filter((g) => g.sleutel in zet).map((g) => `${g.naam.toLowerCase()} ${zet[g.sleutel]}`),
+      ...("bot_prefix" in zet ? [`prefix '${zet.bot_prefix}'`] : []),
+      ...("bot_bijnaam" in zet ? [`bijnaam '${zet.bot_bijnaam ?? "geen"}'`] : []),
     ];
     const erbij = [aanUit, ...ingevuld].filter(Boolean).join(", ");
     if (erbij) regel += ` (${erbij})`;
 
-    await zetInstellingen(waarden);
+    await zetInstellingen(zet);
     await log(regel, door, "info", extra);
     return ok("Bewaard. De bot neemt het binnen een halve minuut over.");
   });
@@ -192,7 +210,9 @@ export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<
       ai_max_per_minuut: opVeld("ai_max_per_minuut", () => geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut")),
       bingo_max_per_dag: opVeld("bingo_max_per_dag", () => geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid")),
     };
-    await zetInstellingen(waarden);
+    const zet = alleenGewijzigd(waarden, gewijzigdeVelden(fd));
+    if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
+    await zetInstellingen(zet);
     await log(`AI-instellingen opgeslagen: AI ${waarden[`feature_${AI_FEATURE}`] ? "aan" : "uit"}, `
       + `${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
     return ok("AI-instellingen opgeslagen. De bot past ze direct toe.");
@@ -215,7 +235,9 @@ export async function slaServerOp(_: ActieResultaat, fd: FormData): Promise<Acti
 export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/rank-ladder", async (door) => {
     const tiers = await rankTiers();
-    const uitkomst = leesLadder(tiers, (veld) => (fd.has(veld) ? String(fd.get(veld)) : null), parseDiscordId);
+    const gewijzigd = gewijzigdeVelden(fd);
+    const uitkomst = leesLadder(tiers,
+      (veld) => (fd.has(veld) && gewijzigd?.has(veld) !== false ? String(fd.get(veld)) : null), parseDiscordId);
     if ("fout" in uitkomst) return fout(uitkomst.fout.bericht, uitkomst.fout.veld);
     if (!uitkomst.wijzigingen.length) return ok("Er was niets veranderd.");
     // De bot deelt deze rollen uit: welke rol bij een rank hoort, kiest alleen een admin.

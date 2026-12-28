@@ -1,10 +1,9 @@
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
-import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { PrijsVeldenLos } from "@/components/PrijsVelden";
-import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { BewerkTeksten } from "@/components/BewerkTeksten";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
@@ -214,12 +213,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
                 <legend className="label">Prijzen (optioneel)</legend>
                 <PrijsVeldenLos begin={prijzen} id="bewerk-prijs" enkel={!!e.doel} />
               </fieldset>
-              <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
-                begin={e.aankondiging ?? ""} rows={8}
-                hulp={e.aankondiging ? "Precies deze tekst staat in Discord." : "Leeg laten houdt de tekst die de bot plaatste."}
-                vraag={vraag} />
-              <EventTekstVelden metric={e.metric} serverEmojis={serverEmojis} vraag={vraag}
-                begin={(e.teksten as Record<string, unknown> | null) ?? {}} />
+              <BewerkTeksten basis={vraag} metric={e.metric} aankondiging={e.aankondiging ?? ""} serverEmojis={serverEmojis}
+                teksten={(e.teksten as Record<string, unknown> | null) ?? {}} />
               <Knop>Opslaan</Knop>
             </ActieFormulier>
           </Kaart>

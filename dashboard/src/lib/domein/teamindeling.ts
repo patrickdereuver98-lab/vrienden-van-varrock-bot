@@ -281,3 +281,9 @@ export function leesTeams(json: string, bestaand: string[]): { teams: TeamInvoer
   }
   return { teams };
 }
+
+/** Vaste schrijfwijze van een indeling, om te zien of iemand hem intussen aanpaste. Volgorde telt niet. */
+export function teamsAfdruk(teams: { id: string; naam: string; rol_id: string | null; leden: string[] }[]): string {
+  return JSON.stringify(teams.map((t) => [t.id, t.naam, t.rol_id ?? "", ...[...t.leden].sort()])
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+}

@@ -7,6 +7,7 @@ import {
 import { useFormStatus } from "react-dom";
 
 import type { ActieResultaat } from "@/lib/actie-hulp";
+import { GEWIJZIGD } from "@/lib/domein/gewijzigd";
 
 type Actie = (vorige: ActieResultaat, fd: FormData) => Promise<ActieResultaat>;
 type Variant = "primair" | "secundair" | "gevaar" | "ghost";
@@ -80,14 +81,15 @@ const velden = (form: HTMLFormElement) => [...form.elements].filter((el): el is 
 /** De optie die bij "ongedaan maken" terugkomt: de standaard, anders de eerste. */
 const standaardOptie = (el: HTMLSelectElement) => [...el.options].find((o) => o.defaultSelected) ?? el.options[0];
 
-/** Hoeveel velden afwijken van wat er opgeslagen is. */
-function telWijzigingen(form: HTMLFormElement): number {
+/** De velden die afwijken van wat er opgeslagen is. */
+function gewijzigdeVelden(form: HTMLFormElement): Veld[] {
   return velden(form).filter((el) => {
     if (el instanceof HTMLSelectElement) return el.value !== standaardOptie(el)?.value;
     if (el instanceof HTMLInputElement && el.type === "checkbox") return el.checked !== el.defaultChecked;
     return el.value !== el.defaultValue;
-  }).length;
+  });
 }
+const telWijzigingen = (form: HTMLFormElement) => gewijzigdeVelden(form).length;
 
 /** Onthoud wat er nu in de velden staat; de functies maken dat later de uitgangswaarde. */
 function nieuweUitgangswaarden(form: HTMLFormElement): (() => void)[] {
@@ -178,6 +180,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     const fd = laatste.current;
     if (!fd || bezig) return;
     fd.set("bevestigd", "ja");
+    if (balk && formulier.current) verstuurd.current = nieuweUitgangswaarden(formulier.current);
     startTransition(() => verstuur(fd));
   }
 
@@ -220,6 +223,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       return;
     }
     const fd = new FormData(e.currentTarget, submitter);
+    // Een collega kan intussen iets anders hebben aangepast: de server schrijft alleen deze velden.
+    if (balk) fd.set(GEWIJZIGD, JSON.stringify(gewijzigdeVelden(e.currentTarget).map((el) => el.name).filter(Boolean)));
     laatste.current = fd;
     // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
     setAantal(0);
@@ -253,7 +258,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
           {melding.bericht}
         </p>
       )}
-      {melding?.toch && !bezig && (
+      {melding?.toch && !bezig && !(balk && gewijzigd) && (
         <button type="button" className="knop-secundair knop-klein mt-2" onClick={alsnog}>{melding.toch}</button>
       )}
       {balk && (gewijzigd || bezig) && (
@@ -263,7 +268,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
               {bezig ? "Bewaren…" : `${aantal} ${aantal === 1 ? "wijziging" : "wijzigingen"} nog niet bewaard`}
             </p>
             {/* Mislukt het bewaren, dan staat de reden hier: onder het formulier zie je hem niet. */}
-            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="text-goud">{melding.bericht}</p>}
+            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="whitespace-pre-line text-goud">{melding.bericht}</p>}
           </div>
           <button type="button" disabled={bezig} className="min-h-11 rounded-lg px-3 text-sm font-semibold hover:bg-white/10 sm:min-h-10"
             onClick={() => {
@@ -274,10 +279,14 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
             }}>
             Ongedaan maken
           </button>
-          <button type="submit" disabled={bezig} className="knop knop-goud">
-            {bezig && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-            Bewaren
-          </button>
+          {melding?.toch && !bezig ? (
+            <button type="button" className="knop knop-goud" onClick={alsnog}>{melding.toch}</button>
+          ) : (
+            <button type="submit" disabled={bezig} className="knop knop-goud">
+              {bezig && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+              Bewaren
+            </button>
+          )}
         </div>
       )}
     </form>

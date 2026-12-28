@@ -48,6 +48,15 @@ export default function PrivacyPagina() {
             (RSN, tijd, items), een controlegetal om dubbele inzendingen te herkennen en het oordeel van staff.
           </li>
           <li>
+            <strong className="text-tekst">Clanpot:</strong> wat je aan de clanpot geeft of eruit krijgt, met je naam, het
+            bedrag en de reden, en de screenshot van je donatie met wat daarop te lezen was. Alleen staff ziet dat.
+          </li>
+          <li>
+            <strong className="text-tekst">Voorbeeldteksten:</strong> staff kan een kanaal kiezen waaruit de bot oude
+            aankondigingen overneemt, zodat Google Gemini in de stijl van de clan schrijft. Alleen de tekst wordt bewaard, zonder wie hem
+            schreef. Een naam die in de tekst zelf staat, blijft wel staan.
+          </li>
+          <li>
             <strong className="text-tekst">Logboek:</strong> wat de bot en staff hebben gedaan, bijvoorbeeld &quot;rank
             aangepast door …&quot;. Daar kan je naam of RSN in staan.
           </li>
@@ -64,12 +73,12 @@ export default function PrivacyPagina() {
           </li>
           <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, de
-            Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
+            Discord-koppeling waarmee je inlogt met het e-mailadres van je Discord-account, en of je account is goedgekeurd.
           </li>
         </ul>
         <p>
           De bot leest berichten in de server om commando&apos;s en ingeleverde screenshots te herkennen. Gewone
-          chatberichten slaat hij niet op. Accepteer je de regels, dan krijg je een rol en bewaart hij je RSN. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
+          chatberichten slaat hij niet op, behalve de voorbeeldteksten hierboven. Accepteer je de regels, dan krijg je een rol en bewaart hij je RSN. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
         </p>
       </Blok>
 

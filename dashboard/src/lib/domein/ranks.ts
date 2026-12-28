@@ -95,6 +95,7 @@ export const ladderVeld = {
  * `lees(veld)` geeft de ruwe invoer (of null als het veld er niet is). Gooit niet: een fout
  * komt terug met het veld erbij, zodat het formulier daar de focus kan zetten.
  */
+/** `lees` geeft null voor een veld dat staff niet wijzigde: dan geldt wat er nu staat. */
 export function leesLadder(
   tiers: RankTier[], lees: (veld: string) => string | null, parseRol: (tekst: string) => string | null,
 ): { wijzigingen: LadderWijziging[] } | { fout: LadderFout } {
@@ -103,7 +104,7 @@ export function leesLadder(
     const rolVeld = ladderVeld.rol(t.name);
     let rol: string | null;
     try {
-      rol = parseRol(lees(rolVeld) ?? "");
+      rol = parseRol(lees(rolVeld) ?? t.discord_role_id ?? "");
     } catch (e) {
       return { fout: { veld: rolVeld, bericht: `${t.name}: ${e instanceof Error ? e.message : String(e)}` } };
     }
@@ -112,7 +113,7 @@ export function leesLadder(
     // Dagen alleen voor automatische ranks; eind- en speciale ranks hebben geen tijdsgrens.
     if (t.is_auto) {
       const dagVeld = ladderVeld.dagen(t.name);
-      const ruw = (lees(dagVeld) ?? "").trim();
+      const ruw = (lees(dagVeld) ?? String(t.min_days ?? "")).trim();
       const dagen = Number(ruw);
       if (!ruw || !Number.isInteger(dagen) || dagen < 0 || dagen > 10000) {
         return { fout: { veld: dagVeld, bericht: `${t.name}: dagen moet een heel getal tussen 0 en 10000 zijn.` } };

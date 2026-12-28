@@ -13,7 +13,7 @@ import {
 } from "@/lib/domein/bingo";
 import { MAX_PRIJZEN } from "@/lib/domein/events";
 import { bewaarLes, lesMelding } from "@/lib/ai-les";
-import { STANDAARDTEAM, leesTeams } from "@/lib/domein/teamindeling";
+import { STANDAARDTEAM, leesTeams, teamsAfdruk } from "@/lib/domein/teamindeling";
 import { db } from "@/lib/supabase/admin";
 
 const pad = (id: string) => `/bingo/${id}`;
@@ -215,6 +215,10 @@ export async function slaTeamsOp(_: ActieResultaat, fd: FormData): Promise<Actie
     const { data, error } = await db().from("bingo_teams").select("*").eq("bingo_id", bingoId);
     if (error) return fout("De teams konden niet worden gelezen. Probeer het opnieuw.");
     const bestaand = data as BingoTeam[];
+    // De hele indeling gaat in één keer; heeft een collega of /bingo team hem intussen aangepast, dan niet overschrijven.
+    if (fd.has("teams_was") && tekst(fd, "teams_was") !== teamsAfdruk(bestaand)) {
+      return fout("De teams zijn intussen door iemand anders aangepast. Noteer wat je wilde wijzigen, laad de pagina opnieuw en pas het dan aan.");
+    }
     const invoer = leesTeams(tekst(fd, "teams"), bestaand.map((t) => t.id));
     if ("fout" in invoer) return fout(invoer.fout);
     const { teams } = invoer;
