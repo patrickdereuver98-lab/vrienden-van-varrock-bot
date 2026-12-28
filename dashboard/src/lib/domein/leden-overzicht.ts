@@ -23,27 +23,37 @@ export type LedenOverzicht = {
 /** Wat in de cache mag: per lid de openbare vorm plus de Discord-ID om "ik" te vinden (gaat niet naar buiten). */
 export type Overzicht = { bijgewerktOp: string; leden: { discordId: string | null; lid: OverzichtLid }[] };
 
+export type OudeNaam = { member_id: string; oude_rsn: string; gewijzigd_op: string };
+
 export function bouwOverzicht(
-  bron: { leden: LidRij[]; tiers: RankTier[]; winnaars: Winnaar[]; oudeNamen: { member_id: string; oude_rsn: string }[] },
+  bron: { leden: LidRij[]; tiers: RankTier[]; winnaars: Winnaar[]; oudeNamen: OudeNaam[] },
   nu: Date = new Date(), vandaag?: string,
 ): Overzicht {
-  // Uitslagen staan op RSN, ook op een vorige naam. Teamuitslagen (bingo) horen niet bij één lid.
-  const perNaam = new Map<string, Winnaar[]>();
+  // Uitslagen staan op de RSN van toen. Elke uitslag gaat naar precies één lid: wie die naam na het event
+  // heeft ingeruild had hem toen, anders is het de huidige eigenaar. Vertrokken leden tellen mee in het
+  // zoeken (anders schuift hun winst door naar een ander), maar komen niet in de uitvoer.
+  const eigenaar = new Map<string, string>();
+  for (const l of [...bron.leden].sort((a, b) => Number(a.status === "verlaten") - Number(b.status === "verlaten"))) {
+    for (const a of l.member_accounts ?? []) {
+      const sleutel = normaliseerRsn(a.rsn);
+      if (!eigenaar.has(sleutel)) eigenaar.set(sleutel, l.id);
+    }
+  }
+  const wissels = [...bron.oudeNamen].sort((a, b) => Date.parse(a.gewijzigd_op) - Date.parse(b.gewijzigd_op));
+  const perLid = new Map<string, Winnaar[]>();
   for (const w of bron.winnaars) {
+    // Teamuitslagen (bingo) horen niet bij één lid.
     if (w.event_type === "BINGO" || w.positie > 3) continue;
     const sleutel = normaliseerRsn(w.rsn);
-    perNaam.set(sleutel, [...(perNaam.get(sleutel) ?? []), w]);
+    const toen = Date.parse(w.geeindigd_op);
+    const id = wissels.find((o) => normaliseerRsn(o.oude_rsn) === sleutel && Date.parse(o.gewijzigd_op) >= toen)?.member_id
+      ?? eigenaar.get(sleutel);
+    if (id) perLid.set(id, [...(perLid.get(id) ?? []), w]);
   }
-  // Een huidige naam gaat vóór een oude: die kan intussen van iemand anders zijn.
-  const huidig = new Set(bron.leden.flatMap((l) => (l.member_accounts ?? []).map((a) => normaliseerRsn(a.rsn))));
   const leden = bron.leden.flatMap((l) => {
     const naam = hoofdRsn(l);
-    if (!naam) return [];
-    const namen = new Set([
-      ...(l.member_accounts ?? []).map((a) => normaliseerRsn(a.rsn)),
-      ...bron.oudeNamen.filter((o) => o.member_id === l.id).map((o) => normaliseerRsn(o.oude_rsn)).filter((n) => !huidig.has(n)),
-    ]);
-    const uitslagen = [...namen].flatMap((n) => perNaam.get(n) ?? [])
+    if (!naam || l.status === "verlaten") return [];
+    const uitslagen = (perLid.get(l.id) ?? [])
       .sort((a, b) => Date.parse(b.geeindigd_op) - Date.parse(a.geeindigd_op))
       .map((w) => ({ soort: w.event_type, titel: w.event_titel, positie: w.positie, datum: w.geeindigd_op }));
     const lid: OverzichtLid = {
