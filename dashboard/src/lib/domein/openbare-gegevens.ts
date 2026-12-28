@@ -134,7 +134,7 @@ function bingoKaart(b: OpenBingo, kaart: OpenKaart): PubliekeBingo {
   };
 }
 
-/** De laatste vijftig uitslagen (ook de oude events), nieuwste eerst, met hooguit tien namen per event. */
+/** De laatste vijftig uitslagen (ook de oude events), nieuwste eerst, met hooguit honderd namen per event (een bingoteam telt er tientallen). */
 function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
   const per = new Map<string, Winnaar[]>();
   for (const w of winnaars) {
@@ -149,7 +149,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
       return {
         soort: soortNaam(rijen[0].event_type), titel: rijen[0].event_titel, geeindigd_op: rijen[0].geeindigd_op,
         eenheid: zonderScore ? "" : eenheid(rijen[0].event_type, rijen[0].metric),
-        winnaars: [...rijen].sort((a, b) => a.positie - b.positie).slice(0, 10)
+        winnaars: [...rijen].sort((a, b) => a.positie - b.positie).slice(0, 100)
           .map((w) => ({ positie: w.positie, naam: w.rsn, score: zonderScore ? null : w.gained, prijs: w.prijs || null })),
       };
     });
