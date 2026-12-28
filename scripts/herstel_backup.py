@@ -2,7 +2,7 @@
 
     python -m scripts.herstel_backup --lijst                   # welke back-ups staan er?
     python -m scripts.herstel_backup laatste herstel.sql       # de nieuwste uit de bucket
-    python -m scripts.herstel_backup 2026-12-28.json.gz herstel.sql
+    python -m scripts.herstel_backup 2026-12-28_0400.json.gz herstel.sql
 
 Daarna, zie DEPLOY.md: eerst `db/schema.sql`, dan `herstel.sql`. Let op: het SQL-bestand maakt de tabellen
 eerst leeg en bevat persoonsgegevens. Deel het niet en gooi het na gebruik weg.
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -46,6 +47,8 @@ def main() -> None:
     p.add_argument("doel", nargs="?", default="herstel.sql")
     p.add_argument("--lijst", action="store_true", help="alleen tonen welke back-ups er zijn")
     a = p.parse_args()
+    if not fnmatch(Path(a.doel).name, "herstel*.sql"):
+        p.error("Noem het bestand herstel….sql: die namen staan in .gitignore, zodat het nooit op GitHub komt.")
     if a.lijst:
         print("\n".join(sorted(asyncio.run(_opslag().namen(be.MAP)))) or "Nog geen back-ups.")
         return

@@ -90,6 +90,31 @@ def test_backup_terugzetten_geeft_precies_dezelfde_database():
     assert int(nieuw) == hoogste + 1
 
 
+def test_rijen_zonder_ouder_komen_niet_terug():
+    """Een dashboardgebruiker zonder inlogaccount (nieuw project), of een lid dat tijdens de back-up verdween."""
+    voor = _alles()
+    weg = "00000000-0000-4000-8000-0000000000ff"
+    melding = {**voor["announcements_log"][0], "id": 999, "dedupe_key": "w", "member_id": weg}
+    psql(be.herstel_sql(voor | {
+        "dashboard_gebruikers": [{"user_id": weg, "gebruikersnaam": "test-gebruiker", "methode": "discord",
+                                  "status": "wachtend", "rol": "beheerder",
+                                  "aangevraagd_op": "2026-12-28T04:00:00Z", "eigenaar": False}],
+        "rank_history": [{"id": 1, "member_id": weg, "to_rank": "x", "source": "x",
+                          "changed_at": "2026-12-28T04:00:00Z"}],
+        "announcements_log": [*voor["announcements_log"], melding]}))
+    assert psql("select count(*) from public.dashboard_gebruikers").strip() == "0"
+    assert psql("select count(*) from public.rank_history").strip() == "0"
+    assert psql("select member_id is null from public.announcements_log where id = 999").strip() == "t"
+    psql(be.herstel_sql(voor))
+    assert _alles() == voor
+
+
+def test_koppelingen_tussen_tabellen_hebben_een_kolom():
+    # `herstel_sql` ruimt weesrijen per kolom op; een samengestelde foreign key vraagt daar aandacht.
+    assert psql("select count(*) from pg_constraint where contype = 'f' and cardinality(conkey) > 1"
+                " and connamespace = 'public'::regnamespace").strip() == "0"
+
+
 def test_herstel_is_alles_of_niets():
     voor = _alles()
     kapot = be.herstel_sql({**voor, "members": [{"id": LID, "bestaat_niet": 1}]})

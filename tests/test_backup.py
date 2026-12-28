@@ -52,13 +52,26 @@ def test_controle_voor_de_bewaking():
     assert gelukt is False and "Mislukt." in tekst
 
 
-def test_opruimen_laat_dertig_dagen_en_vreemde_bestanden_staan():
-    namen = ["database/2026-11-27.json.gz", "database/2026-11-28.json.gz", "database/2026-12-28.json.gz",
-             "database/2020-01-01-bewaren.json.gz", "database/oud.txt"]
-    assert be.op_te_ruimen(namen, NU) == ["database/2026-11-27.json.gz"]
-    assert be.nieuwste(namen) == "database/2026-12-28.json.gz"
+def test_opruimen_na_dertig_dagen_en_vreemde_bestanden_blijven_staan():
+    namen = ["database/2026-11-28_0400.json.gz", "database/2026-11-29_0400.json.gz", "database/2026-12-28_0430.json.gz",
+             "database/2026-12-28_0400.json.gz", "database/2020-01-01-bewaren.json.gz", "database/oud.txt"]
+    assert be.op_te_ruimen(namen, NU) == ["database/2026-11-28_0400.json.gz"]
+    assert be.nieuwste(namen) == be.bestandsnaam(NU) == "database/2026-12-28_0430.json.gz"
     assert be.nieuwste([]) is None
-    assert be.bestandsnaam(NU) == "database/2026-12-28.json.gz"
+
+
+def test_gekrompen_ziet_een_lege_database():
+    vol = {"members": [0] * 300, "rank_history": [0] * 900, "clanpot_mutaties": [0] * 4}
+    assert be.gekrompen(vol, vol) is None
+    assert be.gekrompen(vol, vol | {"clanpot_mutaties": []}) is None  # te weinig om iets te zeggen
+    # De ledencheck vult members vanzelf weer; de geschiedenis niet.
+    assert be.gekrompen(vol, vol | {"rank_history": []}) == "rank_history ging van 900 naar 0 regels"
+
+
+def test_filter_om_verder_te_lezen_na_een_sleutel():
+    assert be.na_sleutel(("id",), {"id": 7}) == 'id.gt."7"'
+    assert be.na_sleutel(("a", "b"), {"a": "x", "b": 'Zul "rah", (a)\\'}) == \
+        'a.gt."x",and(a.eq."x",b.gt."Zul \\"rah\\", (a)\\\\")'
 
 
 def test_inpakken_weigert_een_halve_backup():
@@ -66,6 +79,8 @@ def test_inpakken_weigert_een_halve_backup():
         be.pak_in({"members": [{"id": 1}]}, NU)
     with pytest.raises(be.BackupFout, match="geen leden"):
         be.pak_in(_leeg(members=[]), NU)
+    with pytest.raises(be.BackupFout, match="Dubbele regels gelezen in members"):
+        be.pak_in(_leeg(members=[{"id": "a"}, {"id": "a"}]), NU)
     heel = _leeg(bot_texts=[{"key": "x", "inhoud": "Zoë's 🎉"}])
     assert be.pak_uit(be.pak_in(heel, NU)) == heel
     with pytest.raises(be.BackupFout, match="leesbare"):
@@ -79,9 +94,12 @@ def test_herstel_weigert_vreemde_namen():
         be.herstel_sql({"members": [{'id") x': 1}]})
 
 
+OUD = "database/2026-01-01_0400.json.gz"
+
+
 class _Opslag:
-    def __init__(self, stuk=False):
-        self.bestanden = {"database/2026-01-01.json.gz": b"oud"}
+    def __init__(self, stuk=False, oud=None):
+        self.bestanden = {OUD: be.pak_in(oud or _leeg(), NU)}
         self.stuk = stuk
 
     async def bewaar(self, naam, data):
@@ -142,9 +160,29 @@ async def test_kapotte_backup_telt_niet_en_ruimt_niets_op(cog):
     opslag = _Opslag(stuk=True)
     c = cog(opslag)
     await c.ronde.coro(c)
-    assert "database/2026-01-01.json.gz" in opslag.bestanden
+    assert list(opslag.bestanden) == [OUD]  # de kapotte is weer weg, anders pakt "laatste" die
     assert c.laatste is None and c.controle(NU)[0] is False
     assert c.bot.repo.logs == [("fout", "Back-up mislukt: BackupFout")]
+
+
+async def test_na_een_lege_database_blijven_de_oude_backups_staan(cog):
+    opslag = _Opslag(oud=_leeg(rank_history=[{"id": n} for n in range(50)]))
+    c = cog(opslag)
+    await c.ronde.coro(c)
+    assert OUD in opslag.bestanden and len(opslag.bestanden) == 2 and c.laatste
+    gelukt, tekst = c.controle(c.laatste)
+    assert gelukt is False and "rank_history ging van 50 naar 0" in tekst
+
+
+async def test_mislukt_opruimen_heet_geen_mislukte_backup(cog):
+    opslag = _Opslag()
+
+    async def mag_niet(_namen):
+        raise PermissionError
+    opslag.verwijder = mag_niet
+    c = cog(opslag)
+    await c.ronde.coro(c)
+    assert c.fout is None and c.laatste and "opruimen mislukte" in c.controle(c.laatste)[1]
 
 
 async def test_zonder_bucket_gebeurt_er_niets(cog, monkeypatch):

@@ -98,7 +98,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
         </nav>
       )}
       <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent}
-        className={bewerk ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-8 lg:*:col-start-1"} bewaak={!!bewerk}>
+        className={bewerk ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-8 lg:*:col-start-1"} bewaak>
         {bewerk && <input type="hidden" name="id" value={bewerk.id} />}
         <div>
           <label className="label" htmlFor="drop-titel">Titel</label>

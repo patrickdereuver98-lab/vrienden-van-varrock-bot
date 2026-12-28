@@ -47,7 +47,8 @@ docker compose up -d --build && docker compose logs -f bot
 ## 3. Back-up van de database
 
 Supabase maakt op het gratis pakket zelf geen back-ups. De bot zet daarom elke nacht om 04:00 een kopie van alle
-tabellen in een bucket bij Railway en bewaart die 30 dagen. Screenshots en inlogsessies zitten er niet in.
+tabellen in een bucket bij Railway en bewaart die 30 dagen. Screenshots en inlogsessies zitten er niet in. Is een
+belangrijke tabel ineens meer dan de helft kleiner, dan blijven de oude back-ups staan en krijg je een melding.
 
 **Instellen (eenmalig)**
 1. Railway → het project → *Create → Bucket*, regio Amsterdam.
@@ -69,9 +70,13 @@ tabellen in een bucket bij Railway en bewaart die 30 dagen. Screenshots en inlog
 2. Zet de `BACKUP_…`-waarden in je lokale `.env` en maak het SQL-bestand:
    `python -m scripts.herstel_backup laatste herstel.sql` (`--lijst` toont welke er zijn).
 3. Draai op de database eerst `db/schema.sql` en dan het herstel, met de verbinding uit Supabase → *Connect*:
-   `psql "<verbinding>" -v ON_ERROR_STOP=1 -f db/schema.sql -f herstel.sql`.
-   **Dit maakt de tabellen eerst leeg.** Gaat er iets mis, dan verandert er niets: het is één transactie.
-4. Gooi `herstel.sql` weg (er staan persoonsgegevens in) en start de bot weer.
+   `psql "<verbinding>" -v ON_ERROR_STOP=1 -c "set client_encoding = 'UTF8'" -f db/schema.sql -f herstel.sql`.
+   **Dit maakt de tabellen eerst leeg.** Gaat er in `herstel.sql` iets mis, dan blijven je gegevens zoals ze waren.
+4. De bot weet na het terugzetten niet meer wat hij sinds die back-up heeft geplaatst. Zet daarom de testmodus aan
+   en laat oude opdrachten vervallen, zodat er niets dubbel in de clankanalen komt:
+   `psql "<verbinding>" -c "insert into bot_settings (key, value) values ('test_mode', 'true') on conflict (key) do update set value = 'true'" -c "update bot_opdrachten set status = 'fout' where status in ('wachtend', 'bezig')"`.
+5. Gooi `herstel.sql` weg (er staan persoonsgegevens in) en start de bot weer. Kijk een dag in het testkanaal en
+   zet dan de testmodus uit.
 
 Bij een nieuw Supabase-project vraagt iedereen behalve `DASHBOARD_ADMIN_EMAILS` opnieuw toegang tot het dashboard
 aan: de inlogaccounts zelf horen bij Supabase Auth en zitten niet in de back-up.

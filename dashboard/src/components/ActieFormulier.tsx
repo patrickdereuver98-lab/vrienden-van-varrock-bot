@@ -157,6 +157,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   // Na "ongedaan maken" hoort de melding van de mislukte poging er niet meer bij.
   const [vergeten, setVergeten] = useState<ActieResultaat>(null);
   const melding = resultaat === vergeten ? null : resultaat;
+  // Mislukt het versturen, dan staat alles er nog en is het nog steeds niet opgeslagen.
+  const open = bewaakt && (gewijzigd || !!(melding && !melding.ok));
 
   useEffect(() => {
     const form = formulier.current;
@@ -179,7 +181,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     startTransition(() => verstuur(fd));
   }
 
-  useWegWaarschuwing(bewaakt && gewijzigd);
+  useWegWaarschuwing(open);
 
   // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
   useEffect(() => {
@@ -230,13 +232,15 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   function opInvoer(e: FormEvent<HTMLFormElement>) {
     const el = e.target as HTMLElement;
     if (el.hasAttribute("data-veldfout")) el.removeAttribute("aria-invalid");
+    // "Toch doen" verstuurt wat er stond, dus na een wijziging klopt die knop niet meer.
+    if (resultaat?.toch) setVergeten(resultaat);
     if (balk) setAantal(telWijzigingen(e.currentTarget));
     else if (bewaak) setAantal(1);
   }
 
   return (
     <form ref={formulier} id={id} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
-      data-gewijzigd={bewaakt && gewijzigd ? "" : undefined}>
+      data-gewijzigd={open ? "" : undefined}>
       {children}
       {bewaak && !balk && gewijzigd && !bezig && (
         <p className="mt-3 flex items-center gap-2 text-hulp text-let-op">

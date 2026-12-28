@@ -144,7 +144,7 @@ export default function PrivacyPagina() {
           Ze blijven staan zolang de clan ze nodig heeft voor ranks, diensttijd en de geschiedenis van events en bingo&apos;s. Als je de clan verlaat, krijg je de status
           &quot;vertrokken&quot; en worden er geen rank-ups meer voor je berekend. Je gegevens blijven dan bewaard,
           zodat je diensttijd klopt als je terugkomt. Uit de openbare ledenlijst verdwijn je dan; je RSN kan wel in oude
-          uitslagen en de hall of fame blijven staan. Wil je dat ze eerder weg zijn, vraag het ons. In een back-up kunnen ze dan nog hooguit 30 dagen staan.
+          uitslagen en de hall of fame blijven staan. Wil je dat ze eerder weg zijn, vraag het ons. In de back-ups staan ze dan nog zo&apos;n 30 dagen.
         </p>
       </Blok>
 

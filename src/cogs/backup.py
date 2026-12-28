@@ -7,8 +7,10 @@ Terugzetten: zie DEPLOY.md, "Back-up terugzetten".
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from datetime import datetime, timezone
+from typing import Any
 
 from discord.ext import commands, tasks
 
@@ -30,6 +32,7 @@ class Backup(commands.Cog):
         self.opslag = opslag
         self.laatste: datetime | None = None
         self.fout: str | None = None
+        self.let_op: str | None = None  # wel gemaakt, maar opruimen is overgeslagen of mislukt
         self._geladen = False
         self.ronde.start()
 
@@ -37,7 +40,7 @@ class Backup(commands.Cog):
         self.ronde.cancel()
 
     def controle(self, nu: datetime) -> tuple[bool | None, str]:
-        return be.controle(self.opslag is not None, self.laatste, self.fout, nu)
+        return be.controle(self.opslag is not None, self.laatste, self.fout, nu, self.let_op)
 
     @tasks.loop(minutes=30)
     async def ronde(self) -> None:
@@ -52,7 +55,7 @@ class Backup(commands.Cog):
             if be.moet_nu(self.laatste, nu):
                 await self.maak(nu)
         except Exception as fout:
-            # Alleen het soort fout: een bericht van de bucket kan een adres of sleutel-ID bevatten.
+            # In het dashboard alleen het soort fout: een bericht van de bucket kan een adres of sleutel-ID bevatten.
             self.fout = f"Laatste poging mislukt ({type(fout).__name__})."
             log.exception("Back-up mislukt")
             await self.bot.repo.log(f"Back-up mislukt: {type(fout).__name__}", "fout", actie="backup")
@@ -69,17 +72,39 @@ class Backup(commands.Cog):
         naam = be.bestandsnaam(nu)
         await self.opslag.bewaar(naam, data)
         # Teruglezen: een back-up die je niet kunt openen is er geen.
-        terug = await asyncio.to_thread(be.pak_uit, await self.opslag.lees(naam))
+        try:
+            terug = await asyncio.to_thread(be.pak_uit, await self.opslag.lees(naam))
+        except be.BackupFout:
+            terug = {}
         if {t: len(r) for t, r in terug.items()} != {t: len(r) for t, r in tabellen.items()}:
+            with contextlib.suppress(Exception):
+                await self.opslag.verwijder([naam])  # anders pakt "laatste" bij het terugzetten deze
             raise be.BackupFout("De back-up in de bucket is niet compleet.")
         rijen = sum(len(r) for r in tabellen.values())
         await self.bot.repo.zet_instelling(INSTELLING, {
             "op": nu.isoformat(), "bestand": naam, "rijen": rijen, "bytes": len(data)})
         self.laatste, self.fout = nu, None
         await self.bot.repo.log(f"Back-up gemaakt: {rijen} regels, {len(data) / 1e6:.1f} MB.", actie="backup")
-        # Pas opruimen als de nieuwe er goed staat.
-        await self.opslag.verwijder(be.op_te_ruimen(await self.opslag.namen(be.MAP), nu))
+        await self._ruim_op(tabellen, nu)
         return naam
+
+    async def _ruim_op(self, nieuw: dict[str, list[dict[str, Any]]], nu: datetime) -> None:
+        """Pas als de nieuwe er goed staat, en alleen als die niet ineens veel kleiner is dan wat we weggooien."""
+        assert self.opslag is not None
+        try:
+            oud = be.op_te_ruimen(await self.opslag.namen(be.MAP), nu)
+            if oud:
+                vorige = await asyncio.to_thread(be.pak_uit, await self.opslag.lees(oud[-1]))
+                if verschil := be.gekrompen(vorige, nieuw):
+                    self.let_op = f"Oude back-ups blijven staan: {verschil}. Klopt dat niet, zet dan een oude terug."
+                    await self.bot.repo.log(self.let_op, "fout", actie="backup")
+                    return
+                await self.opslag.verwijder(oud)
+            self.let_op = None
+        except Exception as fout:
+            self.let_op = f"De back-up is gemaakt, maar oude opruimen mislukte ({type(fout).__name__})."
+            log.exception("Oude back-ups opruimen mislukt")
+            await self.bot.repo.log(self.let_op, "fout", actie="backup")
 
 
 async def setup(bot: VvvBot) -> None:
