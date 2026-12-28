@@ -59,7 +59,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
   return (
     <>
       <PaginaKop titel={e.title} soort={e.type} terug={{ href: "/events", label: "Alle events" }}
-        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment].filter(Boolean).join(" · ")}
+        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment, e.herhaal && open && "komt elke week terug"].filter(Boolean).join(" · ")}
         tabs={open ? [
           { href: basis, label: e.metric ? "Stand" : "Overzicht", actief: actief === "stand" },
           { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
@@ -71,7 +71,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
             <input type="hidden" name="id" value={e.id} />
             <Knop variant="gevaar" bevestig={{
               vraag: `${e.title} annuleren?`,
-              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+              uitleg: `De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.${
+                e.herhaal ? " Het komt daarna ook niet meer elke week terug." : ""}`,
               ja: "Event annuleren", nee: "Laten staan",
             }}>Annuleren</Knop>
           </ActieFormulier>
@@ -206,6 +207,10 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
                   <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
                     <input type="checkbox" name="meedoen" value="ja" defaultChecked={!!e.meedoen} className="size-5 accent-schild" />
                     Knop &quot;Ik doe mee&quot; onder het bericht
+                  </label>
+                  <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                    <input type="checkbox" name="herhaal" value="ja" defaultChecked={!!e.herhaal} className="size-5 accent-schild" />
+                    Elke week herhalen
                   </label>
                 </>
               )}

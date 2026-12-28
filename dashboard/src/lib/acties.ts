@@ -7,7 +7,7 @@ import { huidigeToegang, isEigenaar, vereisEigenaar } from "@/lib/auth";
 import { botStatus, instellingen, rankTiers, serverKanalen, serverRollen } from "@/lib/data";
 import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { herhaalProbleem, leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
 import { alleenGewijzigd, gewijzigdeVelden } from "@/lib/domein/gewijzigd";
 import {
   AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, liveOverzicht, parseDiscordId,
@@ -56,6 +56,9 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
+    const herhaal = fd.get("herhaal") === "ja";
+    const herhaalFout = herhaal ? herhaalProbleem(type, start, eind, aankondiging) : null;
+    if (herhaalFout) return fout(herhaalFout.tekst, herhaalFout.veld);
     const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
     const meedoen = fd.get("meedoen") === "ja";
     const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
@@ -70,7 +73,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
       prijzen: prijzenUitVelden(prijsVelden), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
-      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}),
+      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}), ...(herhaal ? { herhaal } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);

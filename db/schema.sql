@@ -955,6 +955,15 @@ alter table public.members drop constraint if exists members_main_niet_zelf;
 alter table public.members add constraint members_main_niet_zelf check (main_member_id <> id);
 create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
 
+-- Maatje: een lid dat een nieuw lid de eerste weken op weg helpt. Alleen voor staff.
+alter table public.members add column if not exists maatje_member_id uuid;
+alter table public.members drop constraint if exists members_maatje_fk;
+alter table public.members add constraint members_maatje_fk
+    foreign key (maatje_member_id) references public.members(id) on delete set null;
+alter table public.members drop constraint if exists members_maatje_niet_zelf;
+alter table public.members add constraint members_maatje_niet_zelf check (maatje_member_id <> id);
+create index if not exists members_maatje_idx on public.members (maatje_member_id) where maatje_member_id is not null;
+
 -- ---------------------------------------------------------------------
 -- Bingo 22-12: eigen Discord-kanalen per team
 -- ---------------------------------------------------------------------
@@ -985,6 +994,12 @@ alter table public.bingos add column if not exists aankondiging text
 
 -- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
 alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';
+
+-- Eigen event dat elke week terugkomt (clanavond): na afloop zet de bot het volgende klaar. `herhaald_van` is uniek,
+-- dus elk event krijgt hooguit één opvolger.
+alter table public.events add column if not exists herhaal boolean not null default false;
+alter table public.events add column if not exists herhaald_van uuid references public.events (id) on delete set null;
+create unique index if not exists events_herhaald_van_idx on public.events (herhaald_van) where herhaald_van is not null;
 
 -- Rol die bij de aankondiging van een event gepingd wordt (leeg = geen ping).
 alter table public.events add column if not exists ping_rol_id text

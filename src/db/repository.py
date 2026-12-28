@@ -427,6 +427,28 @@ class Repository:
         res = await self.db.table("events").insert(velden).execute()
         return res.data[0]
 
+    async def te_herhalen_events(self) -> list[dict[str, Any]]:
+        """Afgelopen wekelijkse events waarvan de volgende nog niet klaarstaat."""
+        res = await (self.db.table("events").select("*").eq("herhaal", True).eq("status", "afgelopen")
+                     .order("ends_at").limit(20).execute())
+        return res.data
+
+    async def herhaal_event(self, oud: dict[str, Any], starts_at: datetime, ends_at: datetime) -> dict[str, Any] | None:
+        """Zet het volgende event van een wekelijkse reeks klaar. None als dat al gebeurd was."""
+        velden = {k: oud.get(k) for k in (
+            "type", "title", "metric", "bron", "created_by", "prijzen", "doel", "doel_winnaars", "aankondiging",
+            "teksten", "locatie", "meedoen", "ping_rol_id")}
+        nieuw: dict[str, Any] | None = None
+        try:
+            nieuw = await self.maak_event({
+                **velden, "starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(), "status": "gepland",
+                "herhaal": True, "herhaald_van": oud["id"]})
+        except APIError as fout:
+            if fout.code != "23505":
+                raise
+        await self.werk_event_bij(oud["id"], {"herhaal": False})  # de reeks gaat verder bij het nieuwe event
+        return nieuw
+
     async def bewaar_aankondiging(self, event_id: str, tekst: str) -> None:
         """Alleen invullen als staff er intussen niet zelf een tekst heeft neergezet."""
         await (self.db.table("events").update({"aankondiging": tekst})

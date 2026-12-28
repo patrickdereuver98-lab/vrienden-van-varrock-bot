@@ -134,12 +134,19 @@ class DropEventService:
             log.warning("Icoon-check mislukt: %s", type(fout).__name__)
             return None
 
-    async def verwerk(self, event: dict[str, Any], *, data: bytes, mime: str, discord_id: str, naam: str,
+    async def verwerk(self, event: dict[str, Any], *, data: bytes, mime: str, discord_id: str | None, naam: str,
                       channel_id: str, message_id: str, geplaatst_op: datetime,
-                      tijdzone: str = "Europe/Amsterdam") -> Uitkomst:
+                      tijdzone: str = "Europe/Amsterdam", dink_rsn: str = "") -> Uitkomst:
+        """`dink_rsn`: de speler volgens een Dink-bericht. Dat is geen bewijs, dus dan beslist staff altijd."""
         regels = regels_uit_json(event.get("regels"))
         event_id = str(event["id"])
-        lid = await self.repo.lid_op_discord(discord_id)
+        if dink_rsn:
+            account = await self.repo.account_op_rsn(normaliseer_rsn(dink_rsn))
+            lid = ({**(account.get("members") or {}), "member_accounts": [{"rsn": account["rsn"]}]}
+                   if account else None)
+            discord_id = (lid or {}).get("discord_id")
+        else:
+            lid = await self.repo.lid_op_discord(str(discord_id))
         member_id = str(lid["id"]) if lid else None
         rij = await self.repo.maak_drop_inzending({
             "event_id": event_id, "status": NIEUW, "discord_id": discord_id, "member_id": member_id,
@@ -172,6 +179,11 @@ class DropEventService:
             if besluit.status != AFGEKEURD and await self.repo.hash_bij_ander_event(rij["hash"], event_id):
                 c = Controle("hergebruik", TWIJFEL, "Deze screenshot is al bij een eerder event ingeleverd.")
                 besluit = replace(besluit, status=TWIJFEL, controles=(*besluit.controles, c), reden=c.tekst)
+            if dink_rsn:
+                reden = f"Via Dink voor {dink_rsn}. {besluit.reden}".strip()
+                c = Controle("dink", TWIJFEL, "Binnengekomen via Dink; staff beslist.")
+                besluit = replace(besluit, status=TWIJFEL, rsn=besluit.rsn or dink_rsn, reden=reden,
+                                  controles=(*besluit.controles, c))
             velden: dict[str, Any] = {
                 "status": besluit.status, "reden": besluit.reden[:300], "rsn": (besluit.rsn or None),
                 "items": items_json(besluit.items),
@@ -192,12 +204,14 @@ class DropEventService:
         log.info("Drop-inzending %s: %s", inzending_id, besluit.status)
         return Uitkomst(besluit.status, besluit.reden, besluit, inzending_id, ai_op)
 
-    async def _eerder(self, event_id: str, zelf: str, discord_id: str, member_id: str | None) -> tuple[EerderItem, ...]:
+    async def _eerder(self, event_id: str, zelf: str, discord_id: str | None, member_id: str | None
+                      ) -> tuple[EerderItem, ...]:
         uit: list[EerderItem] = []
         for r in await self.repo.drop_inzendingen(event_id):
             if r["id"] == zelf or r.get("status") not in (GOEDGEKEURD, TWIJFEL):
                 continue
-            if not ((member_id and r.get("member_id") == member_id) or r.get("discord_id") == discord_id):
+            if not ((member_id and r.get("member_id") == member_id)
+                    or (discord_id and r.get("discord_id") == discord_id)):
                 continue
             moment = _tijd(r.get("screenshot_tijd"))
             uit += [EerderItem(n, moment) for n, _ in items_uit(r.get("items"))]

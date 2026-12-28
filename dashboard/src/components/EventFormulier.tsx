@@ -61,6 +61,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   const metric = !los ? beginMetric : teWinnen ? telt : "";
   const [locatie, setLocatie] = useState(begin?.locatie ?? "");
   const [meedoen, setMeedoen] = useState(los && (begin?.meedoen ?? true));
+  const [herhaal, setHerhaal] = useState(false);
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   // Zonder boss of skill is er niets om een doel op te halen.
@@ -84,6 +85,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
       los && !teWinnen ? "Dit is een activiteit voor de gezelligheid, geen wedstrijd: schrijf niet over winnen, prijzen of een stand." : "",
       los && teWinnen && !metric ? "De staff kiest de winnaars." : "",
       los ? `Let op: ${VASTE_STIJL}` : "",
+      herhaal ? "Dit event komt elke week terug met dezelfde tekst: noem geen datum en geen woorden als vanavond of morgen, alleen de weekdag en de tijd." : "",
       meedoen ? "Onder het bericht staat een knop \"Ik doe mee\"." : "",
     ].filter(Boolean),
   });
@@ -128,6 +130,15 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
     { titel: "Wanneer", inhoud: (
         <>
           <PeriodeVelden gestuurd duren={los ? DUUR_ACTIVITEIT : undefined} start={periode.start} eind={periode.eind} onWissel={(start, eind) => onPeriode({ start, eind })} />
+          {los && (
+            <div className="mt-3">
+              <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                <input type="checkbox" name="herhaal" value="ja" className="size-5 accent-schild" checked={herhaal} onChange={(e) => setHerhaal(e.target.checked)} />
+                Elke week herhalen
+              </label>
+              {herhaal && <p className="text-hulp text-tekst-3">Na afloop zet de bot het voor de week erna klaar, met dezelfde tekst. Stoppen kan bij Aanpassen.</p>}
+            </div>
+          )}
           {tegelijk.length > 0 && (
             <p className="mt-2 text-hulp text-let-op">Loopt dan ook: {tegelijk.slice(0, 3).map((a) => a.titel).join(", ")}.</p>
           )}

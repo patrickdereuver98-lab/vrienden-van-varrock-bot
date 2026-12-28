@@ -51,6 +51,7 @@ from src.services.event_engine import (
     prijzenlijst,
     stand_verversen,
     valideer_event,
+    volgende_week,
     wie_wint_bij_doel,
 )
 from src.services.gemini_writer import FeitenAankondiging, FeitenStand, fallback_aankondiging, stand_tekst
@@ -641,9 +642,18 @@ class Events(commands.Cog):
                     await self._ververs_live(rij, inst, nu)
                 except Exception:  # één kapot event mag de andere niet ophouden
                     log.exception("Event %s verwerken mislukt", rij.get("title"))
+            await self._herhaal(inst, nu)
             self._standen = {k: v for k, v in self._standen.items() if nu - v[0] < timedelta(hours=1)}
         except Exception:
             log.exception("Event-ronde mislukt")
+
+    async def _herhaal(self, inst: Instellingen, nu: datetime) -> None:
+        """Wekelijks event voorbij: het volgende klaarzetten. De gewone ronde kondigt het daarna één keer aan."""
+        for rij in await self.bot.repo.te_herhalen_events():
+            start, eind = volgende_week(tijd_van(rij["starts_at"]), tijd_van(rij["ends_at"]), nu, inst.timezone)
+            if await self.bot.repo.herhaal_event(rij, start, eind):
+                await self.bot.repo.log(f"Wekelijks event klaargezet: {rij['title']}, "
+                                        f"{lokale_tijd_tekst(start, inst.timezone)}")
 
     @ronde.before_loop
     async def _wacht(self) -> None:

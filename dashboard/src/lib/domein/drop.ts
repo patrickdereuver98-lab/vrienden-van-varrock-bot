@@ -33,11 +33,13 @@ export function parseItems(tekst: string): string[] {
 export type DropRegels = {
   items: string[]; pot_gp: number; hoofdprijs_gp: number; afronding_gp: number; drempel: number;
   automatisch: boolean; tijd_controleren: boolean; screenshot_tijdzone: string; marge_minuten: number;
+  /** Proef: drops via de Dink-plugin aannemen. */
+  dink: boolean;
 };
 
 export const STANDAARD_REGELS: DropRegels = {
   items: [], pot_gp: 0, hoofdprijs_gp: 0, afronding_gp: 10_000, drempel: 0.8, automatisch: true,
-  tijd_controleren: true, screenshot_tijdzone: "UTC", marge_minuten: 15,
+  tijd_controleren: true, screenshot_tijdzone: "UTC", marge_minuten: 15, dink: false,
 };
 
 /** Regels uit de database (jsonb), robuust tegen ontbrekende velden. */
@@ -54,6 +56,7 @@ export function regelsUit(waarde: unknown): DropRegels {
     tijd_controleren: w.tijd_controleren !== false,
     screenshot_tijdzone: typeof w.screenshot_tijdzone === "string" ? w.screenshot_tijdzone : "UTC",
     marge_minuten: getal(w.marge_minuten, 15),
+    dink: w.dink === true,
   };
 }
 

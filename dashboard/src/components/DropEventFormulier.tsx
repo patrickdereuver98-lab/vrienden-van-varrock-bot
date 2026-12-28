@@ -205,6 +205,8 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           uitleg="Klopt alles op de screenshot, dan telt hij meteen. Uit = staff keurt alles zelf goed." />
         <Schakelaar naam="tijd_controleren" label="Datum en tijd controleren" aan={regels.tijd_controleren}
           uitleg="Alleen uitzetten voor een test met oude screenshots." />
+        <Schakelaar naam="dink" label="Drops via Dink aannemen (proef)" aan={regels.dink}
+          uitleg="Leden met de RuneLite-plugin Dink sturen hun drop dan vanzelf in, via een webhook van het inleverkanaal. Staff keurt ze altijd zelf goed." />
         {!bewerk && (
           <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
             uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />

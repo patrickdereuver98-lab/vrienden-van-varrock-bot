@@ -27,6 +27,7 @@ from src.bot.commando import is_staff
 from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.bingo_service import MAX_BESTAND, TOEGESTANE_TYPES
+from src.services.dink import haal_plaatje, lees_dink
 from src.services.drop_event_engine import (
     AFGEKEURD,
     GOEDGEKEURD,
@@ -82,6 +83,27 @@ def _afbeeldingen(bericht: discord.Message) -> list[discord.Attachment]:
     return uit[:MAX_BIJLAGEN]
 
 
+class DinkBeeld:
+    """Screenshot uit een Dink-bericht. Discord zet dat in de embed en niet bij de bijlagen."""
+
+    def __init__(self, rsn: str, adres: str) -> None:
+        self.rsn, self._adres, self.content_type = rsn, adres, "image/png"
+
+    async def read(self) -> bytes:
+        data, self.content_type = await haal_plaatje(self._adres, TOEGESTANE_TYPES, MAX_BESTAND)
+        return data
+
+
+def _inzendingen(bericht: discord.Message, regels: DropRegels) -> list[discord.Attachment | DinkBeeld]:
+    """Wat er in dit bericht te beoordelen valt. Van webhooks alleen Dink, en alleen als het event dat toestaat."""
+    if not bericht.author.bot:
+        return list(_afbeeldingen(bericht))
+    if not regels.dink or not bericht.webhook_id:
+        return []
+    drop = lees_dink([e.to_dict() for e in bericht.embeds], regels.items)
+    return [DinkBeeld(drop.rsn, drop.plaatje)] if drop else []
+
+
 class DropEvents(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
@@ -120,10 +142,8 @@ class DropEvents(commands.Cog):
     # ------------------------------------------------------------------ screenshots
     @commands.Cog.listener()
     async def on_message(self, bericht: discord.Message) -> None:
-        if bericht.author.bot or bericht.guild is None or not bericht.attachments:
-            return
-        bijlagen = _afbeeldingen(bericht)
-        if not bijlagen:
+        if bericht.guild is None or not (_afbeeldingen(bericht) if not bericht.author.bot
+                                         else bericht.webhook_id and bericht.embeds):
             return
         inst = await self.bot.instellingen()
         if not inst.aan("events"):
@@ -132,6 +152,9 @@ class DropEvents(commands.Cog):
         if event is None:
             return
         regels = regels_van(event)
+        bijlagen = _inzendingen(bericht, regels)
+        if not bijlagen:
+            return
         nu = datetime.now(timezone.utc)
         start, eind = _tijd(event["starts_at"]), _tijd(event["ends_at"])
         if not inleveren_open(nu, start, eind, regels):
@@ -236,9 +259,9 @@ class DropEvents(commands.Cog):
     def _eigen_berichten(self, payload: discord.RawMessageDeleteEvent) -> set[int]:
         """Berichten van de bot zelf hoeven niet opgezocht te worden (alleen bekend als ze in de cache staan)."""
         m = payload.cached_message
-        return {payload.message_id} if m is not None and m.author.bot else set()
+        return {payload.message_id} if m is not None and m.author.bot and not m.webhook_id else set()
 
-    async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment], event: dict,
+    async def _behandel(self, bericht: discord.Message, bijlagen: list[discord.Attachment | DinkBeeld], event: dict,
                         inst: Instellingen) -> None:
         if bericht.id in self._behandeld:  # on_message en het inhalen na een herstart niet allebei
             return
@@ -261,7 +284,7 @@ class DropEvents(commands.Cog):
             # Eén reactie per bericht: de ernstigste uitkomst (bij meerdere screenshots).
             await bericht.add_reaction(min(reacties, key=lambda r: ERNST.index(r) if r in ERNST else 0))
 
-    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment, event: dict,
+    async def _verwerk_bijlage(self, bericht: discord.Message, bijlage: discord.Attachment | DinkBeeld, event: dict,
                                inst: Instellingen) -> str:
         try:
             async with self._slot:
@@ -269,11 +292,15 @@ class DropEvents(commands.Cog):
                 vers = await self.bot.repo.event(str(event["id"])) or event
                 if vers.get("status") not in ("gepland", "actief"):
                     return REACTIE["dicht"]
+                dink = bijlage.rsn if isinstance(bijlage, DinkBeeld) else ""
+                data = await bijlage.read()  # eerst: bij Dink is het soort bestand pas daarna bekend
                 uitkomst = await self.service.verwerk(
-                    vers, data=await bijlage.read(), mime=(bijlage.content_type or "image/png").split(";")[0],
-                    discord_id=str(bericht.author.id), naam=bericht.author.display_name,
+                    vers, data=data, mime=(bijlage.content_type or "image/png").split(";")[0],
+                    discord_id=None if dink else str(bericht.author.id), naam=dink or bericht.author.display_name,
                     channel_id=str(bericht.channel.id), message_id=str(bericht.id),
-                    geplaatst_op=bericht.created_at, tijdzone=inst.timezone)
+                    geplaatst_op=bericht.created_at, tijdzone=inst.timezone, dink_rsn=dink)
+            if dink:  # bij elke drop, dus alleen de reactie en geen bericht met een tag
+                return REACTIE.get(uitkomst.soort, REACTIE[TWIJFEL])
             if uitkomst.soort == AFGEKEURD:
                 await bericht.reply(f"❌ Telt niet: {uitkomst.reden}", allowed_mentions=GEEN_MENTIONS,
                                     mention_author=False)
@@ -496,16 +523,17 @@ class DropEvents(commands.Cog):
             return
         bekend = {str(r.get("message_id")) for r in await self.bot.repo.drop_inzendingen(event_id)}
         start = _tijd(event["starts_at"])
-        dicht = inlever_einde(_tijd(event["ends_at"]), regels_van(event))
-        te_doen: list[tuple[discord.Message, list[discord.Attachment]]] = []
+        regels = regels_van(event)
+        dicht = inlever_einde(_tijd(event["ends_at"]), regels)
+        te_doen: list[tuple[discord.Message, list[discord.Attachment | DinkBeeld]]] = []
         antwoorden: dict[int, list[discord.Message]] = {}
         try:
             async for m in kanaal.history(after=start, before=dicht, oldest_first=True, limit=2000):
-                if m.author.bot:
-                    if self.bot.user and m.author.id == self.bot.user.id and m.reference and m.reference.message_id:
+                if self.bot.user and m.author.id == self.bot.user.id:
+                    if m.reference and m.reference.message_id:
                         antwoorden.setdefault(m.reference.message_id, []).append(m)
                     continue
-                bijlagen = _afbeeldingen(m)
+                bijlagen = _inzendingen(m, regels)
                 if bijlagen and str(m.id) not in bekend and m.id not in self._behandeld:
                     te_doen.append((m, bijlagen))
         except discord.Forbidden:  # opnieuw proberen helpt niet, en de uitslag mag er niet op wachten

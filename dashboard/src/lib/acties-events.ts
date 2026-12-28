@@ -4,7 +4,7 @@ import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { metEmoji } from "@/lib/emoji-tekst";
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { bingoWinnaars, heeftKanalen, type Bingo, type BingoTeam } from "@/lib/domein/bingo";
-import { legePlekTussen, MAX_LOCATIE, metSoort, prijzenUit, prijzenUitVelden, staffKiestWinnaar, statusNu, valideerEvent } from "@/lib/domein/events";
+import { herhaalProbleem, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUit, prijzenUitVelden, staffKiestWinnaar, statusNu, valideerEvent } from "@/lib/domein/events";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { lokaalNaarUtc } from "@/lib/domein/tijd";
@@ -26,9 +26,9 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     if (!/^[0-9a-f-]{36}$/i.test(id)) return fout("Event niet gevonden.");
     type Rij = { type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
       prijzen: unknown; announce_message_id: string | null; discord_event_id: string | null; aankondiging: string | null;
-      locatie: string | null; meedoen: boolean; teksten: Record<string, unknown> | null };
+      locatie: string | null; meedoen: boolean; herhaal: boolean; teksten: Record<string, unknown> | null };
     const e = await schrijf<Rij | null>(db().from("events")
-      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging,teksten,locatie,meedoen").eq("id", id).maybeSingle());
+      .select("type,title,metric,status,starts_at,ends_at,prijzen,announce_message_id,discord_event_id,aankondiging,teksten,locatie,meedoen,herhaal").eq("id", id).maybeSingle());
     if (!e || e.type === "DROP") return fout("Event niet gevonden.");
     if (e.status !== "gepland" && e.status !== "actief") return fout("Dit event is al afgelopen of geannuleerd.");
     const titel = tekst(fd, "titel");
@@ -63,21 +63,23 @@ export async function bewerkEvent(_: ActieResultaat, fd: FormData): Promise<Acti
     // Vergelijken per veld: de database geeft de sleutels niet altijd in dezelfde volgorde terug.
     const tekstenAnders = tekstenVoor(e.metric).some(({ sleutel }) => (teksten[sleutel] ?? "") !== (e.teksten?.[sleutel] ?? ""));
     // Een leeg veld is null in de database, zodat "niets veranderd" klopt. De velden staan alleen bij een eigen event.
-    const eigen = e.type === "LOS" ? { locatie: knip(tekst(fd, "locatie"), MAX_LOCATIE) || null, meedoen: fd.get("meedoen") === "ja" } : {};
+    const eigen = e.type === "LOS" ? { locatie: knip(tekst(fd, "locatie"), MAX_LOCATIE) || null, meedoen: fd.get("meedoen") === "ja", herhaal: fd.get("herhaal") === "ja" } : {};
+    const herhaalFout = eigen.herhaal ? herhaalProbleem(e.type, start, eind, aankondiging) : null;
+    if (herhaalFout) return fout(herhaalFout.tekst, herhaalFout.veld);
     const nieuw = { ...eigen, ...(aankondiging ? { aankondiging } : {}), title: titel, starts_at: start.toISOString(), ends_at: eind.toISOString(), prijzen: prijzenUitVelden(prijsVelden) };
     const veranderd = wijzigingen(
-      { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen), ...(e.type === "LOS" ? { locatie: e.locatie, meedoen: e.meedoen } : {}) },
+      { aankondiging: e.aankondiging ?? "", title: e.title, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString(), prijzen: prijzenUit(e.prijzen), ...(e.type === "LOS" ? { locatie: e.locatie, meedoen: e.meedoen, herhaal: e.herhaal } : {}) },
       nieuw);
     if (!Object.keys(veranderd).length && !tekstenAnders) return ok("Er was niets veranderd.");
     const rijen = await schrijf<unknown[]>(db().from("events").update(tekstenAnders ? { ...nieuw, teksten } : nieuw).eq("id", id).in("status", ["gepland", "actief"]).select("id"));
     if (!rijen?.length) return fout("Dit event is intussen afgelopen of geannuleerd.");
     // Alleen de latere berichten anders: die staan nog niet in Discord.
-    const inDiscord = !!(e.announce_message_id || e.discord_event_id) && !!Object.keys(veranderd).length;
+    const inDiscord = !!(e.announce_message_id || e.discord_event_id) && Object.keys(veranderd).some((k) => k !== "herhaal");
     if (inDiscord) {
       await schrijf(db().from("bot_opdrachten").insert({ soort: "event_bijwerken", aangevraagd_door: door, payload: { event_id: id } }));
     }
     await log(`Event aangepast: ${metSoort(e.type, titel)}: ${[veranderd.aankondiging ? "aankondiging aangepast" : "", tekstenAnders ? "latere berichten aangepast" : "", wijzigingTekst(
-        Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde", locatie: "waar", meedoen: "knop Ik doe mee" })].filter(Boolean).join(", ")}`,
+        Object.fromEntries(Object.entries(veranderd).filter(([k]) => k !== "aankondiging")), { title: "titel", starts_at: "start", ends_at: "einde", locatie: "waar", meedoen: "knop Ik doe mee", herhaal: "elke week" })].filter(Boolean).join(", ")}`,
       door, "info", { actie: "event.bewerken", details: veranderd });
     return ok(inDiscord ? "Opgeslagen. De bot werkt de aankondiging en de Discord-agenda binnen een minuut bij." : "Opgeslagen.");
   });

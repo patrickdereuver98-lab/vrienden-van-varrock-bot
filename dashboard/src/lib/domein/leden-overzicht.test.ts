@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Winnaar } from "./leaderboard";
-import { bouwOverzicht, voorLid, wasToenVan, type LidRij, type OudeNaam } from "./leden-overzicht";
+import type { OudeNaam } from "./deelname";
+import { bouwOverzicht, voorLid, wasToenVan, type LidRij } from "./leden-overzicht";
 import type { RankTier } from "./ranks";
 
 const tier = (name: string, sort_order: number, min_days: number | null): RankTier =>
@@ -60,7 +61,17 @@ describe("ledenoverzicht", () => {
     const uit = voorLid(overzicht, "123456789012345678");
     expect(uit.ik).toBe("Zezima");
     expect(JSON.stringify(uit)).not.toMatch(/123456789012345678|discord/i);
-    expect(voorLid(overzicht, "999").ik).toBeNull();
+    expect(voorLid(overzicht, "999")).toMatchObject({ ik: null, mijn: null });
+  });
+
+  it("geeft de voortgang en deelname alleen aan het lid zelf", () => {
+    const mee = [{ soort: "LOS", titel: "Mass van Anna", datum: "2026-12-20T19:00:00Z" }];
+    const overzicht = bouwOverzicht({
+      leden: [lid({}), anna({ discord_id: "2" })], tiers, winnaars: [], oudeNamen: [], deelname: new Map([["m2", mee]]),
+    }, new Date("2026-12-28T12:00:00Z"), "2026-12-28");
+    expect(voorLid(overzicht, "2").mijn).toEqual({
+      rank: "Protector", dagen: 27, volgende_rankup: { rank: "Bulwark", datum: "2026-12-31", dagen_te_gaan: 3 }, meegedaan: mee });
+    expect(JSON.stringify(voorLid(overzicht, "123456789012345678"))).not.toContain("Mass van Anna");
   });
 });
 

@@ -17,8 +17,9 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
-import { bouwOverzicht, wasToenVan, type LidRij, type OudeNaam, type Overzicht } from "@/lib/domein/leden-overzicht";
-import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid } from "@/lib/domein/openbare-gegevens";
+import { deelnamePerLid, type DeelnameBron, type LidNamen, type Meegedaan, type OudeNaam } from "@/lib/domein/deelname";
+import { bouwOverzicht, wasToenVan, type LidRij, type Overzicht } from "@/lib/domein/leden-overzicht";
+import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid, type OpenMijlpaal } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
@@ -55,6 +56,8 @@ export type EventRij = {
   doel?: number | null; doel_winnaars?: number | null;
   aankondiging?: string | null;
   locatie?: string | null; meedoen?: boolean | null;
+  /** Komt elke week terug (alleen eigen events). */
+  herhaal?: boolean | null;
 };
 
 export type LogRegel = {
@@ -124,6 +127,42 @@ export async function mainKoppelingen(): Promise<Map<string, string> | null> {
   if (res.error?.code === "42703") return null; // kolom bestaat pas na de migratie
   const rijen = check<{ id: string; main_member_id: string }[]>(res);
   return new Map(rijen.map((r) => [r.id, r.main_member_id]));
+}
+
+/** nieuw lid → maatje (member_id's). */
+export async function maatjes(): Promise<Map<string, string>> {
+  const rijen = check<{ id: string; maatje_member_id: string }[]>(await db().from("members").select("id,maatje_member_id")
+    .not("maatje_member_id", "is", null).order("id").limit(PAGINA));
+  return new Map(rijen.map((r) => [r.id, r.maatje_member_id]));
+}
+
+const oudeRsns = cache((): Promise<OudeNaam[]> =>
+  allePaginas((van, tot) => db().from("rsn_historie").select("member_id,oude_rsn,gewijzigd_op").order("id").range(van, tot)
+    .then((r) => check<OudeNaam[]>(r))));
+
+async function deelnameBron(): Promise<DeelnameBron> {
+  const [events, aanmeldingen, drops, bingos] = await Promise.all([
+    allePaginas((van, tot) => db().from("events").select("id,type,title,status,starts_at,ends_at,final_standings")
+      .neq("status", "geannuleerd").order("id").range(van, tot).then((r) => check<DeelnameBron["events"]>(r))),
+    allePaginas((van, tot) => db().from("event_deelnemers").select("event_id,discord_id").order("event_id").order("discord_id")
+      .range(van, tot).then((r) => check<DeelnameBron["aanmeldingen"]>(r))),
+    allePaginas((van, tot) => db().from("event_inzendingen").select("event_id,member_id,discord_id").eq("status", "goedgekeurd")
+      .order("id").range(van, tot).then((r) => check<DeelnameBron["drops"]>(r))),
+    db().from("bingos").select("titel,gestart_op,geeindigd_op,status,bingo_teams(leden)").in("status", ["actief", "afgelopen"])
+      .order("created_at", { ascending: false }).limit(100).then((r) => check<DeelnameBron["bingos"]>(r)),
+  ]);
+  return { events, aanmeldingen, drops, bingos };
+}
+
+/** Per lid de events waar het aan meedeed. */
+export async function deelname(): Promise<Map<string, Meegedaan[]>> {
+  const [bron, uitslagen, namen, oud] = await Promise.all([
+    deelnameBron(), winnaars(),
+    allePaginas((van, tot) => db().from("members").select("id,discord_id,status,member_accounts(rsn)").order("id").range(van, tot)
+      .then((r) => check<LidNamen[]>(r))),
+    oudeRsns(),
+  ]);
+  return deelnamePerLid(bron, uitslagen, namen, oud);
 }
 
 const GEEN_TABEL = ["42P01", "PGRST205"]; // bestaat pas na de migratie
@@ -1000,7 +1039,7 @@ export async function clanpot() {
  * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
  */
 export async function openbaar(): Promise<OpenbareGegevens> {
-  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst] = await Promise.all([
+  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst, mijlpalen] = await Promise.all([
     db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand,doel,doel_winnaars")
       .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
     db().from("bingos").select("id,titel,grootte,gestart_op,eind_op,prijzen").eq("status", "actief")
@@ -1009,31 +1048,35 @@ export async function openbaar(): Promise<OpenbareGegevens> {
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
     allePaginas((van, tot) => db().from("member_accounts").select("rsn").order("rsn").range(van, tot)
       .then((r) => check<{ rsn: string }[]>(r))),
-    allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,current_rank,member_accounts(rsn,is_primary)")
+    allePaginas((van, tot) => db().from("members").select("id,joined_clan_at,source,current_rank,member_accounts(rsn,is_primary)")
       .neq("status", "verlaten").order("id").range(van, tot).then((r) => check<OpenLid[]>(r))),
     // Na een naamswijziging staat een oude drop-winnaar nog onder zijn vorige RSN.
     allePaginas((van, tot) => db().from("rsn_historie").select("oude_rsn").order("id").range(van, tot)
       .then((r) => check<{ oude_rsn: string }[]>(r))),
     instellingen(),
+    // Ruim genoeg voor deze en de vorige maand; `posted` = echt gefeliciteerd, geen oude 99 van vóór de bot.
+    allePaginas((van, tot) => db().from("announcements_log").select("kind,member_id,skill:payload->>skill,created_at")
+      .in("kind", ["level_99", "max"]).eq("posted", true).gte("created_at", new Date(Date.now() - 63 * 864e5).toISOString())
+      .order("id").range(van, tot).then((r) => check<OpenMijlpaal[]>(r))),
   ]);
-  return openbareGegevens({ events, bingos, winnaars: uitslagen, leaderboardVanaf: typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : null, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
+  return openbareGegevens({ mijlpalen, events, bingos, winnaars: uitslagen, leaderboardVanaf: typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : null, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
     testmodus: inst.test_mode !== false,
     kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
 }
 
 /** Voor de ledenomgeving (/api/leden/overzicht), dus alleen achter een ledensessie. */
 export async function ledenOverzicht(): Promise<Overzicht> {
-  const [leden, tiers, uitslagen, oudeNamen] = await Promise.all([
+  const [leden, tiers, uitslagen, oudeNamen, bron] = await Promise.all([
     allePaginas((van, tot) => db().from("members")
       .select("id,discord_id,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary)")
       .order("id").range(van, tot).then((r) => check<LidRij[]>(r))),
     db().from("rank_tiers").select("name,sort_order,min_days,is_auto,is_endpoint,discord_role_id")
       .then((r) => check<RankTier[]>(r)),
     winnaars(),
-    allePaginas((van, tot) => db().from("rsn_historie").select("member_id,oude_rsn,gewijzigd_op").order("id").range(van, tot)
-      .then((r) => check<OudeNaam[]>(r))),
+    oudeRsns(),
+    deelnameBron(),
   ]);
-  return bouwOverzicht({ leden, tiers, winnaars: uitslagen, oudeNamen });
+  return bouwOverzicht({ leden, tiers, winnaars: uitslagen, oudeNamen, deelname: deelnamePerLid(bron, uitslagen, leden, oudeNamen) });
 }
 
 async function openKaart(bingoId: string): Promise<OpenKaart> {

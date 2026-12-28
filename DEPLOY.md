@@ -117,3 +117,10 @@ beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
    vaak naamverschillen met de oude sheet; zulke leden krijgen geen automatische rank-ups meer. Zijn
    het er meer dan een kwart, dan markeert de bot niemand en meldt hij dat (dan klopt er iets niet met WOM).
 5. Alles goed? Zet de testmodus uit bij Bot-instellingen.
+
+## 6. Drops via Dink (proef, per drop-event)
+
+[Dink](https://github.com/pajlads/DinkPlugin) is een RuneLite-plugin die bij een drop zelf een screenshot plaatst.
+Zet bij het drop-event **Drops via Dink aannemen** aan en maak in Discord een webhook op het inleverkanaal. Deelnemers
+vullen dat adres in bij Dink, onder *Loot*, met screenshots aan. De bot pakt alleen items uit het event op en staff
+keurt elke drop zelf goed. Wie het webhookadres kent, kan in dat kanaal plaatsen: verwijder de webhook na het event.

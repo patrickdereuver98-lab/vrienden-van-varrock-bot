@@ -10,10 +10,12 @@ import { Badge, Kaart, PaginaKop, Tabel, kiesTab, type Tab } from "@/components/
 import { SnelLink } from "@/components/SnelLink";
 import { WomVernieuwKnop } from "@/components/WomVernieuwKnop";
 import { LidPaneel } from "@/components/LidPaneel";
+import { NieuweLeden } from "@/components/NieuweLeden";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
 import { filterUitParams, type LidRij } from "@/lib/domein/ledenfilter";
 import { koppelRijen, vrijeDiscord, zoektKoppeling } from "@/lib/domein/koppelen";
+import { mogelijkeMaatjes, nieuweLeden } from "@/lib/domein/nieuw";
 import { mainProbleem, mogelijkeMains, nurseRijen, type NurseRij } from "@/lib/domein/nurses";
 import { teHogeRank, volgendeRankup } from "@/lib/domein/ranks";
 import { GRENZEN, NIVEAUS, RAIDS, kandidaten, type Kandidaat } from "@/lib/domein/teamindeling";
@@ -31,14 +33,14 @@ type Zoek = {
 
 const PER_KEER = 25;
 
-const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "koppelen", label: "Koppelen" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
+const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "nieuw", label: "Nieuw" }, { sleutel: "koppelen", label: "Koppelen" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {
   await vereisBeheerder();
   const p = await searchParams;
   const gekozenId = p.lid ?? p.bewerk;
   const tab = kiesTab(TABS, p.tab);
   const cijfersNodig = tab === "leden" || tab === "niveaus" || !!gekozenId;
-  const [leden, tiers, stats, wom, namen, kaart, mains, discord, voorstellen, vooraf] = await Promise.all([
+  const [leden, tiers, stats, wom, namen, kaart, mains, discord, voorstellen, vooraf, maatjes, deelname] = await Promise.all([
     data.leden(), data.rankTiers(),
     // Stats en WOM-cijfers zijn het zwaarst; Nurses en Naamwijzigingen tonen ze niet (een ledenkaart wel).
     cijfersNodig ? data.lidStats() : Promise.resolve([]),
@@ -50,6 +52,8 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
     tab === "koppelen" || gekozenId ? data.discordLeden() : Promise.resolve(null),
     data.koppelVoorstellen(),
     tab === "koppelen" ? data.koppelVooraf() : Promise.resolve([]),
+    data.maatjes(),
+    tab === "nieuw" ? data.deelname() : Promise.resolve(new Map()),
   ]);
   const vrij = vrijeDiscord(discord ?? [], leden);
   const koppelingen = mains ?? new Map<string, string>();
@@ -59,6 +63,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   const oudeNamen = new Map<string, data.Naamwijziging[]>();
   for (const n of namen) oudeNamen.set(n.member_id, [...(oudeNamen.get(n.member_id) ?? []), n]);
   const vandaag = vandaagLokaal();
+  const nieuw = nieuweLeden(leden, deelname, maatjes, vandaag);
   const xp = wom.waarden.xp_30d;
   const teHoog = new Set(leden.filter((l) => teHogeRank(l, tiers, vandaag)).map((l) => l.id));
   const rankVolgorde = new Map(tiers.map((t, i) => [t.name, i]));
@@ -88,6 +93,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
   // Andere weergaven van dezelfde leden; filteren doe je in de lijst zelf.
   const chips = [
     { label: "Leden", href: "/leden", actief: tab === "leden" },
+    { label: nieuw.length ? `Nieuw (${nieuw.length})` : "Nieuw", href: "/leden?tab=nieuw", actief: tab === "nieuw" },
     { label: metSuggestie ? `Koppelen (${metSuggestie})` : "Koppelen", href: "/leden?tab=koppelen", actief: tab === "koppelen" },
     { label: zonderMain ? `Nurses (${zonderMain})` : "Nurses", href: "/leden?tab=nurses", actief: tab === "nurses" },
   ];
@@ -127,6 +133,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {tab === "niveaus" && <Niveaus lijst={[...niveaus.values()]} leden={leden} kaartHref={kaartHref}
         toon={Math.ceil(Math.max(1, Number(p.aantal) || PER_KEER) / PER_KEER) * PER_KEER} />}
       {tab === "koppelen" && <Koppelen rijen={koppelRijen(leden, voorstellen, vrij)} vrij={vrij} vooraf={vooraf} discord={discord} kaartHref={kaartHref} />}
+      {tab === "nieuw" && <NieuweLeden rijen={nieuw} maatjes={mogelijkeMaatjes(leden, vandaag).map((l) => l.rsn!)} kaartHref={kaartHref} />}
       {tab === "nurses" && <Nurses rijen={nurses} klaar={!!mains} kaartHref={kaartHref} />}
       {tab === "namen" && <Namen namen={namen} leden={leden} kaartHref={kaartHref} />}
       {tab === "leden" && (
@@ -137,7 +144,7 @@ export default async function LedenPagina({ searchParams }: { searchParams: Prom
       {kaart && (
         <LidPaneel key={kaart.lid.id} titel={kaart.lid.rsn ?? "Lid"} sluitHref={sluitHref}>
           <LidKaart key={kaart.lid.id} kaart={kaart} tiers={tiers} niveau={niveaus.get(kaart.lid.id) ?? null} xp30={xp?.[String(kaart.lid.womId)] ?? null}
-            leden={leden} koppelingen={mains} kaartHref={kaartHref} kanKoppelen={vrij.length > 0} />
+            leden={leden} koppelingen={mains} maatje={leden.find((l) => l.id === maatjes.get(kaart.lid.id))?.rsn ?? null} kaartHref={kaartHref} kanKoppelen={vrij.length > 0} />
         </LidPaneel>
       )}
       </div>

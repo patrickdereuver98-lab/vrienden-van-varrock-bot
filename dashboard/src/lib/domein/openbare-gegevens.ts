@@ -5,7 +5,8 @@ import { gp } from "./clanpot";
 import { dropStandUit } from "./drop";
 import { doelVan, eenheid, liveStandUit, prijzenUit, SOORT_LABELS, statusNu } from "./events";
 import { hallOfFame, type HofRegel, type Winnaar } from "./leaderboard";
-import { normaliseerRsn } from "./osrs";
+import { metricLabel, normaliseerRsn } from "./osrs";
+import { vandaagLokaal } from "./tijd";
 
 export type OpenEvent = {
   id: string; type: string; title: string; metric: string; status: string; starts_at: string; ends_at: string;
@@ -13,7 +14,16 @@ export type OpenEvent = {
 };
 /** Zoals uit de database, met alleen deze kolommen. `source` 'wom' = join-datum geschat. */
 export type OpenLid = {
+  id?: string;
   joined_clan_at: string | null; source: string; current_rank: string | null; member_accounts: { rsn: string; is_primary: boolean }[] | null;
+};
+/** Een 99 of max die de bot in Discord heeft gefeliciteerd. */
+export type OpenMijlpaal = { kind: string; member_id: string | null; skill: string | null; created_at: string };
+export type Maand = {
+  maand: string;
+  mijlpalen: { naam: string; wat: string; datum: string }[];
+  winnaars: { soort: string; titel: string; datum: string; namen: string[] }[];
+  nieuwe_leden: string[];
 };
 export type PubliekLid = { naam: string; lid_sinds: string | null; lid_sinds_geschat: boolean };
 /** Ranks die je verdient met een prestatie in plaats van met diensttijd. */
@@ -61,6 +71,8 @@ export type OpenbareGegevens = {
   leaderboard: HofRegel[];
   achievement_ranks: Ereplek[];
   leden: PubliekLid[];
+  deze_maand: Maand;
+  vorige_maand: Maand;
   bingo: PubliekeBingo | null;
   clanpot: { waarde: number; tekst: string };
 };
@@ -155,8 +167,27 @@ function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
     });
 }
 
+/** Wat er in één kalendermaand (Nederlandse tijd) gebeurde. Alleen wat ook elders op de website al openbaar is. */
+function maandOverzicht(maand: string, mijlpalen: OpenMijlpaal[], alleUitslagen: PubliekeUitslag[], leden: OpenLid[]): Maand {
+  const in_ = (moment: string) => vandaagLokaal(new Date(moment)).startsWith(maand);
+  const naamVan = new Map(leden.flatMap((l) => { const n = hoofdRsn(l); return l.id && n ? [[l.id, n] as const] : []; }));
+  return {
+    maand,
+    // Op lid en niet op de naam van toen: wie de clan heeft verlaten, staat er niet meer bij.
+    mijlpalen: mijlpalen.filter((m) => in_(m.created_at)).flatMap((m) => {
+      const naam = naamVan.get(m.member_id ?? "");
+      return naam ? [{ naam, wat: m.kind === "max" ? "Max" : `99 ${metricLabel(m.skill ?? "")}`, datum: m.created_at }] : [];
+    }).sort((a, b) => Date.parse(b.datum) - Date.parse(a.datum)),
+    winnaars: alleUitslagen.filter((u) => in_(u.geeindigd_op)).map((u) => ({
+      soort: u.soort, titel: u.titel, datum: u.geeindigd_op,
+      namen: u.winnaars.filter((w) => w.positie === 1).map((w) => w.naam),
+    })),
+    nieuwe_leden: ledenlijst(leden.filter((l) => l.joined_clan_at?.startsWith(maand))).map((l) => l.naam),
+  };
+}
+
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean; leaderboardVanaf?: string | null },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; mijlpalen?: OpenMijlpaal[]; kaart?: OpenKaart | null; testmodus?: boolean; leaderboardVanaf?: string | null },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -169,15 +200,22 @@ export function openbareGegevens(
   const winnaars = bron.winnaars.map((w) => (w.event_type === "DROP" ? { ...w, rsn: veilig(w.rsn) } : w));
   // In testmodus is wat er loopt of klaarstaat een proef: dat hoort niet op de website.
   const proef = !!bron.testmodus;
+  const lijst = uitslagen(winnaars);
+  const maand = vandaagLokaal(nu).slice(0, 7);
+  const [j, m] = maand.split("-").map(Number);
+  const vorige = m === 1 ? `${j - 1}-12` : `${j}-${String(m - 1).padStart(2, "0")}`;
+  const overMaand = (welke: string) => maandOverzicht(welke, bron.mijlpalen ?? [], lijst, bron.leden);
   return {
     bijgewerkt_op: nu.toISOString(),
     events: proef ? [] : lopendEnGepland(events, bron.bingos, nu),
-    uitslagen: uitslagen(winnaars),
+    uitslagen: lijst,
     // Na "Leaderboard resetten" telt alles van daarvoor niet meer mee, net als in Discord en het dashboard.
     leaderboard: hallOfFame(bron.leaderboardVanaf
       ? winnaars.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(bron.leaderboardVanaf!)) : winnaars, 10),
     achievement_ranks: ereplekken(bron.leden),
     leden: ledenlijst(bron.leden),
+    deze_maand: overMaand(maand),
+    vorige_maand: overMaand(vorige),
     bingo: !proef && bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
     clanpot: { waarde: bron.clanpot, tekst: gp(bron.clanpot) },
   };

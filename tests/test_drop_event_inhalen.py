@@ -16,8 +16,8 @@ INST = SimpleNamespace(test_mode=False, kanalen={}, reminder_minutes=30)
 
 
 def _bericht(nr):
-    return SimpleNamespace(id=nr, author=SimpleNamespace(bot=False), reactions=[],
-                           attachments=[SimpleNamespace(content_type="image/png", size=10)])
+    return SimpleNamespace(id=nr, author=SimpleNamespace(bot=False, id=1000 + nr), webhook_id=None,
+                           embeds=[], reactions=[], attachments=[SimpleNamespace(content_type="image/png", size=10)])
 
 
 def _cog(berichten, rijen, fout=None):

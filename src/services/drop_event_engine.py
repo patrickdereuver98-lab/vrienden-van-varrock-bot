@@ -52,6 +52,7 @@ class DropRegels:
     marge_minuten: int = 15             # zo lang na het einde mag je nog inleveren
     dubbel_minuten: int = 2             # zelfde speler + item binnen zoveel minuten = waarschijnlijk dezelfde drop
     icoon_modus: str = "schaduw"        # zie ICOON_MODI
+    dink: bool = False                  # proef: drops via de Dink-plugin aannemen, staff keurt ze goed
 
 
 def _getal(waarde: object, standaard: int, minimum: int = 0, maximum: int = 10**12) -> int:
@@ -94,6 +95,7 @@ def regels_uit_json(data: object) -> DropRegels:
         marge_minuten=_getal(data.get("marge_minuten"), 15, 0, 24 * 60),
         dubbel_minuten=_getal(data.get("dubbel_minuten"), 2, 0, 60),
         icoon_modus=modus if (modus := str(data.get("icoon_modus") or "schaduw")) in ICOON_MODI else "schaduw",
+        dink=data.get("dink") is True,
     )
 
 
