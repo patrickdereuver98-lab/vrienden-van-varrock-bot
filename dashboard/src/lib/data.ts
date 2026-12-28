@@ -833,7 +833,7 @@ export async function bingoMetTwijfel(): Promise<string | null> {
 }
 
 // ------------------------------------------------------------------ tellers voor "Te doen" en het menu
-/** Een telling heeft bij een fout geen foutcode, alleen de status: 404 = de tabel bestaat nog niet. */
+/** Een telling. Bestaat de tabel nog niet (404), dan is er niets te doen; elke andere fout is een echte fout. */
 async function tel(res: PromiseLike<{ count: number | null; status: number; error: { message: string } | null }>): Promise<number> {
   const { count, error, status } = await res;
   if (error && status !== 404) throw new Error(`Database: ${error.message || `tellen mislukt (${status})`}`);

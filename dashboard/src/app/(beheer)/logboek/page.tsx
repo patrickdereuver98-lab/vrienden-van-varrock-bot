@@ -7,7 +7,7 @@ import { LOG_PERIODES, detailRegels, periodeSinds } from "@/lib/domein/logboek";
 import { toonTijd } from "@/lib/domein/tijd";
 import { Zoekbalk } from "@/components/Zoekbalk";
 import { SnelLink } from "@/components/SnelLink";
-import { eenVan, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
+import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek";
 
 export const metadata: Metadata = { title: "Logboek" };
 
@@ -34,7 +34,9 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
   // Alles filtert in de database, zodat je ook oudere regels vindt. Staat iemand niet in het menu, dan telt de naam zoals hij is.
   const kies = (filter: string[] | undefined, bekend: string[], ruw?: string) => {
     if (!filter?.length) return undefined;
-    const passend = bekend.filter((x) => eenVan(filter, x));
+    // Precies deze naam gaat voor: "Jan" is niet ook "Janneke".
+    const precies = bekend.filter((x) => filter.some((f) => normaliseer(f) === normaliseer(x)));
+    const passend = precies.length ? precies : bekend.filter((x) => eenVan(filter, x));
     return passend.length ? passend : [ruw ?? filter[0]];
   };
   const bladzijde = Math.max(1, Math.floor(Number(p.blad)) || 1);

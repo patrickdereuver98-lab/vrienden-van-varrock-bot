@@ -219,9 +219,16 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       if (oud) el.setAttribute("aria-describedby", oud); else el.removeAttribute("aria-describedby");
       el.removeAttribute("data-oude-describedby");
     });
-    if (!resultaat || resultaat.ok || !resultaat.veld) return;
+    if (!resultaat || resultaat.ok) return;
+    // Zonder veld staat de melding onderaan het formulier: zorg dat je haar ziet.
+    if (!resultaat.veld) {
+      document.getElementById(meldingId)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     // Een samengesteld veld (datum en tijd) wijst met `data-veld` aan welk invoerveld zichtbaar is.
-    const veld = form.querySelector(`[data-veld="${CSS.escape(resultaat.veld)}"]`) ?? form.elements.namedItem(resultaat.veld);
+    const opNaam = form.elements.namedItem(resultaat.veld);
+    const veld = form.querySelector(`[data-veld="${CSS.escape(resultaat.veld)}"]`)
+      ?? (opNaam instanceof RadioNodeList ? opNaam[0] : opNaam); // meer velden met dezelfde naam: de eerste
     if (!(veld instanceof HTMLElement)) return;
     const oud = veld.getAttribute("aria-describedby");
     if (oud) veld.setAttribute("data-oude-describedby", oud);

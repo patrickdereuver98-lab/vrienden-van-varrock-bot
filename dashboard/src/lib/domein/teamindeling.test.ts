@@ -94,8 +94,8 @@ describe("zoeken en lijsten", () => {
   });
   it("laat een cijfer aan het begin van een naam staan", () => {
     const met = [lid("Chris", 60), lid("1Chris", 70), lid("Cooking", 50), lid("99 Cooking", 90)];
-    const { gevonden, onbekend } = leesNamenlijst(met, "1Chris\n99 Cooking\n2. Chris\n7even");
-    expect(gevonden.map((k) => k.naam)).toEqual(["1Chris", "99 Cooking", "Chris"]);
+    const { gevonden, onbekend } = leesNamenlijst(met, "1Chris\n99 Cooking\n2. Chris\n3 Cooking\n7even");
+    expect(gevonden.map((k) => k.naam)).toEqual(["1Chris", "99 Cooking", "Chris", "Cooking"]);
     expect(onbekend).toEqual(["7even"]);
   });
 });

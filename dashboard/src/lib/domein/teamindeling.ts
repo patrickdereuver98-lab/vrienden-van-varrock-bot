@@ -162,7 +162,9 @@ export function leesNamenlijst(alle: Kandidaat[], tekst: string): { gevonden: Ka
   for (const regel of tekst.split(/[\n,;]+/).map((n) => n.trim()).filter(Boolean)) {
     // Eerst de hele regel: een naam mag met een cijfer beginnen ("1Chris"). Pas daarna een nummering of streepje eraf.
     const kaal = regel.replace(/^(?:\d+[.)]\s*|[-*•]\s*)?@?\s*/, "").trim();
-    const naam = per.has(normaliseer(regel)) || !kaal ? regel : kaal;
+    // "1 Chris" of "12: Chris", zoals uit een spreadsheet: alleen als er zo wel iemand gevonden wordt.
+    const ruim = regel.replace(/^[\s@\-*•\d.):]+/, "").trim();
+    const naam = [regel, kaal, ruim].find((n) => n && per.has(normaliseer(n))) ?? (kaal || regel);
     const k = per.get(normaliseer(naam));
     if (k) gevonden.set(k.discord_id, k); else onbekend.push(naam);
   }
