@@ -17,6 +17,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
+import { bouwOverzicht, type LidRij, type OudeNaam, type Overzicht } from "@/lib/domein/leden-overzicht";
 import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
@@ -966,7 +967,7 @@ export async function openbaar(): Promise<OpenbareGegevens> {
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
     allePaginas((van, tot) => db().from("member_accounts").select("rsn").order("rsn").range(van, tot)
       .then((r) => check<{ rsn: string }[]>(r))),
-    allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,member_accounts(rsn,is_primary)")
+    allePaginas((van, tot) => db().from("members").select("joined_clan_at,source,current_rank,member_accounts(rsn,is_primary)")
       .neq("status", "verlaten").order("id").range(van, tot).then((r) => check<OpenLid[]>(r))),
     // Na een naamswijziging staat een oude drop-winnaar nog onder zijn vorige RSN.
     allePaginas((van, tot) => db().from("rsn_historie").select("oude_rsn").order("id").range(van, tot)
@@ -976,6 +977,21 @@ export async function openbaar(): Promise<OpenbareGegevens> {
   return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
     testmodus: inst.test_mode !== false,
     kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
+}
+
+/** Voor de ledenomgeving (/api/leden/overzicht), dus alleen achter een ledensessie. */
+export async function ledenOverzicht(): Promise<Overzicht> {
+  const [leden, tiers, uitslagen, oudeNamen] = await Promise.all([
+    allePaginas((van, tot) => db().from("members")
+      .select("id,discord_id,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary)")
+      .order("id").range(van, tot).then((r) => check<LidRij[]>(r))),
+    db().from("rank_tiers").select("name,sort_order,min_days,is_auto,is_endpoint,discord_role_id")
+      .then((r) => check<RankTier[]>(r)),
+    winnaars(),
+    allePaginas((van, tot) => db().from("rsn_historie").select("member_id,oude_rsn,gewijzigd_op").order("id").range(van, tot)
+      .then((r) => check<OudeNaam[]>(r))),
+  ]);
+  return bouwOverzicht({ leden, tiers, winnaars: uitslagen, oudeNamen });
 }
 
 async function openKaart(bingoId: string): Promise<OpenKaart> {

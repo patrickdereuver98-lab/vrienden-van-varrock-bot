@@ -87,7 +87,7 @@ export async function wisselCode(opslag: Opslag, code: unknown, verifier: unknow
 
 /** Bij elke beveiligde pagina en aanvraag. */
 export async function controleerSessie(opslag: Opslag, sessie: unknown, serverId: string, nu: number):
-  Promise<{ verlooptOp: string } | Storing | null> {
+  Promise<{ verlooptOp: string; discordId: string } | Storing | null> {
   if (!geldigeState(sessie)) return null;
   const sleutel = hash(sessie);
   const rij = await opslag.sessie(sleutel);
@@ -96,7 +96,7 @@ export async function controleerSessie(opslag: Opslag, sessie: unknown, serverId
   if (toegang === "onbekend") return "storing";
   // Rol of lidmaatschap weg: de sessie gaat er ook uit. De bot doet dat ook meteen bij het intrekken.
   if (toegang === "nee") await opslag.wisSessie(sleutel);
-  return toegang === "ja" ? { verlooptOp: rij.verlooptOp } : null;
+  return toegang === "ja" ? { verlooptOp: rij.verlooptOp, discordId: rij.discordId } : null;
 }
 
 export async function beeindigSessie(opslag: Opslag, sessie: unknown): Promise<void> {
