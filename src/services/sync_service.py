@@ -425,7 +425,8 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int,
             nieuw.setdefault(acc_id, {})[skill] = regel.level
             xp.setdefault(acc_id, {})[skill] = regel.experience
 
-    vorig = await repo.skill_levels()
+    stand = await repo.skill_stand()
+    vorig = {acc: {skill: level for skill, (level, _) in skills.items()} for acc, skills in stand.items()}
     al_gelogd = await repo.gelogde_sleutels("99:") | await repo.gelogde_sleutels("max:")
     nu = datetime.now(timezone.utc).isoformat()
     op_te_slaan: list[dict[str, Any]] = []
@@ -451,8 +452,11 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int,
         if not acc.get("baseline_done"):
             await repo.werk_account_bij(acc["id"], {"baseline_done": True})
         for skill, level in levels.items():
+            ervaring = xp[acc["id"]].get(skill, 0)
+            if stand.get(acc["id"], {}).get(skill) == (level, ervaring):
+                continue  # niets veranderd: elk uur alles herschrijven kost alleen maar
             op_te_slaan.append({"account_id": acc["id"], "skill": skill, "level": level,
-                                "experience": xp[acc["id"]].get(skill, 0), "updated_at": nu})
+                                "experience": ervaring, "updated_at": nu})
         resultaat.accounts_bijgewerkt += 1
 
     if leg_vast is not None and resultaat.nieuwe_mijlpalen:

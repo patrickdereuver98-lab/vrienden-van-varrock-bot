@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Winnaar } from "./leaderboard";
-import { bouwOverzicht, voorLid, type LidRij, type OudeNaam } from "./leden-overzicht";
+import { bouwOverzicht, voorLid, wasToenVan, type LidRij, type OudeNaam } from "./leden-overzicht";
 import type { RankTier } from "./ranks";
 
 const tier = (name: string, sort_order: number, min_days: number | null): RankTier =>
@@ -61,5 +61,14 @@ describe("ledenoverzicht", () => {
     expect(uit.ik).toBe("Zezima");
     expect(JSON.stringify(uit)).not.toMatch(/123456789012345678|discord/i);
     expect(voorLid(overzicht, "999").ik).toBeNull();
+  });
+});
+
+describe("wasToenVan", () => {
+  const oud = [{ oude_rsn: "Oude Naam", gewijzigd_op: "2026-06-01T00:00:00Z" }];
+  it("telt een oude naam alleen tot de wissel", () => {
+    expect(wasToenVan("oude naam", "2026-05-01T00:00:00Z", ["nieuw"], oud)).toBe(true);
+    expect(wasToenVan("oude naam", "2026-07-01T00:00:00Z", ["nieuw"], oud)).toBe(false);
+    expect(wasToenVan("nieuw", "2026-07-01T00:00:00Z", ["nieuw"], oud)).toBe(true);
   });
 });

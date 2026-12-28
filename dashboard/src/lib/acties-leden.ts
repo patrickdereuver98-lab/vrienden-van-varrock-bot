@@ -6,7 +6,9 @@ import { vereisEigenaar } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 const UUID = /^[0-9a-f-]{36}$/i;
-const MAX_TEGELIJK = 200;
+const MAX_TEGELIJK = 1000;
+/** De ID's gaan mee in het adres van het verzoek, en dat mag niet te lang worden. */
+const PER_VERZOEK = 100;
 const MAX_DMS = 50;
 
 /** Notitie van staff op de ledenkaart; alleen zichtbaar in het dashboard. */
@@ -69,9 +71,17 @@ export async function bulkLeden(_: ActieResultaat, fd: FormData): Promise<ActieR
       : ["niveau:beginner", "niveau:midgame", "niveau:endgame"].includes(wat) ? { niveau_override: wat.slice(7) }
       : null;
     if (!velden) return fout("Kies wat je wilt aanpassen.", "wat");
-    const rijen = await schrijf<unknown[]>(db().from("members").update(velden).in("id", ids).select("id"));
-    await log(`${rijen?.length ?? 0} leden tegelijk aangepast`, door, "info", { actie: "lid.bulk", details: { leden: ids, ...velden } });
-    return ok(`${rijen?.length ?? 0} leden aangepast.`);
+    let aantal = 0;
+    try {
+      for (let i = 0; i < ids.length; i += PER_VERZOEK) {
+        const rijen = await schrijf<unknown[]>(db().from("members").update(velden).in("id", ids.slice(i, i + PER_VERZOEK)).select("id"));
+        aantal += rijen?.length ?? 0;
+      }
+    } finally {
+      // Gaat het halverwege mis, dan staat in het logboek wat er wel is aangepast.
+      if (aantal) await log(`${aantal} leden tegelijk aangepast`, door, "info", { actie: "lid.bulk", details: { leden: ids, ...velden } });
+    }
+    return ok(`${aantal} leden aangepast.`);
   });
 }
 

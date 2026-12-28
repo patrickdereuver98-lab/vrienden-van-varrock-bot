@@ -106,13 +106,11 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
               prijzen={prijzen} onPrijzen={setPrijzen} aankondiging={aankondiging} onAankondiging={setAankondiging} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
-            <Stap nummer={2} titel="Instellen">
               <Kaart>
                 <DropEventFormulier rollen={rollen} key={keuze.item ?? ""} serverEmojis={serverEmojis} templates={keuze.item ? [] : templates}
                   gekozen={keuze.item ? null : template} basisHref="/events/nieuw?soort=DROP" items={keuze.item ? [keuze.item] : undefined}
                   standaardKanaal={dropKanaal} titel={titel} onTitel={setTitel} periode={periode} onPeriode={setPeriode} />
               </Kaart>
-            </Stap>
           )}
           {soort === "BINGO" && (
             <Stap nummer={2} titel="Bingo instellen">

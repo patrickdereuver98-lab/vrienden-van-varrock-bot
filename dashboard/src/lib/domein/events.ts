@@ -32,7 +32,8 @@ export function valideerEvent(
   }
   if (eind <= start) return "De eindtijd moet na de starttijd liggen.";
   if (eind <= nu) return "Dit event zou al voorbij zijn. Kies een eindtijd in de toekomst.";
-  if (eind.getTime() - start.getTime() > MAX_DUUR_DAGEN * 86_400_000) return "Een event mag maximaal 31 dagen duren.";
+  // Een uur speling: over de wintertijd heen duren 31 dagen een uur langer.
+  if (eind.getTime() - start.getTime() > MAX_DUUR_DAGEN * 86_400_000 + 3_600_000) return "Een event mag maximaal 31 dagen duren.";
   return null;
 }
 
@@ -108,7 +109,11 @@ export function prijsRegels(prijzen: string[]): { plek: string; prijs: string }[
 
 /** Prijzen uit de database (jsonb) als lijst teksten; alles wat geen tekst is valt weg. */
 export function prijzenUit(waarde: unknown): string[] {
-  return Array.isArray(waarde) ? waarde.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
+  if (!Array.isArray(waarde)) return [];
+  // Een lege plek ertussen blijft staan (een bingo mag plek 2 overslaan), anders schuift de prijs erna op.
+  const prijzen = waarde.map((p) => (typeof p === "string" ? p.trim() : ""));
+  while (prijzen.length && !prijzen.at(-1)) prijzen.pop();
+  return prijzen;
 }
 
 /** SOTW telt XP, BOTW telt kc, een drop-event telt items; bij een los event bepaalt de metric het. */

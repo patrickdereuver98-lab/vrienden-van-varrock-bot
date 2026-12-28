@@ -159,7 +159,8 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     let regel = `Instellingen opgeslagen: ${naam}`;
     if (onderdeel === "server") {
       // Wie deze rol heeft mag alle staff-commando's: dat kiest alleen een admin.
-      await vereisAdmin();
+      const toegang = await huidigeToegang();
+      if (toegang.soort !== "toegang" || toegang.rol !== "admin") return fout("Alleen een admin kan de staff-rol kiezen.");
       const rol = tekst(fd, "rol");
       if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
       const rolNaam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;

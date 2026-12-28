@@ -156,7 +156,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean; leaderboardVanaf?: string | null },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -173,7 +173,9 @@ export function openbareGegevens(
     bijgewerkt_op: nu.toISOString(),
     events: proef ? [] : lopendEnGepland(events, bron.bingos, nu),
     uitslagen: uitslagen(winnaars),
-    leaderboard: hallOfFame(winnaars, 10),
+    // Na "Leaderboard resetten" telt alles van daarvoor niet meer mee, net als in Discord en het dashboard.
+    leaderboard: hallOfFame(bron.leaderboardVanaf
+      ? winnaars.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(bron.leaderboardVanaf!)) : winnaars, 10),
     achievement_ranks: ereplekken(bron.leden),
     leden: ledenlijst(bron.leden),
     bingo: !proef && bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,

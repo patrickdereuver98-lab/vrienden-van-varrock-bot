@@ -14,6 +14,7 @@ import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { WikiZoeker } from "@/components/WikiZoeker";
 import { EmojiTekstveld } from "@/components/EmojiKiezer";
 import { DUUR_DROP, PeriodeVelden } from "@/components/PeriodeVelden";
+import { Stappen, type StapInhoud } from "@/components/Stappen";
 import { Schakelaar } from "@/components/ui";
 import { SnelLink } from "@/components/SnelLink";
 import { bewerkDrop, maakDropEvent } from "@/lib/acties-drop";
@@ -58,6 +59,7 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
 }) {
   const [nieuwWachtwoord] = useState(() => `vvv-${Math.random().toString(36).slice(2, 6)}`);
   const t = gekozen;
+  const [stap, setStap] = useState(0);
   const regels = regelsUit(t?.regels);
   // Zonder `onPeriode` (bestaand event) houdt dit formulier de tijden zelf bij, zodat het voorbeeld meeloopt.
   const [lokaal, setLokaal] = useState<Periode | null>(null);
@@ -80,6 +82,155 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
   const gekozenItems = lijst.split("\n").map((x) => x.trim()).filter(Boolean);
   const [start, setStart] = useState<{ sleutel: string; tekst: string } | null>(null);
   const startTekst = start?.sleutel === sleutel ? start.tekst : t?.teksten?.start || DROP_STARTTEKST;
+  const naamDeel = (
+    <>
+      <div>
+        <label className="label" htmlFor="drop-titel">Titel</label>
+        <input id="drop-titel" name="titel" required maxLength={90} placeholder="bv. Barrows-event" className="veld"
+          {...(onTitel ? { value: titel ?? t?.titel ?? "", onChange: (e) => onTitel(e.target.value) } : { defaultValue: t?.titel ?? "", onChange: (e) => setEigenTitel(e.target.value) })} />
+      </div>
+    </>
+  );
+  const wanneerDeel = (
+    <>
+      {bewerk?.actief ? (
+        <div>
+          <input type="hidden" name="start" value={tijden.start} />
+          <DatumTijdVeld id="drop-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={tijden.eind}
+            onChange={(eind) => setLokaal({ start: tijden.start, eind })} />
+        </div>
+      ) : (
+        <PeriodeVelden gestuurd start={tijden.start} eind={tijden.eind} duren={DUUR_DROP} idVoorvoegsel="drop-"
+          onWissel={(start, eind) => (onPeriode ? onPeriode({ start, eind }) : setLokaal({ start, eind }))} />
+      )}
+    </>
+  );
+  const itemsDeel = (
+    <>
+      <div>
+        <p className="label">Items die meetellen</p>
+        <input ref={lijstVeld} type="hidden" name="items" value={lijst} />
+        <WikiZoeker label="Item zoeken" plaatshouder="Zoek een item om toe te voegen" alleenItems
+          onKies={(o) => { if (!gekozenItems.includes(o.naam)) zetLijst([...gekozenItems, o.naam].join("\n")); meldWijziging(); }} />
+        {gekozenItems.length ? (
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Gekozen items">
+            {gekozenItems.map((naam, i) => (
+              <li key={`${naam}-${i}`} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-merk bg-goud-zacht pl-3 pr-1 text-sm text-merk">
+                {naam}
+                <button type="button" aria-label={`${naam} weghalen`} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5"
+                  onClick={() => { zetLijst(gekozenItems.filter((_, j) => j !== i).join("\n")); meldWijziging(); }}>
+                  <X aria-hidden className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-2 text-hulp text-tekst-3">Nog geen items. Zoek hierboven, of plak een lijst.</p>}
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Lijst plakken of als tekst aanpassen (één item per regel)</summary>
+          <textarea aria-label="Items als tekst, één per regel" rows={6} value={lijst} onChange={(e) => zetLijst(e.target.value)} className="veld mt-2 font-mono text-sm" />
+        </details>
+      </div>
+    </>
+  );
+  const prijzenDeel = (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>
+          <input id="pot" name="pot" value={bedragen.pot} onChange={(e) => setBedragen({ ...bedragen, pot: e.target.value })} placeholder="bv. 20m" className="veld" />
+          <GelezenBedrag tekst={bedragen.pot} />
+        </div>
+        <div>
+          <label className="label" htmlFor="hoofdprijs">Hoofdprijs</label>
+          <input id="hoofdprijs" name="hoofdprijs" value={bedragen.hoofdprijs} onChange={(e) => setBedragen({ ...bedragen, hoofdprijs: e.target.value })} placeholder="bv. 5m (leeg = geen)" className="veld" />
+          <GelezenBedrag tekst={bedragen.hoofdprijs} />
+        </div>
+      </div>
+      <p className="-mt-2 text-hulp text-tekst-3">
+        De pot wordt verdeeld naar het aantal items (naar beneden afgerond op 10k). De hoofdprijs gaat naar wie de meeste items heeft;
+        bij gelijkspel wint de laagste totale GE-waarde.
+      </p>
+    </>
+  );
+  const berichtDeel = (
+    <>
+      <Schrijfveld id="tekst_start" name="tekst_start" label="Startbericht" required rows={7} serverEmojis={serverEmojis}
+        waarde={startTekst} onWaarde={(tekst) => setStart({ sleutel, tekst })}
+        hulp="Precies deze tekst komt op de starttijd in Discord. {wachtwoord}, {kanaal}, {start} en {einde} vult de bot in."
+        stijl="Neem woorden tussen accolades, zoals {wachtwoord} en {kanaal}, letterlijk over en verzin er geen nieuwe bij."
+        vraag={() => ({
+          soort_event: "Drop-event",
+          titel: (document.getElementById("drop-titel") as HTMLInputElement | null)?.value ?? "",
+          wanneer: tijden.start, einde: tijden.eind,
+          prijzen: (document.getElementById("pot") as HTMLInputElement | null)?.value ?? "",
+          feiten: [`Items die meetellen: ${lijst.split("\n").filter(Boolean).join(", ")}`,
+            "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
+          behoud: ["{wachtwoord}", "{kanaal}"],
+        })} />
+    </>
+  );
+  const meerDeel = (
+    <>
+      {!bewerk && !!standaardKanaal && !t?.inlever_kanaal_id && (
+        <p className="text-hulp text-tekst-2">Inleveren gaat in het eventkanaal: elke afbeelding daar telt tijdens het event als inzending. Een ander kanaal kies je bij Meer opties.</p>
+      )}
+      {!bewerk && <PingKiezer rollen={rollen} label="Ping bij het startbericht" />}
+      <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en eisenbericht</summary>
+        <div className="space-y-4 pb-3 pt-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
+          <input id="wachtwoord" name="wachtwoord" required maxLength={40} defaultValue={t?.wachtwoord ?? nieuwWachtwoord} className="veld" autoComplete="off" />
+        </div>
+        <div>
+          <label className="label" htmlFor="marge">Inleveren na einde (min)</label>
+          <input id="marge" name="marge" type="number" min={0} max={240} defaultValue={regels.marge_minuten} className="veld" />
+        </div>
+      </div>
+      <div>
+        <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
+        <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? standaardKanaal} className="veld" />
+        <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="tekst_eisen">Eisenbericht (met de live stand eronder)</label>
+        <EmojiTekstveld serverEmojis={serverEmojis} id="tekst_eisen" name="tekst_eisen" rows={6} maxLength={1500} defaultValue={t?.teksten?.eisen ?? ""} className="veld text-sm" />
+        <p className="mt-1 text-hulp text-tekst-3">
+          Placeholders: {PLACEHOLDERS.map((p) => `{${p}}`).join(" ")}. Tijden in Nederlandse tijd.
+        </p>
+      </div>
+      <div className="divide-y divide-paneel-rand rounded-lg border border-paneel-rand px-3">
+        <Schakelaar naam="automatisch" label="Automatisch goedkeuren" aan={regels.automatisch}
+          uitleg="Klopt alles op de screenshot, dan telt hij meteen. Uit = staff keurt alles zelf goed." />
+        <Schakelaar naam="tijd_controleren" label="Datum en tijd controleren" aan={regels.tijd_controleren}
+          uitleg="Alleen uitzetten voor een test met oude screenshots." />
+        {!bewerk && (
+          <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
+            uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />
+        )}
+      </div>
+      {!bewerk && <div>
+        <label className="label" htmlFor="template_naam">Naam van de template</label>
+        <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
+      </div>}
+        </div>
+      </details>
+    </>
+  );
+  const voorbeeld = (
+    <div>
+      <p className="label">Zo ziet het startbericht eruit</p>
+      <DiscordTekst tekst={dropVoorbeeld(startTekst, { titel: titelNu, start: tijden.start, eind: tijden.eind, marge: regels.marge_minuten, pot: bedragen.pot, hoofdprijs: bedragen.hoofdprijs })} />
+      <p className="mt-1 text-hulp text-tekst-3">Wachtwoord en kanaal staan hier als voorbeeld; de bot vult de echte in.</p>
+    </div>
+  );
+  const stappen: StapInhoud[] = [
+    { titel: "Naam en items", inhoud: <div className="space-y-4">{naamDeel}{itemsDeel}</div> },
+    { titel: "Wanneer", inhoud: wanneerDeel },
+    { titel: "Prijzen", inhoud: <div className="space-y-4">{prijzenDeel}</div> },
+    { titel: "Startbericht", inhoud: <div className="space-y-4">{berichtDeel}{meerDeel}</div> },
+  ];
   return (
     <div className="space-y-4">
       {templates.length > 0 && (
@@ -97,135 +248,27 @@ export function DropEventFormulier({ templates, gekozen, basisHref, serverEmojis
           ))}
         </nav>
       )}
-      <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent}
-        className={bewerk ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-8 lg:*:col-start-1"} bewaak>
-        {bewerk && <input type="hidden" name="id" value={bewerk.id} />}
-        <div>
-          <label className="label" htmlFor="drop-titel">Titel</label>
-          <input id="drop-titel" name="titel" required maxLength={90} placeholder="bv. Barrows-event" className="veld"
-            {...(onTitel ? { value: titel ?? t?.titel ?? "", onChange: (e) => onTitel(e.target.value) } : { defaultValue: t?.titel ?? "", onChange: (e) => setEigenTitel(e.target.value) })} />
-        </div>
-        {bewerk?.actief ? (
-          <div>
-            <input type="hidden" name="start" value={tijden.start} />
-            <DatumTijdVeld id="drop-eind" name="eind" label="Einde (NL-tijd)" required defaultValue={tijden.eind}
-              onChange={(eind) => setLokaal({ start: tijden.start, eind })} />
-          </div>
+      <ActieFormulier key={sleutel} actie={bewerk ? bewerkDrop : maakDropEvent} bewaak
+        className={bewerk ? "space-y-4" : "grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}>
+        {bewerk ? (
+          <>
+            <input type="hidden" name="id" value={bewerk.id} />
+            {naamDeel}{wanneerDeel}{itemsDeel}{berichtDeel}{voorbeeld}{prijzenDeel}{meerDeel}
+            <div><Knop>Opslaan</Knop></div>
+          </>
         ) : (
-          <PeriodeVelden gestuurd start={tijden.start} eind={tijden.eind} duren={DUUR_DROP} idVoorvoegsel="drop-"
-            onWissel={(start, eind) => (onPeriode ? onPeriode({ start, eind }) : setLokaal({ start, eind }))} />
-        )}
-        <div>
-          <p className="label">Items die meetellen</p>
-          <input ref={lijstVeld} type="hidden" name="items" value={lijst} />
-          <WikiZoeker label="Item zoeken" plaatshouder="Zoek een item om toe te voegen" alleenItems
-            onKies={(o) => { if (!gekozenItems.includes(o.naam)) zetLijst([...gekozenItems, o.naam].join("\n")); meldWijziging(); }} />
-          {gekozenItems.length ? (
-            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Gekozen items">
-              {gekozenItems.map((naam, i) => (
-                <li key={`${naam}-${i}`} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-merk bg-goud-zacht pl-3 pr-1 text-sm text-merk">
-                  {naam}
-                  <button type="button" aria-label={`${naam} weghalen`} className="flex size-7 items-center justify-center rounded-full hover:bg-tekst/5"
-                    onClick={() => { zetLijst(gekozenItems.filter((_, j) => j !== i).join("\n")); meldWijziging(); }}>
-                    <X aria-hidden className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="mt-2 text-hulp text-tekst-3">Nog geen items. Zoek hierboven, of plak een lijst.</p>}
-          <details className="mt-2">
-            <summary className="cursor-pointer text-sm text-tekst-2 hover:text-tekst">Lijst plakken of als tekst aanpassen (één item per regel)</summary>
-            <textarea aria-label="Items als tekst, één per regel" rows={6} value={lijst} onChange={(e) => zetLijst(e.target.value)} className="veld mt-2 font-mono text-sm" />
-          </details>
-        </div>
-        <Schrijfveld id="tekst_start" name="tekst_start" label="Startbericht" required rows={7} serverEmojis={serverEmojis}
-          waarde={startTekst} onWaarde={(tekst) => setStart({ sleutel, tekst })}
-          hulp="Precies deze tekst komt op de starttijd in Discord. {wachtwoord}, {kanaal}, {start} en {einde} vult de bot in."
-          stijl="Neem woorden tussen accolades, zoals {wachtwoord} en {kanaal}, letterlijk over en verzin er geen nieuwe bij."
-          vraag={() => ({
-            soort_event: "Drop-event",
-            titel: (document.getElementById("drop-titel") as HTMLInputElement | null)?.value ?? "",
-            wanneer: tijden.start, einde: tijden.eind,
-            prijzen: (document.getElementById("pot") as HTMLInputElement | null)?.value ?? "",
-            feiten: [`Items die meetellen: ${lijst.split("\n").filter(Boolean).join(", ")}`,
-              "Inleveren in: {kanaal}", "Wachtwoord op de screenshot: {wachtwoord}"],
-            behoud: ["{wachtwoord}", "{kanaal}"],
-          })} />
-        {/* Op een groot scherm staat het voorbeeld rechts en schuift het mee. */}
-        <div className={bewerk ? undefined : "lg:sticky lg:top-20 lg:!col-start-2 lg:row-start-1 lg:row-span-[9] lg:self-start"}>
-          <p className="label">Zo ziet het startbericht eruit</p>
-          <DiscordTekst tekst={dropVoorbeeld(startTekst, { titel: titelNu, start: tijden.start, eind: tijden.eind, marge: regels.marge_minuten, pot: bedragen.pot, hoofdprijs: bedragen.hoofdprijs })} />
-          <p className="mt-1 text-hulp text-tekst-3">Wachtwoord en kanaal staan hier als voorbeeld; de bot vult de echte in.</p>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="pot">Prijzenpot (optioneel)</label>
-            <input id="pot" name="pot" value={bedragen.pot} onChange={(e) => setBedragen({ ...bedragen, pot: e.target.value })} placeholder="bv. 20m" className="veld" />
-            <GelezenBedrag tekst={bedragen.pot} />
-          </div>
-          <div>
-            <label className="label" htmlFor="hoofdprijs">Hoofdprijs</label>
-            <input id="hoofdprijs" name="hoofdprijs" value={bedragen.hoofdprijs} onChange={(e) => setBedragen({ ...bedragen, hoofdprijs: e.target.value })} placeholder="bv. 5m (leeg = geen)" className="veld" />
-            <GelezenBedrag tekst={bedragen.hoofdprijs} />
-          </div>
-        </div>
-        <p className="-mt-2 text-hulp text-tekst-3">
-          De pot wordt verdeeld naar het aantal items (naar beneden afgerond op 10k). De hoofdprijs gaat naar wie de meeste items heeft;
-          bij gelijkspel wint de laagste totale GE-waarde.
-        </p>
-        {!bewerk && !!standaardKanaal && !t?.inlever_kanaal_id && (
-          <p className="text-hulp text-tekst-2">Inleveren gaat in het eventkanaal: elke afbeelding daar telt tijdens het event als inzending. Een ander kanaal kies je bij Meer opties.</p>
-        )}
-        {!bewerk && <PingKiezer rollen={rollen} label="Ping bij het startbericht" />}
-        <details open={!!bewerk || !standaardKanaal} className="rounded-lg border border-paneel-rand px-3 py-1">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Meer opties: wachtwoord, kanaal en eisenbericht</summary>
-          <div className="space-y-4 pb-3 pt-2">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="wachtwoord">Wachtwoord</label>
-            <input id="wachtwoord" name="wachtwoord" required maxLength={40} defaultValue={t?.wachtwoord ?? nieuwWachtwoord} className="veld" autoComplete="off" />
-          </div>
-          <div>
-            <label className="label" htmlFor="marge">Inleveren na einde (min)</label>
-            <input id="marge" name="marge" type="number" min={0} max={240} defaultValue={regels.marge_minuten} className="veld" />
-          </div>
-        </div>
-        <div>
-          <label className="label" htmlFor="kanaal">Inleverkanaal (kanaal-ID)</label>
-          <input id="kanaal" name="kanaal" required readOnly={bewerk?.actief} inputMode="numeric" pattern="\d{15,22}" defaultValue={t?.inlever_kanaal_id ?? standaardKanaal} className="veld" />
-          <p className="mt-1 text-hulp text-tekst-3">Hier plaatsen spelers hun screenshots en staat de live stand. Het startbericht gaat naar het eventkanaal.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="tekst_eisen">Eisenbericht (met de live stand eronder)</label>
-          <EmojiTekstveld serverEmojis={serverEmojis} id="tekst_eisen" name="tekst_eisen" rows={6} maxLength={1500} defaultValue={t?.teksten?.eisen ?? ""} className="veld text-sm" />
-          <p className="mt-1 text-hulp text-tekst-3">
-            Placeholders: {PLACEHOLDERS.map((p) => `{${p}}`).join(" ")}. Tijden in Nederlandse tijd.
-          </p>
-        </div>
-        <div className="divide-y divide-paneel-rand rounded-lg border border-paneel-rand px-3">
-          <Schakelaar naam="automatisch" label="Automatisch goedkeuren" aan={regels.automatisch}
-            uitleg="Klopt alles op de screenshot, dan telt hij meteen. Uit = staff keurt alles zelf goed." />
-          <Schakelaar naam="tijd_controleren" label="Datum en tijd controleren" aan={regels.tijd_controleren}
-            uitleg="Alleen uitzetten voor een test met oude screenshots." />
-          {!bewerk && (
-            <Schakelaar naam="als_template" label="Ook opslaan als template" aan={false}
-              uitleg="Bewaart deze instellingen onder de naam hieronder (bestaande naam = bijwerken)." />
-          )}
-        </div>
-        {!bewerk && <div>
-          <label className="label" htmlFor="template_naam">Naam van de template</label>
-          <input id="template_naam" name="template_naam" maxLength={60} defaultValue={t?.naam ?? ""} className="veld" />
-        </div>}
-          </div>
-        </details>
-        {/* De wrapper houdt de knop smal: als los rastervakje zou hij de hele kolom vullen. */}
-        <div>{bewerk ? <Knop>Opslaan</Knop> : (
-          <Knop bevestig={{
+          <>
+            <Stappen stappen={stappen} nu={stap} onNu={setStap} vanaf={2} slot={(
+              <Knop bevestig={{
             vraag: "Drop-event plannen?",
             uitleg: "Op de starttijd plaatst de bot jouw startbericht en het eisenbericht.",
             ja: "Plannen", nee: "Nog niet",
           }}>Drop-event plannen</Knop>
-        )}</div>
+            )} />
+            {/* Op een groot scherm staat het voorbeeld ernaast, op een telefoon pas bij de laatste stap. */}
+            <div className={`lg:sticky lg:top-24 ${stap === stappen.length - 1 ? "" : "max-lg:hidden"}`}>{voorbeeld}</div>
+          </>
+        )}
       </ActieFormulier>
     </div>
   );

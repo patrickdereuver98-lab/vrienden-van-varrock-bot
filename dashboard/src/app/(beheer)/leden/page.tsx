@@ -29,7 +29,7 @@ type Zoek = {
   aantal?: string;
 };
 
-const PER_KEER = 50;
+const PER_KEER = 25;
 
 const TABS: Tab[] = [{ sleutel: "leden", label: "Leden" }, { sleutel: "koppelen", label: "Koppelen" }, { sleutel: "niveaus", label: "Niveaus" }, { sleutel: "nurses", label: "Nurses" }, { sleutel: "namen", label: "Naamwijzigingen" }];
 export default async function LedenPagina({ searchParams }: { searchParams: Promise<Zoek> }) {

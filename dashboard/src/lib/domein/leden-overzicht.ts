@@ -25,6 +25,14 @@ export type Overzicht = { bijgewerktOp: string; leden: { discordId: string | nul
 
 export type OudeNaam = { member_id: string; oude_rsn: string; gewijzigd_op: string };
 
+/** Hoort een uitslag op deze (genormaliseerde) naam bij het lid met deze namen? Een oude naam telt tot de dag van de wissel. */
+export function wasToenVan(
+  naam: string, einde: string, huidig: string[], oud: { oude_rsn: string; gewijzigd_op: string }[],
+): boolean {
+  return huidig.includes(naam)
+    || oud.some((o) => normaliseerRsn(o.oude_rsn) === naam && Date.parse(o.gewijzigd_op) >= Date.parse(einde));
+}
+
 export function bouwOverzicht(
   bron: { leden: LidRij[]; tiers: RankTier[]; winnaars: Winnaar[]; oudeNamen: OudeNaam[] },
   nu: Date = new Date(), vandaag?: string,

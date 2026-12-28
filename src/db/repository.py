@@ -256,15 +256,15 @@ class Repository:
         ).execute()
 
     # ------------------------------------------------------------------ skills
-    async def skill_levels(self) -> dict[str, dict[str, int]]:
-        """{account_id: {skill: level}} voor alle accounts (gepagineerd)."""
-        uit: dict[str, dict[str, int]] = {}
+    async def skill_stand(self) -> dict[str, dict[str, tuple[int, int]]]:
+        """{account_id: {skill: (level, xp)}} voor alle accounts (gepagineerd)."""
+        uit: dict[str, dict[str, tuple[int, int]]] = {}
         start = 0
         while True:
-            res = await (self.db.table("skill_levels").select("account_id,skill,level")
-                         .range(start, start + 999).execute())
+            res = await (self.db.table("skill_levels").select("account_id,skill,level,experience")
+                         .order("account_id").order("skill").range(start, start + 999).execute())
             for r in res.data:
-                uit.setdefault(r["account_id"], {})[r["skill"]] = r["level"]
+                uit.setdefault(r["account_id"], {})[r["skill"]] = (r["level"], r["experience"])
             if len(res.data) < 1000:
                 return uit
             start += 1000

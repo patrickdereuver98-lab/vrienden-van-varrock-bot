@@ -5,7 +5,9 @@ import {
   startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
+import { unstable_rethrow } from "next/navigation";
 
+import { brengInBeeld } from "@/components/Stappen";
 import type { ActieResultaat } from "@/lib/actie-hulp";
 import { GEWIJZIGD } from "@/lib/domein/gewijzigd";
 
@@ -50,7 +52,12 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
       <button type="button" disabled={pending || uit} className={stijl} title={titel} aria-haspopup="dialog"
         onClick={(e) => {
           // Eerst de verplichte velden: achter een open venster kan de browser ze niet aanwijzen.
-          if (e.currentTarget.form && !e.currentTarget.form.reportValidity()) return;
+          const form = e.currentTarget.form;
+          const mis = form && velden(form).find((v) => !v.checkValidity());
+          if (mis) {
+            brengInBeeld(mis, () => mis.reportValidity());
+            return;
+          }
           dialoog.current?.showModal();
         }}>
         {children}
@@ -150,7 +157,15 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   /** Voor velden buiten het formulier (`form={id}`). */
   id?: string;
 }) {
-  const [resultaat, verstuur, bezig] = useActionState(actie, null);
+  const [resultaat, verstuur, bezig] = useActionState(async (vorige: ActieResultaat, fd: FormData): Promise<ActieResultaat> => {
+    try {
+      return await actie(vorige, fd);
+    } catch (e) {
+      unstable_rethrow(e); // doorsturen naar een andere pagina is geen fout
+      // Anders vervangt de foutpagina het hele scherm, met alles wat je had ingevuld.
+      return { ok: false, bericht: "Geen verbinding, of het dashboard is net bijgewerkt. Je tekst staat er nog. Probeer het opnieuw, of ververs de pagina." };
+    }
+  }, null);
   const formulier = useRef<HTMLFormElement>(null);
   const meldingId = useId();
   // Aantal gewijzigde velden (zonder balk tellen we niet: dan is het 0 of 1).
@@ -213,7 +228,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     veld.setAttribute("aria-describedby", oud ? `${oud} ${meldingId}` : meldingId);
     veld.setAttribute("aria-invalid", "true");
     veld.setAttribute("data-veldfout", "");
-    veld.focus();
+    brengInBeeld(veld, () => veld.focus());
   }, [resultaat, meldingId]);
 
   // Zelf versturen i.p.v. <form action>: React wist het formulier na een action, dan

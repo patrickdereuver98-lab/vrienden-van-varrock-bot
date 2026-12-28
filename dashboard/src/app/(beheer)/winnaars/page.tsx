@@ -65,7 +65,9 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             {open.length ? <PrijzenVinklijst prijzen={open} /> : <LegeStaat>Niets meer uit te keren.</LegeStaat>}
           </Kaart>
           {uitgekeerd.length > 0 && (
-            <Kaart titel="Uitgekeerd" uitleg="De laatste 30. Per ongeluk afgevinkt? Zet hem terug.">
+            <Kaart titel="Historie" uitleg="De laatste 30 prijzen die je hebt uitgekeerd. Per ongeluk afgevinkt? Zet hem terug.">
+              <details>
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm text-merk sm:min-h-0">Uitgekeerde prijzen tonen</summary>
               <Tabel koppen={["Einde", "Event", "Plek", "RSN", "Prijs", ""]}>
                 {uitgekeerd.slice(0, 30).map((w) => (
                   <tr key={`${w.event_id}-${w.rsn}`}>
@@ -84,6 +86,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
                   </tr>
                 ))}
               </Tabel>
+              </details>
             </Kaart>
           )}
         </div>

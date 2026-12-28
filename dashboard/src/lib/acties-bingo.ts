@@ -9,7 +9,7 @@ import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@
 import { vereisBeheerder } from "@/lib/auth";
 import { bingoStaffRol, laatsteKanalenTaak, serverRollen } from "@/lib/data";
 import {
-  MAX_GROOTTE, MIN_GROOTTE, gewijzigdeTegels, heeftKanalen, leesPlanning, parseVakjes, startProblemen, tegelStand, type Bingo, type BingoTeam, type BingoVakje,
+  MAX_GROOTTE, MIN_GROOTTE, gewijzigdeTegels, heeftKanalen, leesPlanning, parseVakjes, startProblemen, tegelStand, vakjesAlsTekst, type Bingo, type BingoTeam, type BingoVakje,
 } from "@/lib/domein/bingo";
 import { MAX_PRIJZEN } from "@/lib/domein/events";
 import { bewaarLes, lesMelding } from "@/lib/ai-les";
@@ -121,6 +121,14 @@ export async function slaVakjesOp(_: ActieResultaat, fd: FormData): Promise<Acti
     if (bingo.status === "afgelopen") return fout("Deze bingo is afgelopen.");
     const { vakjes, fout: melding } = parseVakjes(String(fd.get("vakjes") ?? ""), bingo.grootte);
     if (melding) return fout(melding);
+    // Heeft een collega de tegels intussen aangepast, dan zou dit oude scherm die wijziging terugdraaien.
+    if (fd.has("vakjes_was") && fd.get("bevestigd") !== "ja") {
+      const nu = await schrijf<BingoVakje[]>(db().from("bingo_vakjes").select("*").eq("bingo_id", id));
+      if (tekst(fd, "vakjes_was").replace(/\r\n/g, "\n") !== vakjesAlsTekst(nu ?? [])) {
+        return { ok: false, houd: true, toch: "Toch deze tegels bewaren",
+          bericht: "Iemand anders heeft de tegels intussen aangepast. Ververs de pagina om die te zien, of bewaar toch wat hier staat." };
+      }
+    }
     // Vraagt een tegel nu andere items, dan vervallen de vinkjes zonder item (die maakten de hele tegel af).
     // Eerst losmaken: mislukt het opslaan daarna, dan blijft er geen verkeerd vinkje achter.
     const oud = bingo.status === "actief"
@@ -322,9 +330,12 @@ export async function bingoActie(_: ActieResultaat, fd: FormData): Promise<Actie
       const problemen = startProblemen({ ...bingo, aankondiging }, vakjes ?? [], (teams ?? []) as Pick<BingoTeam, "naam" | "leden" | "rol_id">[]);
       if (problemen.length) return fout(problemen.join(" "));
       const nu = new Date().toISOString();
-      const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu }).eq("id", id);
+      // Klikken twee mensen tegelijk, dan start alleen de eerste hem. Anders staat het startbericht er twee keer.
+      const res = await db().from("bingos").update({ status: "actief", gestart_op: nu, updated_at: nu })
+        .eq("id", id).eq("status", "concept").select("id");
       if (res.error?.code === "23505") return fout("Er loopt al een andere bingo. Stop die eerst.");
-      await schrijf(Promise.resolve(res));
+      const gestart = await schrijf<unknown[]>(Promise.resolve(res));
+      if (!gestart?.length) return fout("Deze bingo is al gestart.");
       await kaartOpdracht(door, { bingo_id: id, start: true });
       await log(`Bingo gestart: ${bingo.titel}`, door);
       return ok("Gestart. De bot zet binnen een minuut alles klaar in Discord.");

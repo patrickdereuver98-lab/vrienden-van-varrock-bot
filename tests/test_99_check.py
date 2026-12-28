@@ -34,7 +34,9 @@ class NepRepo:
         self.leden, self.levels = leden, levels
         self.opgeslagen, self.claims, self.acc_updates = [], [], {}
     async def alle_leden(self): return self.leden
-    async def skill_levels(self): return self.levels
+    async def skill_stand(self):
+        return {acc: {s: v if isinstance(v, tuple) else (v, 0) for s, v in skills.items()}
+                for acc, skills in self.levels.items()}
     async def gelogde_sleutels(self, prefix): return set()
     async def claim_melding(self, soort, sleutel, **kw):
         self.claims.append(sleutel)
@@ -109,3 +111,14 @@ def test_99_ligt_vast_voordat_de_levels_worden_opgeslagen():
     leg_vast = partial(cog._claim_mijlpalen, Instellingen(features={"felicitaties": False}))
     res = asyncio.run(sync_levels(repo, wom, 1, leg_vast))
     assert volgorde == [("99:a1:herblore", False, 0)] and repo.opgeslagen and res.nieuwe_mijlpalen == []
+
+
+def test_ongewijzigde_levels_worden_niet_opnieuw_opgeslagen():
+    # Elk uur 340 leden keer 24 skills herschrijven is zonde: alleen wat veranderde gaat naar de database.
+    repo = NepRepo([_lid(1)], {"a1": {"herblore": (70, 737_627), "mining": (50, 101_333), "magic": (60, 273_742)}})
+    wom = NepWom({"herblore": [WomLevel(1, "Speler1", 70, 737_627)],      # gelijk
+                  "mining": [WomLevel(1, "Speler1", 50, 101_900)],        # meer XP, zelfde level
+                  "magic": [WomLevel(1, "Speler1", 61, 302_288)]})
+    asyncio.run(sync_levels(repo, wom, 1))
+    assert {(r["skill"], r["level"], r["experience"]) for r in repo.opgeslagen} == {
+        ("mining", 50, 101_900), ("magic", 61, 302_288)}

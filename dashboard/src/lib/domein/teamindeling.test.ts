@@ -92,6 +92,12 @@ describe("zoeken en lijsten", () => {
     expect(gevonden.map((k) => k.naam)).toEqual(["Iron Mike", "Lynx Titan", "Zezima"]);
     expect(onbekend).toEqual(["Onbekende Speler"]);
   });
+  it("laat een cijfer aan het begin van een naam staan", () => {
+    const met = [lid("Chris", 60), lid("1Chris", 70), lid("Cooking", 50), lid("99 Cooking", 90)];
+    const { gevonden, onbekend } = leesNamenlijst(met, "1Chris\n99 Cooking\n2. Chris\n7even");
+    expect(gevonden.map((k) => k.naam)).toEqual(["1Chris", "99 Cooking", "Chris"]);
+    expect(onbekend).toEqual(["7even"]);
+  });
 });
 
 describe("verdeel", () => {

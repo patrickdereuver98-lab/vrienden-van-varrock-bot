@@ -119,7 +119,8 @@ def valideer_event(type_: str, metric: str, starts_at: datetime, ends_at: dateti
         raise EventFout("De eindtijd moet na de starttijd liggen.")
     if ends_at <= nu:
         raise EventFout("Dit event zou al voorbij zijn. Kies een eindtijd in de toekomst.")
-    if ends_at - starts_at > timedelta(days=31):
+    # Een uur speling: over de wintertijd heen duren 31 dagen een uur langer.
+    if ends_at - starts_at > timedelta(days=31, hours=1):
         raise EventFout("Een event mag maximaal 31 dagen duren.")
 
 

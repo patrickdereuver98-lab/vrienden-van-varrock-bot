@@ -17,7 +17,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
-import { bouwOverzicht, type LidRij, type OudeNaam, type Overzicht } from "@/lib/domein/leden-overzicht";
+import { bouwOverzicht, wasToenVan, type LidRij, type OudeNaam, type Overzicht } from "@/lib/domein/leden-overzicht";
 import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
@@ -84,6 +84,11 @@ function check<T>(res: { data: unknown; error: { message: string } | null }): T 
   return res.data as T;
 }
 
+/** Een tabel die pas na een migratie bestaat, telt als leeg. Elke andere fout is een echte fout, geen "niets". */
+function checkOfLeeg<T>(res: { data: unknown; error: { message: string; code?: string } | null }): T[] {
+  return GEEN_TABEL.includes(res.error?.code ?? "") ? [] : check<T[] | null>(res) ?? [];
+}
+
 type AccountRij = { rsn: string; is_primary: boolean; wom_player_id?: number | null };
 function primaireRsn(accounts: AccountRij[] | null | undefined): string | null {
   if (!accounts?.length) return null;
@@ -103,9 +108,10 @@ export async function teksten(): Promise<Record<string, OpgeslagenTekst>> {
 }
 
 export const leden = cache(async (): Promise<Lid[]> => {
-  const rijen = check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(await db().from("members").select(
+  // Vertrokken leden tellen mee, dus deze lijst groeit door tot boven één pagina.
+  const rijen = await allePaginas((van, tot) => db().from("members").select(
     "id,discord_id,discord_name,status,current_rank,joined_clan_at,manual_override,source,member_accounts(rsn,is_primary,wom_player_id)",
-  ).limit(2000));
+  ).order("id").range(van, tot).then((r) => check<(Omit<Lid, "rsn"> & { member_accounts: AccountRij[] })[]>(r)));
   return rijen.map(({ member_accounts, ...lid }) => ({
     ...lid, rsn: primaireRsn(member_accounts),
     womId: member_accounts.find((a) => a.is_primary)?.wom_player_id ?? null,
@@ -114,7 +120,7 @@ export const leden = cache(async (): Promise<Lid[]> => {
 
 /** nurse → main (member_id's). null zolang de kolom nog niet in de database staat; de rest blijft dan werken. */
 export async function mainKoppelingen(): Promise<Map<string, string> | null> {
-  const res = await db().from("members").select("id,main_member_id").not("main_member_id", "is", null).limit(2000);
+  const res = await db().from("members").select("id,main_member_id").not("main_member_id", "is", null).order("id").limit(PAGINA);
   if (res.error?.code === "42703") return null; // kolom bestaat pas na de migratie
   const rijen = check<{ id: string; main_member_id: string }[]>(res);
   return new Map(rijen.map((r) => [r.id, r.main_member_id]));
@@ -174,30 +180,35 @@ export async function lidKaart(id: string): Promise<LidKaart | null> {
   if (!rij) return null;
   const { member_accounts: accounts, ...lid } = rij;
   const normen = accounts.map((a) => normaliseerRsn(a.rsn)).filter(Boolean);
+  type WinRij = { event_id: string; positie: number; rsn_normalized: string; prijs: string | null; prijs_uitgekeerd: boolean;
+    events: { title: string; type: string; ends_at: string } | null };
+  const namenRijen = db().from("rsn_historie").select("oude_rsn,nieuwe_rsn,gewijzigd_op").eq("member_id", id)
+    .order("gewijzigd_op", { ascending: false }).limit(25).then((r) => checkOfLeeg<LidKaart["namen"][number]>(r));
   const [ranks, namen, winsten, bingo] = await Promise.all([
     db().from("rank_history").select("from_rank,to_rank,source,changed_at").eq("member_id", id)
-      .order("changed_at", { ascending: false }).limit(25).then((r) => (r.error ? [] : r.data ?? [])),
-    db().from("rsn_historie").select("oude_rsn,nieuwe_rsn,gewijzigd_op").eq("member_id", id)
-      .order("gewijzigd_op", { ascending: false }).limit(25).then((r) => (r.error ? [] : r.data ?? [])),
-    normen.length
-      ? db().from("event_winners").select("event_id,positie,prijs,prijs_uitgekeerd,events(title,type,ends_at)")
-        .in("rsn_normalized", normen).order("created_at", { ascending: false }).limit(50)
-        .then((r) => (r.error ? [] : r.data ?? []))
-      : Promise.resolve([]),
+      .order("changed_at", { ascending: false }).limit(25).then((r) => checkOfLeeg<LidKaart["ranks"][number]>(r)),
+    namenRijen,
+    // De uitslag bewaart de naam van toen, dus ook onder oude namen zoeken.
+    namenRijen.then(async (oud) => {
+      const zoek = [...new Set([...normen, ...oud.map((n) => normaliseerRsn(n.oude_rsn))])].filter(Boolean);
+      if (!zoek.length) return [];
+      const rijen = checkOfLeeg<WinRij>(await db().from("event_winners")
+        .select("event_id,positie,rsn_normalized,prijs,prijs_uitgekeerd,events(title,type,ends_at)")
+        .in("rsn_normalized", zoek).order("created_at", { ascending: false }).limit(50));
+      return rijen.filter((w) => wasToenVan(w.rsn_normalized, w.events?.ends_at ?? "", normen, oud));
+    }),
     lid.discord_id
       ? db().from("bingo_teams").select("naam,bingo_id,bingos!inner(titel,status)").eq("bingos.status", "actief")
         .contains("leden", [lid.discord_id]).limit(1).maybeSingle().then((r) => (r.error ? null : r.data))
       : Promise.resolve(null),
   ]);
-  type WinRij = { event_id: string; positie: number; prijs: string | null; prijs_uitgekeerd: boolean;
-    events: { title: string; type: string; ends_at: string } | null };
   const team = bingo as { naam: string; bingo_id: string; bingos: { titel: string } | null } | null;
   return {
     lid: { ...lid, rsn: primaireRsn(accounts) },
     accounts,
-    ranks: ranks as LidKaart["ranks"],
-    namen: namen as LidKaart["namen"],
-    winsten: (winsten as unknown as WinRij[]).map((w) => ({
+    ranks,
+    namen,
+    winsten: winsten.map((w) => ({
       event_id: w.event_id, titel: w.events?.title ?? "Event", type: w.events?.type ?? "", positie: w.positie,
       prijs: w.prijs, uitgekeerd: w.prijs_uitgekeerd, einde: w.events?.ends_at ?? "",
     })),
@@ -268,15 +279,32 @@ const afgelopenBingos = cache(async (): Promise<Bingo[]> => {
     .order("created_at", { ascending: false }).limit(50));
 });
 
-export async function logboek(limiet = 200, niveau?: string, zoek?: string, door?: string, sinds?: string | null): Promise<LogRegel[]> {
-  return allePaginas((van, tot) => {
-    let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
-    if (niveau) q = q.eq("niveau", niveau);
-    if (sinds) q = q.gte("created_at", sinds);
-    if (door) q = q.eq("door", door);
-    if (zoek) q = q.ilike("bericht", `%${zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
-    return q.range(van, tot).then((r) => check<LogRegel[]>(r));
-  }, limiet);
+export type LogFilter = {
+  niveau?: string; zoek?: string; sinds?: string | null;
+  /** Alleen deze bronnen of personen; leeg = alles. */
+  bron?: string[]; wie?: string[];
+  /** In- en uitloggen is ruis, dus standaard weg. */
+  inloggen?: boolean;
+};
+
+/** Eén bladzijde van het logboek, nieuwste eerst. `meer` = er is een volgende bladzijde. */
+export async function logboek(filter: LogFilter, bladzijde: number, perBladzijde: number): Promise<{ regels: LogRegel[]; meer: boolean }> {
+  let q = db().from("bot_log").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
+  if (filter.niveau) q = q.eq("niveau", filter.niveau);
+  if (filter.sinds) q = q.gte("created_at", filter.sinds);
+  if (filter.bron) q = q.in("bron", filter.bron);
+  if (filter.wie) q = q.in("door", filter.wie);
+  if (filter.zoek) q = q.ilike("bericht", `%${filter.zoek.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+  if (!filter.inloggen) q = q.not("bericht", "like", "Ingelogd%").not("bericht", "like", "Uitgelogd%");
+  const van = (bladzijde - 1) * perBladzijde;
+  const rijen = check<LogRegel[]>(await q.range(van, van + perBladzijde));
+  return { regels: rijen.slice(0, perBladzijde), meer: rijen.length > perBladzijde };
+}
+
+/** Eén logregel, voor een link naar een regel die niet meer op de eerste bladzijde staat. */
+export async function logRegel(id: string): Promise<LogRegel | null> {
+  if (!/^\d{1,18}$/.test(id)) return null;
+  return check<LogRegel | null>(await db().from("bot_log").select("*").eq("id", id).maybeSingle());
 }
 
 /**
@@ -724,9 +752,8 @@ export async function aantalTeBeoordelen(): Promise<number> {
 
 /** Drop-screenshots met 🔎, per event (voor "Te doen" met een directe link). */
 export const dropTwijfelPerEvent = cache(async (): Promise<{ id: string; titel: string; aantal: number }[]> => {
-  const { data, error } = await db().from("event_inzendingen").select("event_id,events!inner(title,status)").eq("status", "twijfel")
-    .in("events.status", OPEN_EVENT).limit(1000);
-  if (error || !data) return [];
+  const data = checkOfLeeg(await db().from("event_inzendingen").select("event_id,events!inner(title,status)").eq("status", "twijfel")
+    .in("events.status", OPEN_EVENT).limit(PAGINA));
   const per = new Map<string, { id: string; titel: string; aantal: number }>();
   for (const r of data as unknown as { event_id: string; events: { title: string; status: string } | null }[]) {
     const huidig = per.get(r.event_id) ?? { id: r.event_id, titel: r.events?.title ?? "Drop-event", aantal: 0 };
@@ -806,9 +833,11 @@ export async function bingoMetTwijfel(): Promise<string | null> {
 }
 
 // ------------------------------------------------------------------ tellers voor "Te doen" en het menu
-async function tel(res: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {
-  const { count, error } = await res;
-  return error ? 0 : count ?? 0; // tabel of kolom nog niet gemigreerd = niets te doen
+/** Een telling heeft bij een fout geen foutcode, alleen de status: 404 = de tabel bestaat nog niet. */
+async function tel(res: PromiseLike<{ count: number | null; status: number; error: { message: string } | null }>): Promise<number> {
+  const { count, error, status } = await res;
+  if (error && status !== 404) throw new Error(`Database: ${error.message || `tellen mislukt (${status})`}`);
+  return count ?? 0;
 }
 
 /** Rank-up-berichten in Discord die nog in-game gegeven en afgevinkt moeten worden. */
@@ -822,7 +851,7 @@ export const aantalPrijzenOpen = cache(async (): Promise<number> => {
   const [events, bingo] = await Promise.all([
     tel(db().from("event_winners").select("event_id", { count: "exact", head: true })
       .not("prijs", "is", null).eq("prijs_uitgekeerd", false)),
-    afgelopenBingos().catch(() => []),
+    afgelopenBingos(),
   ]);
   return events + bingo.flatMap(bingoWinnaars).filter((w) => w.prijs && !w.prijs_uitgekeerd).length;
 });
@@ -861,10 +890,10 @@ export async function laatsteBesluit(door: string): Promise<{ naam: string; goed
 
 /** Wielwinnaars die hun prijs nog niet hebben, voor "Te doen". */
 export async function wielUitkeringen(): Promise<{ id: string; naam: string; pet: string; prijs: string }[]> {
-  const { data, error } = await db().from("wiel_inzendingen").select("id,rsn,naam,pet,prijs")
-    .not("gewonnen_op", "is", null).not("prijs", "is", null).eq("prijs_uitgekeerd", false).order("gewonnen_op").limit(10);
-  if (error) return []; // tabel nog niet gemigreerd = niets te doen
-  return (data as { id: string; rsn: string | null; naam: string | null; pet: string; prijs: string }[])
+  const rijen = checkOfLeeg<{ id: string; rsn: string | null; naam: string | null; pet: string; prijs: string }>(
+    await db().from("wiel_inzendingen").select("id,rsn,naam,pet,prijs")
+      .not("gewonnen_op", "is", null).not("prijs", "is", null).eq("prijs_uitgekeerd", false).order("gewonnen_op").limit(10));
+  return rijen
     .map((w) => ({ id: w.id, naam: w.rsn || w.naam || "Onbekend", pet: w.pet, prijs: w.prijs }));
 }
 
@@ -901,8 +930,7 @@ export async function wiel() {
 
 /** Screenshots uit het spaarpot-kanaal die staff nog moet nakijken. */
 export async function clanpotTwijfel(): Promise<number> {
-  const { count, error } = await db().from("clanpot_mutaties").select("id", { count: "exact", head: true }).eq("status", "twijfel");
-  return error ? 0 : count ?? 0; // tabel bestaat pas na de migratie
+  return tel(db().from("clanpot_mutaties").select("id", { count: "exact", head: true }).eq("status", "twijfel"));
 }
 
 /** Actieve Generals en hoger: zij hebben vanzelf een deel in de pot. */
@@ -974,7 +1002,7 @@ export async function openbaar(): Promise<OpenbareGegevens> {
       .then((r) => check<{ oude_rsn: string }[]>(r))),
     instellingen(),
   ]);
-  return openbareGegevens({ events, bingos, winnaars: uitslagen, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
+  return openbareGegevens({ events, bingos, winnaars: uitslagen, leaderboardVanaf: typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : null, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
     testmodus: inst.test_mode !== false,
     kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
 }

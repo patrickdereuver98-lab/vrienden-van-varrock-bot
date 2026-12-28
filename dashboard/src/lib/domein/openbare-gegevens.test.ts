@@ -113,6 +113,12 @@ describe("openbareGegevens", () => {
     expect(uit.leaderboard[0]).toMatchObject({ rsn: "Zezima", winsten: 2 });
   });
 
+  it("telt na een reset alleen nieuwe winsten in het leaderboard, de uitslagen blijven staan", () => {
+    const uit = openbareGegevens({ ...leeg, leaderboardVanaf: "2099-01-01T00:00:00Z", winnaars: [winnaar({})] }, nu);
+    expect(uit.leaderboard).toEqual([]);
+    expect(uit.uitslagen).toHaveLength(1);
+  });
+
   it("geeft van de clanpot alleen het totaal", () => {
     expect(openbareGegevens({ ...leeg, clanpot: 373_000_000 }, nu).clanpot).toEqual({ waarde: 373000000, tekst: "373M" });
   });

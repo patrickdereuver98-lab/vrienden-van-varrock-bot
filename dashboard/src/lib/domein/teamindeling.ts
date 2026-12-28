@@ -159,7 +159,10 @@ export function leesNamenlijst(alle: Kandidaat[], tekst: string): { gevonden: Ka
   }
   const gevonden = new Map<string, Kandidaat>();
   const onbekend: string[] = [];
-  for (const naam of tekst.split(/[\n,;]+/).map((n) => n.replace(/^[\s@\-*•\d.)]+/, "").trim()).filter(Boolean)) {
+  for (const regel of tekst.split(/[\n,;]+/).map((n) => n.trim()).filter(Boolean)) {
+    // Eerst de hele regel: een naam mag met een cijfer beginnen ("1Chris"). Pas daarna een nummering of streepje eraf.
+    const kaal = regel.replace(/^(?:\d+[.)]\s*|[-*•]\s*)?@?\s*/, "").trim();
+    const naam = per.has(normaliseer(regel)) || !kaal ? regel : kaal;
     const k = per.get(normaliseer(naam));
     if (k) gevonden.set(k.discord_id, k); else onbekend.push(naam);
   }

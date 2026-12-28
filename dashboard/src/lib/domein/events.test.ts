@@ -19,6 +19,8 @@ describe("prijzen", () => {
   it("leest prijzen uit de database", () => {
     expect(prijzenUit(["10M", "", 3, null])).toEqual(["10M"]);
     expect(prijzenUit(null)).toEqual([]);
+    // Een bingo mag plek 2 overslaan: de prijs voor plek 3 schuift dan niet op.
+    expect(prijzenUit(["10M", "", "2M", ""])).toEqual(["10M", "", "2M"]);
   });
 });
 

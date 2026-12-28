@@ -14,10 +14,10 @@ export async function laadAandacht(admin: boolean) {
   const [inst, status, leden, tiers, events, runs, wachtend, bingo, bingoId, drops, afvinken, prijzen, gewijzigd, teKoppelen, wiel, clanpot] = await Promise.all([
     data.instellingen(), data.botStatus(), data.leden(), data.rankTiers(), data.events(50), data.syncRuns(5),
     admin ? data.aantalWachtendeAanvragen() : Promise.resolve(0),
-    data.aantalTeBeoordelen().catch(() => 0), // tabel bestaat pas na de bingo-migratie
+    data.aantalTeBeoordelen(),
     data.bingoMetTwijfel(), data.dropTwijfelPerEvent(),
     data.aantalRankupsAfTeVinken(), data.aantalPrijzenOpen(),
-    data.recenteRankWijzigingen().catch(() => new Set<string>()),
+    data.recenteRankWijzigingen(),
     data.aantalNieuwTeKoppelen(),
     data.wielUitkeringen(),
     data.clanpotTwijfel(),
