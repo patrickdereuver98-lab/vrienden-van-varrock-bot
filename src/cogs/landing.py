@@ -206,6 +206,11 @@ class Landing(commands.Cog):
             async with self._slot:
                 await self._voeg_toe(VERTROKKEN, weg)
 
+    async def noteer_ontkoppeld(self, discord_id: str) -> None:
+        """RSN losgekoppeld: de rank-rol hoort bij die RSN. Wie binnen een paar minuten opnieuw koppelt, houdt hem."""
+        async with self._slot:
+            await self._voeg_toe(VERTROKKEN, [discord_id])
+
     async def _voeg_toe(self, lijst: str, ids: list[str]) -> None:
         nu = await self.bot.repo.instelling(lijst) or []
         nieuw = list(dict.fromkeys([*nu, *ids]))
@@ -226,7 +231,7 @@ class Landing(commands.Cog):
             if not nu:
                 return
             tiers = await self.bot.repo.rank_tiers()
-            blijft, wacht_op_terugkeer = [], []
+            blijft, wacht_op_terugkeer, ontkoppeld = [], [], set()
             for discord_id in nu:
                 lid = guild.get_member(int(discord_id))
                 if lid is None:
@@ -235,38 +240,49 @@ class Landing(commands.Cog):
                 if clanlid and clanlid.get("status") != "verlaten":
                     wacht_op_terugkeer.append(discord_id)  # al weer terug: rollen rechtzetten
                     continue
-                if await self._word_vriend(lid, tiers, inst):
+                if clanlid is None:
+                    ontkoppeld.add(discord_id)
+                if await self._word_vriend(lid, tiers, inst, ontkoppeld=clanlid is None):
                     wacht_op_terugkeer.append(discord_id)  # komt diegene terug, dan volgt de rank-rol vanzelf
                 else:
                     blijft.append(discord_id)
             # Ook wie nog mislukte staat op de oud-ledenlijst: de rank-rol kan er al af zijn.
-            await self._voeg_toe(OUD_LEDEN, [*wacht_op_terugkeer, *blijft])
+            # Ontkoppeld telt niet als oud-lid: met een andere RSN hoort daar geen achievement-rank bij.
+            await self._voeg_toe(OUD_LEDEN, [i for i in [*wacht_op_terugkeer, *blijft] if i not in ontkoppeld])
             await self._voeg_toe(VRIENDEN, wacht_op_terugkeer)
             if blijft != nu:
                 await self.bot.repo.zet_instelling(VERTROKKEN, blijft)
 
-    async def _word_vriend(self, lid: discord.Member, tiers: list[RankTier], inst: Instellingen) -> bool:
+    async def _word_vriend(self, lid: discord.Member, tiers: list[RankTier], inst: Instellingen,
+                           ontkoppeld: bool = False) -> bool:
+        """`ontkoppeld`: misschien nog wel in de clan. Een staffrol gaf staff zelf, dus die blijft dan staan."""
         ids = {int(t.discord_role_id) for t in tiers if t.discord_role_id} - {inst.rol_akkoord, inst.rol_vrienden}
+        if ontkoppeld:
+            ids -= {int(t.discord_role_id) for t in tiers if t.discord_role_id and t.name in STAFFRANKS}
         rank_rollen = [r for r in lid.roles if r.id in ids]
+        if ontkoppeld and not rank_rollen:
+            return True
+        wat = "niet meer gekoppeld aan een RSN" if ontkoppeld else "uit de clan"
+        reden = wat[0].upper() + wat[1:]
         eraf = [r for r in rank_rollen if r < lid.guild.me.top_role]
         vrienden, fout = self._vriendenrol(lid.guild, inst)
         try:
             if vrienden is not None and vrienden not in lid.roles:
-                await lid.add_roles(vrienden, reason="Uit de clan")
+                await lid.add_roles(vrienden, reason=reden)
             if eraf:
-                await lid.remove_roles(*eraf, reason="Uit de clan")
+                await lid.remove_roles(*eraf, reason=reden)
         except discord.HTTPException as f:
-            await self._waarschuw(f"vertrek:{lid.id}", f"Rollen aanpassen voor {lid.display_name} (uit de clan) "
+            await self._waarschuw(f"vertrek:{lid.id}", f"Rollen aanpassen voor {lid.display_name} ({wat}) "
                                                        f"mislukt: {f}", inst, pauze=DAG)
             return False
         if inst.rol_vrienden and fout:
             await self._waarschuw("vrienden", f"{lid.display_name} kreeg de vriendenrol niet. {fout}", inst, pauze=DAG)
         te_hoog = [r.name for r in rank_rollen if r not in eraf]
         if te_hoog:
-            await self._waarschuw(f"vertrek:{lid.id}", f"{lid.display_name} is uit de clan, maar {', '.join(te_hoog)} "
+            await self._waarschuw(f"vertrek:{lid.id}", f"{lid.display_name} is {wat}, maar {', '.join(te_hoog)} "
                                                        "staat boven mijn rol. Haal die zelf weg.", inst)
         if eraf:
-            await self.bot.repo.log(f"👋 {lid.display_name} is uit de clan: {', '.join(r.name for r in eraf)} eraf.")
+            await self.bot.repo.log(f"👋 {lid.display_name} is {wat}: {', '.join(r.name for r in eraf)} eraf.")
         return not (inst.rol_vrienden and fout)  # zonder Vrienden-rol later opnieuw
 
     async def ruim_vrienden_op(self, clanleden: dict[str, str | None], inst: Instellingen) -> None:

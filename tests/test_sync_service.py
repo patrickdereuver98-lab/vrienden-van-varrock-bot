@@ -4,7 +4,7 @@ import asyncio
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
-from src.cogs.progression import Progressie
+from src.cogs.progression import SYNC_OPNIEUW, Progressie
 from src.services.instellingen import Instellingen
 from src.services.rank_engine import RankTier, neem_wom_rank_over, rankup_gegeven
 from src.services.sync_service import (
@@ -347,3 +347,80 @@ def test_vertrek_wordt_genoteerd_voor_de_status_wijzigt():
     wom = NepWom([_wom(i, f"Speler{i}") for i in range(1, 8)])  # Speler8 weg
     asyncio.run(sync_leden(repo, wom, 1, {"Protector"}, voor_vertrek=noteer))
     assert gezien == [(["m8"], {})] and repo.lid_updates["m8"] == {"status": "verlaten"}
+
+
+# ---------------------------------------------------------------- iemand anders met een oude naam
+class NaamWom(NepWom):
+    """`namen`: wat WOM nu bij een speler-ID zegt (None = ID bestaat niet meer, "" = gearchiveerd)."""
+    def __init__(self, leden, namen):
+        super().__init__(leden)
+        self.namen, self.opgezocht = namen, []
+    async def naam_van_speler(self, pid):
+        self.opgezocht.append(pid)
+        if isinstance(self.namen[pid], Exception):
+            raise self.namen[pid]
+        return self.namen[pid]
+
+
+def _naam_sync(leden, wom):
+    repo = NepRepo(leden, had_historie=True)
+    return repo, asyncio.run(sync_leden(repo, wom, 1, {"Protector"}))
+
+
+def test_nieuweling_met_naam_van_oud_lid_erft_niets():
+    oud = _lid(1, "Zezima", status="verlaten", wom_id=1, discord_id="123")
+    repo, res = _naam_sync([oud], NaamWom([_wom(2, "Zezima")], {1: "Zez Nieuw"}))
+    assert repo.lid_updates == {} and res.teruggekeerd == []
+    assert repo.acc_updates == {"a1": {"rsn": "Zez Nieuw", "rsn_normalized": "zez nieuw"}}
+    assert res.nieuw_aangemaakt == ["Zezima"] and repo.nieuw[0]["status"] == "koppeling_nodig"
+
+
+def test_nieuwe_naam_onbekend_dan_komt_de_oude_vrij():
+    repo, res = _naam_sync([_lid(1, "Zezima", status="verlaten", wom_id=1)], NaamWom([_wom(2, "Zezima")], {1: ""}))
+    assert repo.acc_updates["a1"]["rsn"] == "Zezima (oud 1)" and res.naamwijzigingen == [] and repo.namen == []
+    assert res.nieuw_aangemaakt == ["Zezima"]
+
+
+def test_samengevoegd_profiel_is_nog_steeds_hetzelfde_lid():
+    repo, res = _naam_sync([_lid(1, "Zezima", status="verlaten", wom_id=1, discord_id="123")],
+                           NaamWom([_wom(2, "Zezima")], {1: None}))
+    assert res.teruggekeerd == ["Zezima"] and repo.acc_updates == {"a1": {"wom_player_id": 2}} and repo.nieuw == []
+
+
+def test_naam_doorgegeven_binnen_de_clan():
+    """A heet nu X en B nam A's oude naam: in beide volgordes blijft A zichzelf, zonder extra WOM-verzoek."""
+    for wom_leden in ([_wom(1, "Xander"), _wom(2, "Aap")], [_wom(2, "Aap"), _wom(1, "Xander")]):
+        wom = NaamWom(wom_leden, {})
+        repo, res = _naam_sync([_lid(1, "Aap", wom_id=1)], wom)
+        assert repo.acc_updates["a1"]["rsn"] == "Xander" and res.nieuw_aangemaakt == ["Aap"]
+        assert res.naamwijzigingen == [("Aap", "Xander")] and res.niet_meer_in_wom == [] and wom.opgezocht == []
+
+
+def test_kan_wom_het_niet_zeggen_dan_wijzigt_er_niets():
+    repo, res = _naam_sync([_lid(1, "Zezima", wom_id=1)], NaamWom([_wom(2, "Zezima")], {1: WomFout("plat")}))
+    assert repo.acc_updates == repo.lid_updates == {} and repo.nieuw == [] and res.niet_meer_in_wom == []
+
+
+# ---------------------------------------------------------------- planner na een mislukte sync
+def test_mislukte_sync_laat_de_99_check_voorgaan():
+    cog = Progressie.__new__(Progressie)
+    cog._sync_mislukt_op = cog._laatste_99_check = None
+    cog._laatste_rankcheck = datetime.now(timezone.utc)
+    gedaan = []
+
+    async def niets(*_a): pass
+    async def instellingen(): return Instellingen(last_wom_sync="2026-01-01T00:00:00+00:00")
+    async def volledig(_inst):
+        gedaan.append("volledig")
+        cog._sync_mislukt_op = datetime.now(timezone.utc)
+    async def leden(_inst): gedaan.append("leden")
+    async def check(_inst): gedaan.append("99")
+    cog._corrigeer_meldingen = cog._herstel_hangende = niets
+    cog.volledige_sync, cog.ledencheck, cog.uurlijkse_99_check = volledig, leden, check
+    cog.bot = SimpleNamespace(instellingen=instellingen, wom=SimpleNamespace(pauze_resterend=0))
+    for _ in range(3):
+        asyncio.run(Progressie.planner.coro(cog))
+    assert gedaan == ["volledig", "leden", "99"]  # niet elke vijf minuten opnieuw
+    cog._sync_mislukt_op -= SYNC_OPNIEUW
+    asyncio.run(Progressie.planner.coro(cog))
+    assert gedaan[-1] == "volledig"

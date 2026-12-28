@@ -14,7 +14,7 @@ from typing import Any
 
 from src.services.excel_import import parse_join_datum
 from src.services.osrs import normaliseer_rsn
-from src.services.rank_engine import dagen_in_clan, verdiende_rank, volgende_rank
+from src.services.rank_engine import dagen_in_clan, na_verlaging, verdiende_rank, volgende_rank
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +24,8 @@ class Uitkomst:
     ok: bool
     boodschap: str
     wacht: bool = False  # genoteerd: koppelt pas als de RSN in de clan komt
+    lid: str | None = None  # member_id, als de cog daarna nog iets met de rollen moet
+    van: str | None = None  # rank vóór de wijziging
 
 
 async def koppel(repo: Any, discord_id: str, discord_naam: str, rsn: str,
@@ -129,7 +131,8 @@ async def ontkoppel(repo: Any, discord_id: str) -> Uitkomst:
         velden["status"] = "koppeling_nodig"
     await repo.werk_lid_bij(lid["id"], velden)
     namen = ", ".join(a["rsn"] for a in lid.get("member_accounts") or []) or "je account"
-    return Uitkomst(True, f"Koppeling met **{namen}** is verwijderd.")
+    return Uitkomst(True, f"Koppeling met **{namen}** is verwijderd. Je rank-rol in Discord gaat er zo ook af. "
+                          "Koppel je opnieuw, dan krijg je hem terug.")
 
 
 async def zet_joindatum(repo: Any, rsn: str, datum_tekst: str) -> Uitkomst:
@@ -143,21 +146,28 @@ async def zet_joindatum(repo: Any, rsn: str, datum_tekst: str) -> Uitkomst:
     return Uitkomst(True, f"Join-datum van **{account['rsn']}** staat nu op {datum:%d-%m-%Y}.")
 
 
-async def zet_rank(repo: Any, rsn: str, rank: str, vastzetten: bool, door: str) -> Uitkomst:
+async def zet_rank(repo: Any, rsn: str, rank: str, vastzetten: bool, door: str, vandaag: date) -> Uitkomst:
     account = await repo.account_op_rsn(normaliseer_rsn(rsn))
     if account is None:
         return Uitkomst(False, f"RSN **{rsn}** niet gevonden.")
-    tiers = {t.name.lower(): t.name for t in await repo.rank_tiers()}
-    naam = tiers.get(rank.lower())
+    tiers = await repo.rank_tiers()
+    naam = {t.name.lower(): t.name for t in tiers}.get(rank.lower())
     if naam is None:
         return Uitkomst(False, f"Rank '{rank}' bestaat niet.")
     lid = account.get("members") or {}
+    van = lid.get("current_rank")
+    volgorde = {t.name: t.sort_order for t in tiers}
+    if van in volgorde and volgorde[naam] < volgorde[van]:
+        # Net als in het dashboard: de diensttijd mag een verlaging niet meteen terugdraaien.
+        joined = date.fromisoformat(lid["joined_clan_at"][:10]) if lid.get("joined_clan_at") else None
+        await repo.ruim_na_verlaging(account["member_id"], naam,
+                                     *na_verlaging(account["member_id"], tiers, naam, dagen_in_clan(joined, vandaag)))
     await repo.werk_lid_bij(account["member_id"], {
         "current_rank": naam, "manual_override": vastzetten, "skip_auto_rank_until_eligible": False,
     })
-    await repo.log_rank_wijziging(account["member_id"], lid.get("current_rank"), naam, f"staff:{door}")
+    await repo.log_rank_wijziging(account["member_id"], van, naam, f"staff:{door}")
     extra = " en vastgezet (geen automatische wijzigingen meer)" if vastzetten else ""
-    return Uitkomst(True, f"**{account['rsn']}** heeft nu rank **{naam}**{extra}.")
+    return Uitkomst(True, f"**{account['rsn']}** heeft nu rank **{naam}**{extra}.", lid=account["member_id"], van=van)
 
 
 def eventtekst(winnaars: list[dict[str, Any]]) -> str:

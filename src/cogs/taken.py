@@ -353,6 +353,10 @@ class Taken(commands.Cog):
             rank = await landing.na_koppelen(str(lid["discord_id"])) if landing and lid and lid.get("discord_id") \
                 else None
             return f"Rank-rol {rank} gegeven." if rank else "Geen rank-rol nodig na het koppelen."
+        if soort == "rol_sync" and payload.get("ontkoppeld"):
+            if landing := self.bot.get_cog("Landing"):
+                await landing.noteer_ontkoppeld(str(payload["ontkoppeld"]))
+            return "De rank-rol gaat er binnen een paar minuten af."
         if soort == "rol_sync":
             if progressie is None:
                 raise RuntimeError("de progressie-module is niet geladen")

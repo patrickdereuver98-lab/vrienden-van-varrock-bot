@@ -321,7 +321,11 @@ export async function ontkoppelLid(_: ActieResultaat, fd: FormData): Promise<Act
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
     await log(`Lid ${tekst(fd, "rsn") || id} ontkoppeld van Discord (${lid.discord_name ?? "onbekend"})`, door, "info",
       { actie: "lid.ontkoppelen", details: { member_id: id } });
-    return ok("Ontkoppeld. Het lid kan zich opnieuw koppelen met /koppel.");
+    // De rank-rol hoort bij de RSN, dus die haalt de bot er ook af.
+    await schrijf(db().from("bot_opdrachten").insert({
+      soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, ontkoppeld: lid.discord_id },
+    }));
+    return ok("Ontkoppeld. De bot haalt de rank-rol er binnen een paar minuten af. Opnieuw koppelen kan met /koppel.");
   });
 }
 

@@ -2,9 +2,13 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 
+from src.cogs.progression import Progressie
+from src.services.instellingen import Instellingen
 from src.services.osrs import SKILLS
 from src.services.progression_engine import liep_achter
 from src.services.sync_service import sync_levels
@@ -88,3 +92,20 @@ def test_oude_99_wordt_stil_vastgelegd(standen, gemeld):
     res = asyncio.run(sync_levels(repo, wom, 1))
     assert bool(res.nieuwe_mijlpalen) is gemeld
     assert repo.claims == ([] if gemeld else ["99:a1:herblore"])
+
+
+def test_99_ligt_vast_voordat_de_levels_worden_opgeslagen():
+    """Valt de bot ertussen stil, dan ziet de volgende ronde de 99 niet meer als nieuw."""
+    repo = NepRepo([_lid(1)], {"a1": {"herblore": 97}})
+    wom = NepWom({"herblore": [WomLevel(1, "Speler1", 99, 13_034_431)]})
+    cog = Progressie.__new__(Progressie)
+    cog.bot = SimpleNamespace(repo=repo)
+    volgorde = []
+
+    async def claim(soort, sleutel, **kw):
+        volgorde.append((sleutel, kw["posted"], len(repo.opgeslagen)))
+        return False  # al door een andere ronde geclaimd: dan niet posten
+    repo.claim_melding = claim
+    leg_vast = partial(cog._claim_mijlpalen, Instellingen(features={"felicitaties": False}))
+    res = asyncio.run(sync_levels(repo, wom, 1, leg_vast))
+    assert volgorde == [("99:a1:herblore", False, 0)] and repo.opgeslagen and res.nieuwe_mijlpalen == []

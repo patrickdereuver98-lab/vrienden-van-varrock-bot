@@ -336,3 +336,13 @@ async def test_herstel_laat_concepten_in_de_wachtrij_met_rust():
     repo.db = SimpleNamespace(table=Vraag)
     await repo.herstel_hangende_concepten()
     assert ("ai_concepten", "in_", ("id", ["c1"])) in stappen
+
+
+async def test_ontkoppelen_in_het_dashboard_ruimt_de_rol_op():
+    repo, gemeld = NepRepo(), []
+
+    async def noteer(discord_id): gemeld.append(discord_id)
+    taken = maak_taken(repo, NepProgressie())
+    taken.bot.get_cog = lambda naam: SimpleNamespace(noteer_ontkoppeld=noteer) if naam == "Landing" else NepProgressie()
+    await taken._voer_uit({"id": 9, "soort": "rol_sync", "payload": {"member_id": "abc", "ontkoppeld": "42"}})
+    assert gemeld == ["42"] and repo.afgerond[0][1]

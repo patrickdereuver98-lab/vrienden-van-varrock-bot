@@ -296,6 +296,16 @@ class Repository:
         ).execute()
         return bool(res.data)
 
+    async def ruim_na_verlaging(self, member_id: str, rank: str, wissen: list[str], bezet: list[str]) -> None:
+        """Zie `rank_engine.na_verlaging`. Ook nooit een felicitatie-DM om een verlaging."""
+        if wissen:
+            await self.db.table("announcements_log").delete().in_("dedupe_key", wissen).execute()
+        rijen = [{"kind": "rank_up", "dedupe_key": s, "member_id": member_id, "posted": False} for s in bezet]
+        rijen.append({"kind": "dm", "dedupe_key": f"dm:rank:{member_id}:{rank}", "member_id": member_id,
+                      "posted": False})
+        await self.db.table("announcements_log").upsert(rijen, on_conflict="dedupe_key",
+                                                        ignore_duplicates=True).execute()
+
     async def bevestig_melding(self, dedupe_key: str, channel_id: int | None, message_id: int | None) -> None:
         await self.db.table("announcements_log").update(
             {"channel_id": str(channel_id) if channel_id else None,

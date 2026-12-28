@@ -290,3 +290,26 @@ async def test_vriendenlijst_slaat_net_vertrokken_lid_over(opstelling):
     cog.opgeslagen["landing_vrienden"] = ["7"]
     await cog.ruim_vrienden_op({"7": "Templar"}, cog.inst)  # verouderde momentopname
     assert gebeurd == [] and cog.opgeslagen["landing_vrienden"] == ["7"]
+
+
+async def test_ontkoppeld_rankrol_eraf_maar_geen_oud_lid(opstelling):
+    cog, _, gebeurd, _ = opstelling(rollen=(AKKOORD, TEMPLAR, STAF))
+    await cog.noteer_ontkoppeld("7")
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]  # Captain gaf staff zelf
+    # Anders kreeg diegene met een andere RSN een achievement-rank.
+    assert cog.opgeslagen.get("landing_oud_leden", []) == [] and cog.opgeslagen["landing_vrienden"] == ["7"]
+
+
+async def test_ontkoppeld_zonder_rankrol_krijgt_niets(opstelling):
+    cog, _, gebeurd, _ = opstelling(rollen=())  # nog niet langs de landing
+    await cog.noteer_ontkoppeld("7")
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert gebeurd == [] and cog.opgeslagen["landing_vertrokken"] == []
+
+
+async def test_meteen_opnieuw_gekoppeld_houdt_de_rol(opstelling):
+    cog, _, gebeurd, _ = opstelling(bestaand={"status": "actief"}, rollen=(TEMPLAR,))
+    await cog.noteer_ontkoppeld("7")
+    await cog.ruim_vertrokken_op(cog.inst)
+    assert gebeurd == []

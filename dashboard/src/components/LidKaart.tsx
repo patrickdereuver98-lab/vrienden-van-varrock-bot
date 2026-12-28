@@ -193,7 +193,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
               <input type="hidden" name="rsn" value={rsn} />
               <Knop variant="gevaar" klein bevestig={{
                 vraag: `${rsn} ontkoppelen van Discord?`,
-                uitleg: "Het lid krijgt geen tags of rollen meer tot het zich opnieuw koppelt met /koppel. De rank blijft gewoon staan.",
+                uitleg: "De bot haalt de rank-rol in Discord eraf tot het lid zich opnieuw koppelt met /koppel. Een staffrol haal je zelf weg. De rank in het dashboard blijft staan.",
                 ja: "Ontkoppelen", nee: "Laten staan",
               }}>Ontkoppelen</Knop>
             </ActieFormulier>

@@ -103,6 +103,8 @@ class Koppelen(commands.Cog):
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
+            if landing := self.bot.get_cog("Landing"):
+                await landing.noteer_ontkoppeld(str(ctx.author.id))
             await self.bot.log_staff(f"✂️ {ctx.author.display_name} heeft zich ontkoppeld.")
 
     @commands.hybrid_command(name="mijnrank", aliases=["rank"], description="Je rank en de volgende")
@@ -164,8 +166,12 @@ class Koppelen(commands.Cog):
     async def zet_rank(self, ctx: commands.Context, rsn: str, rank: str,
                        vastzetten: bool = False) -> None:
         await ctx.defer(ephemeral=True)
-        uitkomst = await koppel_service.zet_rank(self.bot.repo, rsn, rank, vastzetten, str(ctx.author.id))
-        await ctx.send(uitkomst.boodschap, ephemeral=True)
+        uitkomst = await koppel_service.zet_rank(self.bot.repo, rsn, rank, vastzetten, str(ctx.author.id),
+                                                 await self._vandaag())
+        tekst = uitkomst.boodschap
+        if uitkomst.ok and (progressie := self.bot.get_cog("Progressie")):
+            tekst += "\n" + await progressie.zet_rol_voor_lid(uitkomst.lid, uitkomst.van, await self.bot.instellingen())
+        await ctx.send(tekst, ephemeral=True)
         if uitkomst.ok:
             await self.bot.log_staff(f"🎖️ {ctx.author.display_name}: {uitkomst.boodschap}")
 
