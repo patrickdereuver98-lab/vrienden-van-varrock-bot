@@ -134,8 +134,8 @@ function bingoKaart(b: OpenBingo, kaart: OpenKaart): PubliekeBingo {
   };
 }
 
-/** De laatste uitslagen, nieuwste eerst, met hooguit tien namen per event. */
-function uitslagen(winnaars: Winnaar[], aantal = 10): PubliekeUitslag[] {
+/** De laatste vijftig uitslagen (ook de oude events), nieuwste eerst, met hooguit tien namen per event. */
+function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
   const per = new Map<string, Winnaar[]>();
   for (const w of winnaars) {
     const sleutel = w.event_id ?? `${w.event_titel}|${w.geeindigd_op}`;
