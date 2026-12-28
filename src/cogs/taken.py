@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -53,6 +54,20 @@ OPDRACHT_LABELS = {
 def te_laat(gepland: str | None, nu: datetime) -> bool:
     """Een ingepland bericht dat meer dan 2 uur te laat zou komen, gaat niet meer vanzelf de deur uit."""
     return bool(gepland) and nu - datetime.fromisoformat(str(gepland).replace("Z", "+00:00")) > TE_LAAT
+
+def bericht_tekst(bericht) -> str:
+    """Leesbare inhoud van een bericht: tekst (met namen), embeds en hoeveel bijlagen erbij zitten."""
+    delen = [bericht.clean_content]
+    for e in bericht.embeds:
+        delen += [e.title, e.description, *(f"{v.name}: {v.value}" for v in e.fields)]
+    if bericht.attachments:
+        delen.append(f"[bijlagen: {len(bericht.attachments)}]")
+    return "\n".join(d for d in delen if d).strip()
+
+
+def genoemde_ids(bericht, tekst: str) -> list[str]:
+    """Discord-ID's uit het bericht én uit embeds (daar blijven ze als <@id> staan)."""
+    return list(dict.fromkeys([str(i) for i in bericht.raw_mentions] + re.findall(r"<@!?(\d+)>", tekst)))
 
 
 class Taken(commands.Cog):
@@ -289,6 +304,26 @@ class Taken(commands.Cog):
             await self.bot.repo.bewaar_aankondigingen(nieuw, door)
         return f"{len(nieuw)} nieuwe voorbeelden uit #{kanaal.name} ({len(teksten)} berichten gelezen)."
 
+    async def _archiveer_kanaal(self, kanaal_id: str) -> str:
+        """Alle berichten van een kanaal met datum, schrijver en namen bewaren (voor oude uitslagen)."""
+        kanaal = await self.bot._kanaal(int(kanaal_id)) if kanaal_id.isdigit() else None
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            raise RuntimeError("de bot kan dit kanaal niet zien")
+        rijen = []
+        try:
+            async for m in kanaal.history(limit=None):
+                tekst = bericht_tekst(m)
+                if tekst:
+                    rijen.append({
+                        "bericht_id": str(m.id), "kanaal_id": kanaal_id, "auteur": m.author.display_name,
+                        "van_bot": m.author.bot, "geplaatst_op": m.created_at.isoformat(), "tekst": tekst,
+                        "genoemd": genoemde_ids(m, tekst),
+                    })
+        except discord.Forbidden as fout:
+            raise RuntimeError("de bot mag de geschiedenis van dit kanaal niet lezen") from fout
+        await self.bot.repo.bewaar_archief(rijen)
+        return f"{len(rijen)} berichten uit #{kanaal.name} bewaard in het archief."
+
     async def _dm_lid(self, member_id: str, tekst: str, inst) -> str:
         """DM die staff in het dashboard schreef. In testmodus krijgen leden geen DM's."""
         if inst.test_mode:
@@ -353,6 +388,8 @@ class Taken(commands.Cog):
         if soort == "commands_sync":
             return f"{await self.bot.sync_commands()} slash-commands geregistreerd."
         if soort == "voorbeelden_lezen":
+            if payload.get("archief"):
+                return await self._archiveer_kanaal(str(payload.get("kanaal_id") or ""))
             return await self._lees_voorbeelden(str(payload.get("kanaal_id") or ""), payload.get("door"))
         if soort == "test_bericht":
             bericht = await self.bot.stuur("bot_logs", "👋 Testbericht vanuit het dashboard: de bot werkt.",

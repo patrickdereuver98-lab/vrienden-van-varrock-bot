@@ -460,6 +460,10 @@ class Repository:
         res = await self.db.table("ai_voorbeelden").select("tekst").limit(2000).execute()
         return [r["tekst"] for r in res.data or []]
 
+    async def bewaar_archief(self, rijen: list[dict[str, Any]]) -> None:
+        for start in range(0, len(rijen), 200):
+            await self.db.table("discord_archief").upsert(rijen[start:start + 200]).execute()
+
     # ------------------------------------------------------------------ berichten en polls
     async def bericht_templates(self) -> list[dict[str, Any]]:
         """Vaste templates; die laten Gemini ook zien hoe een bericht of poll eruitziet."""

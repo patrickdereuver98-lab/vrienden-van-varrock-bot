@@ -1,6 +1,9 @@
 """Takenwachtrij: opdrachten uit het dashboard worden uitgevoerd en netjes afgerond."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
+
+import discord
 
 from src.cogs.taken import Taken
 
@@ -313,3 +316,35 @@ async def test_herstel_laat_concepten_in_de_wachtrij_met_rust():
     repo.db = SimpleNamespace(table=Vraag)
     await repo.herstel_hangende_concepten()
     assert ("ai_concepten", "in_", ("id", ["c1"])) in stappen
+
+
+async def test_kanaal_archiveren_bewaart_datum_namen_en_embeds(monkeypatch):
+    class Kanaal:
+        name = "evenementen"
+
+        def history(self, limit=None):
+            async def berichten():
+                embed = SimpleNamespace(title="Uitslag", description=None,
+                                        fields=[SimpleNamespace(name="1e", value="<@7>")])
+                auteur = SimpleNamespace(display_name="Host", bot=False)
+                yield SimpleNamespace(id=1, clean_content="Gefeliciteerd @Mike", embeds=[embed], author=auteur, attachments=[],
+                                      created_at=datetime(2025, 10, 1, tzinfo=timezone.utc), raw_mentions=[42])
+                yield SimpleNamespace(id=2, clean_content="", embeds=[], author=auteur, attachments=[],
+                                      created_at=datetime(2025, 10, 2, tzinfo=timezone.utc), raw_mentions=[])
+            return berichten()
+
+    monkeypatch.setattr(discord, "TextChannel", Kanaal)
+    bewaard: list[dict] = []
+
+    async def bewaar(rijen):
+        bewaard.extend(rijen)
+
+    async def kanaal(_id):
+        return Kanaal()
+
+    taken = Taken.__new__(Taken)
+    taken.bot = SimpleNamespace(_kanaal=kanaal, repo=SimpleNamespace(bewaar_archief=bewaar))
+    assert await taken._archiveer_kanaal("123") == "1 berichten uit #evenementen bewaard in het archief."
+    assert bewaard[0]["tekst"] == "Gefeliciteerd @Mike\nUitslag\n1e: <@7>"
+    assert bewaard[0]["genoemd"] == ["42", "7"]
+    assert bewaard[0]["geplaatst_op"].startswith("2025-10-01")

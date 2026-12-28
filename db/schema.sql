@@ -1253,6 +1253,21 @@ alter table public.leden_inlog         enable row level security;
 alter table public.leden_sessies       enable row level security;
 
 -- ---------------------------------------------------------------------
+-- Tijdelijk archief van een Discord-kanaal (28-12), om oude eventuitslagen terug te halen.
+-- Bevat namen van leden: na gebruik leegmaken.
+-- ---------------------------------------------------------------------
+create table if not exists public.discord_archief (
+  bericht_id  text primary key,
+  kanaal_id   text not null,
+  auteur      text not null,
+  van_bot     boolean not null default false,
+  geplaatst_op timestamptz not null,
+  tekst       text not null,
+  genoemd     jsonb not null default '[]'::jsonb  -- Discord-ID's van genoemde leden
+);
+alter table public.discord_archief enable row level security;
+
+-- ---------------------------------------------------------------------
 -- Vangnet (27-12): bot en dashboard werken alleen met de service-role key. De publieke rollen krijgen
 -- dus nergens rechten, ook niet op tabellen die er later bij komen. RLS blijft daarnaast aan.
 -- ---------------------------------------------------------------------
