@@ -6,8 +6,8 @@ const API = "https://discord.com/api/v10";
 const wacht = () => AbortSignal.timeout(8000);
 
 /**
- * Wisselt de code in, leest alleen het Discord-ID en trekt het token meteen in. Er wordt niets van
- * Discord bewaard. Lukt het niet, dan komt er een reden voor het logboek terug (zonder geheimen).
+ * Wisselt de code in en leest alleen het Discord-ID. Het token wordt niet bewaard, maar ook niet
+ * ingetrokken: dat haalt de toestemming weg en dan vraagt Discord die elke keer opnieuw. Lukt het niet, dan komt er een reden voor het logboek terug (zonder geheimen).
  */
 export async function discordIdVoorCode(code: string, verifier: string, inst: LedenInstellingen): Promise<{ id: string } | { reden: string }> {
   const client = { client_id: inst.clientId, client_secret: inst.clientSecret };
@@ -21,16 +21,10 @@ export async function discordIdVoorCode(code: string, verifier: string, inst: Le
   }
   const token: unknown = (await res.json())?.access_token;
   if (typeof token !== "string" || !token) return { reden: "Discord gaf geen token" };
-  try {
-    const ik = await fetch(`${API}/users/@me`, { signal: wacht(), cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
-    if (!ik.ok) return { reden: `Discord gaf je ID niet (status ${ik.status})` };
-    const id: unknown = (await ik.json())?.id;
-    return typeof id === "string" && /^\d{17,20}$/.test(id) ? { id } : { reden: "Discord gaf geen geldig ID" };
-  } finally {
-    await fetch(`${API}/oauth2/token/revoke`, {
-      method: "POST", signal: wacht(), cache: "no-store", body: new URLSearchParams({ ...client, token }),
-    }).catch(() => undefined);
-  }
+  const ik = await fetch(`${API}/users/@me`, { signal: wacht(), cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
+  if (!ik.ok) return { reden: `Discord gaf je ID niet (status ${ik.status})` };
+  const id: unknown = (await ik.json())?.id;
+  return typeof id === "string" && /^\d{17,20}$/.test(id) ? { id } : { reden: "Discord gaf geen geldig ID" };
 }
 
 /** Alleen de korte OAuth-foutcode (zoals invalid_grant), nooit vrije tekst. */

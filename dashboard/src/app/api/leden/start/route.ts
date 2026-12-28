@@ -24,6 +24,8 @@ export async function GET(request: NextRequest) {
   naar.search = new URLSearchParams({
     response_type: "code", client_id: inst.clientId, scope: "identify", redirect_uri: inst.redirectUri,
     state: poging.discordState, code_challenge: s256(poging.verifier), code_challenge_method: "S256",
+    // Wie al eens toestemming gaf, ziet het Discord-scherm niet opnieuw.
+    prompt: "none",
   }).toString();
   const antwoord = NextResponse.redirect(naar);
   antwoord.cookies.set(POGING_COOKIE, pogingCookie(poging), { ...POGING_OPTIES, maxAge: STATE_MS / 1000 });

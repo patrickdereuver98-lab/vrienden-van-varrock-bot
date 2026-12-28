@@ -6,7 +6,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const STATE_MS = 10 * 60_000;
 export const CODE_MS = 60_000;
-export const SESSIE_MS = 7 * 24 * 60 * 60_000;
+/** Toegang wordt bij elk verzoek opnieuw gecontroleerd, dus een vertrokken lid komt er ook eerder uit. */
+export const SESSIE_MS = 90 * 24 * 60 * 60_000;
 /** Ouder dan dit = de bot loopt niet bij: dan mag niemand erin. */
 export const MAX_LIJST_LEEFTIJD_MS = 15 * 60_000;
 

@@ -108,9 +108,9 @@ describe("ledenlogin", () => {
     expect(await controleerSessie(opslag, t, SERVER, NU)).toBeNull();
   });
 
-  it("verloopt na 7 dagen en werkt niet meer na uitloggen", async () => {
+  it("verloopt na 90 dagen en werkt niet meer na uitloggen", async () => {
     const t = await sessie();
-    const later = NU + 7 * 24 * 60 * MINUUT;
+    const later = NU + 90 * 24 * 60 * MINUUT;
     s.stand = { guildId: SERVER, bijgewerktOp: new Date(later).toISOString() };
     expect(await controleerSessie(opslag, t, SERVER, later)).toBeNull(); // verlopen, ook met verse lijst
     s.stand = { guildId: SERVER, bijgewerktOp: new Date(NU).toISOString() };
