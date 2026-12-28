@@ -51,6 +51,7 @@ class LedenSyncResultaat:
     teruggekeerd: list[str] = field(default_factory=list)
     vertrek_overgeslagen: bool = False  # te veel vermisten: niet als vertrokken gemarkeerd
     naamwijzigingen: list[tuple[str, str]] = field(default_factory=list)  # (oud, nieuw)
+    naam_kwijt: list[str] = field(default_factory=list)  # iemand anders heeft de naam nu; de nieuwe is onbekend
     # Voor het dashboard: wie er bij kwam en wie wegging ({"id", "rsn"}, bij terugkeer ook "terug").
     erbij: list[dict[str, Any]] = field(default_factory=list)
     weg: list[dict[str, Any]] = field(default_factory=list)
@@ -168,6 +169,7 @@ async def _is_ander(repo: Any, wom: WomClient, acc: dict[str, Any], groep: dict[
         await _bewaar_namen(repo, [naamwijziging_rij(acc, oude_rsn, naam, "sync")])
     else:  # nieuwe naam onbekend: vrijmaken; komt diegene terug, dan volgt de echte naam op speler-ID
         nieuw = f"{oude_rsn} (oud {oud_id})"
+        resultaat.naam_kwijt.append(nieuw)
     await _hernoem(repo, acc, {"rsn": nieuw, "rsn_normalized": normaliseer_rsn(nieuw)}, per_rsn)
     return True
 
@@ -482,6 +484,9 @@ def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat,
         regels.append(f"Weer terug in de clan: {_namen(leden.teruggekeerd)}")
     if leden.naamwijzigingen:
         regels.append("Nieuwe naam: " + _namen([f"{oud} → {nieuw}" for oud, nieuw in leden.naamwijzigingen]))
+    if leden.naam_kwijt:
+        regels.append("Naam is nu van iemand anders, nieuwe naam onbekend: " + _namen(leden.naam_kwijt)
+                      + ". Nog in de clan? Laat het lid zijn naamswijziging doorgeven op Wise Old Man.")
     if ranks and ranks.overgenomen:
         regels.append("Rank overgenomen uit WOM: "
                       + _namen([f"{r.rsn} ({r.van or '?'} → {r.naar})" for r in ranks.overgenomen]))

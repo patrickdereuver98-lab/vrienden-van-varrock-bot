@@ -293,23 +293,33 @@ async def test_vriendenlijst_slaat_net_vertrokken_lid_over(opstelling):
 
 
 async def test_ontkoppeld_rankrol_eraf_maar_geen_oud_lid(opstelling):
-    cog, _, gebeurd, _ = opstelling(rollen=(AKKOORD, TEMPLAR, STAF))
-    await cog.noteer_ontkoppeld("7")
-    await cog.ruim_vertrokken_op(cog.inst)
-    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]  # Captain gaf staff zelf
+    cog, _, gebeurd, meldingen = opstelling(rollen=(AKKOORD, TEMPLAR, STAF))
+    cog.opgeslagen["landing_oud_leden"] = ["7"]
+    await cog.noteer_ontkoppeld("7", cog.inst)
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]  # Captain gaf staff zelf: alleen melden
+    assert len(meldingen) == 1 and "Captain" in meldingen[0]
     # Anders kreeg diegene met een andere RSN een achievement-rank.
-    assert cog.opgeslagen.get("landing_oud_leden", []) == [] and cog.opgeslagen["landing_vrienden"] == ["7"]
+    assert cog.opgeslagen["landing_oud_leden"] == [] and cog.opgeslagen["landing_vrienden"] == ["7"]
+    assert cog.opgeslagen["landing_ontkoppeld"] == []
 
 
 async def test_ontkoppeld_zonder_rankrol_krijgt_niets(opstelling):
     cog, _, gebeurd, _ = opstelling(rollen=())  # nog niet langs de landing
-    await cog.noteer_ontkoppeld("7")
-    await cog.ruim_vertrokken_op(cog.inst)
-    assert gebeurd == [] and cog.opgeslagen["landing_vertrokken"] == []
+    await cog.noteer_ontkoppeld("7", cog.inst)
+    assert gebeurd == [] and "landing_vrienden" not in cog.opgeslagen
 
 
-async def test_meteen_opnieuw_gekoppeld_houdt_de_rol(opstelling):
-    cog, _, gebeurd, _ = opstelling(bestaand={"status": "actief"}, rollen=(TEMPLAR,))
-    await cog.noteer_ontkoppeld("7")
-    await cog.ruim_vertrokken_op(cog.inst)
-    assert gebeurd == []
+async def test_snel_een_andere_rsn_houdt_de_oude_rol_niet(opstelling):
+    cog, lid, gebeurd, _ = opstelling(bestaand={"status": "actief", "current_rank": "Protector"},
+                                      rollen=(AKKOORD, TEMPLAR))
+    cog.opgeslagen["landing_ontkoppeld"] = ["7"]  # de eerste poging lukte niet, en intussen opnieuw gekoppeld
+    await cog.ruim_ontkoppeld_op(cog.inst)
+    type(lid).roles = [AKKOORD, VRIEND]
+    await cog.ruim_vrienden_op({"7": "Protector"}, cog.inst)
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"]), ("+", ["Protector"]), ("-", ["Vrienden"])]
+
+
+async def test_mislukt_ontkoppelen_komt_terug(opstelling):
+    cog, _, _, _ = opstelling(rollen=(TEMPLAR,), stuk=True)
+    await cog.noteer_ontkoppeld("7", cog.inst)
+    assert cog.opgeslagen["landing_ontkoppeld"] == ["7"]

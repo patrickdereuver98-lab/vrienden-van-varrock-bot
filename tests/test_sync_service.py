@@ -377,7 +377,7 @@ def test_nieuweling_met_naam_van_oud_lid_erft_niets():
 
 def test_nieuwe_naam_onbekend_dan_komt_de_oude_vrij():
     repo, res = _naam_sync([_lid(1, "Zezima", status="verlaten", wom_id=1)], NaamWom([_wom(2, "Zezima")], {1: ""}))
-    assert repo.acc_updates["a1"]["rsn"] == "Zezima (oud 1)" and res.naamwijzigingen == [] and repo.namen == []
+    assert repo.acc_updates["a1"]["rsn"] == "Zezima (oud 1)" and res.naam_kwijt and repo.namen == []
     assert res.nieuw_aangemaakt == ["Zezima"]
 
 

@@ -337,7 +337,7 @@ class Progressie(commands.Cog):
     async def _herstel_hangende(self, inst: Instellingen, nu: datetime) -> None:
         """Rank-ups en felicitaties die geclaimd zijn maar nooit bevestigd: afronden of alsnog plaatsen."""
         claims = await self.bot.repo.hangende_claims(["rank_up", "level_99", "max"], nu, WACHT)
-        if not claims:
+        if not claims or self._sync_slot.locked():  # /sync is ze misschien net aan het plaatsen
             return
         teksten = await self.bot.teksten()
         tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}

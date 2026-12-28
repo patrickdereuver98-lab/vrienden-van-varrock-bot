@@ -99,12 +99,13 @@ class Koppelen(commands.Cog):
     @commands.hybrid_command(name="ontkoppel", description="Haal je RSN-koppeling weg")
     async def ontkoppel(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
+        # Eerst de rol, dan de koppeling: mislukt het daarna, dan geeft de koppelronde de rol gewoon terug.
+        if (landing := self.bot.get_cog("Landing")) and await self.bot.repo.lid_op_discord(str(ctx.author.id)):
+            await landing.noteer_ontkoppeld(str(ctx.author.id), await self.bot.instellingen())
         uitkomst = await koppel_service.ontkoppel(self.bot.repo, str(ctx.author.id))
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
             self._vergeet_kandidaten()
-            if landing := self.bot.get_cog("Landing"):
-                await landing.noteer_ontkoppeld(str(ctx.author.id))
             await self.bot.log_staff(f"✂️ {ctx.author.display_name} heeft zich ontkoppeld.")
 
     @commands.hybrid_command(name="mijnrank", aliases=["rank"], description="Je rank en de volgende")

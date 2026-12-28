@@ -316,15 +316,16 @@ export async function ontkoppelLid(_: ActieResultaat, fd: FormData): Promise<Act
     if (!lid?.discord_id) return fout("Dit lid was al niet gekoppeld.");
     // Een vertrokken lid blijft vertrokken; alleen een actief lid moet zich opnieuw koppelen.
     const velden = { discord_id: null, discord_name: null, ...(lid.status === "actief" ? { status: "koppeling_nodig" } : {}) };
+    // De rank-rol hoort bij de RSN, dus die haalt de bot er ook af. Eerst klaarzetten: mislukt het
+    // ontkoppelen hierna, dan geeft de bot de rol vanzelf terug.
+    await schrijf(db().from("bot_opdrachten").insert({
+      soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, ontkoppeld: lid.discord_id },
+    }));
     const rijen = await schrijf<unknown[]>(db().from("members").update(velden).eq("id", id)
       .eq("discord_id", lid.discord_id).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
     await log(`Lid ${tekst(fd, "rsn") || id} ontkoppeld van Discord (${lid.discord_name ?? "onbekend"})`, door, "info",
       { actie: "lid.ontkoppelen", details: { member_id: id } });
-    // De rank-rol hoort bij de RSN, dus die haalt de bot er ook af.
-    await schrijf(db().from("bot_opdrachten").insert({
-      soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, ontkoppeld: lid.discord_id },
-    }));
     return ok("Ontkoppeld. De bot haalt de rank-rol er binnen een paar minuten af. Opnieuw koppelen kan met /koppel.");
   });
 }

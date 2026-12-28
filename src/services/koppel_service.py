@@ -131,7 +131,7 @@ async def ontkoppel(repo: Any, discord_id: str) -> Uitkomst:
         velden["status"] = "koppeling_nodig"
     await repo.werk_lid_bij(lid["id"], velden)
     namen = ", ".join(a["rsn"] for a in lid.get("member_accounts") or []) or "je account"
-    return Uitkomst(True, f"Koppeling met **{namen}** is verwijderd. Je rank-rol in Discord gaat er zo ook af. "
+    return Uitkomst(True, f"Koppeling met **{namen}** is verwijderd. Je rank-rol in Discord gaat er ook af. "
                           "Koppel je opnieuw, dan krijg je hem terug.")
 
 

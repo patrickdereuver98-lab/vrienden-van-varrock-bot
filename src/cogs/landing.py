@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 VRIENDEN = "landing_vrienden"  # bot_settings: wie via de landing kwam en nog niet in de clan zit
 VERTROKKEN = "landing_vertrokken"  # bot_settings: uit de clan, rank-rol moet er nog af
+ONTKOPPELD = "landing_ontkoppeld"  # bot_settings: RSN losgekoppeld, rank-rol moet er nog af
 OUD_LEDEN = "landing_oud_leden"  # bot_settings: had al een rank; bij terugkeer ook achievement-ranks
 LEDENCHECK_PAUZE = 600  # seconden tussen twee extra ledenchecks na een nieuwe aanmelding
 DAG = 24 * 3600
@@ -206,10 +207,46 @@ class Landing(commands.Cog):
             async with self._slot:
                 await self._voeg_toe(VERTROKKEN, weg)
 
-    async def noteer_ontkoppeld(self, discord_id: str) -> None:
-        """RSN losgekoppeld: de rank-rol hoort bij die RSN. Wie binnen een paar minuten opnieuw koppelt, houdt hem."""
+    async def noteer_ontkoppeld(self, discord_id: str, inst: Instellingen) -> None:
+        """Vlak vóór het ontkoppelen: de rank-rol hoort bij die RSN en gaat er meteen af.
+
+        Ook geen oud-lid meer: anders gaf een andere, zelf opgegeven RSN straks een achievement-rank."""
         async with self._slot:
-            await self._voeg_toe(VERTROKKEN, [discord_id])
+            await self._voeg_toe(ONTKOPPELD, [discord_id])
+            oud = await self.bot.repo.instelling(OUD_LEDEN) or []
+            if discord_id in oud:
+                await self.bot.repo.zet_instelling(OUD_LEDEN, [i for i in oud if i != discord_id])
+        await self.ruim_ontkoppeld_op(inst)
+
+    async def ruim_ontkoppeld_op(self, inst: Instellingen) -> None:
+        """Rank-rol eraf, ook als diegene al een andere RSN koppelde: `ruim_vrienden_op` geeft dan de juiste."""
+        guild = self.bot.guild()
+        if guild is None or not guild.chunked or inst.test_mode:
+            return
+        async with self._slot:
+            nu = await self.bot.repo.instelling(ONTKOPPELD) or []
+            if not nu:
+                return
+            tiers = await self.bot.repo.rank_tiers()
+            staf = {t.discord_role_id for t in tiers if t.discord_role_id and t.name in STAFFRANKS}
+            gewoon = [t for t in tiers if t.discord_role_id not in staf]
+            blijft = []
+            for discord_id in nu:
+                lid = guild.get_member(int(discord_id))
+                if lid is None:
+                    continue
+                if houdt := [r.name for r in lid.roles if str(r.id) in staf]:
+                    await self._waarschuw(f"staf:{lid.id}", f"{lid.display_name} is niet meer gekoppeld aan een RSN, "
+                                          f"maar heeft nog {', '.join(houdt)}. Klopt dat niet, haal die rol dan zelf "
+                                          "weg.", inst)
+                if not any(str(r.id) == t.discord_role_id for r in lid.roles for t in gewoon):
+                    continue  # had geen rank-rol, dus krijgt hier ook niets
+                if await self._word_vriend(lid, gewoon, inst, "niet meer gekoppeld aan een RSN"):
+                    await self._voeg_toe(VRIENDEN, [discord_id])
+                else:
+                    blijft.append(discord_id)
+            if blijft != nu:
+                await self.bot.repo.zet_instelling(ONTKOPPELD, blijft)
 
     async def _voeg_toe(self, lijst: str, ids: list[str]) -> None:
         nu = await self.bot.repo.instelling(lijst) or []
@@ -231,7 +268,7 @@ class Landing(commands.Cog):
             if not nu:
                 return
             tiers = await self.bot.repo.rank_tiers()
-            blijft, wacht_op_terugkeer, ontkoppeld = [], [], set()
+            blijft, wacht_op_terugkeer = [], []
             for discord_id in nu:
                 lid = guild.get_member(int(discord_id))
                 if lid is None:
@@ -240,29 +277,20 @@ class Landing(commands.Cog):
                 if clanlid and clanlid.get("status") != "verlaten":
                     wacht_op_terugkeer.append(discord_id)  # al weer terug: rollen rechtzetten
                     continue
-                if clanlid is None:
-                    ontkoppeld.add(discord_id)
-                if await self._word_vriend(lid, tiers, inst, ontkoppeld=clanlid is None):
+                if await self._word_vriend(lid, tiers, inst):
                     wacht_op_terugkeer.append(discord_id)  # komt diegene terug, dan volgt de rank-rol vanzelf
                 else:
                     blijft.append(discord_id)
             # Ook wie nog mislukte staat op de oud-ledenlijst: de rank-rol kan er al af zijn.
-            # Ontkoppeld telt niet als oud-lid: met een andere RSN hoort daar geen achievement-rank bij.
-            await self._voeg_toe(OUD_LEDEN, [i for i in [*wacht_op_terugkeer, *blijft] if i not in ontkoppeld])
+            await self._voeg_toe(OUD_LEDEN, [*wacht_op_terugkeer, *blijft])
             await self._voeg_toe(VRIENDEN, wacht_op_terugkeer)
             if blijft != nu:
                 await self.bot.repo.zet_instelling(VERTROKKEN, blijft)
 
     async def _word_vriend(self, lid: discord.Member, tiers: list[RankTier], inst: Instellingen,
-                           ontkoppeld: bool = False) -> bool:
-        """`ontkoppeld`: misschien nog wel in de clan. Een staffrol gaf staff zelf, dus die blijft dan staan."""
+                           wat: str = "uit de clan") -> bool:
         ids = {int(t.discord_role_id) for t in tiers if t.discord_role_id} - {inst.rol_akkoord, inst.rol_vrienden}
-        if ontkoppeld:
-            ids -= {int(t.discord_role_id) for t in tiers if t.discord_role_id and t.name in STAFFRANKS}
         rank_rollen = [r for r in lid.roles if r.id in ids]
-        if ontkoppeld and not rank_rollen:
-            return True
-        wat = "niet meer gekoppeld aan een RSN" if ontkoppeld else "uit de clan"
         reden = wat[0].upper() + wat[1:]
         eraf = [r for r in rank_rollen if r < lid.guild.me.top_role]
         vrienden, fout = self._vriendenrol(lid.guild, inst)
