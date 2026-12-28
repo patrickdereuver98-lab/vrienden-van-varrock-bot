@@ -91,9 +91,12 @@ function gewijzigdeVelden(form: HTMLFormElement): Veld[] {
 }
 const telWijzigingen = (form: HTMLFormElement) => gewijzigdeVelden(form).length;
 
-/** Onthoud wat er nu in de velden staat; de functies maken dat later de uitgangswaarde. */
+/**
+ * Onthoud wat er nu in de gewijzigde velden staat; de functies maken dat later de uitgangswaarde.
+ * De andere velden volgen de server: daar kan een collega intussen iets hebben aangepast.
+ */
 function nieuweUitgangswaarden(form: HTMLFormElement): (() => void)[] {
-  return velden(form).map((el) => {
+  return gewijzigdeVelden(form).map((el) => {
     if (el instanceof HTMLSelectElement) {
       const gekozen = el.value;
       return () => [...el.options].forEach((o) => { o.defaultSelected = o.value === gekozen; });
@@ -165,7 +168,11 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   useEffect(() => {
     const form = formulier.current;
     if (!balk || !form || !resultaat) return;
-    if (resultaat.ok) verstuurd.current.forEach((zet) => zet());
+    if (resultaat.ok) {
+      verstuurd.current.forEach((zet) => zet());
+      // Niets meer open: laat elk veld weer meelopen met wat de server stuurt.
+      if (!telWijzigingen(form)) form.reset();
+    }
     verstuurd.current = [];
     setAantal(telWijzigingen(form));
   }, [balk, resultaat]);

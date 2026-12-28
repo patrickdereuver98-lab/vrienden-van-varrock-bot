@@ -53,7 +53,8 @@ export function liveOverzicht(inst: Record<string, unknown>, kanalen: readonly {
     return `#${kanalen.find((k) => k.id === String(id))?.naam ?? "onbekend kanaal"}`;
   };
   return LIVE.filter(([, feature]) => inst[`feature_${feature}`] !== false)
-    .map(([naam, , soort]) => `${naam}: ${soort ? kanaal(soort) : "DM aan het lid"}`);
+    .map(([naam, , soort]) => `${naam}: ${soort ? kanaal(soort) : "DM aan het lid"}${
+      naam === "Events" ? "; drop-screenshots in het inleverkanaal van het event" : ""}`);
 }
 
 export const isOnderdeel = (s: string): boolean => Object.hasOwn(ONDERDELEN, s);

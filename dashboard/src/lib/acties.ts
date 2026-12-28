@@ -143,9 +143,6 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     }
     for (const k of kanalen) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
     for (const { sleutel } of ids) waarden[sleutel] = opVeld(sleutel, () => parseDiscordId(tekst(fd, sleutel)));
-    if (waarden.landing_rol_akkoord && waarden.landing_rol_akkoord === waarden.landing_rol_vrienden) {
-      return fout("Kies hier een andere rol dan bij Rol na accepteren.", "landing_rol_vrienden");
-    }
     for (const g of getallen) waarden[g.sleutel] = opVeld(g.sleutel, () => geheelGetal(fd.get(g.sleutel), g.min, g.max, g.naam));
 
     if (onderdeel === "algemeen") {
@@ -175,6 +172,12 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     if (gewijzigd?.has("rol")) gewijzigd.add("event_staff_vanaf_rol");
     const zet = alleenGewijzigd(waarden, gewijzigd);
     if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
+    if (zet.landing_rol_akkoord || zet.landing_rol_vrienden) {
+      const straks = { ...(await instellingen()), ...zet };
+      if (straks.landing_rol_akkoord === straks.landing_rol_vrienden) {
+        return fout("Kies hier een andere rol dan bij Rol na accepteren.", "landing_rol_vrienden");
+      }
+    }
 
     if (zet.test_mode === false && fd.get("bevestigd") !== "ja") {
       const huidig = await instellingen();
@@ -213,8 +216,11 @@ export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<
     const zet = alleenGewijzigd(waarden, gewijzigdeVelden(fd));
     if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
     await zetInstellingen(zet);
-    await log(`AI-instellingen opgeslagen: AI ${waarden[`feature_${AI_FEATURE}`] ? "aan" : "uit"}, `
-      + `${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
+    const namen: Record<string, string> = {
+      ai_max_per_dag: "per dag", ai_max_per_minuut: "per minuut", bingo_max_per_dag: "bingo-screenshots per lid per dag",
+    };
+    const regels = Object.entries(zet).map(([k, v]) => (k in namen ? `${v} ${namen[k]}` : `AI ${v ? "aan" : "uit"}`));
+    await log(`AI-instellingen opgeslagen: ${regels.join(", ")}`, door);
     return ok("AI-instellingen opgeslagen. De bot past ze direct toe.");
   }, vereisEigenaar);
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { alleenGewijzigd, GEWIJZIGD, gewijzigdeVelden } from "./gewijzigd";
 import { liveOverzicht } from "./instellingen";
 import { ladderVeld, leesLadder, type RankTier } from "./ranks";
+import { teamsAfdruk } from "./teamindeling";
 
 const formulier = (waarde?: string) => {
   const fd = new FormData();
@@ -41,7 +42,7 @@ describe("liveOverzicht", () => {
     const regels = liveOverzicht({ channel_ranks: "1", channel_bot_logs: "2", feature_bingo: false }, [{ id: "1", naam: "ranks" }, { id: "2", naam: "logs" }]);
     expect(regels).toContain("Rank-ups: #ranks");
     expect(regels).toContain("Nieuwe leden koppelen: #logs");
-    expect(regels).toContain("Events: geen kanaal gekozen, dus niets");
+    expect(regels).toContain("Events: geen kanaal gekozen, dus niets; drop-screenshots in het inleverkanaal van het event");
     expect(regels.join()).not.toContain("Bingo");
   });
 });

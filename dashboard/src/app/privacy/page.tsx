@@ -49,7 +49,8 @@ export default function PrivacyPagina() {
           </li>
           <li>
             <strong className="text-tekst">Clanpot:</strong> wat je aan de clanpot geeft of eruit krijgt, met je naam, het
-            bedrag en de reden, en de screenshot van je donatie met wat daarop te lezen was. Alleen staff ziet dat.
+            bedrag en de reden, en de screenshot van je donatie met wat daarop te lezen was. In het dashboard ziet alleen
+            staff dat; een bericht in het spaarpotkanaal kan je naam en het bedrag noemen.
           </li>
           <li>
             <strong className="text-tekst">Voorbeeldteksten:</strong> staff kan een kanaal kiezen waaruit de bot oude
