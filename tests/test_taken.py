@@ -327,7 +327,8 @@ async def test_kanaal_archiveren_bewaart_datum_namen_en_embeds(monkeypatch):
                 embed = SimpleNamespace(title="Uitslag", description=None,
                                         fields=[SimpleNamespace(name="1e", value="<@7>")])
                 auteur = SimpleNamespace(display_name="Host", bot=False)
-                yield SimpleNamespace(id=1, clean_content="Gefeliciteerd @Mike", embeds=[embed], author=auteur, attachments=[],
+                yield SimpleNamespace(id=1, clean_content="Gefeliciteerd @Mike", embeds=[embed], author=auteur,
+                                      attachments=[],
                                       created_at=datetime(2025, 10, 1, tzinfo=timezone.utc), raw_mentions=[42])
                 yield SimpleNamespace(id=2, clean_content="", embeds=[], author=auteur, attachments=[],
                                       created_at=datetime(2025, 10, 2, tzinfo=timezone.utc), raw_mentions=[])
