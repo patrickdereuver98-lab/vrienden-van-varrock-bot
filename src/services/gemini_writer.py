@@ -425,7 +425,8 @@ class GeminiWriter:
             "koplopers": ", ".join(w.rsn for w in f.stand.winnaars) or "nog niemand",
             "stand": stand_tekst(f, top=5),
         }
-        if not f.eindstand or f.doel:  # met een doel ligt vast wie wint; tussenstanden staan alleen in het live bericht, zonder AI-tekst
+        # Met een doel ligt vast wie wint; tussenstanden staan alleen in het live bericht, zonder AI-tekst.
+        if not f.eindstand or f.doel:
             return fallback_stand(f)
         return await self.schrijf("uitslag", waarden, fallback_stand(f), ai=ai, prompts=prompts, max_tokens=400,
                                   event_type=f.type)

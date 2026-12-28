@@ -27,6 +27,7 @@ NAMEN = {
     "supabase": "Supabase (database)",
     "gemini": "Gemini (AI)",
     "dashboard": "Dashboard",
+    "backup": "Back-up van de database",
 }
 
 

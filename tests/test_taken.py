@@ -1,6 +1,9 @@
 """Takenwachtrij: opdrachten uit het dashboard worden uitgevoerd en netjes afgerond."""
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import discord
 
 from src.cogs.taken import Taken
 
@@ -169,6 +172,26 @@ async def test_rank_vinken_zonder_bericht_telt_niet():
     taken = maak_taken(repo, NepProgressie())
     await taken._voer_uit({"id": 6, "soort": "rank_vinken", "payload": {"ids": [1, 2]}})
     assert repo.afgerond == [(6, True, "2 rank-ups afgevinkt, ✅ gezet onder 0 Discord-bericht(en).")]
+
+
+async def test_rank_terugzetten_haalt_het_vinkje_een_keer_weg():
+    class Repo(NepRepo):
+        async def meldingen(self, ids):
+            return [{"id": i, "channel_id": "7", "message_id": "8", "afgevinkt_op": None} for i in ids]
+
+    weg = []
+
+    async def remove_reaction(emoji, wie):
+        weg.append((emoji, wie))
+
+    kanaal = MagicMock(spec=discord.TextChannel)
+    kanaal.get_partial_message.return_value = SimpleNamespace(remove_reaction=remove_reaction)
+    repo = Repo()
+    taken = maak_taken(repo, NepProgressie())
+    taken.bot.get_channel, taken.bot.user = (lambda _id: kanaal), "ik"
+    await taken._voer_uit({"id": 7, "soort": "rank_vinken", "payload": {"ids": [1, 2], "terug": True}})
+    assert weg == [("✅", "ik")]
+    assert repo.afgerond == [(7, True, "2 rank-up(s) weer opengezet.")]
 
 
 # ---------------------------------------------------------------- AI-concepten

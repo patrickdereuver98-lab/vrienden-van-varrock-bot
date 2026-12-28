@@ -41,7 +41,7 @@ export function StemEventOpsteller({ catalogus, serverEmojis }: { catalogus: Ste
   }
 
   return (
-    <ActieFormulier actie={verstuurStemEvent} className="flex flex-col gap-6">
+    <ActieFormulier actie={verstuurStemEvent} bewaak className="flex flex-col gap-6">
       <input type="hidden" name="opties" value={JSON.stringify(opties)} />
       <section aria-label="Opties">
         <WikiZoeker label="Zoek een optie" onKies={voegToe} />

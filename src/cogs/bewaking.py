@@ -1,4 +1,4 @@
-"""Bewaking van de koppelingen (WOM, Supabase, Gemini, dashboard) en storingsmeldingen.
+"""Bewaking van de koppelingen (WOM, Supabase, Gemini, dashboard, back-up) en storingsmeldingen.
 
 Elke 10 minuten één controle per koppeling. Wat een storing is en wanneer er een bericht
 komt, beslist `storing_engine` (puur, getest). Per storing komt er één bericht in #bot-logs;
@@ -86,6 +86,8 @@ class Bewaking(commands.Cog):
         }
         if supabase_ok:
             uitkomsten["dashboard"] = await self._check_dashboard(nu)
+            if backup := self.bot.get_cog("Backup"):
+                uitkomsten["backup"] = backup.controle(nu)
 
         for koppeling, (gelukt, detail) in uitkomsten.items():
             oud = self.staten.get(koppeling) or se.KoppelingStaat(koppeling)

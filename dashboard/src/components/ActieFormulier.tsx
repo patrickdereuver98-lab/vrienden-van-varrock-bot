@@ -21,12 +21,14 @@ const STIJL: Record<Variant, string> = {
  */
 export type Bevestiging = { vraag: string; uitleg?: string; ja: string; nee?: string };
 
-export function Knop({ children, variant = "primair", naam, waarde, uit, bevestig, klein }: {
+export function Knop({ children, variant = "primair", naam, waarde, uit, bevestig, klein, stijl: eigenStijl, titel }: {
   children: ReactNode; variant?: Variant; naam?: string; waarde?: string; uit?: boolean; bevestig?: Bevestiging;
   /** Compacte knop voor in tabellen (op een telefoon blijft hij 44 px hoog). */
   klein?: boolean;
+  /** Eigen klassen in plaats van die van `variant` (bv. een tegel op de bingokaart). */
+  stijl?: string; titel?: string;
 }) {
-  const stijl = `${STIJL[variant]}${klein ? " knop-klein" : ""}`;
+  const stijl = eigenStijl ?? `${STIJL[variant]}${klein ? " knop-klein" : ""}`;
   const { pending } = useFormStatus();
   const dialoog = useRef<HTMLDialogElement>(null);
   const titelId = useId();
@@ -34,7 +36,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
 
   if (!bevestig) {
     return (
-      <button type="submit" name={naam} value={waarde} disabled={pending || uit} aria-busy={pending || undefined} className={stijl}>
+      <button type="submit" name={naam} value={waarde} disabled={pending || uit} aria-busy={pending || undefined} className={stijl} title={titel}>
         {pending && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
         {children}
       </button>
@@ -44,7 +46,7 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
   // Native <dialog> met showModal(): focus blijft erin, Esc sluit, en de focus gaat daarna terug naar deze knop.
   return (
     <>
-      <button type="button" disabled={pending || uit} className={stijl} aria-haspopup="dialog"
+      <button type="button" disabled={pending || uit} className={stijl} title={titel} aria-haspopup="dialog"
         onClick={(e) => {
           // Eerst de verplichte velden: achter een open venster kan de browser ze niet aanwijzen.
           if (e.currentTarget.form && !e.currentTarget.form.reportValidity()) return;
@@ -130,7 +132,7 @@ export function useWegWaarschuwing(actief: boolean) {
 }
 
 /** Formulier dat een server action aanroept en het resultaat eronder toont. */
-export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false, balk = false, id }: {
+export function ActieFormulier({ actie, children, className = "", stil = false, bewaak = false, balk = false, leegNaOk = false, id }: {
   actie: Actie; children: ReactNode; className?: string;
   /** Alleen fouten tonen (bv. bij kleine knoppen in een raster). */
   stil?: boolean;
@@ -138,6 +140,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   bewaak?: boolean;
   /** Eén bewaarbalk onderaan zodra er iets gewijzigd is; het formulier heeft dan zelf geen knop. */
   balk?: boolean;
+  /** Na een geslaagde actie de velden leegmaken, zodat nog een klik niet hetzelfde nog eens doet. */
+  leegNaOk?: boolean;
   /** Voor velden buiten het formulier (`form={id}`). */
   id?: string;
 }) {
@@ -153,6 +157,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   // Na "ongedaan maken" hoort de melding van de mislukte poging er niet meer bij.
   const [vergeten, setVergeten] = useState<ActieResultaat>(null);
   const melding = resultaat === vergeten ? null : resultaat;
+  // Mislukt het versturen, dan staat alles er nog en is het nog steeds niet opgeslagen.
+  const open = bewaakt && (gewijzigd || !!(melding && !melding.ok));
 
   useEffect(() => {
     const form = formulier.current;
@@ -162,7 +168,20 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     setAantal(telWijzigingen(form));
   }, [balk, resultaat]);
 
-  useWegWaarschuwing(bewaakt && gewijzigd);
+  useEffect(() => {
+    if (leegNaOk && resultaat?.ok) formulier.current?.reset();
+  }, [leegNaOk, resultaat]);
+
+  // De laatst verstuurde gegevens, voor "Toch doen" na een vraag van de server.
+  const laatste = useRef<FormData | null>(null);
+  function alsnog() {
+    const fd = laatste.current;
+    if (!fd || bezig) return;
+    fd.set("bevestigd", "ja");
+    startTransition(() => verstuur(fd));
+  }
+
+  useWegWaarschuwing(open);
 
   // Fout bij een veld: markeer het veld, koppel de melding eraan en zet de focus erop.
   useEffect(() => {
@@ -201,6 +220,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       return;
     }
     const fd = new FormData(e.currentTarget, submitter);
+    laatste.current = fd;
     // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
     setAantal(0);
     if (balk) verstuurd.current = nieuweUitgangswaarden(e.currentTarget);
@@ -212,13 +232,15 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   function opInvoer(e: FormEvent<HTMLFormElement>) {
     const el = e.target as HTMLElement;
     if (el.hasAttribute("data-veldfout")) el.removeAttribute("aria-invalid");
+    // "Toch doen" verstuurt wat er stond, dus na een wijziging klopt die knop niet meer.
+    if (resultaat?.toch) setVergeten(resultaat);
     if (balk) setAantal(telWijzigingen(e.currentTarget));
     else if (bewaak) setAantal(1);
   }
 
   return (
     <form ref={formulier} id={id} onSubmit={opVersturen} onInput={opInvoer} aria-busy={bezig} className={className}
-      data-gewijzigd={bewaakt && gewijzigd ? "" : undefined}>
+      data-gewijzigd={open ? "" : undefined}>
       {children}
       {bewaak && !balk && gewijzigd && !bezig && (
         <p className="mt-3 flex items-center gap-2 text-hulp text-let-op">
@@ -230,6 +252,9 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
           className={`${stil ? "mt-1 text-xs" : "mt-3 text-sm"} ${melding.ok ? "text-goed" : "text-fout"}`}>
           {melding.bericht}
         </p>
+      )}
+      {melding?.toch && !bezig && (
+        <button type="button" className="knop-secundair knop-klein mt-2" onClick={alsnog}>{melding.toch}</button>
       )}
       {balk && (gewijzigd || bezig) && (
         <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-tekst py-3 pl-5 pr-3 text-white shadow-xl">

@@ -156,7 +156,8 @@ export function eisOmschrijving(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">
 }
 
 export type Bijdrage = { item: string | null; aantal: number; naam: string };
-export type TegelStand = { gehaald: number; nodig: number; af: boolean; door: string[] };
+/** `inzendingen` = hoeveel goedgekeurde inzendingen er op deze tegel staan. */
+export type TegelStand = { gehaald: number; nodig: number; af: boolean; door: string[]; inzendingen: number };
 
 const past = (item: string, onderdeel: Item[]) =>
   onderdeel.some((i) => [i.naam, ...i.aliassen].map(normaliseer).includes(normaliseer(item)));
@@ -166,7 +167,7 @@ export function tegelStand(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">, bij
   const eis = vereist(v);
   const door = [...new Set(bijdragen.map((b) => b.naam).filter(Boolean))];
   const kleinste = Math.min(...eis.sets.map((s) => s.length)) * eis.aantal;
-  if (bijdragen.some((b) => b.item === null)) return { gehaald: kleinste, nodig: kleinste, af: true, door };
+  if (bijdragen.some((b) => b.item === null)) return { gehaald: kleinste, nodig: kleinste, af: true, door, inzendingen: bijdragen.length };
   let beste = { ratio: -1, gehaald: 0, nodig: kleinste };
   for (const s of eis.sets) {
     const nodig = s.length * eis.aantal;
@@ -175,7 +176,7 @@ export function tegelStand(v: Pick<BingoVakje, "naam" | "aliassen" | "eis">, bij
     const ratio = gehaald / nodig;
     if (ratio > beste.ratio || (ratio === beste.ratio && nodig < beste.nodig)) beste = { ratio, gehaald, nodig };
   }
-  return { gehaald: beste.gehaald, nodig: beste.nodig, af: beste.gehaald >= beste.nodig, door };
+  return { gehaald: beste.gehaald, nodig: beste.nodig, af: beste.gehaald >= beste.nodig, door, inzendingen: bijdragen.length };
 }
 
 /** vakje_id → stand, voor één team. Een goedgekeurde inzending zonder item maakt de hele tegel af. */

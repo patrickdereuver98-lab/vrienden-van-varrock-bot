@@ -1,5 +1,6 @@
 // Wheel of Pets in het dashboard. Zelfde grenzen als config_uit_json in de bot (services/wiel_engine.py).
 
+import { leesBedrag } from "@/lib/domein/clanpot";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "@/lib/domein/tijd";
 import gedeeld from "@/lib/gedeeld/pets.json";
 
@@ -49,10 +50,7 @@ export const AFGESTAAN = "(afgestaan)";
 
 /** "5.000.000 gp", "5m" of "500k" als getal; null als er geen bedrag in staat. */
 export function gpBedrag(tekst: string): number | null {
-  const m = /^(\d+(?:,\d+)?)(k|m)?(gp)?$/i.exec(tekst.replace(/[.\s]/g, ""));
-  if (!m) return null;
-  const n = Number(m[1].replace(",", ".")) * (m[2]?.toLowerCase() === "m" ? 1_000_000 : m[2] ? 1_000 : 1);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+  return leesBedrag(tekst) || null;
 }
 
 export const alsGp = (n: number) => `${n.toLocaleString("nl-NL")} gp`;

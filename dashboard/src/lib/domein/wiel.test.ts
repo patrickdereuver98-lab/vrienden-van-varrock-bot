@@ -31,8 +31,8 @@ describe("uiterlijk", () => {
 
 describe("gpBedrag", () => {
   it("leest bedragen en telt ze weer netjes op", () => {
-    expect([gpBedrag("5.000.000 gp"), gpBedrag("5m"), gpBedrag("2,5m"), gpBedrag("een pet")])
-      .toEqual([5_000_000, 5_000_000, 2_500_000, null]);
+    expect([gpBedrag("5.000.000 gp"), gpBedrag("5m"), gpBedrag("2,5m"), gpBedrag("2.5m"), gpBedrag("0"), gpBedrag("een pet")])
+      .toEqual([5_000_000, 5_000_000, 2_500_000, 2_500_000, null, null]);
     expect(alsGp(10_000_000)).toBe("10.000.000 gp");
   });
 });

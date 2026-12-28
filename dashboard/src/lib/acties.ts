@@ -98,16 +98,19 @@ export async function slaTekstOp(_: ActieResultaat, fd: FormData): Promise<Actie
     if (!d) return fout("Onbekende tekst.");
     // AI-opdrachten zijn AI-instellingen: alleen de eigenaar, ook als iemand het formulier zelf nabouwt.
     if (d.groep === "ai" && !(await isEigenaar())) return fout("Alleen de eigenaar mag AI-opdrachten aanpassen.");
+    const huidig = await schrijf<{ inhoud: string } | null>(db().from("bot_texts").select("inhoud").eq("key", key).maybeSingle());
     if (fd.get("herstel")) {
       await schrijf(db().from("bot_texts").delete().eq("key", key));
-      await log(`Tekst teruggezet naar standaard: ${d.titel}`, door);
+      await log(`Tekst teruggezet naar standaard: ${d.titel}`, door, "info",
+        { actie: "tekst.herstel", details: { inhoud: { van: huidig?.inhoud ?? null, naar: null } } });
       return ok(`${d.titel} staat weer op de standaardtekst.`);
     }
     const inhoud = await metEmoji(tekst(fd, "inhoud"));
     if (!inhoud) return fout("De tekst mag niet leeg zijn. Gebruik 'Standaardtekst terugzetten' om te herstellen.");
     if (inhoud.length > maxLengte(key)) return fout(`De tekst mag maximaal ${maxLengte(key)} tekens zijn.`);
     await schrijf(db().from("bot_texts").upsert({ key, inhoud, updated_by: door }));
-    await log(`Tekst aangepast: ${d.titel}`, door);
+    await log(`Tekst aangepast: ${d.titel}`, door, "info",
+      { actie: "tekst.aanpassen", details: { inhoud: { van: huidig?.inhoud ?? null, naar: inhoud } } });
     return ok(`${d.titel} opgeslagen. De bot gebruikt hem vanaf het volgende bericht.`);
   });
 }

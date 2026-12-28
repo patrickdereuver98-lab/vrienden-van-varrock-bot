@@ -14,6 +14,7 @@ from typing import Any
 from postgrest.exceptions import APIError
 from supabase import AsyncClient, acreate_client
 
+from src.services.backup_engine import na_sleutel
 from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.leaderboard import Winnaar
@@ -144,6 +145,20 @@ class Repository:
                  "actie": actie}).execute()
         except Exception as fout:
             log.warning("Logboekregel niet opgeslagen: %s", type(fout).__name__)
+
+    async def tabel_inhoud(self, tabel: str, sleutel: Sequence[str]) -> list[dict[str, Any]]:
+        """Alle rijen van een tabel voor de back-up. Bladert op de primaire sleutel, niet op rijnummer."""
+        uit: list[dict[str, Any]] = []
+        while True:
+            vraag = self.db.table(tabel).select("*")
+            for kolom in sleutel:
+                vraag = vraag.order(kolom)
+            if uit:
+                vraag = vraag.or_(na_sleutel(sleutel, uit[-1]))
+            res = await vraag.limit(1000).execute()
+            uit.extend(res.data)
+            if len(res.data) < 1000:
+                return uit
 
     # ------------------------------------------------------------------ verzendlog
     async def bewaar_verzonden(self, rij: dict[str, Any]) -> None:

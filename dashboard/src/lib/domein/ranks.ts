@@ -1,5 +1,8 @@
 import { dagenTussen, plusDagen, vandaagLokaal } from "./tijd";
 
+/** `afgevinkt_door` als de bot zag dat de rank in-game gegeven is (WOM_AFGEVINKT_DOOR in sync_service.py). */
+export const WOM_DOOR = "WOM";
+
 export type RankTier = {
   name: string;
   sort_order: number;

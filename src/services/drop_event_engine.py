@@ -660,16 +660,6 @@ def gp_tekst(gp: int) -> str:
     return f"{gp} gp"
 
 
-def lees_gp(tekst: str) -> int | None:
-    """'20m' / '20M gp' / '2,5m' / '500k' / '1500000' → gp. Onleesbaar → None."""
-    t = (tekst or "").strip().lower().replace("gp", "").replace(" ", "")
-    m = re.fullmatch(r"(\d+(?:[.,]\d+)?)([kmb]?)", t)
-    if not m:
-        return None
-    factor = {"": 1, "k": 1_000, "m": 1_000_000, "b": 1_000_000_000}[m[2]]
-    return round(float(m[1].replace(",", ".")) * factor)
-
-
 MEDAILLE = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 

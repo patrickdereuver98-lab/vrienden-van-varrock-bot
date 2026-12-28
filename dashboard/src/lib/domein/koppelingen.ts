@@ -45,6 +45,14 @@ export function dashboardCheck(aantal: number, laatste: string | null, bot: BotC
   return { naam, staat: "optioneel", detail: `${aantal} ${aantal === 1 ? "fout" : "fouten"} in de laatste 24 uur${laatste ? `, laatste: ${laatste}` : ""}. Zie het logboek.` };
 }
 
+/** Back-up: de bot maakt hem elke nacht en kijkt zelf of de laatste niet te oud is. */
+export function backupCheck(bot: BotControle | undefined): Check {
+  const naam = "Back-up van de database";
+  if (!bot) return { naam, staat: "onbekend", detail: "Onbekend tot de bot online is." };
+  if (bot.staat === "storing") return { naam, staat: "probleem", detail: bot.detail ?? "Er is al een tijd geen back-up gemaakt." };
+  return { naam, staat: bot.staat === "ok" ? "ok" : "optioneel", detail: bot.detail ?? "Er is nog geen back-up gemaakt." };
+}
+
 /** Eén woord voor de kop: alles goed, iets mis, of nog onbekend. */
 export function totaal(checks: Check[]): "ok" | "probleem" | "let-op" {
   if (checks.some((c) => c.staat === "probleem")) return "probleem";

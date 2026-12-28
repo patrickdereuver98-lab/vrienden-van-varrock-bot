@@ -8,8 +8,11 @@ import { db } from "@/lib/supabase/admin";
 
 // Gedeelde hulpjes voor de server actions (acties.ts en acties-accounts.ts).
 
-/** `veld` = naam van het formulierveld waar de fout zit; het formulier zet daar de focus. */
-export type ActieResultaat = { ok: boolean; bericht: string; veld?: string } | null;
+/**
+ * `veld` = naam van het formulierveld waar de fout zit; het formulier zet daar de focus.
+ * `toch` = tekst van een knop waarmee je hetzelfde nog eens verstuurt, nu met `bevestigd=ja`.
+ */
+export type ActieResultaat = { ok: boolean; bericht: string; veld?: string; toch?: string } | null;
 
 export const tekst = (fd: FormData, naam: string) => String(fd.get(naam) ?? "").trim();
 export const ok = (bericht: string): ActieResultaat => ({ ok: true, bericht });

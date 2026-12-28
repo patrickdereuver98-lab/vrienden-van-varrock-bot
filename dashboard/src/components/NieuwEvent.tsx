@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer } from "@/components/Bingo";
@@ -8,6 +8,7 @@ import { BingoPlanning } from "@/components/BingoPlanning";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { EventFormulier, plusZevenDagen, standaardTijd, type AnderEvent, type EventVoorstel, type Periode } from "@/components/EventFormulier";
 import { Keuzelijst } from "@/components/Keuzelijst";
+import { beginPrijzen } from "@/components/PrijsVelden";
 import { SoortIcoon } from "@/components/SoortIcoon";
 import { Stap } from "@/components/Stap";
 import { StemEventOpsteller } from "@/components/StemEventOpsteller";
@@ -20,7 +21,7 @@ import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
 import type { StemOptie } from "@/lib/domein/stemevent";
 import { datumTekst, lokaalNaarUtc, veldPlusMinuten } from "@/lib/domein/tijd";
 
-/** "Nieuw event": kies de soort, en bij een boss- of skillweek welke. Titel en tijd blijven staan als je wisselt. */
+/** "Nieuw event": kies de soort, en bij een boss- of skillweek welke. Titel, tijd, prijzen en tekst blijven staan als je wisselt. */
 export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties, serverEmojis, bingoKanaal, dropKanaal, rollen }: {
   voorstel: EventVoorstel; anderen: AnderEvent[];
   templates: EventTemplate[]; template: EventTemplate | null;
@@ -51,14 +52,23 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
       setPeriode(null);
     }
   }
+  const [prijzen, setPrijzen] = useState(() => beginPrijzen(voorstel.prijzen));
+  const [aankondiging, setAankondiging] = useState("");
   const [standaard] = useState<Periode>(() => ({ start: standaardTijd(1), eind: standaardTijd(8) }));
   // Een half leeggemaakt datumveld telt niet.
   const later = periode && datumTekst(periode.start) && datumTekst(periode.eind) && lokaalNaarUtc(periode.start) > new Date() ? periode : null;
 
   // Van soort wisselen: de gekozen boss of skill blijft alleen staan als hij er ook bij hoort.
-  const kiesSoort = (nieuw: EventKeuze) => setKeuze((oud) => ({
-    soort: nieuw, metric: oud && nieuw !== "LOS" && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
-  }));
+  // Een drop-event, bingo of stemming heeft eigen velden die niet meeverhuizen: dan eerst vragen.
+  const stap2 = useRef<HTMLDivElement>(null);
+  const kiesSoort = (nieuw: EventKeuze) => {
+    if (nieuw === soort) return;
+    if (soort && EIGEN_VELDEN.includes(soort) && stap2.current?.querySelector("[data-gewijzigd]")
+      && !window.confirm("Wat je hieronder hebt ingevuld, gaat dan weg. Toch wisselen?")) return;
+    setKeuze((oud) => ({
+      soort: nieuw, metric: oud && nieuw !== "LOS" && metricsVoor(nieuw).includes(oud.metric) ? oud.metric : "",
+    }));
+  };
   const metrics = soort ? metricsVoor(soort) : [];
   const klaarVoorStap2 = !!keuze && (keuze.metric !== "" || (soort !== "BOTW" && soort !== "SOTW"));
 
@@ -89,10 +99,11 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
         </Kaart>
       </Stap>
       {keuze && klaarVoorStap2 && (
-        <div className="mt-7">
+        <div className="mt-7" ref={stap2}>
           {(soort === "LOS" || soort === "BOTW" || soort === "SOTW") && (
-            <EventFormulier rollen={rollen} key={`${soort}-${keuze.metric}`} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen, locatie: voorstel.locatie, meedoen: voorstel.meedoen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
-              periode={periode ?? (soort === "LOS" ? { start: standaard.start, eind: veldPlusMinuten(standaard.start, 120) ?? standaard.eind } : standaard)} onPeriode={setPeriode} anderen={anderen} serverEmojis={serverEmojis} />
+            <EventFormulier rollen={rollen} key={soort} begin={voorstel.type !== soort ? undefined : (voorstel.metric ?? "") === keuze.metric ? voorstel : { prijzen: voorstel.prijzen, locatie: voorstel.locatie, meedoen: voorstel.meedoen }} type={soort} metric={keuze.metric} titel={titel ?? ""} onTitel={setTitel}
+              periode={periode ?? (soort === "LOS" ? { start: standaard.start, eind: veldPlusMinuten(standaard.start, 120) ?? standaard.eind } : standaard)} onPeriode={setPeriode}
+              prijzen={prijzen} onPrijzen={setPrijzen} aankondiging={aankondiging} onAankondiging={setAankondiging} anderen={anderen} serverEmojis={serverEmojis} />
           )}
           {soort === "DROP" && (
             <Stap nummer={2} titel="Instellen">
@@ -112,7 +123,7 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
                 </Melding>
               )}
               <Kaart className="max-w-3xl" uitleg="Na het aanmaken zet je de items erop en verdeel je de teams. Er gaat nog niets naar Discord.">
-                <ActieFormulier actie={maakBingo} className="space-y-4">
+                <ActieFormulier actie={maakBingo} bewaak className="space-y-4">
                   <div>
                     <label className="label" htmlFor="bingo-titel">Titel</label>
                     <input id="bingo-titel" name="titel" required maxLength={80} placeholder="bv. Winterbingo" className="veld"
@@ -137,6 +148,8 @@ export function NieuwEvent({ voorstel, anderen, templates, template, stemOpties,
     </>
   );
 }
+
+const EIGEN_VELDEN: EventKeuze[] = ["DROP", "BINGO", "STEM"];
 
 type Keuze = { soort: EventKeuze; metric: string; item?: string };
 

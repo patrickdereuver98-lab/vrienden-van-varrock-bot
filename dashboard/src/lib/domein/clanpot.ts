@@ -1,4 +1,5 @@
-// Clanpot in het dashboard. Bedragen lezen en tonen zoals de bot (services/clanpot_engine.py).
+// Clanpot in het dashboard. Bedragen lezen en tonen zoals de bot (services/clanpot_engine.py). `leesBedrag` is de
+// enige plek waar het dashboard een gp-bedrag leest; drop-events en het wiel gebruiken hem ook.
 
 export type ClanpotMutatie = {
   id: string; soort: "donatie" | "uitkering" | "correctie"; bedrag: number; status: string; wie: string | null; houder: string | null;

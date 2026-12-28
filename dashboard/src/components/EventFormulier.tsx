@@ -7,7 +7,7 @@ import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { Keuzelijst } from "@/components/Keuzelijst";
 import { DUUR_ACTIVITEIT, PeriodeVelden } from "@/components/PeriodeVelden";
 import { PingKiezer } from "@/components/PingKiezer";
-import { beginPrijzen, PrijsVelden } from "@/components/PrijsVelden";
+import { PrijsVelden } from "@/components/PrijsVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
 import { Stap } from "@/components/Stap";
 import { maakEvent } from "@/lib/acties";
@@ -41,27 +41,27 @@ export type Periode = { start: string; eind: string };
 
 const VASTE_STIJL = "Zet de start, het einde en de prijzen niet als lijst in de tekst: die staan al onder het bericht.";
 
-/** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel en tijd horen bij de pagina, zodat ze blijven staan. */
-export function EventFormulier({ type, metric: beginMetric, titel, onTitel, periode, onPeriode, anderen = [], serverEmojis, begin, rollen = [] }: {
+/** Stap 2 t/m 4 voor een los event, BOTW of SOTW. Titel, tijd, prijzen en tekst horen bij de pagina, zodat ze blijven staan. */
+export function EventFormulier({ type, metric: beginMetric, titel, onTitel, periode, onPeriode, prijzen, onPrijzen, aankondiging, onAankondiging, anderen = [], serverEmojis, begin, rollen = [] }: {
   rollen?: { id: string; naam: string }[];
   begin?: EventVoorstel;
   serverEmojis: string[];
   type: "LOS" | "BOTW" | "SOTW"; metric: string;
   titel: string; onTitel: (titel: string) => void;
   periode: Periode; onPeriode: (periode: Periode) => void;
+  prijzen: string[]; onPrijzen: (prijzen: string[]) => void;
+  aankondiging: string; onAankondiging: (tekst: string) => void;
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
   // Een eigen event is gewoon een activiteit; prijzen (en wat er dan telt) zet je zelf aan.
-  const [teWinnen, setTeWinnen] = useState(!los || !!beginMetric || !!begin?.prijzen?.length);
+  const [teWinnen, setTeWinnen] = useState(!los || !!beginMetric || prijzen.some((p) => p.trim()));
   const [telt, setTelt] = useState(beginMetric);
   const metric = !los ? beginMetric : teWinnen ? telt : "";
   const [locatie, setLocatie] = useState(begin?.locatie ?? "");
   const [meedoen, setMeedoen] = useState(los && (begin?.meedoen ?? true));
-  const [prijzen, setPrijzen] = useState(() => beginPrijzen(begin?.prijzen));
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
-  const [aankondiging, setAankondiging] = useState("");
   // Zonder boss of skill is er niets om een doel op te halen.
   const doelNu = metric ? doel.trim() : "";
   const eenheidNaam = SKILLS.includes(metric) ? "XP" : "KC";
@@ -107,7 +107,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
 
   // Volgorde in de pagina: invullen, voorbeeld, aanmaken. Op een breed scherm staat het voorbeeld ernaast.
   return (
-    <ActieFormulier actie={maakEvent} className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <ActieFormulier actie={maakEvent} bewaak className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="lg:col-start-1 lg:row-start-1">
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="metric" value={metric} />
@@ -144,7 +144,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
           {los && teWinnen && <input type="hidden" name="te_winnen" value="ja" />}
           {teWinnen && (
             <div className={los ? "mt-3 space-y-4" : ""}>
-              <PrijsVelden prijzen={prijzen} onPrijzen={setPrijzen} enkel={!!doelNu} />
+              <PrijsVelden prijzen={prijzen} onPrijzen={onPrijzen} enkel={!!doelNu} />
               {los && (
                 <div className="grid items-start gap-3 sm:grid-cols-2">
                   <div>
@@ -166,7 +166,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
         </Stap>
         <Stap nummer={5} titel="Aankondiging">
           <Schrijfveld id="aankondiging" name="aankondiging" label="Jouw tekst" required rows={9} serverEmojis={serverEmojis}
-            waarde={aankondiging} onWaarde={setAankondiging} {...(los ? { opdracht: UITWERKEN, leegMag: !!titel.trim() } : {})}
+            waarde={aankondiging} onWaarde={onAankondiging} {...(los ? { opdracht: UITWERKEN, leegMag: !!titel.trim() } : {})}
             placeholder={los ? "Wat gaan we doen? Een paar steekwoorden is genoeg, bv. wie het leidt en wat je meeneemt. Gemini schrijft het uit in onze stijl."
               : "Typ hier je aankondiging, of laat Gemini een voorstel doen."}
             hulp="Precies deze tekst komt in Discord. De titel, tijden en prijzen staan er als los blokje onder."

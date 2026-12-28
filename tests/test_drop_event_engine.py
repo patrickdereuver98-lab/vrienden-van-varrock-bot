@@ -23,7 +23,6 @@ from src.services.drop_event_engine import (
     inleveren_open,
     lees_datum,
     lees_drop_antwoord,
-    lees_gp,
     lees_tijd,
     prijzen_regels,
     regels_uit_json,
@@ -278,17 +277,12 @@ def test_uitslag_json():
     assert j["regels"][0]["prijs"] == 25_000_000 and j["hoofdprijs"] == "h"
 
 
-def test_gp_tekst_en_lees_gp():
+def test_gp_tekst():
     assert gp_tekst(20_000_000) == "20m"
     assert gp_tekst(3_330_000) == "3,33m"
     assert gp_tekst(450_000) == "450k"
     assert gp_tekst(1_500) == "1,5k"
     assert gp_tekst(800) == "800 gp"
-    assert lees_gp("20m") == 20_000_000
-    assert lees_gp("2,5M gp") == 2_500_000
-    assert lees_gp("500k") == 500_000
-    assert lees_gp("1500000") == 1_500_000
-    assert lees_gp("veel") is None
 
 
 def test_tekst_waarden_in_nederlandse_tijd():

@@ -63,7 +63,8 @@ def test_eigen_herinnering_gaat_er_precies_zo_uit():
 def test_eigen_herinnering_valt_niet_weg_bij_de_aankondiging():
     kort_voor = NU - timedelta(minutes=10)
     zonder = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7))
-    met = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7), teksten={"herinnering_start": "Kom!"})
+    met = EventInfo("1", "BOTW", "Zulrah-week", "zulrah", NU, NU + timedelta(days=7),
+                    teksten={"herinnering_start": "Kom!"})
     assert bepaal_triggers(zonder, kort_voor, set())[0].dekt
     assert not bepaal_triggers(met, kort_voor, set())[0].dekt
 

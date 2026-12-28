@@ -963,12 +963,7 @@ alter table public.bingos add column if not exists team_kanalen boolean not null
 -- Discord-ID's van die kanalen, zie src/services/bingo_kanalen.py. Leeg object = nog geen kanalen.
 alter table public.bingo_teams add column if not exists kanalen jsonb not null default '{}'::jsonb;
 
-alter table public.bot_opdrachten drop constraint if exists bot_opdrachten_soort_check;
-alter table public.bot_opdrachten add constraint bot_opdrachten_soort_check
-    check (soort in ('wom_sync', 'rankcheck', 'commands_sync', 'test_bericht', 'event_bericht',
-                     'bericht_sturen', 'stemmen_tellen', 'rol_sync', 'rank_vinken', 'bingo_kaart',
-                     'bingo_lezen', 'stem_uitslag', 'ai_concept', 'server_lijsten', 'event_bijwerken',
-                     'bingo_kanalen', 'voorbeelden_lezen', 'lid_dm', 'wiel_draai', 'wiel_zet'));
+-- De lijst met soorten opdrachten (bot_opdrachten_soort_check) staat onderaan, bij de clanpot.
 
 -- ---------------------------------------------------------------------
 -- Ranks uit WOM volgen (22-12)

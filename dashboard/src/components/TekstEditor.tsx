@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { ActieFormulier, Knop, useWegWaarschuwing } from "@/components/ActieFormulier";
 import { DiscordTekst } from "@/components/DiscordTekst";
 import { EmojiKiezer } from "@/components/EmojiKiezer";
 import { Badge } from "@/components/ui";
@@ -20,6 +20,7 @@ export function TekstEditor({ definitie, huidig, aangepast, info, serverEmojis, 
     setVorige(huidig);
     setInhoud(huidig);
   }
+  useWegWaarschuwing(inhoud !== huidig);
   const limiet = maxLengte(definitie.key);
   const onbekend = onbekendePlaceholders(definitie.key, inhoud);
   const veld = useRef<HTMLTextAreaElement>(null);
@@ -85,7 +86,9 @@ export function TekstEditor({ definitie, huidig, aangepast, info, serverEmojis, 
         </details>
         <div className="mt-4 flex gap-2">
           <Knop>Opslaan</Knop>
-          <Knop variant="secundair" naam="herstel" waarde="1" uit={!aangepast}>Standaardtekst terugzetten</Knop>
+          <Knop variant="secundair" naam="herstel" waarde="1" uit={!aangepast} bevestig={{
+            vraag: "Standaardtekst terugzetten?", uitleg: "Je eigen tekst gaat weg. In het logboek kun je hem nog teruglezen.", ja: "Terugzetten",
+          }}>Standaardtekst terugzetten</Knop>
         </div>
       </ActieFormulier>
       </div>
