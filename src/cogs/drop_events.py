@@ -95,6 +95,7 @@ class DropEvents(commands.Cog):
         self._agenda_gezien: dict[str, str] = {}  # event-ID → wat er nu in de Discord-agenda staat
         self._behandeld: set[int] = set()  # Discord-bericht-ID's die deze sessie al zijn opgepakt
         self._ingehaald: set[str] = set()  # events waarvoor de kanaalgeschiedenis al is nagelopen (na herstart)
+        self._eindcheck: set[str] = set()  # events die vlak voor de uitslag nog een keer zijn nagelopen
         self._ai_op_gemeld: set[str] = set()  # events waarbij staff al weet dat de AI vandaag niet meer meekijkt
         self._bezig: dict[str, int] = {}  # event-ID → screenshots in de wachtrij (uitslag wacht daarop)
         self.ronde.start()
@@ -200,8 +201,6 @@ class DropEvents(commands.Cog):
         besluiten += [(r, AFGEKEURD, "Zelfde drop als op de andere screenshot; telt één keer.") for r in zelfde]
         if not goed:
             besluiten = [(r, AFGEKEURD, f"Afgekeurd door staff ({lid.display_name}).") for r in rijen]
-        if not besluiten and not in_dashboard:
-            return  # alles was al goedgekeurd; een eerdere afkeuring blijft staan
         for r, status, reden in besluiten:
             await self.bot.repo.werk_drop_inzending_bij(str(r["id"]), {
                 "status": status, "gemeld": True, "reden": reden, "beoordeeld_door": door, "beoordeeld_op": nu})
@@ -209,6 +208,13 @@ class DropEvents(commands.Cog):
         if not isinstance(kanaal, discord.TextChannel | discord.Thread) or self.bot.user is None:
             return
         bericht = kanaal.get_partial_message(payload.message_id)
+        if not besluiten and not in_dashboard:  # er stond niets meer open
+            if any(r.get("status") == AFGEKEURD for r in rijen):
+                with contextlib.suppress(discord.HTTPException):
+                    await bericht.reply("Hier is al een screenshot goedgekeurd. Moet de afgekeurde ook tellen, keur "
+                                        "die dan goed in het dashboard (Events).", allowed_mentions=GEEN_MENTIONS,
+                                        mention_author=False)
+            return
         with contextlib.suppress(discord.HTTPException):
             if in_dashboard:
                 await bericht.reply("🔎 Van een screenshot hier is niet duidelijk welk item telt. Kies het item in "
@@ -247,6 +253,8 @@ class DropEvents(commands.Cog):
                 reacties.add(await self._verwerk_bijlage(bericht, bijlage, event, inst))
         finally:
             self._bezig[event_id] -= 1
+        if "⚠️" in reacties:
+            self._behandeld.discard(bericht.id)  # staat hij niet in de database, dan volgt vóór de uitslag een kans
         with contextlib.suppress(discord.HTTPException):
             if self.bot.user:
                 await bericht.remove_reaction("⏳", self.bot.user)
@@ -483,8 +491,6 @@ class DropEvents(commands.Cog):
         staan alsnog beoordelen, ook als inleveren intussen dicht is (alleen wat op tijd geplaatst is). Oude
         reacties en antwoorden van de bot op die berichten gaan eerst weg."""
         event_id = str(event["id"])
-        if event_id in self._ingehaald:
-            return
         kanaal = await self.bot._kanaal(self._inleverkanaal(event, inst) or 0)
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
             return
@@ -493,14 +499,18 @@ class DropEvents(commands.Cog):
         dicht = inlever_einde(_tijd(event["ends_at"]), regels_van(event))
         te_doen: list[tuple[discord.Message, list[discord.Attachment]]] = []
         antwoorden: dict[int, list[discord.Message]] = {}
-        async for m in kanaal.history(after=start, before=dicht, oldest_first=True, limit=2000):
-            if m.author.bot:
-                if self.bot.user and m.author.id == self.bot.user.id and m.reference and m.reference.message_id:
-                    antwoorden.setdefault(m.reference.message_id, []).append(m)
-                continue
-            bijlagen = _afbeeldingen(m)
-            if bijlagen and str(m.id) not in bekend and m.id not in self._behandeld:
-                te_doen.append((m, bijlagen))
+        try:
+            async for m in kanaal.history(after=start, before=dicht, oldest_first=True, limit=2000):
+                if m.author.bot:
+                    if self.bot.user and m.author.id == self.bot.user.id and m.reference and m.reference.message_id:
+                        antwoorden.setdefault(m.reference.message_id, []).append(m)
+                    continue
+                bijlagen = _afbeeldingen(m)
+                if bijlagen and str(m.id) not in bekend and m.id not in self._behandeld:
+                    te_doen.append((m, bijlagen))
+        except discord.Forbidden:  # opnieuw proberen helpt niet, en de uitslag mag er niet op wachten
+            log.warning("Gemiste screenshots van %s niet te lezen: geen recht op de berichtgeschiedenis",
+                        event.get("title"))
         self._ingehaald.add(event_id)  # pas nu: lukt het ophalen niet, dan volgt een nieuwe poging
         if not te_doen:
             return
@@ -715,6 +725,11 @@ class DropEvents(commands.Cog):
             await self._kort_bericht(event, "einde", einde_tekst(self._waarden(event, regels, inst),
                                                                  regels.marge_minuten), inst)
         klaar = nu >= inlever_einde(eind, regels) + timedelta(minutes=1)
+        if klaar and str(event["id"]) not in self._eindcheck and not self._bezig.get(str(event["id"])):
+            # Laatste kans voor screenshots die door een hapering nooit in de database kwamen.
+            await self._haal_in(event, inst)
+            self._eindcheck.add(str(event["id"]))
+            rijen = await self.bot.repo.drop_inzendingen(str(event["id"]))
         if klaar and not self._bezig.get(str(event["id"])) and not any(r.get("status") in OPEN for r in rijen):
             await self._uitslag(await self.bot.repo.event(str(event["id"])) or event, regels, inst)
 
