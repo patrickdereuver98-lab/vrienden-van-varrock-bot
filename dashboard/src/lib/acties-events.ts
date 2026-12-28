@@ -122,6 +122,8 @@ export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promi
     const uitgekeerd = tekst(fd, "uitgekeerd") === "ja";
     const eventId = tekst(fd, "event_id");
     const bingoId = /^bingo:([0-9a-f-]{36})$/i.exec(eventId)?.[1];
+    // Eerst uit de pot: mislukt daarna het vinkje, dan kan staff het gewoon nog eens proberen.
+    const uitPot = !uitgekeerd && await haalPrijsUitPot(`${eventId}|${tekst(fd, "rsn_normalized")}`, door);
     let rijen: { rsn: string; prijs: string | null }[] | null;
     if (bingoId) {
       const rij = await zetBingoPrijs(bingoId, tekst(fd, "rsn_normalized"), uitgekeerd);
@@ -134,7 +136,6 @@ export async function zetPrijsUitgekeerd(_: ActieResultaat, fd: FormData): Promi
     if (!rijen?.length) return fout("Winnaar niet gevonden.");
     await log(`Prijs ${uitgekeerd ? "uitgekeerd" : "teruggezet"}: ${rijen[0].prijs ?? "?"} aan ${rijen[0].rsn}`, door);
     if (uitgekeerd) return ok("Gemarkeerd als uitgekeerd.");
-    const uitPot = await haalPrijsUitPot(`${eventId}|${tekst(fd, "rsn_normalized")}`, door);
     return ok(uitPot ? "Teruggezet. Het bedrag staat ook weer in de clanpot." : "Teruggezet naar nog uit te keren.");
   });
 }

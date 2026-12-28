@@ -78,6 +78,9 @@ belangrijke tabel ineens meer dan de helft kleiner, dan blijven de oude back-ups
 5. Gooi `herstel.sql` weg (er staan persoonsgegevens in) en start de bot weer. Kijk een dag in het testkanaal en
    zet dan de testmodus uit.
 
+Ga je naar een nieuw Supabase-project, draai dan in het oude `select cron.unschedule('bot-uitval');`. Anders meldt het
+oude project dat de bot weg is.
+
 Bij een nieuw Supabase-project vraagt iedereen behalve `DASHBOARD_ADMIN_EMAILS` opnieuw toegang tot het dashboard
 aan: de inlogaccounts zelf horen bij Supabase Auth en zitten niet in de back-up.
 

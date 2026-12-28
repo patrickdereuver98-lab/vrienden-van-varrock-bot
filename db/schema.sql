@@ -1260,7 +1260,9 @@ create table if not exists public.bot_uitval (
   kanaal_id  text,
   webhook    text check (webhook like 'https://discord.com/api/webhooks/%'),
   fout       text,                -- waarom er geen webhook is (bv. een ontbrekend recht)
-  gemeld_op  timestamptz
+  gemeld_op  timestamptz,
+  verzoek    bigint,              -- lopend verzoek bij pg_net, tot Discord antwoord gaf
+  pogingen   integer not null default 0
 );
 alter table public.bot_uitval enable row level security;
 
@@ -1268,27 +1270,39 @@ create or replace function public.meld_bot_uitval(p_na interval default interval
 returns boolean language plpgsql set search_path = '' as $$
 declare
   v_gezien timestamptz;
-  v_url    text;
+  v_rij    public.bot_uitval;
+  v_status integer;
 begin
   select laatst_gezien into v_gezien from public.bot_status where id = 1;
   if v_gezien is null then return false; end if;
   if v_gezien >= now() - p_na then
-    update public.bot_uitval set gemeld_op = null where gemeld_op is not null;
+    update public.bot_uitval set gemeld_op = null, verzoek = null, pogingen = 0 where gemeld_op is not null;
     return false;
   end if;
-  update public.bot_uitval set gemeld_op = now() where webhook is not null and gemeld_op is null returning webhook into v_url;
-  if v_url is null then return false; end if;
-  perform net.http_post(url := v_url, body := jsonb_build_object(
+  select * into v_rij from public.bot_uitval where id = 1 for update;
+  if v_rij.webhook is null then return false; end if;
+  if v_rij.gemeld_op is not null then
+    -- Al verstuurd. Alleen opnieuw als Discord het niet aannam, en hooguit vijf keer.
+    if v_rij.verzoek is null or v_rij.pogingen >= 5 then return false; end if;
+    select status_code into v_status from net._http_response where id = v_rij.verzoek;
+    if not found then return false; end if;
+    if v_status between 200 and 299 then
+      update public.bot_uitval set verzoek = null where id = 1;
+      return false;
+    end if;
+  end if;
+  v_rij.verzoek := net.http_post(url := v_rij.webhook, body := jsonb_build_object(
     'content', '🔴 **De bot is offline** sinds ' || to_char(v_gezien at time zone 'Europe/Amsterdam', 'HH24:MI')
       || '. Tot hij terug is gebeurt er niets: geen felicitaties, ranks of events. Kijk in Railway of hij draait.',
     'allowed_mentions', jsonb_build_object('parse', '[]'::jsonb)));
+  update public.bot_uitval set gemeld_op = now(), verzoek = v_rij.verzoek, pogingen = pogingen + 1 where id = 1;
   return true;
 end $$;
 
 -- Alleen waar deze uitbreidingen bestaan (Supabase wel, een kale Postgres in de tests niet).
 do $$ begin
   if (select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net')) = 2 then
-    create extension if not exists pg_net;
+    create extension if not exists pg_net with schema extensions;
     create extension if not exists pg_cron;
     perform cron.schedule('bot-uitval', '*/5 * * * *', 'select public.meld_bot_uitval()');
     -- Het logboek van pg_cron groeit anders door.
@@ -1305,6 +1319,11 @@ revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
+-- Supabase geeft nieuwe tabellen niet meer vanzelf aan de service-role (sinds 30-10-2026).
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public grant usage, select on sequences to service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke execute on functions from anon, authenticated;

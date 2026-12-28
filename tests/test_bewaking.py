@@ -15,7 +15,7 @@ def _cog(kanaal) -> Bewaking:
     cog.bot.get_channel.return_value = kanaal
     cog.bot.repo.zet_uitval_webhook = AsyncMock()
     cog._inst = SimpleNamespace(kanaal_voor=lambda soort: 5)
-    cog._webhook_kanaal = None
+    cog._webhook_stand = None
     return cog
 
 
@@ -26,13 +26,18 @@ def _kanaal(bestaand=()):
     return kanaal
 
 
-def test_maakt_een_webhook_en_vraagt_het_daarna_niet_opnieuw():
+def test_maakt_een_webhook_en_opnieuw_als_staff_hem_weghaalt():
     kanaal = _kanaal([SimpleNamespace(name="van iemand anders", token="x", url="ander")])
     cog = _cog(kanaal)
-    for _ in range(2):
-        asyncio.run(cog._zorg_voor_webhook())
-    kanaal.create_webhook.assert_awaited_once()
+    asyncio.run(cog._zorg_voor_webhook())
     cog.bot.repo.zet_uitval_webhook.assert_awaited_once_with("5", "nieuw", None)
+    kanaal.webhooks.return_value = [SimpleNamespace(name=WEBHOOK_NAAM, token="x", url="nieuw")]
+    asyncio.run(cog._zorg_voor_webhook())  # niets veranderd: niet opnieuw schrijven
+    cog.bot.repo.zet_uitval_webhook.assert_awaited_once()
+    kanaal.webhooks.return_value = []
+    kanaal.create_webhook.return_value = SimpleNamespace(url="nieuwer")
+    asyncio.run(cog._zorg_voor_webhook())
+    assert cog.bot.repo.zet_uitval_webhook.await_args.args == ("5", "nieuwer", None)
 
 
 def test_gebruikt_de_eigen_webhook_opnieuw():

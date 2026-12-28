@@ -37,17 +37,7 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
       }>
       <div className="relative overflow-x-auto" tabIndex={0} role="group" aria-label="Agenda, scrol opzij op een klein scherm">
         <div className="relative min-w-[44rem]">
-          {/* Eén vlak per lege dag, onder de balken: aantikken opent Nieuw event op die dag. */}
-          <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))` }}>
-            {leeg.map((begin, i) => (begin ? (
-              <SnelLink key={begin} href={`/events/nieuw?start=${begin}`} title="Nieuw event op deze dag"
-                aria-label={`Nieuw event op ${VOLUIT.format(alsDatum(dagen[i]))}`}
-                className="group flex items-end justify-center rounded-lg pb-2 text-tekst-3 hover:bg-goud-zacht hover:text-merk">
-                <Plus aria-hidden className="size-4 opacity-40 group-hover:opacity-100" />
-              </SnelLink>
-            ) : <span key={dagen[i]} />))}
-          </div>
-          <div aria-hidden className="pointer-events-none relative grid text-center" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))` }}>
+          <div aria-hidden className="pointer-events-none relative z-10 grid text-center" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))` }}>
             {dagen.map((d, i) => (
               <div key={d} className={`rounded-lg py-1 ${i === nu ? "bg-goud-zacht" : i % 7 > 4 ? "bg-paneel-hoog" : ""}`}>
                 <div className="text-xs text-tekst-3">{DAG.format(alsDatum(d))}</div>
@@ -55,7 +45,7 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
               </div>
             ))}
           </div>
-          <ul className="pointer-events-none relative mt-1 grid gap-y-1" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${regels}, 2rem)` }}>
+          <ul className="pointer-events-none relative z-10 mt-1 grid gap-y-1" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${regels}, 2rem)` }}>
             {rij.map((b) => (
               <li key={b.sleutel} className="pointer-events-auto min-w-0 px-0.5" style={{ gridColumn: `${b.begin + 1} / span ${b.lengte}`, gridRow: b.regel + 1 }}>
                 <SnelLink href={b.href} title={`${b.titel} (${soortNaam(b.soort)})`}
@@ -66,8 +56,18 @@ export function Agenda({ items, start, vandaag, eerder, later }: {
               </li>
             ))}
           </ul>
-          {!rij.length && <p className="pointer-events-none relative py-2 text-center text-sm text-tekst-3">In deze weken is nog niets gepland.</p>}
+          {/* Eén vlak per lege dag, onder de balken: aantikken opent Nieuw event op die dag. */}
+          <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${AGENDA_DAGEN}, minmax(0, 1fr))` }}>
+            {leeg.map((begin, i) => (begin ? (
+              <SnelLink key={begin} href={`/events/nieuw?start=${begin}`} title="Nieuw event op deze dag"
+                aria-label={`Nieuw event op ${VOLUIT.format(alsDatum(dagen[i]))}`}
+                className="group flex items-end justify-center rounded-lg pb-2 text-tekst-3 hover:bg-goud-zacht hover:text-merk">
+                <Plus aria-hidden className="size-4 opacity-40 group-hover:opacity-100" />
+              </SnelLink>
+            ) : <span key={dagen[i]} />))}
+          </div>
         </div>
+        {!rij.length && <p className="py-2 text-center text-sm text-tekst-3">In deze weken is nog niets gepland.</p>}
       </div>
     </Kaart>
   );

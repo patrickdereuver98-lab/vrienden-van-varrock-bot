@@ -126,9 +126,10 @@ def test_herstel_is_alles_of_niets():
 def test_uitval_van_de_bot_wordt_een_keer_gemeld():
     # Nagemaakte pg_net: legt vast wat er verstuurd zou worden.
     psql("""
-        create schema net; create table net.verstuurd (url text, body jsonb);
+        create schema net; create table net.verstuurd (id bigserial, url text, body jsonb);
+        create table net._http_response (id bigint, status_code integer);
         create function net.http_post(url text, body jsonb) returns bigint language sql as
-          $$ insert into net.verstuurd values (url, body); select 1::bigint $$;
+          $$ insert into net.verstuurd (url, body) values (url, body) returning id $$;
         delete from public.bot_uitval; delete from public.bot_status;
     """)
     meld = "select public.meld_bot_uitval();"
@@ -138,14 +139,25 @@ def test_uitval_van_de_bot_wordt_een_keer_gemeld():
         assert psql(meld).strip() == "f"  # nog geen webhook
         psql("insert into public.bot_uitval (webhook) values ('https://discord.com/api/webhooks/1/geheim');")
         assert psql(meld + meld).split() == ["t", "f"]
+        psql("insert into net._http_response values (1, 429);")
+        assert psql(meld).strip() == "t"  # Discord nam het niet aan: nog een keer
+        psql("insert into net._http_response values (2, 204);")
+        assert psql(meld + meld).split() == ["f", "f"]
         psql("update public.bot_status set laatst_gezien = now();")
         assert psql(meld).strip() == "f"
         psql("update public.bot_status set laatst_gezien = now() - interval '11 minutes';")
         assert psql(meld).strip() == "t"  # een nieuwe uitval telt weer
         assert psql("select count(*), min(url), bool_and(body->>'content' like '%De bot is offline%')"
-                    " from net.verstuurd").strip() == "2|https://discord.com/api/webhooks/1/geheim|t"
+                    " from net.verstuurd").strip() == "3|https://discord.com/api/webhooks/1/geheim|t"
     finally:
         psql("drop schema net cascade; delete from public.bot_uitval; delete from public.bot_status;")
+
+
+def test_alleen_de_service_role_mag_bij_de_tabellen():
+    mag = ("select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v')"
+           " and {}has_table_privilege('{}', oid, 'select');")
+    assert psql(mag.format("not ", "service_role") + mag.format("", "anon") + mag.format("", "authenticated")
+                ).split() == ["0", "0", "0"]
 
 
 def test_prijs_kan_maar_een_keer_uit_de_clanpot():

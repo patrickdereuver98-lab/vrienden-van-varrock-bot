@@ -28,7 +28,8 @@ export async function potKeuze(sleutels: string[], houderInvoer: string, bevesti
   }
   if (!bevestigd && gekozen.length) {
     // Misschien heeft iemand hem na het event al met de hand bij Clanpot ingevuld.
-    const sinds = gekozen.map((w) => w.geeindigd_op).sort()[0];
+    // Een eigen event kan eerder klaar zijn dan gepland, dus ook een week ervoor kijken.
+    const sinds = new Date(Math.min(...gekozen.map((w) => Date.parse(w.geeindigd_op))) - 7 * 86_400_000).toISOString();
     const eerder = await schrijf<{ wie: string | null; bedrag: number; created_at: string }[]>(db().from("clanpot_mutaties")
       .select("wie,bedrag,created_at").eq("soort", "uitkering").eq("status", "geteld").is("prijs", null).gte("created_at", sinds));
     const dubbel = boekingen.flatMap((b) => {
@@ -49,8 +50,14 @@ export async function boekUitPot(keuze: PotKeuze, sleutel: string, door: string)
   const { error } = await db().from("clanpot_mutaties").insert({
     soort: "uitkering", bedrag: -b.bedrag, wie: b.wie, reden: b.reden, houder: keuze.houder, door, prijs: b.sleutel,
   });
-  // 23505 = deze prijs staat al in de pot; dan is er niets meer te boeken.
   if (error && error.code !== "23505") throw new Error(`Opslaan mislukt: ${error.message}`);
+  if (!error) return;
+  // 23505 = deze prijs staat al in de pot. Goed als het dezelfde boeking is, anders moet staff kiezen.
+  const oud = await schrijf<{ bedrag: number; houder: string | null } | null>(db().from("clanpot_mutaties").select("bedrag,houder")
+    .eq("prijs", b.sleutel).eq("status", "geteld").maybeSingle());
+  if (!oud || Number(oud.bedrag) !== -b.bedrag || oud.houder !== keuze.houder) {
+    throw new Error(`De prijs van ${b.wie} staat al bij Clanpot, uit het deel van ${oud?.houder ?? "iemand anders"}. Haal die regel daar eerst weg.`);
+  }
 }
 
 /** Prijs teruggezet naar "nog uitkeren": de boeking uit de pot telt dan ook niet meer. */

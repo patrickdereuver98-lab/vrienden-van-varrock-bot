@@ -58,7 +58,7 @@ class Bewaking(commands.Cog):
         self._geladen = False
         self._inst: Instellingen | None = None
         self._gemini_stand = (0, 0)
-        self._webhook_kanaal: int | None = None  # kanaal waarvoor de uitvalmelding klaarstaat
+        self._webhook_stand: tuple[str, str | None, str | None] | None = None  # wat er in `bot_uitval` staat
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -121,10 +121,10 @@ class Bewaking(commands.Cog):
     async def _zorg_voor_webhook(self) -> None:
         """Webhook in #bot-logs klaarzetten, zodat de database kan melden dat de bot zelf weg is.
 
-        Na elke start en bij een ander kanaal; daarna staat hij in `bot_uitval` en is er niets te doen.
+        Elke ronde gecontroleerd, want staff kan hem in Discord weghalen; alleen een wijziging wordt bewaard.
         """
         kanaal_id = self._inst.kanaal_voor("bot_logs") if self._inst else None
-        if not kanaal_id or kanaal_id == self._webhook_kanaal:
+        if not kanaal_id:
             return
         kanaal = self.bot.get_channel(kanaal_id)
         if not isinstance(kanaal, discord.TextChannel):
@@ -139,13 +139,15 @@ class Bewaking(commands.Cog):
         except discord.HTTPException as fout:
             log.warning("Webhook voor de uitvalmelding mislukt: %s", fout)
             return  # volgende ronde opnieuw
+        stand = (str(kanaal_id), url, reden)
+        if stand == self._webhook_stand:
+            return
         try:
-            await self.bot.repo.zet_uitval_webhook(str(kanaal_id), url, reden)
+            await self.bot.repo.zet_uitval_webhook(*stand)
         except Exception as fout:
             log.warning("Webhook niet opgeslagen: %s", type(fout).__name__)
             return
-        # Zonder recht elke ronde opnieuw proberen: dan werkt het vanzelf zodra staff het aanzet.
-        self._webhook_kanaal = kanaal_id if url else None
+        self._webhook_stand = stand
 
     # ------------------------------------------------------------------ controles
     async def _check_supabase(self) -> tuple[bool, str | None]:

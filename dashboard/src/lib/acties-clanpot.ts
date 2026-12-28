@@ -36,18 +36,21 @@ async function zetBericht(bericht: string, door: string, mutatieId = "") {
 
 /** Hoe lang dezelfde boeking nog als dubbele klik telt. */
 const DUBBEL_MINUTEN = 10;
+/** Een prijs die bij Prijzen al uit de pot is geboekt, vult iemand soms later nog eens met de hand in. */
+const PRIJS_DAGEN = 14;
 
 /** Is precies deze regel net al geboekt? Dan eerst vragen: het kan een tweede klik of tweede tabblad zijn. */
 async function netGeboekt(fd: FormData, soort: "donatie" | "uitkering", bedrag: number, wie: string): Promise<ActieResultaat> {
   if (fd.get("bevestigd") === "ja") return null;
-  const rijen = await schrijf<{ wie: string | null; created_at: string; door: string | null }[]>(db().from("clanpot_mutaties")
-    .select("wie,created_at,door").eq("soort", soort).eq("bedrag", bedrag).neq("status", "genegeerd")
-    .gte("created_at", new Date(Date.now() - DUBBEL_MINUTEN * 60_000).toISOString()));
-  const eerder = rijen.find((r) => normaliseerRsn(r.wie) === normaliseerRsn(wie));
+  const rijen = await schrijf<{ wie: string | null; created_at: string; door: string | null; prijs: string | null }[]>(db().from("clanpot_mutaties")
+    .select("wie,created_at,door,prijs").eq("soort", soort).eq("bedrag", bedrag).neq("status", "genegeerd")
+    .gte("created_at", new Date(Date.now() - PRIJS_DAGEN * 86_400_000).toISOString()));
+  const net = Date.now() - DUBBEL_MINUTEN * 60_000;
+  const eerder = rijen.find((r) => normaliseerRsn(r.wie) === normaliseerRsn(wie) && (!!r.prijs || Date.parse(r.created_at) >= net));
   if (!eerder) return null;
   return {
     ok: false, toch: "Toch nog een keer boeken",
-    bericht: `${gp(Math.abs(bedrag))} ${soort === "donatie" ? "van" : "aan"} ${wie} is net al geboekt${eerder.door ? ` door ${eerder.door}` : ""}, ${geleden(eerder.created_at)}.`,
+    bericht: `${gp(Math.abs(bedrag))} ${soort === "donatie" ? "van" : "aan"} ${wie} is al geboekt${eerder.prijs ? " als prijs" : ""}${eerder.door ? ` door ${eerder.door}` : ""}, ${geleden(eerder.created_at)}.`,
   };
 }
 
