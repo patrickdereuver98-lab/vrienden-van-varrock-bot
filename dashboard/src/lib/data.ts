@@ -1,6 +1,7 @@
 import "server-only";
 
 import { HOUDER_RANKS, houders, type ClanpotDeel, type ClanpotMutatie } from "@/lib/domein/clanpot";
+import { donatieOverzicht, type DonatieRij, type Donaties } from "@/lib/domein/donaties";
 import { configUit, type WielInzending, type WielPet, type WielRonde } from "@/lib/domein/wiel";
 import { cache } from "react";
 import { botOnline } from "./status";
@@ -992,6 +993,16 @@ export async function ledenOverzicht(): Promise<Overzicht> {
       .then((r) => check<OudeNaam[]>(r))),
   ]);
   return bouwOverzicht({ leden, tiers, winnaars: uitslagen, oudeNamen });
+}
+
+/** Voor /api/leden/clanpot, dus alleen achter een ledensessie. De laatste vijftig getelde donaties. */
+export async function clanpotDonaties(): Promise<Donaties> {
+  const [pot, rijen] = await Promise.all([
+    db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
+    db().from("clanpot_mutaties").select("wie,bedrag,created_at").eq("soort", "donatie").eq("status", "geteld")
+      .order("created_at", { ascending: false }).limit(50).then((r) => check<DonatieRij[]>(r)),
+  ]);
+  return donatieOverzicht(pot.stand, rijen);
 }
 
 async function openKaart(bingoId: string): Promise<OpenKaart> {
