@@ -1,6 +1,7 @@
 """Felicitaties: woordgrappen, afwisseling in toon en nergens een tag."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -79,3 +80,18 @@ def test_ongepaste_ai_tekst_wordt_vervangen_door_de_vaste_felicitatie():
     nep = NepGemini("Gefeliciteerd Mc gerda! Nu kun je je eigen moeder vermoorden.")
     tekst = asyncio.run(GeminiWriter(api_key=None, client=nep).schrijf_99(f))
     assert tekst == fallback_99(f)
+    assert len(nep.opdrachten) == 3  # eerst twee keer opnieuw proberen
+
+
+def test_na_een_afgekeurde_tekst_schrijft_gemini_een_nieuwe():
+    nep = NepGemini("")
+    antwoorden = iter(["Jan, vermoord ze allemaal!", "Gefeliciteerd Jan met 99 Slayer!"])
+
+    async def genereer(model, contents, config):
+        nep.opdrachten.append((contents, config.system_instruction))
+        return SimpleNamespace(text=next(antwoorden))
+
+    nep.aio.models.generate_content = genereer
+    tekst = asyncio.run(GeminiWriter(api_key=None, client=nep).schrijf_99(Feiten99("Jan", "slayer", 1)))
+    assert tekst == "Gefeliciteerd Jan met 99 Slayer!"
+    assert "afgekeurd" in nep.opdrachten[1][0] and "vermoord" in nep.opdrachten[1][0]
