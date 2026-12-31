@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import discord
+
 from src.cogs.wiel import WheelOfPets
 from src.services.instellingen import Instellingen
 from src.services.wiel_engine import WielConfig
@@ -206,3 +208,48 @@ async def test_correctie_past_wielbericht_en_prijszin_aan():
     assert edits[1]["content"].startswith("🎉 gewonnen\n") and "**Noon**" in edits[1]["content"]
     assert len(edits[1]["attachments"]) == 1
     assert edits[2]["content"] == "Ophalen bij <@8>." and instelling == []
+
+
+async def test_overzicht_verhuist_onder_een_nieuw_wielbericht():
+    weg, gezet = [], []
+
+    class Kanaal(discord.TextChannel):
+        def __init__(self):
+            pass
+
+        async def send(self, **_):
+            async def pin(**_):
+                pass
+            return SimpleNamespace(id=30, pin=pin)
+
+        def get_partial_message(self, mid):
+            async def delete():
+                weg.append(mid)
+
+            async def edit(**_):
+                raise AssertionError("het oude overzicht hoort niet bewerkt te worden")
+            return SimpleNamespace(delete=delete, edit=edit)
+
+    async def kanaal(_):
+        return Kanaal()
+
+    async def rondes():
+        return [{}]
+
+    async def lees(_):
+        return {"kanaal": "5", "bericht": "10"}
+
+    async def zet(_, waarde):
+        gezet.append(waarde)
+
+    async def laatste(_):
+        return 20
+
+    async def inhoud():
+        return discord.Embed(title="x")
+
+    nep = SimpleNamespace(_bord_sleutel=None, bord_inhoud=inhoud, bot=SimpleNamespace(
+        _kanaal=kanaal, repo=SimpleNamespace(wiel_open_rondes=rondes, instelling=lees, zet_instelling=zet,
+                                             wiel_laatste_bericht_id=laatste)))
+    await WheelOfPets._zet_bord(nep, SimpleNamespace(kanaal_voor=lambda _: 5))
+    assert weg == [10] and gezet == [{"kanaal": "5", "bericht": "30"}]
