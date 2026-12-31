@@ -987,8 +987,11 @@ class Repository:
         return res.data
 
     async def wiel_ronde_bericht(self, ronde_id: str) -> dict[str, Any] | None:
+        return await self.wiel_bericht(f"wiel:ronde:{ronde_id}")
+
+    async def wiel_bericht(self, sleutel: str) -> dict[str, Any] | None:
         res = await (self.db.table("announcements_log").select("channel_id,message_id")
-                     .eq("dedupe_key", f"wiel:ronde:{ronde_id}").not_.is_("message_id", "null").limit(1).execute())
+                     .eq("dedupe_key", sleutel).not_.is_("message_id", "null").limit(1).execute())
         return res.data[0] if res.data else None
 
     async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:

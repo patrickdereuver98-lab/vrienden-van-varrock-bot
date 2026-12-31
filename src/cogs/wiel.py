@@ -67,6 +67,7 @@ MAX_BIJLAGEN = 4
 MAX_PER_DAG = 6  # screenshots per lid per etmaal: elke kost een AI-aanroep
 INHALEN = timedelta(days=2)
 UITBETAAL_ROL = "general"
+CORRECTIE = "wiel_correctie"
 BONUS = "wiel_bonus"  # eenmalig hogere prijs voor de eerstvolgende winnaar
 MAX_UPLOAD = 25 * 1024 * 1024  # groter dan MAX_BESTAND verkleinen we zelf
 WIKI_ELKE = timedelta(days=7)
@@ -239,13 +240,8 @@ class WheelOfPets(commands.Cog):
             sleutel = f"wiel:ronde:{r['id']}"
             if not await self.bot.repo.claim_melding("wiel_ronde", sleutel):
                 continue
-            namen = wielnamen(await self._pets(), r["categorie"])
-            if r["pet"] not in namen:
-                namen = sorted([*namen, r["pet"]], key=str.lower)
             try:
-                gif = await asyncio.to_thread(
-                    teken_gif, namen, namen.index(r["pet"]), iconen=await self._iconen(namen),
-                    kop=f"{r['categorie']}: nu op het wiel", zaad=str(r["id"]))
+                gif = await self._wielgif(r["categorie"], r["pet"], str(r["id"]))
             except Exception:
                 await self.bot.repo.geef_claim_vrij(sleutel)
                 raise
@@ -261,6 +257,33 @@ class WheelOfPets(commands.Cog):
             await asyncio.sleep(draai_duur_s() + 1)  # niet verklappen terwijl het wiel nog draait
             with contextlib.suppress(discord.HTTPException):
                 await bericht.edit(content=_onthulling(r), allowed_mentions=GEEN_MENTIONS)
+
+    async def _wielgif(self, categorie: str, pet: str, zaad: str) -> bytes:
+        namen = wielnamen(await self._pets(), categorie)
+        if pet not in namen:
+            namen = sorted([*namen, pet], key=str.lower)
+        return await asyncio.to_thread(teken_gif, namen, namen.index(pet), iconen=await self._iconen(namen),
+                                       kop=f"{categorie}: nu op het wiel", zaad=zaad)
+
+    async def _corrigeer_berichten(self) -> None:
+        """Eenmalige verbetering van geplaatste berichten (instelling `wiel_correctie`): een lijst met
+        per bericht zijn sleutel en `ronde` (toon die pet en dat wiel) of `vervang` ([oud, nieuw])."""
+        for c in await self.bot.repo.instelling(CORRECTIE) or []:
+            m = await self.bot.repo.wiel_bericht(c["sleutel"])
+            if not m:
+                log.warning("Wheel of Pets-correctie: geen bericht bij %s", c["sleutel"])
+                continue
+            kanaal = self.bot.get_channel(int(m["channel_id"])) or await self.bot.fetch_channel(int(m["channel_id"]))
+            bericht = await kanaal.fetch_message(int(m["message_id"]))
+            if "vervang" in c:  # een bewerking pingt niemand
+                await bericht.edit(content=bericht.content.replace(*c["vervang"]), allowed_mentions=GEEN_MENTIONS)
+                continue
+            ronde = await self.bot.repo.wiel_ronde(c["ronde"])
+            intro = (await self.bot.repo.wiel_ronde(c["sleutel"].rsplit(":", 1)[-1]))["intro"]
+            gif = await self._wielgif(ronde["categorie"], ronde["pet"], str(ronde["id"]))
+            await bericht.edit(content=_onthulling(ronde | {"intro": intro}), allowed_mentions=GEEN_MENTIONS,
+                               attachments=[discord.File(io.BytesIO(gif), filename="wheel-of-pets.gif")])
+        await self.bot.repo.zet_instelling(CORRECTIE, [])
 
     async def _onthul_blijven_hangen(self) -> None:
         """Herstart tijdens het draaien: het bericht zegt nog "draait" en moet de uitslag krijgen."""
@@ -740,6 +763,10 @@ class WheelOfPets(commands.Cog):
             if not inst.aan("wiel") or inst.kanaal_voor("wiel") is None:
                 return
             await self._ruim_uitbetaalberichten()
+            try:  # mislukt het, dan de volgende minuut opnieuw; de rest gaat door
+                await self._corrigeer_berichten()
+            except Exception:
+                log.exception("Wheel of Pets-correctie mislukt")
             nu = datetime.now(timezone.utc)
             await self._ververs_van_wiki(inst, nu)
             cfg = config_uit_json(await self.bot.repo.instelling("wiel"))
