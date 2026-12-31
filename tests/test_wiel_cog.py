@@ -253,3 +253,36 @@ async def test_overzicht_verhuist_onder_een_nieuw_wielbericht():
                                              wiel_laatste_bericht_id=laatste)))
     await WheelOfPets._zet_bord(nep, SimpleNamespace(kanaal_voor=lambda _: 5))
     assert weg == [10] and gezet == [{"kanaal": "5", "bericht": "30"}]
+
+
+async def test_oude_wielen_weg_en_felicitatie_blijft_zonder_wiel():
+    weg, bewerkt = [], []
+
+    class Bericht:
+        attachments = ["gif"]
+
+        def __init__(self, mid):
+            self.mid = mid
+
+        async def delete(self):
+            weg.append(self.mid)
+
+        async def edit(self, **velden):
+            bewerkt.append((self.mid, velden["content"], velden["attachments"]))
+
+    async def haal(mid):
+        if mid == 3:  # al met de hand verwijderd
+            raise discord.NotFound(SimpleNamespace(status=404, reason="weg"), "weg")
+        return Bericht(mid)
+
+    async def vorige(*_):
+        return [{"id": 3, "intro": None}, {"id": 2, "intro": "Gefeliciteerd!"}, {"id": 1, "intro": None}]
+
+    async def van_ronde(rid):
+        return {"channel_id": "5", "message_id": rid}
+
+    nep = SimpleNamespace(bot=SimpleNamespace(repo=SimpleNamespace(
+        wiel_vorige_rondes=vorige, wiel_ronde_bericht=van_ronde)))
+    await WheelOfPets._ruim_oude_wielen(nep, {"id": 4, "categorie": "PvM"},
+                                        SimpleNamespace(id=5, fetch_message=haal))
+    assert weg == [1] and bewerkt == [(2, "Gefeliciteerd!", [])]

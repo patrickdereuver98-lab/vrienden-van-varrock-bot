@@ -968,6 +968,13 @@ class Repository:
         res = await self.db.table("wiel_rondes").select("*").eq("id", ronde_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def wiel_vorige_rondes(self, categorie: str, behalve: str) -> list[dict[str, Any]]:
+        """De laatste afgesloten rondes van dit wiel, voor het opruimen van oude wielberichten."""
+        res = await (self.db.table("wiel_rondes").select("id,intro").eq("categorie", categorie)
+                     .neq("id", behalve).not_.is_("geeindigd_op", "null")
+                     .order("gestart_op", desc=True).limit(10).execute())
+        return res.data
+
     async def wiel_vorige_pets(self, categorie: str, hoeveel: int) -> list[str]:
         res = await (self.db.table("wiel_rondes").select("pet").eq("categorie", categorie)
                      .order("gestart_op", desc=True).limit(hoeveel).execute())

@@ -258,6 +258,25 @@ class WheelOfPets(commands.Cog):
             await asyncio.sleep(draai_duur_s() + 1)  # niet verklappen terwijl het wiel nog draait
             with contextlib.suppress(discord.HTTPException):
                 await bericht.edit(content=_onthulling(r), allowed_mentions=GEEN_MENTIONS)
+            try:
+                await self._ruim_oude_wielen(r, bericht.channel)
+            except Exception:  # opruimen mag het melden niet tegenhouden
+                log.warning("Oude Wheel of Pets-wielen opruimen mislukt", exc_info=True)
+
+    async def _ruim_oude_wielen(self, ronde: dict[str, Any], kanaal: Any) -> None:
+        """Per categorie één wiel in het kanaal. Een felicitatie blijft staan, zonder wiel."""
+        for oud in await self.bot.repo.wiel_vorige_rondes(ronde["categorie"], str(ronde["id"])):
+            m = await self.bot.repo.wiel_ronde_bericht(str(oud["id"]))
+            if not m or str(m["channel_id"]) != str(kanaal.id):
+                continue
+            try:
+                bericht = await kanaal.fetch_message(int(m["message_id"]))
+                if not oud.get("intro"):
+                    await bericht.delete()
+                elif bericht.attachments:
+                    await bericht.edit(content=oud["intro"], attachments=[], allowed_mentions=GEEN_MENTIONS)
+            except discord.NotFound:  # al met de hand verwijderd
+                continue
 
     async def _wielgif(self, categorie: str, pet: str, zaad: str) -> bytes:
         namen = wielnamen(await self._pets(), categorie)
