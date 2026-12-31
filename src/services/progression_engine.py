@@ -32,6 +32,10 @@ def skills_op_99(levels: dict[str, int]) -> set[str]:
     return {s for s in SKILLS if levels.get(s, 0) >= MAX_LEVEL}
 
 
+XP_99 = 13_034_431
+BIJNA_99_MARGE = 500_000
+
+
 def is_max(levels: dict[str, int]) -> bool:
     return all(levels.get(s, 0) >= MAX_LEVEL for s in SKILLS)
 

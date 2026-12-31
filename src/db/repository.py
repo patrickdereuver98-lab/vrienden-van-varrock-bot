@@ -19,6 +19,7 @@ from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.leaderboard import Winnaar
 from src.services.osrs import normaliseer_rsn
+from src.services.progression_engine import BIJNA_99_MARGE, XP_99
 from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
@@ -256,15 +257,37 @@ class Repository:
         ).execute()
 
     # ------------------------------------------------------------------ skills
-    async def skill_levels(self) -> dict[str, dict[str, int]]:
-        """{account_id: {skill: level}} voor alle accounts (gepagineerd)."""
-        uit: dict[str, dict[str, int]] = {}
+    async def skill_levels(self, account_ids: list[str] | None = None) -> dict[str, dict[str, tuple[int, int]]]:
+        """{account_id: {skill: (level, experience)}}, voor alle of de genoemde accounts (gepagineerd)."""
+        uit: dict[str, dict[str, tuple[int, int]]] = {}
+        if account_ids is not None and not account_ids:
+            return uit
         start = 0
         while True:
-            res = await (self.db.table("skill_levels").select("account_id,skill,level")
-                         .range(start, start + 999).execute())
+            vraag = self.db.table("skill_levels").select("account_id,skill,level,experience")
+            if account_ids is not None:
+                vraag = vraag.in_("account_id", account_ids)
+            res = await vraag.order("account_id").order("skill").range(start, start + 999).execute()
             for r in res.data:
-                uit.setdefault(r["account_id"], {})[r["skill"]] = r["level"]
+                uit.setdefault(r["account_id"], {})[r["skill"]] = (r["level"], int(r["experience"] or 0))
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
+    async def accounts_op_wom_ids(self, wom_ids: list[int]) -> list[dict[str, Any]]:
+        res = await self.db.table("member_accounts").select("*, members(*)").in_("wom_player_id", wom_ids).execute()
+        return res.data
+
+    async def bijna_99_spelers(self) -> set[int]:
+        """WOM-id's van spelers die in minstens één skill vlak voor 99 zitten."""
+        uit: set[int] = set()
+        start = 0
+        while True:
+            res = await (self.db.table("skill_levels").select("member_accounts(wom_player_id)")
+                         .gte("experience", XP_99 - BIJNA_99_MARGE).lt("experience", XP_99)
+                         .order("account_id").order("skill").range(start, start + 999).execute())
+            uit.update(int(r["member_accounts"]["wom_player_id"]) for r in res.data
+                       if (r.get("member_accounts") or {}).get("wom_player_id"))
             if len(res.data) < 1000:
                 return uit
             start += 1000

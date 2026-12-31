@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
 from src.services.osrs import SKILLS, normaliseer_rsn, wom_rol_naar_rank
-from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen, liep_achter
+from src.services.progression_engine import Mijlpaal, detecteer_mijlpalen, liep_achter, skills_op_99
 from src.services.rank_engine import (
     KomendeRankup,
     LidRankInvoer,
@@ -27,7 +27,7 @@ from src.services.rank_engine import (
     rankup_gegeven,
     verlaagd_in_wom,
 )
-from src.services.wom_client import WomClient, WomFout, WomNaamwijziging
+from src.services.wom_client import WomClient, WomFout, WomNaamwijziging, WomStand
 
 log = logging.getLogger(__name__)
 
@@ -378,36 +378,66 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResu
 
     vorig = await repo.skill_levels()
     al_gelogd = await repo.gelogde_sleutels("99:") | await repo.gelogde_sleutels("max:")
-    nu = datetime.now(timezone.utc).isoformat()
     op_te_slaan: list[dict[str, Any]] = []
-
     for acc, lid in acc_per_wom.values():
         levels = nieuw.get(acc["id"])
-        if not levels:
-            continue
-        oud = vorig.get(acc["id"], {})
-        uitkomst = detecteer_mijlpalen(acc["id"], oud, levels, bool(acc.get("baseline_done")), al_gelogd)
-        for m in uitkomst.baseline_mijlpalen:
-            await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
-                                     payload={"skill": m.skill, "baseline": True}, posted=False)
-            resultaat.baseline_vastgelegd += 1
-        oude = await _oude_mijlpalen(wom, acc["rsn"], uitkomst.nieuwe_mijlpalen)
-        for m in uitkomst.nieuwe_mijlpalen:
-            if m in oude:  # wel vastleggen, anders komt hij later alsnog
-                await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
-                                         payload={"skill": m.skill, "rsn": acc["rsn"], "te_oud": True},
-                                         posted=False)
-                continue
-            resultaat.nieuwe_mijlpalen.append(NieuweMijlpaal(m, acc["rsn"], lid["id"], lid.get("discord_id")))
-        if not acc.get("baseline_done"):
-            await repo.werk_account_bij(acc["id"], {"baseline_done": True})
-        for skill, level in levels.items():
-            op_te_slaan.append({"account_id": acc["id"], "skill": skill, "level": level,
-                                "experience": xp[acc["id"]].get(skill, 0), "updated_at": nu})
-        resultaat.accounts_bijgewerkt += 1
-
+        if levels:
+            op_te_slaan += await _verwerk_account(repo, wom, acc, lid, levels, xp[acc["id"]],
+                                                  vorig.get(acc["id"], {}), al_gelogd, resultaat)
     await repo.sla_levels_op(op_te_slaan)
     return resultaat
+
+
+async def verwerk_standen(repo: Any, wom: WomClient, standen: dict[int, WomStand]) -> LevelSyncResultaat:
+    """Nieuwe 99's van net bijgewerkte spelers, zonder op de 99-check te wachten."""
+    resultaat = LevelSyncResultaat()
+    if not standen:
+        return resultaat
+    accounts = [a for a in await repo.accounts_op_wom_ids(list(standen))
+                if (a.get("members") or {}).get("status") != "verlaten"]
+    vorig = await repo.skill_levels([a["id"] for a in accounts])
+    op_te_slaan: list[dict[str, Any]] = []
+    for acc in accounts:
+        stand = standen[int(acc["wom_player_id"])]
+        levels = {s: stand.levels[s] for s in SKILLS if s in stand.levels}
+        oud = vorig.get(acc["id"], {})
+        al_gelogd: set[str] = set()
+        # Alleen bij een mogelijke mijlpaal hoeven we de meldingen op te zoeken.
+        if not acc.get("baseline_done") or skills_op_99(levels) - skills_op_99({s: v[0] for s, v in oud.items()}):
+            al_gelogd = (await repo.gelogde_sleutels(f"99:{acc['id']}:")
+                         | await repo.gelogde_sleutels(f"max:{acc['id']}"))
+        op_te_slaan += await _verwerk_account(repo, wom, acc, acc["members"], levels, stand.xp, oud,
+                                              al_gelogd, resultaat)
+    await repo.sla_levels_op(op_te_slaan)
+    return resultaat
+
+
+async def _verwerk_account(repo: Any, wom: WomClient, acc: dict[str, Any], lid: dict[str, Any],
+                           levels: dict[str, int], xp: dict[str, int], oud: dict[str, tuple[int, int]],
+                           al_gelogd: set[str], resultaat: LevelSyncResultaat) -> list[dict[str, Any]]:
+    """Zoek mijlpalen bij één account; geeft alleen de gewijzigde skills terug om op te slaan."""
+    uitkomst = detecteer_mijlpalen(acc["id"], {s: v[0] for s, v in oud.items()}, levels,
+                                   bool(acc.get("baseline_done")), al_gelogd)
+    for m in uitkomst.baseline_mijlpalen:
+        await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
+                                 payload={"skill": m.skill, "baseline": True}, posted=False)
+        resultaat.baseline_vastgelegd += 1
+    oude = await _oude_mijlpalen(wom, acc["rsn"], uitkomst.nieuwe_mijlpalen)
+    for m in uitkomst.nieuwe_mijlpalen:
+        if m in oude:  # wel vastleggen, anders komt hij later alsnog
+            await repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=lid["id"],
+                                     payload={"skill": m.skill, "rsn": acc["rsn"], "te_oud": True},
+                                     posted=False)
+            continue
+        resultaat.nieuwe_mijlpalen.append(NieuweMijlpaal(m, acc["rsn"], lid["id"], lid.get("discord_id")))
+    if not acc.get("baseline_done"):
+        await repo.werk_account_bij(acc["id"], {"baseline_done": True})
+    resultaat.accounts_bijgewerkt += 1
+    nu = datetime.now(timezone.utc).isoformat()
+    return [{"account_id": acc["id"], "skill": skill, "level": level,
+             "experience": max(xp.get(skill, 0), 0), "updated_at": nu}
+            for skill, level in levels.items()
+            if oud.get(skill) != (level, max(xp.get(skill, 0), 0))]
 
 
 def _namen(lijst: list[str], max_aantal: int = 20) -> str:
