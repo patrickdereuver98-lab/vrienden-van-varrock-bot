@@ -332,6 +332,25 @@ class Repository:
                      .not_.is_("message_id", "null").not_.like("dedupe_key", "test:%").limit(1000).execute())
         return res.data
 
+    _RANKUP_RIJ = "id,payload,created_at,channel_id,message_id,afgevinkt_op,members(status)"
+
+    async def open_rankup_meldingen(self, test: bool) -> list[dict[str, Any]]:
+        """Alle geplaatste rank-ups die nog niet zijn toegekend, uit de testmodus of juist niet."""
+        vraag = (self.db.table("announcements_log").select(self._RANKUP_RIJ).eq("kind", "rank_up")
+                 .eq("posted", True).is_("afgevinkt_op", "null").not_.is_("message_id", "null"))
+        vraag = vraag.like("dedupe_key", "test:%") if test else vraag.not_.like("dedupe_key", "test:%")
+        return (await vraag.order("created_at").order("id").limit(1000).execute()).data
+
+    async def rankups_op_bericht(self, message_id: str) -> list[dict[str, Any]]:
+        res = await (self.db.table("announcements_log").select(self._RANKUP_RIJ).eq("kind", "rank_up")
+                     .eq("message_id", message_id).order("created_at").order("id").execute())
+        return res.data
+
+    async def verplaats_meldingen(self, ids: list[int], channel_id: int, message_id: int) -> None:
+        await (self.db.table("announcements_log")
+               .update({"channel_id": str(channel_id), "message_id": str(message_id)})
+               .in_("id", ids).execute())
+
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")
                .update({"afgevinkt_op": datetime.now(timezone.utc).isoformat(), "afgevinkt_door": door})
