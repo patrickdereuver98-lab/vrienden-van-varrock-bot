@@ -136,6 +136,7 @@ class WheelOfPets(commands.Cog):
         self._bord_sleutel = ""
         self._ingehaald = False
         self._onthuld = False
+        self._bord_slot = asyncio.Lock()
         self.ronde.start()
 
     async def cog_load(self) -> None:
@@ -535,6 +536,11 @@ class WheelOfPets(commands.Cog):
         return e
 
     async def _werk_bord_bij(self, inst: Instellingen) -> None:
+        """Eén overzicht, altijd onder het laatste wiel- of winnaarsbericht."""
+        async with self._bord_slot:  # anders kan het twee keer geplaatst worden
+            await self._zet_bord(inst)
+
+    async def _zet_bord(self, inst: Instellingen) -> None:
         kanaal_id = inst.kanaal_voor("wiel")
         kanaal = await self.bot._kanaal(kanaal_id)
         if not isinstance(kanaal, discord.TextChannel | discord.Thread):
@@ -542,13 +548,17 @@ class WheelOfPets(commands.Cog):
         if not await self.bot.repo.wiel_open_rondes():
             return
         e = await self.bord_inhoud()
-        sleutel = f"{kanaal_id}:{e.to_dict()}"
-        if sleutel == self._bord_sleutel:
-            return
         bord = await self.bot.repo.instelling("wiel_bord") or {}
-        if bord.get("kanaal") == str(kanaal_id) and str(bord.get("bericht") or "").isdigit():
+        oud = (int(bord["bericht"]) if bord.get("kanaal") == str(kanaal_id)
+               and str(bord.get("bericht") or "").isdigit() else None)
+        # Een hoger bericht-id is nieuwer: staat er iets onder het overzicht, dan verhuist het.
+        boven = bool(oud) and await self.bot.repo.wiel_laatste_bericht_id(str(kanaal_id)) > oud
+        sleutel = f"{kanaal_id}:{e.to_dict()}"
+        if sleutel == self._bord_sleutel and not boven:
+            return
+        if oud and not boven:
             try:
-                await kanaal.get_partial_message(int(bord["bericht"])).edit(embed=e)
+                await kanaal.get_partial_message(oud).edit(embed=e)
                 self._bord_sleutel = sleutel
                 return
             except discord.NotFound:
@@ -564,6 +574,9 @@ class WheelOfPets(commands.Cog):
         await self.bot.repo.zet_instelling("wiel_bord", {"kanaal": str(kanaal_id), "bericht": str(bericht.id)})
         with contextlib.suppress(discord.HTTPException):
             await bericht.pin(reason="Wheel of Pets: wielen en leaderboard")
+        if oud:  # pas weg als het nieuwe er staat
+            with contextlib.suppress(discord.HTTPException):
+                await kanaal.get_partial_message(oud).delete()
         self._bord_sleutel = sleutel
 
     # ------------------------------------------------------------------ screenshots

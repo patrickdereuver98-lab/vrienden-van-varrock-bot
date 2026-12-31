@@ -994,6 +994,13 @@ class Repository:
                      .eq("dedupe_key", sleutel).not_.is_("message_id", "null").limit(1).execute())
         return res.data[0] if res.data else None
 
+    async def wiel_laatste_bericht_id(self, kanaal_id: str) -> int:
+        """Het nieuwste wiel-, winnaars- of uitbetaalbericht in dit kanaal (0 = geen)."""
+        res = await (self.db.table("announcements_log").select("message_id")
+                     .in_("kind", ["wiel_ronde", "wiel_winst", "wiel_uitbetaal"]).eq("channel_id", kanaal_id)
+                     .not_.is_("message_id", "null").order("created_at", desc=True).limit(1).execute())
+        return int(res.data[0]["message_id"]) if res.data else 0
+
     async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()
 
