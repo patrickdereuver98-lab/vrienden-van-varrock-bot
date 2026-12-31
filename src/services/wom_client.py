@@ -196,10 +196,15 @@ class WomClient:
         return "x-api-key" in self._client.headers
 
     async def speler_stand(self, username: str) -> WomStand | None:
-        return _lees_stand(await self._get(f"/players/{quote(username, safe='')}"))
+        """De huidige stand van één speler; net als bijwerken één poging."""
+        return await self._speler("GET", username)
 
     async def werk_speler_bij(self, username: str) -> WomStand | None:
-        """Laat WOM de hiscores van één speler opnieuw ophalen. None als dat voor deze speler niet lukt.
+        """Laat WOM de hiscores van één speler opnieuw ophalen. None als dat voor deze speler niet lukt."""
+        return await self._speler("POST", username)
+
+    async def _speler(self, methode: str, username: str) -> WomStand | None:
+        """Eén verzoek over één speler.
 
         Eén poging en geen algemene pauze bij een serverfout: een speler die niet op de hiscores te
         vinden is, mag syncs en events niet stilleggen. WOM geeft ook 429 (wachttijd tot 60 s) als
@@ -212,9 +217,9 @@ class WomClient:
                 await asyncio.sleep(wacht)
             self._laatste_verzoek = time.monotonic()
             try:
-                antwoord = await self._client.post(f"/players/{quote(username, safe='')}")
+                antwoord = await self._client.request(methode, f"/players/{quote(username, safe='')}")
             except httpx.HTTPError as fout:
-                log.warning("WOM bijwerken mislukt: %s", type(fout).__name__)
+                log.warning("WOM-verzoek over een speler mislukt: %s", type(fout).__name__)
                 return None
         if antwoord.status_code == 429:
             retry_after = antwoord.headers.get("retry-after")
@@ -224,7 +229,7 @@ class WomClient:
             self._start_pauze(wachttijd)
             raise WomPauze("WOM-limiet bereikt (429) bij bijwerken van een speler")
         if antwoord.status_code not in (200, 201):
-            log.info("WOM bijwerken van een speler gaf status %d", antwoord.status_code)
+            log.info("WOM-verzoek over een speler gaf status %d", antwoord.status_code)
             return None
         return _lees_stand(antwoord.json())
 

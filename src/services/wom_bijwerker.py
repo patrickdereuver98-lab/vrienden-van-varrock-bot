@@ -12,7 +12,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timedelta, timezone
 
-from src.services.wom_client import WomClient, WomFout, WomLid, WomPauze, WomStand
+from src.services.wom_client import WomClient, WomLid, WomPauze, WomStand
 
 log = logging.getLogger(__name__)
 
@@ -74,17 +74,14 @@ class WomBijwerker:
             while ruimte and self._extern:
                 lid = self._extern.pop(next(iter(self._extern)))
                 ruimte -= 1
-                try:
-                    self._noteer(lid, await wom.speler_stand(lid.username), veranderd)
-                except WomPauze:
-                    raise
-                except WomFout as fout:
-                    log.info("WOM-stand van een speler ophalen mislukt: %s", fout)
-            while ruimte and self._wachtrij:
+                self._noteer(lid, await wom.speler_stand(lid.username), veranderd)
+            mis_op_rij = 0
+            while ruimte and self._wachtrij and mis_op_rij < 3:  # WOM hapert: volgende minuut verder
                 lid = self._wachtrij.popleft()
                 ruimte -= 1
                 self._geprobeerd[lid.player_id] = nu
                 stand = await wom.werk_speler_bij(lid.username)
+                mis_op_rij = mis_op_rij + 1 if stand is None else 0
                 if stand is None:
                     self._mislukt[lid.player_id] = self._mislukt.get(lid.player_id, 0) + 1
                 else:

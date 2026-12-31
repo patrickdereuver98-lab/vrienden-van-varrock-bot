@@ -134,8 +134,12 @@ class Progressie(commands.Cog):
             inst = await self.bot.instellingen()
             standen = await self._bijwerker.ronde(self.bot.wom, inst.wom_group_id, datetime.now(timezone.utc),
                                                   self.bot.repo.bijna_99_spelers)
-            levels = await sync_service.verwerk_standen(self.bot.repo, self.bot.wom, standen)
-            await self._verwerk_mijlpalen(levels, inst)
+            # Tijdens een pauze is de achterstand van een profiel niet na te gaan; de 99-check pakt ze later.
+            if standen and not self.bot.wom.pauze_resterend:
+                async with self._sync_slot:  # niet door elkaar met een lopende sync of 99-check
+                    levels = await sync_service.verwerk_standen(self.bot.repo, self.bot.wom, standen)
+                if levels.nieuwe_mijlpalen:
+                    await self._verwerk_mijlpalen(levels, inst)
         except WomFout as fout:
             log.warning("Spelers bijwerken op WOM mislukt: %s", fout)
         except Exception:
@@ -220,7 +224,7 @@ class Progressie(commands.Cog):
             log.exception("Ranks uit WOM verwerken mislukt")
             ranks.mislukt += 1
         if ranks.mislukt:
-            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het over een uur opnieuw.",
+            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het bij de volgende ledencheck opnieuw.",
                            "waarschuwing")
         return leden, ranks
 
