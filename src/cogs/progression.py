@@ -224,7 +224,7 @@ class Progressie(commands.Cog):
             log.exception("Ranks uit WOM verwerken mislukt")
             ranks.mislukt += 1
         if ranks.mislukt:
-            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het bij de volgende ledencheck opnieuw.",
+            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het de volgende ronde opnieuw.",
                            "waarschuwing")
         return leden, ranks
 
