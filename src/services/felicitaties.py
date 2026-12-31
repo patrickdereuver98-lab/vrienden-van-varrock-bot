@@ -136,11 +136,12 @@ ALGEMEEN = (
 )
 
 PLAGEND = (
-    "plagend. Een grap over {skill} met een vriendelijke sneer.\n"
+    "roast. Een scherpe, gewaagde sneer zoals clanmaten die uitdelen: over de eindeloze grind bij {skill}, "
+    "het sociale leven dat erbij inschoot of de spelersnaam. Op het randje mag, de verboden blijven gelden.\n"
     "Zo'n soort grap bedoelen we (niet overschrijven, bedenk zelf iets anders): {grap}")
 AARDIG = (
-    "gewoon aardig. De titel na \"nu ben je pas echt\" is een leuke grap over {skill} die als compliment bedoeld is, "
-    "zonder geplaag.")
+    "heel grappig. Een echt grappige, vrolijke of absurde grap over {skill} waar de speler zelf hard om lacht, "
+    "zonder sneer.")
 
 
 def _getal(*delen: str) -> int:

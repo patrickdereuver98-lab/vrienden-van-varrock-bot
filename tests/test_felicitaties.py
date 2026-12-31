@@ -41,7 +41,7 @@ def test_ai_opdracht_wisselt_plagend_en_aardig_af():
         nep = NepGemini(f"Gz {n}!")
         asyncio.run(GeminiWriter(api_key=None, client=nep).schrijf_99(Feiten99(n, "mining", 2)))
         opdracht = nep.opdrachten[0][0]
-        assert ("vriendelijke sneer" in opdracht) is plagend(n, "mining")
+        assert ("gewaagde sneer" in opdracht) is plagend(n, "mining")
         assert "{" not in opdracht and "<@" not in opdracht
 
 
