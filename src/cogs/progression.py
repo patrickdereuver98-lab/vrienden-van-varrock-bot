@@ -12,14 +12,15 @@ opnieuw probeert.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands, tasks
 
 from src.bot.commando import is_staff, staff
-from src.bot.herstel import WACHT, Onbekend, bericht_tekst, geef_op, zoek_bericht
+from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.rollen import is_staffrol, rol_info
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import sync_service
@@ -30,12 +31,11 @@ from src.services.osrs import metric_label
 from src.services.rank_engine import (
     HANDMATIGE_RANK,
     STAFFRANKS,
+    RankupRij,
     is_handmatige_rol,
     komende_rankups_tekst,
     rank_up_dedupe_sleutel,
-    rankup_dag_regels,
-    rankup_dag_tekst,
-    rankup_dag_titel,
+    rankup_bericht_tekst,
 )
 from src.services.teksten import tekst_of_standaard, versies, vul_in
 from src.services.wom_bijwerker import WomBijwerker
@@ -64,6 +64,7 @@ class Progressie(commands.Cog):
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
         self._laatste_99_check: datetime | None = None
+        self._rankup_slot = asyncio.Lock()  # twee vinkjes tegelijk mogen elkaar niet overschrijven
         self._bijwerker = WomBijwerker()
         self.planner.start()
         self.bijwerken.start()
@@ -348,12 +349,15 @@ class Progressie(commands.Cog):
             return
         # Het hele blokje vergelijken: op alleen de naam zou "Jan" ook bij "Jantje" passen.
         # Welke versie erin staat hangt van de plek in het bericht af, dus alle versies tellen.
-        blokjes = self._rankup_versies(payload, teksten) if rsn else []
+        blokjes = ([payload["tekst"]] if payload.get("tekst")
+                   else self._rankup_versies(payload, teksten)) if rsn else []
         # Het dagbericht wordt aangevuld en kan dus eerder op de dag geplaatst zijn.
         bericht = await zoek_bericht(self.bot, inst.kanaal_voor("ranks"), sinds - timedelta(days=1),
                                      ["rank-up"], gedeeld=True,
                                      past=lambda t: _staat_erin(blokjes, t) is not None) if rsn else None
         if bericht is None:
+            if rsn and await self._hang_aan_dagbericht(claim, sleutel, payload, inst):
+                return
             await self.bot.repo.geef_claim_vrij(sleutel)
             self._laatste_rankcheck = None  # deze ronde nog opnieuw
             return
@@ -365,14 +369,18 @@ class Progressie(commands.Cog):
             elif lid.get("current_rank") == payload.get("naar") and lid.get("discord_id"):
                 # Rank stond al goed, maar de rol kan er nog niet op zitten.
                 await self._zet_rol(int(lid["discord_id"]), payload.get("van"), payload["naar"], tiers, inst)
-        # Anders wist de volgende rank-up van vandaag deze regel weer uit het dagbericht.
-        regel = _staat_erin(blokjes, bericht_tekst(bericht))
-        opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
-        if isinstance(opgeslagen, dict) and str(opgeslagen.get("bericht")) == str(bericht.id) \
-                and regel not in opgeslagen.get("regels", []):
-            await self.bot.repo.zet_instelling(RANKUP_DAGBERICHT,
-                                               opgeslagen | {"regels": [*opgeslagen.get("regels", []), regel]})
         await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+
+    async def _hang_aan_dagbericht(self, claim: dict, sleutel: str, payload: dict, inst: Instellingen) -> bool:
+        """De rank is al gegeven maar staat in geen bericht meer: dan hoort hij nog open in het nieuwste.
+        Opnieuw melden kan niet, want de rankcheck ziet dit lid niet meer."""
+        lid = await self.bot.repo.lid(claim["member_id"]) if claim.get("member_id") else None
+        opgeslagen = await self._huidig_dagbericht(inst)
+        if not opgeslagen or not lid or lid.get("current_rank") != payload.get("naar"):
+            return False
+        await self.bot.repo.bevestig_melding(sleutel, opgeslagen["kanaal"], opgeslagen["bericht"])
+        await self.werk_rankup_bericht_bij()
+        return True
 
     # ------------------------------------------------------------------ ranks
     async def rankcheck(self, inst: Instellingen) -> str:
@@ -388,13 +396,12 @@ class Progressie(commands.Cog):
 
     async def _meld_promoties(self, promoties: list[sync_service.RankKandidaat], tiers: dict,
                               inst: Instellingen, teksten: dict[str, str], vandaag) -> int:
-        """Alle rank-ups van deze check in één bericht. Per dag is er één bericht in #ranks:
-        komen er later die dag nog rank-ups bij, dan wordt dat bericht aangevuld."""
+        """Alle rank-ups van deze check in één bericht. Per dag is er één bericht in #ranks; wat van eerder
+        nog openstaat schuift erin mee."""
         geclaimd: list[tuple[sync_service.RankKandidaat, str]] = []
-        regels: list[str] = []
+        nieuw: list[RankupRij] = []
         # Versies komen om de beurt, zodat niet twee leden onder elkaar dezelfde grap krijgen.
-        eerder, _ = rankup_dag_regels(await self.bot.repo.instelling(RANKUP_DAGBERICHT), vandaag,
-                                      inst.kanaal_voor("ranks"), [])
+        eerder = await self._aantal_van_vandaag(vandaag, inst)
         for k in promoties:
             b = k.besluit
             sleutel = rank_up_dedupe_sleutel(b.member_id, b.naar_rank or "")
@@ -402,33 +409,37 @@ class Progressie(commands.Cog):
                 # In testmodus niets definitiefs: aparte sleutel en de rank blijft staan,
                 # zodat de echte melding alsnog komt zodra de testmodus uit gaat.
                 sleutel = f"test:{sleutel}"
-            if not await self.bot.repo.claim_melding("rank_up", sleutel, member_id=b.member_id,
-                                                     payload={"van": b.van_rank, "naar": b.naar_rank,
-                                                              "dagen": b.dagen_in_clan, "rsn": k.rsn}):
-                continue
             blokjes = self._rankup_versies({
                 "rsn": k.rsn, "dagen": b.dagen_in_clan, "van": b.van_rank, "naar": b.naar_rank}, teksten)
-            regels.append(blokjes[(vandaag.toordinal() + len(eerder) + len(regels)) % len(blokjes)])
+            blokje = blokjes[(vandaag.toordinal() + eerder + len(nieuw)) % len(blokjes)]
+            if not await self.bot.repo.claim_melding("rank_up", sleutel, member_id=b.member_id,
+                                                     payload={"van": b.van_rank, "naar": b.naar_rank,
+                                                              "dagen": b.dagen_in_clan, "rsn": k.rsn,
+                                                              "tekst": blokje}):
+                continue
+            nieuw.append(RankupRij(k.rsn, b.van_rank, b.naar_rank, vandaag, blokje))
             geclaimd.append((k, sleutel))
         if not geclaimd:
             return 0
 
-        bericht = await self._plaats_rankup_dagbericht(regels, vandaag, inst)
-        if bericht is None:
-            for _, sleutel in geclaimd:
-                await self.bot.repo.geef_claim_vrij(sleutel)
-            return 0
-        for k, sleutel in geclaimd:
-            b = k.besluit
-            try:
-                if not inst.test_mode:
-                    await self._geef_rankup(b.member_id, k.member.get("discord_id"), b.van_rank, b.naar_rank or "",
-                                            tiers, inst)
-                # Als laatste: gaat er iets mis, dan rondt `_herstel_hangende` dit lid af.
-                await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
-            except Exception:  # één lid mag de rest niet ophouden
-                log.exception("Rank-up %s afronden mislukt", sleutel)
-        return len(geclaimd)
+        # Het slot blijft dicht tot alles bevestigd is: een vinkje tussendoor zou de nieuwe namen wissen.
+        async with self._rankup_slot:
+            bericht = await self._plaats_rankup_dagbericht(nieuw, vandaag, inst)
+            if bericht is None:
+                for _, sleutel in geclaimd:
+                    await self.bot.repo.geef_claim_vrij(sleutel)
+                return 0
+            for k, sleutel in geclaimd:
+                b = k.besluit
+                try:
+                    if not inst.test_mode:
+                        await self._geef_rankup(b.member_id, k.member.get("discord_id"), b.van_rank, b.naar_rank or "",
+                                                tiers, inst)
+                    # Als laatste: gaat er iets mis, dan rondt `_herstel_hangende` dit lid af.
+                    await self.bot.repo.bevestig_melding(sleutel, bericht.channel.id, bericht.id)
+                except Exception:  # één lid mag de rest niet ophouden
+                    log.exception("Rank-up %s afronden mislukt", sleutel)
+            return len(geclaimd)
 
     @staticmethod
     def _rankup_versies(p: dict, teksten: dict[str, str]) -> list[str]:
@@ -447,11 +458,61 @@ class Progressie(commands.Cog):
         if discord_id:
             await self._zet_rol(int(discord_id), van, naar, tiers, inst)
 
-    async def _plaats_rankup_dagbericht(self, nieuw: list[str], vandaag, inst: Instellingen
-                                        ) -> discord.Message | None:
-        kanaal_id = inst.kanaal_voor("ranks")
+    async def _huidig_dagbericht(self, inst: Instellingen) -> dict | None:
+        """Het nieuwste rank-up-bericht, als dat bij dit kanaal en deze (test)modus hoort. Anders zouden echte
+        rank-ups in een testbericht belanden, of andersom."""
         opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
-        regels, bestaand = rankup_dag_regels(opgeslagen, vandaag, kanaal_id, nieuw)
+        if (isinstance(opgeslagen, dict) and opgeslagen.get("bericht")
+                and str(opgeslagen.get("kanaal")) == str(inst.kanaal_voor("ranks"))
+                and bool(opgeslagen.get("test")) == inst.test_mode):
+            return opgeslagen
+        return None
+
+    async def _aantal_van_vandaag(self, vandaag, inst: Instellingen) -> int:
+        opgeslagen = await self._huidig_dagbericht(inst)
+        if not opgeslagen or opgeslagen.get("datum") != vandaag.isoformat():
+            return 0
+        return len(await self.bot.repo.rankups_op_bericht(str(opgeslagen.get("bericht"))))
+
+    def _rankup_rij(self, rij: dict, teksten: dict[str, str], zone: str) -> RankupRij:
+        p = rij.get("payload") or {}
+        gemeld = datetime.fromisoformat(str(rij["created_at"]).replace("Z", "+00:00"))
+        # Van vóór het meeschuiven is het blokje niet bewaard.
+        blokjes = self._rankup_versies(p, teksten)
+        return RankupRij(p.get("rsn") or "onbekend", p.get("van"), p.get("naar"), lokale_datum(gemeld, zone),
+                         p.get("tekst") or blokjes[rij["id"] % len(blokjes)], bool(rij.get("afgevinkt_op")))
+
+    async def _rankup_rijen(self, bericht_id: str | None, datum, inst: Instellingen
+                            ) -> tuple[list[dict], list[dict]]:
+        """Wat in het huidige bericht hoort: (alles om te tonen, wat er nog heen moet verhuizen)."""
+        hier = await self.bot.repo.rankups_op_bericht(bericht_id) if bericht_id else []
+        elders = [r for r in await self.bot.repo.open_rankup_meldingen(inst.test_mode)
+                  if str(r["message_id"]) != str(bericht_id)
+                  and (r.get("members") or {}).get("status") != "verlaten"]
+        teksten = await self.bot.teksten()
+        # Afgehandelde oudere rank-ups vallen uit het bericht, die van de dag zelf krijgen een ✅.
+        tonen = [r for r in hier if not r.get("afgevinkt_op")
+                 or self._rankup_rij(r, teksten, inst.timezone).datum == datum]
+        return tonen + elders, elders
+
+    async def _rankup_embed(self, rijen: list[RankupRij], datum) -> discord.Embed:
+        titel, tekst = rankup_bericht_tekst(rijen, datum)
+        e = embed(titel, tekst)
+        e.set_footer(text="Staff: ken de ranks ook in-game toe. Zodra Wise Old Man de nieuwe rank ziet, vinkt de "
+                          "bot hem af. Zelf ✅ zetten vinkt alles in dit bericht af.")
+        return e
+
+    async def _plaats_rankup_dagbericht(self, nieuw: list[RankupRij], vandaag, inst: Instellingen
+                                        ) -> discord.Message | None:
+        """Vul het bericht van vandaag aan, of plaats een nieuw bericht waar wat openstaat in meeschuift."""
+        kanaal_id = inst.kanaal_voor("ranks")
+        opgeslagen = await self._huidig_dagbericht(inst)
+        bestaand = None
+        if opgeslagen and opgeslagen.get("datum") == vandaag.isoformat():
+            bestaand = str(opgeslagen["bericht"])
+        tonen, verhuizen = await self._rankup_rijen(bestaand, vandaag, inst)
+        teksten = await self.bot.teksten()
+        rijen = [self._rankup_rij(r, teksten, inst.timezone) for r in tonen] + nieuw
         bericht: discord.Message | None = None
         if bestaand:
             kanaal = await self.bot._kanaal(kanaal_id)
@@ -459,29 +520,84 @@ class Progressie(commands.Cog):
                 try:
                     # Mentions in een bewerkt bericht pingen niet opnieuw; alleen nieuwe namen tellen.
                     bericht = await kanaal.get_partial_message(int(bestaand)).edit(
-                        embed=self._rankup_embed(regels, vandaag))
+                        embed=await self._rankup_embed(rijen, vandaag))
+                    await self._haal_eigen_vinkje_weg(kanaal, int(bestaand))
                 except (discord.NotFound, discord.Forbidden):
                     bericht = None  # weggehaald of geen rechten: dan een nieuw bericht
                 except discord.HTTPException as fout:
                     log.warning("Rank-upbericht niet bewerkt: %s", fout)
                     return None  # Discord hapert: geen tweede bericht, de volgende rankcheck probeert het opnieuw
         if bericht is None:
-            regels = list(nieuw)
-            bericht = await self.bot.stuur("ranks", None, embed=self._rankup_embed(regels, vandaag),
+            if bestaand:  # het bericht is weg: wat erop stond en nog open is, gaat mee
+                tonen, verhuizen = await self._rankup_rijen(None, vandaag, inst)
+                rijen = [self._rankup_rij(r, teksten, inst.timezone) for r in tonen] + nieuw
+            bericht = await self.bot.stuur("ranks", None, embed=await self._rankup_embed(rijen, vandaag),
                                            instellingen=inst)
         if bericht is not None:
             await self.bot.repo.zet_instelling(RANKUP_DAGBERICHT, {
                 "datum": vandaag.isoformat(), "kanaal": str(bericht.channel.id), "bericht": str(bericht.id),
-                "regels": regels,
+                "test": inst.test_mode,
             })
+            await self._verhuis_rankups(verhuizen, bericht, inst)
         return bericht
 
-    @staticmethod
-    def _rankup_embed(regels: list[str], vandaag) -> discord.Embed:
-        e = embed(rankup_dag_titel(vandaag, len(regels)), rankup_dag_tekst(regels))
-        e.set_footer(text="Staff: ken de ranks ook in-game toe. Zodra Wise Old Man de nieuwe ranks ziet, "
-                          "zet de bot hier zelf ✅.")
-        return e
+    async def werk_rankup_bericht_bij(self) -> None:
+        """Na een vinkje (of het weghalen ervan): het nieuwste bericht laat zien wat nog openstaat."""
+        try:
+            async with self._rankup_slot:
+                inst = await self.bot.instellingen()
+                opgeslagen = await self._huidig_dagbericht(inst)
+                if not opgeslagen:
+                    return
+                datum = date.fromisoformat(opgeslagen["datum"])
+                kanaal = await self.bot._kanaal(int(opgeslagen["kanaal"]))
+                if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+                    return
+                tonen, verhuizen = await self._rankup_rijen(str(opgeslagen["bericht"]), datum, inst)
+                teksten = await self.bot.teksten()
+                rijen = [self._rankup_rij(r, teksten, inst.timezone) for r in tonen]
+                bericht = await kanaal.get_partial_message(int(opgeslagen["bericht"])).edit(
+                    embed=await self._rankup_embed(rijen, datum))
+                if any(not r.klaar for r in rijen):
+                    await self._haal_eigen_vinkje_weg(kanaal, bericht.id)
+                await self._verhuis_rankups(verhuizen, bericht, inst)
+        except discord.NotFound:
+            pass  # weggehaald: de volgende rank-up plaatst een nieuw bericht
+        except Exception:  # het vinkje zelf staat al; het bericht is bijzaak
+            log.exception("Rank-upbericht bijwerken mislukt")
+
+    async def _haal_eigen_vinkje_weg(self, kanaal, bericht_id: int) -> None:
+        if self.bot.user:
+            with contextlib.suppress(discord.HTTPException):  # er stond nog geen ✅
+                await kanaal.get_partial_message(bericht_id).remove_reaction("✅", self.bot.user)
+
+    async def _verhuis_rankups(self, rijen: list[dict], nieuw: discord.Message, inst: Instellingen) -> None:
+        """Meegeschoven rank-ups gaan uit het oude bericht en horen daarna bij het nieuwe (vinkjes werken daarop).
+        Blijft er niets over, dan gaat het oude bericht weg. Lukt opschonen niet, dan blijven ze bij het oude
+        bericht horen en probeert de volgende keer het opnieuw."""
+        if not rijen:
+            return
+        teksten = await self.bot.teksten()
+        for kanaal_id, bericht_id in {(r["channel_id"], str(r["message_id"])) for r in rijen}:
+            weg = [r["id"] for r in rijen if str(r["message_id"]) == bericht_id]
+            try:
+                kanaal = await self.bot._kanaal(int(kanaal_id))
+                if kanaal is not None:
+                    oud = kanaal.get_partial_message(int(bericht_id))
+                    over = [self._rankup_rij(r, teksten, inst.timezone)
+                            for r in await self.bot.repo.rankups_op_bericht(bericht_id) if r["id"] not in weg]
+                    if not over:
+                        await oud.delete()
+                    else:
+                        await oud.edit(embed=await self._rankup_embed(over, max(r.datum for r in over)))
+                        if all(r.klaar for r in over):
+                            await oud.add_reaction("✅")
+            except (discord.NotFound, discord.Forbidden):
+                pass  # niet meer te bereiken: daar staat niets meer dat we kunnen opschonen
+            except discord.HTTPException as fout:
+                log.warning("Oud rank-upbericht %s niet bijgewerkt: %s", bericht_id, fout)
+                continue
+            await self.bot.repo.verplaats_meldingen(weg, nieuw.channel.id, nieuw.id)
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
@@ -495,6 +611,9 @@ class Progressie(commands.Cog):
         for melding in await self.bot.repo.meldingen_op_bericht(str(payload.message_id)):
             if melding.get("kind") == "rank_up" and not melding.get("afgevinkt_op"):
                 await self.bot.repo.vink_melding_af(melding["id"], f"discord:{lid.display_name}")
+        opgeslagen = await self.bot.repo.instelling(RANKUP_DAGBERICHT)
+        if isinstance(opgeslagen, dict) and str(opgeslagen.get("bericht")) == str(payload.message_id):
+            await self.werk_rankup_bericht_bij()
 
     async def werk_rankup_overzicht_bij(self, inst: Instellingen) -> None:
         """Eén vast bericht in het rank-kanaal met de rank-ups van de komende 14 dagen; wordt bijgewerkt."""

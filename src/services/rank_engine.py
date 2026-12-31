@@ -246,44 +246,49 @@ def komende_rankups_tekst(regels: list[KomendeRankup], max_regels: int = 20) -> 
 
 
 # ---------------------------------------------------------------------------
-# Rank-ups van de dag: één bericht per dag in #ranks
+# Rank-ups in #ranks: per dag een bericht, met wat nog openstaat erin meegeschoven
 # ---------------------------------------------------------------------------
 
 RANKUP_DAG_MAX_TEKENS = 4000  # embed-beschrijving mag 4096 tekens zijn
+_MAANDEN = ("januari", "februari", "maart", "april", "mei", "juni", "juli",
+            "augustus", "september", "oktober", "november", "december")
 
 
-def rankup_dag_regels(opgeslagen: object, vandaag: date, kanaal_id: int | str | None,
-                      nieuw: list[str]) -> tuple[list[str], str | None]:
-    """Regels voor het rank-up-bericht van vandaag en het bericht dat bewerkt moet worden.
-
-    `opgeslagen` is wat de bot bewaarde over het bericht van de laatste rank-up-dag
-    ({"datum", "kanaal", "bericht", "regels"}). Is dat van vandaag en in hetzelfde kanaal,
-    dan komen de nieuwe rank-ups erbij en wordt dat bericht bewerkt (bericht-ID terug).
-    Anders begint een nieuw bericht (None).
-    """
-    if (isinstance(opgeslagen, dict) and opgeslagen.get("datum") == vandaag.isoformat()
-            and kanaal_id and str(opgeslagen.get("kanaal")) == str(kanaal_id) and opgeslagen.get("bericht")
-            and isinstance(opgeslagen.get("regels"), list)):
-        return [str(r) for r in opgeslagen["regels"]] + nieuw, str(opgeslagen["bericht"])
-    return list(nieuw), None
+@dataclass(frozen=True)
+class RankupRij:
+    rsn: str
+    van: str | None
+    naar: str | None
+    datum: date  # dag waarop de rank-up gemeld is
+    tekst: str  # het blokje met de grap
+    klaar: bool = False  # in-game toegekend
 
 
-def rankup_dag_tekst(regels: list[str], max_tekens: int = RANKUP_DAG_MAX_TEKENS) -> str:
-    """De blokjes per lid met een witregel ertussen; past het niet in één embed, dan een telling aan het eind."""
+def rankup_bericht_tekst(rijen: list[RankupRij], bericht_datum: date,
+                         max_tekens: int = RANKUP_DAG_MAX_TEKENS) -> tuple[str, str]:
+    """Titel en tekst, nieuwste dag bovenaan. Rank-ups van de dag van het bericht krijgen hun hele blokje,
+    meegeschoven oudere rank-ups één regel. Past het niet, dan een telling aan het eind."""
+    open_ = sum(not r.klaar for r in rijen)
+    titel = (f"⬆️ Nog {open_} rank-up{'' if open_ == 1 else 's'} open" if open_
+             else "✅ Alle rank-ups toegekend")
+    stukken: list[str] = []
+    vorige: date | None = None
+    for r in sorted(rijen, key=lambda r: r.datum, reverse=True):  # stabiel: binnen een dag zelfde volgorde
+        vink = "✅ " if r.klaar else ""
+        nieuw = r.datum == bericht_datum
+        stuk = f"{vink}{r.tekst}" if nieuw else f"{vink}**{r.rsn}**: {r.van} → **{r.naar}**"
+        if r.datum != vorige:
+            stuk = f"{'' if vorige is None else chr(10)}__{r.datum.day} {_MAANDEN[r.datum.month - 1]}__\n{stuk}"
+        elif nieuw:
+            stuk = f"\n{stuk}"  # witregel tussen de blokjes
+        vorige = r.datum
+        stukken.append(stuk)
     uit: list[str] = []
     lengte = 0
-    for i, r in enumerate(regels):
-        rest = len(regels) - i
-        if lengte + len(r) + 2 > max_tekens - 40:
-            uit.append(f"…en nog {rest} (zie het dashboard bij Ranks)")
+    for i, stuk in enumerate(stukken):
+        if lengte + len(stuk) + 1 > max_tekens - 60:
+            uit.append(f"…en nog {len(stukken) - i} (zie het dashboard bij Ranks)")
             break
-        uit.append(r)
-        lengte += len(r) + 2
-    return "\n\n".join(uit)
-
-
-def rankup_dag_titel(vandaag: date, aantal: int) -> str:
-    maanden = ("januari", "februari", "maart", "april", "mei", "juni", "juli",
-               "augustus", "september", "oktober", "november", "december")
-    woord = "rank-up" if aantal == 1 else "rank-ups"
-    return f"⬆️ {aantal} {woord} op {vandaag.day} {maanden[vandaag.month - 1]}"
+        uit.append(stuk)
+        lengte += len(stuk) + 1
+    return titel, "\n".join(uit)
