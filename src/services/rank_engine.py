@@ -40,6 +40,12 @@ def is_handmatige_rol(rol_id: str | int | None, tiers: Iterable[RankTier]) -> bo
         t.name == HANDMATIGE_RANK and str(t.discord_role_id) == str(rol_id) for t in tiers)
 
 
+def is_staffrank(rank: str | None, rol_id: str | int | None, tiers: Iterable[RankTier]) -> bool:
+    """Staffrank, of een rank waaraan per ongeluk de rol van een staffrank hangt."""
+    return rank in STAFFRANKS or (rol_id is not None and any(
+        t.name in STAFFRANKS and str(t.discord_role_id) == str(rol_id) for t in tiers))
+
+
 @dataclass(frozen=True)
 class LidRankInvoer:
     member_id: str
