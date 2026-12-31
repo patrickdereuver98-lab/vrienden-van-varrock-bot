@@ -48,9 +48,9 @@ RANKUP_DAGBERICHT = "rankup_dagbericht"
 # Lijst in bot_settings met geplaatste felicitaties die een betere tekst krijgen.
 MELDING_CORRECTIES = "melding_correcties"
 
-# Tussen de dagelijkse syncs door: elk uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
+# Tussen de dagelijkse syncs door: elk half uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
 # en de levels van alle skills, zodat een nieuwe 99 snel gemeld wordt.
-SNELLE_CHECK_MINUTEN = 60
+SNELLE_CHECK_MINUTEN = 30
 
 
 def _staat_erin(blokjes: list[str], tekst: str) -> str | None:
@@ -92,7 +92,7 @@ class Progressie(commands.Cog):
                   and not self.bot.wom.pauze_resterend):
                 self._laatste_99_check = nu
                 await self.ledencheck(inst)
-                await self.uurlijkse_99_check(inst)
+                await self.tussen_99_check(inst)
             if (self._laatste_rankcheck is None
                     or nu - self._laatste_rankcheck >= timedelta(minutes=inst.rank_check_interval_minutes)):
                 self._laatste_rankcheck = nu
@@ -132,7 +132,14 @@ class Progressie(commands.Cog):
             return
         try:
             inst = await self.bot.instellingen()
-            await self._bijwerker.ronde(self.bot.wom, inst.wom_group_id, datetime.now(timezone.utc))
+            standen = await self._bijwerker.ronde(self.bot.wom, inst.wom_group_id, datetime.now(timezone.utc),
+                                                  self.bot.repo.bijna_99_spelers)
+            # Tijdens een pauze is de achterstand van een profiel niet na te gaan; de 99-check pakt ze later.
+            if standen and not self.bot.wom.pauze_resterend:
+                async with self._sync_slot:  # niet door elkaar met een lopende sync of 99-check
+                    levels = await sync_service.verwerk_standen(self.bot.repo, self.bot.wom, standen)
+                if levels.nieuwe_mijlpalen:
+                    await self._verwerk_mijlpalen(levels, inst)
         except WomFout as fout:
             log.warning("Spelers bijwerken op WOM mislukt: %s", fout)
         except Exception:
@@ -217,7 +224,7 @@ class Progressie(commands.Cog):
             log.exception("Ranks uit WOM verwerken mislukt")
             ranks.mislukt += 1
         if ranks.mislukt:
-            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het over een uur opnieuw.",
+            await repo.log("⚠️ Niet alle ranks uit WOM zijn verwerkt; de bot probeert het de volgende ronde opnieuw.",
                            "waarschuwing")
         return leden, ranks
 
@@ -247,7 +254,7 @@ class Progressie(commands.Cog):
             await self.bot.repo.log(f"🔄 {tekst}")
             return tekst
 
-    async def uurlijkse_99_check(self, inst: Instellingen) -> str:
+    async def tussen_99_check(self, inst: Instellingen) -> str:
         """Levels van alle skills ophalen en nieuwe 99's en max melden."""
         if self._sync_slot.locked():
             return "Er loopt al een sync."

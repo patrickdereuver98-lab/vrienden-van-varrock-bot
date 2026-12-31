@@ -7,8 +7,8 @@ import pytest
 
 from src.services.osrs import SKILLS
 from src.services.progression_engine import liep_achter
-from src.services.sync_service import sync_levels
-from src.services.wom_client import WomFout, WomLevel
+from src.services.sync_service import sync_levels, verwerk_standen
+from src.services.wom_client import WomFout, WomLevel, WomStand
 
 NU = datetime(2026, 12, 26, tzinfo=timezone.utc)
 
@@ -27,10 +27,15 @@ class NepWom:
 
 class NepRepo:
     def __init__(self, leden, levels):
-        self.leden, self.levels = leden, levels
+        self.leden, self.levels, self.xp = leden, levels, {}
         self.opgeslagen, self.claims, self.acc_updates = [], [], {}
     async def alle_leden(self): return self.leden
-    async def skill_levels(self): return self.levels
+    async def skill_levels(self, account_ids=None):
+        return {a: {s: (lvl, self.xp.get(s, 0)) for s, lvl in per.items()}
+                for a, per in self.levels.items() if account_ids is None or a in account_ids}
+    async def accounts_op_wom_ids(self, ids):
+        return [acc | {"members": lid} for lid in self.leden for acc in lid["member_accounts"]
+                if acc["wom_player_id"] in ids]
     async def gelogde_sleutels(self, prefix): return set()
     async def claim_melding(self, soort, sleutel, **kw):
         self.claims.append(sleutel)
@@ -88,3 +93,20 @@ def test_oude_99_wordt_stil_vastgelegd(standen, gemeld):
     res = asyncio.run(sync_levels(repo, wom, 1))
     assert bool(res.nieuwe_mijlpalen) is gemeld
     assert repo.claims == ([] if gemeld else ["99:a1:herblore"])
+
+
+def test_bijgewerkte_speler_meldt_meteen_en_slaat_alleen_wijzigingen_op():
+    repo = NepRepo([_lid(1)], {"a1": {"slayer": 98, "attack": 50}})
+    repo.xp = {"slayer": 12_900_000, "attack": 101_333}
+    stand = WomStand({"slayer": 99, "attack": 50, "overall": 500},
+                     {"slayer": 13_034_500, "attack": 101_333, "overall": 1}, NU)
+    res = asyncio.run(verwerk_standen(repo, NepWom({}), {1: stand}))
+    assert [(nm.mijlpaal.skill, nm.rsn) for nm in res.nieuwe_mijlpalen] == [("slayer", "Speler1")]
+    assert [(r["skill"], r["level"]) for r in repo.opgeslagen] == [("slayer", 99)]
+
+
+def test_vertrokken_lid_wordt_niet_gemeld():
+    repo = NepRepo([_lid(1, status="verlaten")], {})
+    stand = WomStand({"slayer": 99}, {"slayer": 13_034_500}, NU)
+    assert asyncio.run(verwerk_standen(repo, NepWom({}), {1: stand})).nieuwe_mijlpalen == []
+    assert repo.opgeslagen == []

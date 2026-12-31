@@ -47,6 +47,15 @@ class WomLid:
     role: str | None
     lid_sinds: datetime | None
     bijgewerkt_op: datetime | None = None  # laatste keer dat WOM de hiscores ophaalde
+    gewijzigd_op: datetime | None = None   # laatste keer dat er XP of kc bij kwam
+
+
+@dataclass(frozen=True)
+class WomStand:
+    """Levels en XP van één speler, zoals WOM ze nu heeft."""
+    levels: dict[str, int]
+    xp: dict[str, int]
+    gewijzigd_op: datetime | None
 
 
 @dataclass(frozen=True)
@@ -80,6 +89,17 @@ def _parse_tijd(waarde: str | None) -> datetime | None:
         return datetime.fromisoformat(waarde.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def _lees_stand(speler: Any) -> WomStand | None:
+    skills = (((speler or {}).get("latestSnapshot") or {}).get("data") or {}).get("skills")
+    if not skills:
+        return None
+    return WomStand(
+        levels={naam: int(s.get("level") or 0) for naam, s in skills.items()},
+        xp={naam: int(s.get("experience") or 0) for naam, s in skills.items()},
+        gewijzigd_op=_parse_tijd(speler.get("lastChangedAt")),
+    )
 
 
 class WomClient:
@@ -171,8 +191,20 @@ class WomClient:
                 uit.append((moment, {naam: int(s.get("level") or 0) for naam, s in skills.items()}))
         return uit
 
-    async def werk_speler_bij(self, username: str) -> bool:
-        """Laat WOM de hiscores van één speler opnieuw ophalen. False als dat voor deze speler niet lukt.
+    @property
+    def met_sleutel(self) -> bool:
+        return "x-api-key" in self._client.headers
+
+    async def speler_stand(self, username: str) -> WomStand | None:
+        """De huidige stand van één speler; net als bijwerken één poging."""
+        return await self._speler("GET", username)
+
+    async def werk_speler_bij(self, username: str) -> WomStand | None:
+        """Laat WOM de hiscores van één speler opnieuw ophalen. None als dat voor deze speler niet lukt."""
+        return await self._speler("POST", username)
+
+    async def _speler(self, methode: str, username: str) -> WomStand | None:
+        """Eén verzoek over één speler.
 
         Eén poging en geen algemene pauze bij een serverfout: een speler die niet op de hiscores te
         vinden is, mag syncs en events niet stilleggen. WOM geeft ook 429 (wachttijd tot 60 s) als
@@ -185,18 +217,21 @@ class WomClient:
                 await asyncio.sleep(wacht)
             self._laatste_verzoek = time.monotonic()
             try:
-                antwoord = await self._client.post(f"/players/{quote(username, safe='')}")
+                antwoord = await self._client.request(methode, f"/players/{quote(username, safe='')}")
             except httpx.HTTPError as fout:
-                log.warning("WOM bijwerken mislukt: %s", type(fout).__name__)
-                return False
+                log.warning("WOM-verzoek over een speler mislukt: %s", type(fout).__name__)
+                return None
         if antwoord.status_code == 429:
             retry_after = antwoord.headers.get("retry-after")
             wachttijd = int(retry_after) if retry_after and retry_after.isdigit() else None
             if wachttijd is not None and wachttijd <= 60:
-                return False
+                return None
             self._start_pauze(wachttijd)
             raise WomPauze("WOM-limiet bereikt (429) bij bijwerken van een speler")
-        return antwoord.status_code in (200, 201)
+        if antwoord.status_code not in (200, 201):
+            log.info("WOM-verzoek over een speler gaf status %d", antwoord.status_code)
+            return None
+        return _lees_stand(antwoord.json())
 
     async def _gepagineerd(self, pad: str, params: dict[str, Any], limit: int = 500,
                            max_aantal: int | None = None) -> list[dict]:
@@ -230,6 +265,7 @@ class WomClient:
                 role=m.get("role"),
                 lid_sinds=_parse_tijd(m.get("createdAt")),
                 bijgewerkt_op=_parse_tijd(speler.get("updatedAt")),
+                gewijzigd_op=_parse_tijd(speler.get("lastChangedAt")),
             ))
         return leden
 
