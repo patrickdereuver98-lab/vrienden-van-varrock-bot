@@ -12,6 +12,7 @@ Uitgangspunten:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import Enum
@@ -19,6 +20,8 @@ from enum import Enum
 # Staffranks deelt de bot nooit uit, ook niet als staff ze in het dashboard kiest. Tot en met Templar (diensttijd)
 # en de achievement-ranks mag wel.
 STAFFRANKS = frozenset({"Lieutenant", "Captain", "General", "Deputy owner", "Owner"})
+# De Discord-rol van deze rank regelt de clan zelf: de bot geeft of verwijdert hem nooit en meldt er niets over.
+HANDMATIGE_RANK = "Owner"
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,12 @@ class RankTier:
     is_auto: bool
     is_endpoint: bool
     discord_role_id: str | None = None
+
+
+def is_handmatige_rol(rol_id: str | int | None, tiers: Iterable[RankTier]) -> bool:
+    """Is dit de Discord-rol van de Owner? Ook als die per ongeluk ook aan een andere rank hangt."""
+    return rol_id is not None and any(
+        t.name == HANDMATIGE_RANK and str(t.discord_role_id) == str(rol_id) for t in tiers)
 
 
 @dataclass(frozen=True)
