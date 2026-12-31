@@ -166,3 +166,43 @@ async def test_bonus_geldt_alleen_voor_de_eerstvolgende_winnaar():
     repo.bonus = "10.000.000 gp"
     await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
     assert repo.inz["a"]["prijs"] == "10.000.000 gp" and repo.bonus == ""
+
+
+async def test_correctie_past_wielbericht_en_prijszin_aan():
+    edits = {}
+
+    def bericht(mid, tekst):
+        async def edit(**kw):
+            edits[mid] = kw
+        return SimpleNamespace(content=tekst, edit=edit)
+
+    alles = {1: bericht(1, "oud"), 2: bericht(2, "Ophalen bij <@&7>.")}
+    instelling = [{"sleutel": "wiel:ronde:r1", "ronde": "r2"},
+                  {"sleutel": "wiel:uitbetaal:x", "vervang": ["<@&7>", "<@8>"]}]
+
+    async def fetch_message(mid):
+        return alles[mid]
+
+    async def lees(_):
+        return instelling
+
+    async def zet(_, waarde):
+        instelling[:] = waarde
+
+    async def van(sleutel):
+        return {"channel_id": "5", "message_id": "1" if "ronde" in sleutel else "2"}
+
+    async def ronde(rid):
+        return {"id": rid, "categorie": "PvM", "pet": "Noon" if rid == "r2" else "Vorki",
+                "intro": "🎉 gewonnen" if rid == "r1" else None}
+
+    async def gif(*_):
+        return b"GIF"
+
+    nep = SimpleNamespace(_wielgif=gif, bot=SimpleNamespace(
+        get_channel=lambda _: SimpleNamespace(fetch_message=fetch_message),
+        repo=SimpleNamespace(instelling=lees, zet_instelling=zet, wiel_bericht=van, wiel_ronde=ronde)))
+    await WheelOfPets._corrigeer_berichten(nep)
+    assert edits[1]["content"].startswith("🎉 gewonnen\n") and "**Noon**" in edits[1]["content"]
+    assert len(edits[1]["attachments"]) == 1
+    assert edits[2]["content"] == "Ophalen bij <@8>." and instelling == []
