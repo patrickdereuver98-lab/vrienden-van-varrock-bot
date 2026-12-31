@@ -103,9 +103,9 @@ GRAPPEN: dict[str, tuple[str, ...]] = {
         "Gefeliciteerd {wie} met 99 Thieving! Je bent vanaf nu echt een meesterdief. Je hebt onze harten gestolen!",
     ),
     "slayer": (
-        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een moordgozer. Buiten Gielinor kennen ze je niet meer.",
+        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een taakmeester. Buiten Gielinor luister je naar niemand.",
         "Gz {wie} met 99 Slayer! Je bent vanaf nu echt een monsterlijke speler. Vooral 's ochtends.",
-        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een beul van een speler. Moordprestatie!",
+        "Gefeliciteerd {wie} met 99 Slayer! Je bent vanaf nu echt een monsterjager van formaat. Topprestatie!",
     ),
     "farming": (
         "Gefeliciteerd {wie} met 99 Farming! Je bent vanaf nu echt een boer. Met bijpassende tafelmanieren.",
@@ -136,7 +136,7 @@ ALGEMEEN = (
 )
 
 PLAGEND = (
-    "plagend. De titel na \"nu ben je pas echt\" is een grap over {skill} met een vriendelijke sneer.\n"
+    "plagend. Een grap over {skill} met een vriendelijke sneer.\n"
     "Zo'n soort grap bedoelen we (niet overschrijven, bedenk zelf iets anders): {grap}")
 AARDIG = (
     "gewoon aardig. De titel na \"nu ben je pas echt\" is een leuke grap over {skill} die als compliment bedoeld is, "
