@@ -28,7 +28,9 @@ from src.services.gemini_writer import Feiten99, FeitenMax
 from src.services.instellingen import Instellingen
 from src.services.osrs import metric_label
 from src.services.rank_engine import (
+    HANDMATIGE_RANK,
     STAFFRANKS,
+    is_handmatige_rol,
     komende_rankups_tekst,
     rank_up_dedupe_sleutel,
     rankup_dag_regels,
@@ -549,6 +551,8 @@ class Progressie(commands.Cog):
         nieuw = tiers.get(naar or "")
         if guild is None or nieuw is None or not nieuw.discord_role_id:
             return
+        if naar == HANDMATIGE_RANK or is_handmatige_rol(nieuw.discord_role_id, tiers.values()):
+            return
         bekend = guild.get_member(discord_id)
         wie = bekend.display_name if bekend else f"Discord-lid {discord_id}"  # geen tag, ook niet in #bot-logs
         try:
@@ -575,7 +579,8 @@ class Progressie(commands.Cog):
             else:  # eerst erbij, dan pas eraf: zo staat niemand zonder rank-rol
                 await lid.add_roles(rol, reason=f"Nieuwe rank: {naar}")
             # Kreeg iemand de nieuwe staffrol nog niet, dan gaat alleen een hógere oude rol eraf (verlaging in-game).
-            if (oude_rol and oude_rol != rol and oude_rol in lid.roles and oude_rol < guild.me.top_role
+            houden = oude_rol is None or is_handmatige_rol(oude_rol.id, tiers.values())
+            if (not houden and oude_rol != rol and oude_rol in lid.roles and oude_rol < guild.me.top_role
                     and (not zelf_doen or rol < oude_rol)):
                 await lid.remove_roles(oude_rol, reason=f"Nieuwe rank: {naar}")
         except discord.NotFound:
