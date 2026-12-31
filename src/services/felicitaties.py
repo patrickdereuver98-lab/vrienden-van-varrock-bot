@@ -136,8 +136,8 @@ ALGEMEEN = (
 )
 
 PLAGEND = (
-    "roast. Een scherpe, gewaagde sneer zoals clanmaten die uitdelen: over de eindeloze grind bij {skill}, "
-    "het sociale leven dat erbij inschoot of de spelersnaam. Op het randje mag, de verboden blijven gelden.\n"
+    "roast. Een scherpe, gewaagde sneer zoals clanmaten die uitdelen: over iets dat echt bij {skill} hoort "
+    "(wat je er doet, gebruikt of ontwijkt) en/of over de spelersnaam. Op het randje mag, de verboden blijven gelden.\n"
     "Zo'n soort grap bedoelen we (niet overschrijven, bedenk zelf iets anders): {grap}")
 AARDIG = (
     "heel grappig. Een echt grappige, vrolijke of absurde grap over {skill} waar de speler zelf hard om lacht, "
