@@ -9,7 +9,7 @@ import { SnelLink } from "@/components/SnelLink";
 import { resetLeaderboard, zetPrijsUitgekeerd } from "@/lib/acties-events";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
-import { hallOfFame } from "@/lib/domein/leaderboard";
+import { hallOfFame, petJagers } from "@/lib/domein/leaderboard";
 import { metricLabel, normaliseerRsn } from "@/lib/domein/osrs";
 import { SOORT_OPTIES, doelVan, metSoort, scoreTekst } from "@/lib/domein/events";
 import { LEADERBOARD_TABS } from "@/lib/domein/menu";
@@ -27,7 +27,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && k !== "tab")) as Record<string, string>;
   const zoek = parseZoek(q, ["type", "doel", "plek"]);
   const f = zoek.filters;
-  const [alle, inst] = await Promise.all([data.winnaars(), data.instellingen()]);
+  const [alle, inst, wielwinsten] = await Promise.all([data.winnaars(), data.instellingen(), data.wielWinsten()]);
   const vanaf = typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : "";
   const meetellend = vanaf ? alle.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(vanaf)) : alle;
   const winnaars = meetellend
@@ -46,6 +46,8 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   }));
   const uitgekeerd = prijzen.filter((w) => w.prijs_uitgekeerd);
   const podium = winnaars.filter((w) => w.positie <= 3);
+  const jagers = petJagers(wielwinsten, (w) => w.hoofd_rsn ?? w.rsn ?? w.naam ?? "Onbekend")
+    .filter((j) => bevatAlles(zoek.tekst, [j.naam, ...j.pets]));
   // Twee tabbladen (in de navigatie onder Events): Prijzen en Leaderboard.
   // Zonder ?tab= naar Prijzen als er iets uit te keren valt, anders naar het leaderboard.
   if (!p.tab && !openPrijzen) {
@@ -98,6 +100,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       {tab === "leaderboard" && (
         <>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,22rem)_1fr]">
+        <div className="grid gap-6">
         <Kaart titel="Hall of fame">
           <Tabel kort="fame" koppen={["#", "RSN", "Winsten", "Podiums"]} leeg={!winnaars.length}
             leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Nog geen winnaars. Na het eerste afgelopen event staat de ranglijst hier."}>
@@ -110,6 +113,17 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
             ))}
           </Tabel>
         </Kaart>
+        <Kaart titel="Wheel of Pets">
+          <Tabel kort="fame" koppen={["#", "RSN", "Aantal", "Pets"]} leeg={!jagers.length} leegTekst="Nog geen pets van het wiel gepakt.">
+            {jagers.map((j) => (
+              <tr key={j.positie}>
+                <td><Plek positie={j.positie} /></td>
+                <td className="font-medium">{j.naam}</td><td>{j.aantal}</td><td>{j.pets.join(", ")}</td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kaart>
+        </div>
         <Kaart titel="Top 3 per event">
           <Tabel kort="podium" koppen={["Einde", "Event", "Doel", "Plek", "RSN", "Score"]} leeg={!podium.length}
             leegTekst={vanaf ? "Nog geen winnaars sinds de reset." : "Geen winnaars gevonden. Na het eerste afgelopen event staat de top 3 hier."}>
