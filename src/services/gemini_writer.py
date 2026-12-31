@@ -33,6 +33,8 @@ log = logging.getLogger(__name__)
 STIJLGIDS = PER_KEY["ai_stijl"].standaard  # standaard; overschrijfbaar via de tekst `ai_stijl`
 _COMMANDO = re.compile(r"(?<![\w<>/:.])/[a-z_]+")
 _PLACEHOLDER_OVER = re.compile(r"\{\w+\}")
+MAX_POGINGEN = 3  # elke poging telt mee in het AI-budget; daarna de vaste tekst
+NIEUWE_POGING = "Je vorige tekst is afgekeurd. Schrijf een nieuwe, andere tekst die zich aan alle regels houdt."
 MAX_TOKENS_MET_VOORBEELDEN = 900
 MAX_WACHT = 65.0  # langer wachten op de minuutgrens heeft geen zin: dan maar zonder AI
 
@@ -390,22 +392,25 @@ class GeminiWriter:
             opdracht += "\n\n" + voorbeelden
             max_tokens = max(max_tokens, MAX_TOKENS_MET_VOORBEELDEN)  # de eigen stijl mag langer zijn
         stijl = tekst_of_standaard("ai_stijl", dict(prompts))
-        tekst = await self._genereer(soort, opdracht, stijl, max_tokens)
-        if tekst is None:
-            return fallback
-        tekst = _netjes(herstel_emojis(zonder_groepspings(zonder_nep_mentions(tekst)), self.server_emojis))
-        if not tekst:
-            return fallback
         # "bericht" is een concept dat staff eerst leest; de rest gaat direct de server of een DM in.
         bron = " ".join(str(v) for k, v in waarden.items() if k != "toon")
-        if soort != "bericht" and (fout := ongepast(tekst, bron)):
-            log.warning("AI %s status=geblokkeerd (ongepast: %s)", soort, ", ".join(fout))
-            return fallback
-        ontbreekt = [m for m in moet_bevatten if m not in tekst]
-        if ontbreekt or any(p not in toegestaan for p in _PLACEHOLDER_OVER.findall(tekst)):
-            log.warning("AI %s status=afgekeurd (mist %d verplichte delen)", soort, len(ontbreekt))
-            return fallback
-        return tekst
+        poging = opdracht
+        for _ in range(MAX_POGINGEN):
+            tekst = await self._genereer(soort, poging, stijl, max_tokens)
+            if tekst is None:  # geen budget of Gemini onbereikbaar: opnieuw proberen helpt niet
+                return fallback
+            tekst = _netjes(herstel_emojis(zonder_groepspings(zonder_nep_mentions(tekst)), self.server_emojis))
+            fout = ongepast(tekst, bron) if soort != "bericht" else []
+            ontbreekt = [m for m in moet_bevatten if m not in tekst]
+            over = any(p not in toegestaan for p in _PLACEHOLDER_OVER.findall(tekst))
+            if tekst and not (fout or ontbreekt or over):
+                return tekst
+            log.warning("AI %s status=afgekeurd (ongepast: %s; mist %d verplichte delen)",
+                        soort, ", ".join(fout) or "nee", len(ontbreekt))
+            poging = opdracht + "\n\n" + NIEUWE_POGING
+            if fout:
+                poging += f" Gebruik deze woorden niet: {', '.join(fout)}."
+        return fallback
 
     # ------------------------------------------------------------------ per berichtsoort
     async def schrijf_99(self, f: Feiten99, sjabloon: str | None = None, ai: bool = True,
