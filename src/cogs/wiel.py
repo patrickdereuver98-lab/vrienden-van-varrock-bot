@@ -43,8 +43,8 @@ from src.services.wiel_engine import (
     beslis,
     categorieen,
     config_uit_json,
+    jagers_uit,
     kies_pet,
-    leaderboard,
     leaderboard_regels,
     lees_pet_antwoord,
     nieuwe_pets,
@@ -546,11 +546,7 @@ class WheelOfPets(commands.Cog):
             for r in rondes)[:1024] or "Het wiel is nog niet gedraaid.")
         winsten = await self.bot.repo.wiel_winsten()
         namen = await self.bot.repo.primaire_rsns([str(w["member_id"]) for w in winsten if w.get("member_id")])
-        jagers = leaderboard(
-            (str(w.get("member_id") or w.get("discord_id") or w.get("rsn")),
-             discord.utils.escape_markdown(namen.get(str(w.get("member_id"))) or w.get("rsn") or w.get("naam")
-                                           or "Onbekend"),
-             str(w.get("pet") or "?"), _tijd(w["gewonnen_op"])) for w in winsten)
+        jagers = jagers_uit(winsten, namen, discord.utils.escape_markdown)
         e.add_field(name="🏆 Leaderboard", value=leaderboard_regels(jagers), inline=False)
         return e
 
