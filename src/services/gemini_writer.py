@@ -26,6 +26,7 @@ from src.services.event_engine import Stand, eenheid, formatteer_getal
 from src.services.felicitaties import AARDIG, PLAGEND, grap_99, plagend
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, kies_versie, tekst_of_standaard, vul_in
+from src.services.tekstfilter import ongepast
 
 log = logging.getLogger(__name__)
 
@@ -394,6 +395,11 @@ class GeminiWriter:
             return fallback
         tekst = _netjes(herstel_emojis(zonder_groepspings(zonder_nep_mentions(tekst)), self.server_emojis))
         if not tekst:
+            return fallback
+        # "bericht" is een concept dat staff eerst leest; de rest gaat direct de server of een DM in.
+        bron = " ".join(str(v) for k, v in waarden.items() if k != "toon")
+        if soort != "bericht" and (fout := ongepast(tekst, bron)):
+            log.warning("AI %s status=geblokkeerd (ongepast: %s)", soort, ", ".join(fout))
             return fallback
         ontbreekt = [m for m in moet_bevatten if m not in tekst]
         if ontbreekt or any(p not in toegestaan for p in _PLACEHOLDER_OVER.findall(tekst)):

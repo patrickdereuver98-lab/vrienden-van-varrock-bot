@@ -2,11 +2,14 @@
 
 import asyncio
 
+import pytest
+
 from src.gedeeld import laad
 from src.services.felicitaties import ALGEMEEN, GRAPPEN, plagend
 from src.services.gemini_writer import Feiten99, FeitenMax, GeminiWriter, fallback_99, fallback_max
 from src.services.osrs import metric_label
 from src.services.teksten import PER_KEY, kies_versie, versies, vul_in
+from src.services.tekstfilter import ongepast
 from tests.test_gemini_berichtjes import NepGemini
 
 NAMEN = [f"Speler {i}" for i in range(40)]
@@ -47,3 +50,32 @@ def test_kies_versie_en_rankupregels():
     regels = {vul_in(v, waarden) for v in versies(PER_KEY["rankup"].standaard)}
     assert len(regels) == 6
     assert all(r.startswith("**Jan**\nBulwark → **Warden**\n") and "90 dagen" in r and "@" not in r for r in regels)
+
+
+# ---------------------------------------------------------------------- harde grens
+@pytest.mark.parametrize("tekst", [
+    "Nu ben je klaar om je eigen moeder te vermoorden voor een betere drop.",
+    "Nu ben je pas echt een masochist in het kwadraat.",
+    "Zelfs je vriendin zoekt je niet meer, maar je vrouw ook niet.",
+    "Lekker seksueel gefrustreerd na die grind.",
+])
+def test_ongepaste_ai_tekst_wordt_gevonden(tekst):
+    assert ongepast(tekst)
+
+
+def test_gewone_felicitatie_en_eigen_naam_worden_niet_geblokkeerd():
+    assert not ongepast("Hoera, dikke gz! Monsterlijke cape, de hele clanfamilie klapt.")
+    assert not ongepast("Gefeliciteerd Dood Paard met 99 Slayer!", "Dood Paard slayer")
+
+
+def test_vaste_grappen_komen_door_het_filter():
+    for skill, grappen in GRAPPEN.items():
+        for grap in grappen:
+            assert not ongepast(grap.format(wie="Jan", skill=skill)), grap
+
+
+def test_ongepaste_ai_tekst_wordt_vervangen_door_de_vaste_felicitatie():
+    f = Feiten99("Mc gerda", "slayer", 9)
+    nep = NepGemini("Gefeliciteerd Mc gerda! Nu kun je je eigen moeder vermoorden.")
+    tekst = asyncio.run(GeminiWriter(api_key=None, client=nep).schrijf_99(f))
+    assert tekst == fallback_99(f)
