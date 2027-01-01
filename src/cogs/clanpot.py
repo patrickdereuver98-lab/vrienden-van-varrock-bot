@@ -153,6 +153,8 @@ class Clanpot(commands.Cog):
                 hash_ = hashlib.sha256(data).hexdigest()
                 lid = await self.bot.repo.lid_op_discord(str(bericht.author.id))
                 rsn = next((a["rsn"] for a in (lid or {}).get("member_accounts") or [] if a.get("is_primary")), None)
+                # De gever is wie de screenshot plaatst, niet de naam in beeld: in een handelsvenster staat de ander,
+                # en leden zien deze naam op de website.
                 wie = str(rsn or bericht.author.display_name)[:80]
                 rij = await self.bot.repo.maak_clanpot_mutatie({
                     "status": "nieuw", "soort": "donatie", "wie": wie, "discord_id": str(bericht.author.id),
@@ -184,8 +186,6 @@ class Clanpot(commands.Cog):
                         besluit = Besluit(TWIJFEL, "Dit bedrag is vandaag al uit de coffer-melding geteld. Dubbel?")
                 velden = self._velden(besluit)
                 velden |= {"bestand": pad if opgeslagen else None, "ai": lezing.__dict__ if lezing else None}
-                if lezing and lezing.van:
-                    velden["wie"] = lezing.van
                 # Bij een twijfelachtige donatie staat het bedrag alvast klaar; een saldo of uitkering nooit,
                 # anders telt één klik de hele pot er nog eens bij.
                 if besluit.status == TWIJFEL and lezing and lezing.soort == "donatie" and lezing.bedrag:

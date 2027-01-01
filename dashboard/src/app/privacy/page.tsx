@@ -70,7 +70,7 @@ export default function PrivacyPagina() {
             <strong className="text-tekst">Ledenomgeving op vriendenvv.nl:</strong> log je daar in met Discord, dan
             vragen we alleen wie je bent (je Discord-ID). We bewaren dat ID bij je inlogsessie, die na 90 dagen of bij
             uitloggen vervalt, en de bot houdt bij welke Discord-ID&apos;s een clanrol hebben. Een Discord-wachtwoord
-            of -token bewaren we niet.
+            of -token bewaren we niet. Ingelogde clanleden zien daar wie aan de clanpot gaf (je RSN, of zonder koppeling je Discordnaam), hoeveel en wanneer.
           </li>
           <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, de
