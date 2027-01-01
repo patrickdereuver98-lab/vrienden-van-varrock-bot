@@ -103,6 +103,54 @@ def lees_antwoord(antwoord: str | None) -> Lezing | None:
     return Lezing(d["soort"], lees_bedrag(d.get("bedrag")), str(d.get("van") or "").strip()[:40], zekerheid)
 
 
+# ---------------------------------------------------------------- cofferregels uit de clanchat (#ingame)
+SPEL = "spel:"          # begin van de hash van een donatie die uit de clanchat komt
+COFFER_MAX = 50_000_000  # meer past er niet in de clan coffer
+
+_COFFER = re.compile(r"([A-Za-z0-9 _-]{1,12}?) has deposited (one|[0-9][0-9,]*) coins? into the coffer\.?", re.I)
+_SPREKER = re.compile(r"([^:]{1,40}):\s+(.*)")
+_OPMAAK = re.compile(r"<a?:\w+:\d+>|<t:\d+(?::\w)?>|\*\*|__|`")
+_VOORVOEGSEL = re.compile(r"^(?:\[[^\]]*\]\s*|[^A-Za-z0-9\[]+)+")
+
+
+@dataclass(frozen=True)
+class CofferRegel:
+    naam: str
+    bedrag: int
+    spreker: str  # wie er volgens de brug aan het woord is; leeg als de regel zelf geen naam ervoor heeft
+
+
+def lees_coffer(regel: str) -> CofferRegel | None:
+    """'Jan has deposited 1,000,000 coins into the coffer.' → naam en bedrag. Alleen als de hele regel dat is,
+    zodat een zin waarin iemand de melding aanhaalt niet telt."""
+    tekst = (regel or "").replace("\xa0", " ")
+    if m := re.match(r"\s*<int_0=(\d+)>", tekst):  # sommige bruggen sturen het bedrag als los veld mee
+        tekst = tekst[m.end():].replace("<int_0:spacer>", m.group(1))
+    tekst = _VOORVOEGSEL.sub("", _OPMAAK.sub("", tekst).strip())
+    spreker = ""
+    if m := _SPREKER.fullmatch(tekst):
+        spreker, tekst = m.group(1).strip(), _VOORVOEGSEL.sub("", m.group(2))
+    m = _COFFER.fullmatch(tekst.strip())
+    if not m:
+        return None
+    bedrag = 1 if m.group(2).lower() == "one" else int(m.group(2).replace(",", ""))
+    return CofferRegel(m.group(1).strip(), bedrag, spreker) if 0 < bedrag <= HOOGSTE else None
+
+
+def beslis_coffer(bedrag: int, *, naam_is_lid: bool, spreker_is_lid: bool, elders: bool) -> Besluit:
+    """`spreker_is_lid`: een lid aan het woord heeft de regel zelf getypt. `elders`: hetzelfde bedrag is de
+    afgelopen dag al via een screenshot of met de hand geboekt."""
+    if spreker_is_lid:
+        return Besluit(TWIJFEL, "Dit lijkt door een lid getypt, niet door het spel gemeld.")
+    if not naam_is_lid:
+        return Besluit(TWIJFEL, "Deze naam staat niet in de ledenlijst.")
+    if bedrag > COFFER_MAX:
+        return Besluit(TWIJFEL, f"Meer dan er in de coffer past ({gp(bedrag)}).")
+    if elders:
+        return Besluit(TWIJFEL, f"{gp(bedrag)} is vandaag al via een screenshot of met de hand geboekt. Dubbel?")
+    return Besluit(GETELD, "Uit de coffer-melding in de clanchat.", bedrag)
+
+
 def beslis(lezing: Lezing | None, recent: Iterable[int] = ()) -> Besluit:
     """`recent` = bedragen die de laatste minuten al geteld zijn (dezelfde handel, twee screenshots)."""
     if lezing is None:
