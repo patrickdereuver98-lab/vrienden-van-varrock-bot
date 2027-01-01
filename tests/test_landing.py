@@ -111,7 +111,7 @@ async def test_hogere_rank_wel_op_diensttijd_maar_nooit_staff(opstelling):
     assert gebeurd[-1] == ("+", ["Templar"])
     cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Captain"})
     await cog.accepteer(lid, "Piet")
-    assert gebeurd == [("+", ["Akkoord regels"])] and "in-game Captain" in meldingen[0]
+    assert gebeurd == [("+", ["Akkoord regels"])] and meldingen == []  # staffrol: geen melding
     cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Templar"}, rollen=[PROT])
     await cog.accepteer(lid, "Piet")
     assert gebeurd == [("+", ["Akkoord regels"])] and not meldingen  # heeft al een rank-rol
@@ -296,8 +296,8 @@ async def test_ontkoppeld_rankrol_eraf_maar_geen_oud_lid(opstelling):
     cog, _, gebeurd, meldingen = opstelling(rollen=(AKKOORD, TEMPLAR, STAF))
     cog.opgeslagen["landing_oud_leden"] = ["7"]
     await cog.noteer_ontkoppeld("7", cog.inst)
-    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]  # Captain gaf staff zelf: alleen melden
-    assert len(meldingen) == 1 and "Captain" in meldingen[0]
+    assert gebeurd == [("+", ["Vrienden"]), ("-", ["Templar"])]  # Captain regelt de clan zelf
+    assert meldingen == []
     # Anders kreeg diegene met een andere RSN een achievement-rank.
     assert cog.opgeslagen["landing_oud_leden"] == [] and cog.opgeslagen["landing_vrienden"] == ["7"]
     assert cog.opgeslagen["landing_ontkoppeld"] == []

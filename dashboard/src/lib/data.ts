@@ -9,7 +9,7 @@ import type { AiVoorbeeld } from "@/lib/domein/ai";
 import { ranglijst, type Bingo, type BingoTeam, type BingoVakje, type Inzending, bingoWinnaars } from "@/lib/domein/bingo";
 import type { DropInzending } from "@/lib/domein/drop";
 import type { LidStats, WomWaarden } from "@/lib/domein/teamindeling";
-import type { Winnaar } from "@/lib/domein/leaderboard";
+import type { WielWinst, Winnaar } from "@/lib/domein/leaderboard";
 import type { RankTier } from "@/lib/domein/ranks";
 import type { DiscordLid, KoppelVoorstel, KoppelVooraf } from "@/lib/domein/koppelen";
 import type { Teller } from "@/lib/domein/menu";
@@ -19,7 +19,7 @@ import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
 import { deelnamePerLid, type DeelnameBron, type LidNamen, type Meegedaan, type OudeNaam } from "@/lib/domein/deelname";
 import { bouwOverzicht, wasToenVan, type LidRij, type Overzicht } from "@/lib/domein/leden-overzicht";
-import { openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid, type OpenMijlpaal } from "@/lib/domein/openbare-gegevens";
+import { hoofdRsn, openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid, type OpenMijlpaal } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
 import { db } from "@/lib/supabase/admin";
 
@@ -310,6 +310,15 @@ export async function winnaars(): Promise<Winnaar[]> {
       geeindigd_op: r.events.ends_at, positie: r.positie, rsn: r.rsn, gained: r.gained,
       event_id: r.event_id, prijs: r.prijs, prijs_uitgekeerd: r.prijs_uitgekeerd,
     }] : []).concat(bingo.flatMap(bingoWinnaars));
+}
+
+export async function wielWinsten(): Promise<WielWinst[]> {
+  type Rij = Omit<WielWinst, "hoofd_rsn"> & { members: { member_accounts: { rsn: string; is_primary: boolean }[] | null } | null };
+  const rijen = await allePaginas((van, tot) => db().from("wiel_inzendingen")
+    .select("member_id,discord_id,naam,rsn,pet,gewonnen_op,members(member_accounts(rsn,is_primary))")
+    .not("gewonnen_op", "is", null).order("gewonnen_op").order("id").range(van, tot)
+    .then((r) => check<Rij[]>(r as unknown as Parameters<typeof check>[0])));
+  return rijen.map(({ members, ...w }) => ({ ...w, hoofd_rsn: members ? hoofdRsn(members) : null }));
 }
 
 /** Bingo's met een vastgelegde eindstand; hun teams tellen mee bij Prijzen. */
@@ -1039,7 +1048,7 @@ export async function clanpot() {
  * Voor vriendenvv.nl, zonder inlog. Geeft nooit rijen door: `openbareGegevens` bouwt elk veld zelf op.
  */
 export async function openbaar(): Promise<OpenbareGegevens> {
-  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst, mijlpalen] = await Promise.all([
+  const [events, bingos, uitslagen, pot, accounts, leden, oudeNamen, inst, mijlpalen, wielwinsten] = await Promise.all([
     db().from("events").select("id,type,title,metric,status,starts_at,ends_at,prijzen,live_stand,doel,doel_winnaars")
       .in("status", ["gepland", "actief"]).order("starts_at").limit(50).then((r) => check<OpenEvent[]>(r)),
     db().from("bingos").select("id,titel,grootte,gestart_op,eind_op,prijzen").eq("status", "actief")
@@ -1058,8 +1067,9 @@ export async function openbaar(): Promise<OpenbareGegevens> {
     allePaginas((van, tot) => db().from("announcements_log").select("kind,member_id,skill:payload->>skill,created_at")
       .in("kind", ["level_99", "max"]).eq("posted", true).gte("created_at", new Date(Date.now() - 63 * 864e5).toISOString())
       .order("id").range(van, tot).then((r) => check<OpenMijlpaal[]>(r))),
+    wielWinsten(),
   ]);
-  return openbareGegevens({ mijlpalen, events, bingos, winnaars: uitslagen, leaderboardVanaf: typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : null, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
+  return openbareGegevens({ mijlpalen, events, bingos, winnaars: uitslagen, wiel: wielwinsten, leaderboardVanaf: typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : null, clanpot: pot.stand, rsns: [...accounts.map((a) => a.rsn), ...oudeNamen.map((n) => n.oude_rsn)], leden,
     testmodus: inst.test_mode !== false,
     kaart: bingos[0] ? await openKaart(bingos[0].id) : null });
 }

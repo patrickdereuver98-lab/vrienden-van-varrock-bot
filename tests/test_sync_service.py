@@ -416,7 +416,7 @@ def test_mislukte_sync_laat_de_99_check_voorgaan():
     async def leden(_inst): gedaan.append("leden")
     async def check(_inst): gedaan.append("99")
     cog._corrigeer_meldingen = cog._herstel_hangende = niets
-    cog.volledige_sync, cog.ledencheck, cog.uurlijkse_99_check = volledig, leden, check
+    cog.volledige_sync, cog.ledencheck, cog.tussen_99_check = volledig, leden, check
     cog.bot = SimpleNamespace(instellingen=instellingen, wom=SimpleNamespace(pauze_resterend=0))
     for _ in range(3):
         asyncio.run(Progressie.planner.coro(cog))

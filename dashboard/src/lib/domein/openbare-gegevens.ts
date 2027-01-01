@@ -4,7 +4,7 @@ import { eisOmschrijving, ranglijst, tegelStanden, type BingoTeam, type BingoVak
 import { gp } from "./clanpot";
 import { dropStandUit } from "./drop";
 import { doelVan, eenheid, liveStandUit, prijzenUit, SOORT_LABELS, statusNu } from "./events";
-import { hallOfFame, type HofRegel, type Winnaar } from "./leaderboard";
+import { hallOfFame, petJagers, type HofRegel, type PetJager, type Winnaar, type WielWinst } from "./leaderboard";
 import { metricLabel, normaliseerRsn } from "./osrs";
 import { vandaagLokaal } from "./tijd";
 
@@ -69,6 +69,8 @@ export type OpenbareGegevens = {
   events: PubliekEvent[];
   uitslagen: PubliekeUitslag[];
   leaderboard: HofRegel[];
+  /** Pets gepakt van het wiel; los van de BOTW/SOTW-telling. */
+  wheel_of_pets: PetJager[];
   achievement_ranks: Ereplek[];
   leden: PubliekLid[];
   deze_maand: Maand;
@@ -187,7 +189,7 @@ function maandOverzicht(maand: string, mijlpalen: OpenMijlpaal[], alleUitslagen:
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; mijlpalen?: OpenMijlpaal[]; kaart?: OpenKaart | null; testmodus?: boolean; leaderboardVanaf?: string | null },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; wiel?: WielWinst[]; clanpot: number; rsns: string[]; leden: OpenLid[]; mijlpalen?: OpenMijlpaal[]; kaart?: OpenKaart | null; testmodus?: boolean; leaderboardVanaf?: string | null },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -212,6 +214,8 @@ export function openbareGegevens(
     // Na "Leaderboard resetten" telt alles van daarvoor niet meer mee, net als in Discord en het dashboard.
     leaderboard: hallOfFame(bron.leaderboardVanaf
       ? winnaars.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(bron.leaderboardVanaf!)) : winnaars, 10),
+    // Nooit een Discord-naam naar buiten: alleen een RSN die bij de clan bekend is.
+    wheel_of_pets: petJagers(bron.wiel ?? [], (w) => w.hoofd_rsn ?? (w.rsn ? veilig(w.rsn) : "Onbekend")).slice(0, 20),
     achievement_ranks: ereplekken(bron.leden),
     leden: ledenlijst(bron.leden),
     deze_maand: overMaand(maand),

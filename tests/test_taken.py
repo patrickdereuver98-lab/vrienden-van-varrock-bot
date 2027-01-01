@@ -66,6 +66,9 @@ class NepProgressie:
     async def zet_rol_voor_lid(self, member_id, van, _inst):
         return f"rol {member_id} van {van}"
 
+    async def werk_rankup_bericht_bij(self):
+        return None
+
 
 toegepast: list[bool] = []
 

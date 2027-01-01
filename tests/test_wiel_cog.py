@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import discord
+
 from src.cogs.wiel import WheelOfPets
 from src.services.instellingen import Instellingen
 from src.services.wiel_engine import WielConfig
@@ -166,3 +168,121 @@ async def test_bonus_geldt_alleen_voor_de_eerstvolgende_winnaar():
     repo.bonus = "10.000.000 gp"
     await cog(repo)._verwerk_winnaars(Instellingen(), WielConfig())
     assert repo.inz["a"]["prijs"] == "10.000.000 gp" and repo.bonus == ""
+
+
+async def test_correctie_past_wielbericht_en_prijszin_aan():
+    edits = {}
+
+    def bericht(mid, tekst):
+        async def edit(**kw):
+            edits[mid] = kw
+        return SimpleNamespace(content=tekst, edit=edit)
+
+    alles = {1: bericht(1, "oud"), 2: bericht(2, "Ophalen bij <@&7>.")}
+    instelling = [{"sleutel": "wiel:ronde:r1", "ronde": "r2"},
+                  {"sleutel": "wiel:uitbetaal:x", "vervang": ["<@&7>", "<@8>"]}]
+
+    async def fetch_message(mid):
+        return alles[mid]
+
+    async def lees(_):
+        return instelling
+
+    async def zet(_, waarde):
+        instelling[:] = waarde
+
+    async def van(sleutel):
+        return {"channel_id": "5", "message_id": "1" if "ronde" in sleutel else "2"}
+
+    async def ronde(rid):
+        return {"id": rid, "categorie": "PvM", "pet": "Noon" if rid == "r2" else "Vorki",
+                "intro": "🎉 gewonnen" if rid == "r1" else None}
+
+    async def gif(*_):
+        return b"GIF"
+
+    nep = SimpleNamespace(_wielgif=gif, bot=SimpleNamespace(
+        get_channel=lambda _: SimpleNamespace(fetch_message=fetch_message),
+        repo=SimpleNamespace(instelling=lees, zet_instelling=zet, wiel_bericht=van, wiel_ronde=ronde)))
+    await WheelOfPets._corrigeer_berichten(nep)
+    assert edits[1]["content"].startswith("🎉 gewonnen\n") and "**Noon**" in edits[1]["content"]
+    assert len(edits[1]["attachments"]) == 1
+    assert edits[2]["content"] == "Ophalen bij <@8>." and instelling == []
+
+
+async def test_overzicht_verhuist_onder_een_nieuw_wielbericht():
+    weg, gezet = [], []
+
+    class Kanaal(discord.TextChannel):
+        def __init__(self):
+            pass
+
+        async def send(self, **_):
+            async def pin(**_):
+                pass
+            return SimpleNamespace(id=30, pin=pin)
+
+        def get_partial_message(self, mid):
+            async def delete():
+                weg.append(mid)
+
+            async def edit(**_):
+                raise AssertionError("het oude overzicht hoort niet bewerkt te worden")
+            return SimpleNamespace(delete=delete, edit=edit)
+
+    async def kanaal(_):
+        return Kanaal()
+
+    async def rondes():
+        return [{}]
+
+    async def lees(_):
+        return {"kanaal": "5", "bericht": "10"}
+
+    async def zet(_, waarde):
+        gezet.append(waarde)
+
+    async def laatste(_):
+        return 20
+
+    async def inhoud():
+        return discord.Embed(title="x")
+
+    nep = SimpleNamespace(_bord_sleutel=None, bord_inhoud=inhoud, bot=SimpleNamespace(
+        _kanaal=kanaal, repo=SimpleNamespace(wiel_open_rondes=rondes, instelling=lees, zet_instelling=zet,
+                                             wiel_laatste_bericht_id=laatste)))
+    await WheelOfPets._zet_bord(nep, SimpleNamespace(kanaal_voor=lambda _: 5))
+    assert weg == [10] and gezet == [{"kanaal": "5", "bericht": "30"}]
+
+
+async def test_oude_wielen_weg_en_felicitatie_blijft_zonder_wiel():
+    weg, bewerkt = [], []
+
+    class Bericht:
+        attachments = ["gif"]
+
+        def __init__(self, mid):
+            self.mid = mid
+
+        async def delete(self):
+            weg.append(self.mid)
+
+        async def edit(self, **velden):
+            bewerkt.append((self.mid, velden["content"], velden["attachments"]))
+
+    async def haal(mid):
+        if mid == 3:  # al met de hand verwijderd
+            raise discord.NotFound(SimpleNamespace(status=404, reason="weg"), "weg")
+        return Bericht(mid)
+
+    async def vorige(*_):
+        return [{"id": 3, "intro": None}, {"id": 2, "intro": "Gefeliciteerd!"}, {"id": 1, "intro": None}]
+
+    async def van_ronde(rid):
+        return {"channel_id": "5", "message_id": rid}
+
+    nep = SimpleNamespace(bot=SimpleNamespace(repo=SimpleNamespace(
+        wiel_vorige_rondes=vorige, wiel_ronde_bericht=van_ronde)))
+    await WheelOfPets._ruim_oude_wielen(nep, {"id": 4, "categorie": "PvM"},
+                                        SimpleNamespace(id=5, fetch_message=haal))
+    assert weg == [1] and bewerkt == [(2, "Gefeliciteerd!", [])]

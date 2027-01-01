@@ -20,6 +20,7 @@
     "bingo": "#bingo (screenshots en kaarten)",
     "wiel": "#wheel-of-pets (wiel, pet-screenshots en leaderboard)",
     "clanpot": "#spaarpot (donaties en updates over de clanpot)",
+    "ingame": "#ingame-clanchat (coffer-donaties voor de clanpot)",
     "koppelen": "#koppelen (nieuwe leden, voor staff; leeg = #bot-logs)",
     "bot_logs": "#bot-logs",
     "test": "#test (testmodus)"

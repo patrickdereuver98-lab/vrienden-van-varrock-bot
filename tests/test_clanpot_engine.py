@@ -10,9 +10,11 @@ from src.services.clanpot_engine import (
     TWIJFEL,
     Lezing,
     beslis,
+    beslis_coffer,
     gp,
     lees_antwoord,
     lees_bedrag,
+    lees_coffer,
 )
 
 
@@ -49,3 +51,29 @@ def test_antwoord_van_gemini():
     assert lezing == Lezing("donatie", 10_000_000, "Zezima", 0.9)
     assert lees_antwoord("geen json") is None
     assert lees_antwoord('{"soort": "iets"}') is None
+
+
+@pytest.mark.parametrize("regel, verwacht", [
+    ("Jan Jansen has deposited 1,000,000 coins into the coffer.", ("Jan Jansen", 1_000_000, "")),
+    ("<:icoon:123> **[Vrienden VV]** Jan has deposited 5,000,000 coins into the coffer.", ("Jan", 5_000_000, "")),
+    ("**Vrienden VV**: Jan has deposited one coin into the coffer.", ("Jan", 1, "Vrienden VV")),
+    ("<int_0=2500000>Jan has deposited <int_0:spacer> coins into the coffer.", ("Jan", 2_500_000, "")),
+    ("Piet: Jan has deposited 5,000,000 coins into the coffer.", ("Jan", 5_000_000, "Piet")),
+    ("Jan has withdrawn 5,000,000 coins from the coffer.", None),
+    ("lol Jan has deposited 5m into the coffer", None),
+])
+def test_cofferregel_lezen(regel, verwacht):
+    r = lees_coffer(regel)
+    assert (r and (r.naam, r.bedrag, r.spreker)) == verwacht
+
+
+@pytest.mark.parametrize("bedrag, lid, getypt, elders, status", [
+    (5_000_000, True, False, False, GETELD),
+    (5_000_000, True, True, False, TWIJFEL),
+    (5_000_000, False, False, False, TWIJFEL),
+    (60_000_000, True, False, False, TWIJFEL),
+    (5_000_000, True, False, True, TWIJFEL),
+])
+def test_coffer_telt_alleen_als_het_zeker_is(bedrag, lid, getypt, elders, status):
+    besluit = beslis_coffer(bedrag, naam_is_lid=lid, spreker_is_lid=getypt, elders=elders)
+    assert (besluit.status, besluit.bedrag) == (status, bedrag if status == GETELD else 0)

@@ -100,28 +100,48 @@ TIERS = {"Warden": RankTier("Warden", 60, 365, True, False, "1"),
          "Captain": RankTier("Captain", 170, None, False, True, "2")}
 
 
-async def _zet_rol(van, naar, rollen, uit_wom):
+async def _zet_rol(van, naar, rollen, uit_wom, tiers=TIERS, extra=()):
     gebeurd = []
 
     async def add(r, **_k): gebeurd.append(("+", r.name))
     async def weg(r, **_k): gebeurd.append(("-", r.name))
     async def log_staff(tekst, *_a, **_k): gebeurd.append(("melding",))
     lid = SimpleNamespace(display_name="Piet", roles=list(rollen), add_roles=add, remove_roles=weg)
-    alle = {r.id: r for r in (WARDEN, CAPTAIN)}
+    alle = {r.id: r for r in (WARDEN, CAPTAIN, *extra)}
     guild = SimpleNamespace(get_role=alle.get, roles=list(alle.values()), get_member=lambda _i: lid,
                             me=SimpleNamespace(top_role=Rol(9, "Bot", 9)))
     cog = Progressie.__new__(Progressie)
     cog.bot = SimpleNamespace(guild=lambda: guild, log_staff=log_staff)
-    await cog._zet_rol(7, van, naar, TIERS, Instellingen(), uit_wom=uit_wom)
+    await cog._zet_rol(7, van, naar, tiers, Instellingen(), uit_wom=uit_wom)
     return gebeurd
 
 
 async def test_wom_deelt_geen_staffrol_uit():
-    assert await _zet_rol("Warden", "Captain", [WARDEN], True) == [("melding",)]
+    assert await _zet_rol("Warden", "Captain", [WARDEN], True) == []
     # Ook als staff de rank zelf kiest, geeft de bot geen staffrol; de rank-rol die er zit blijft.
-    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == [("melding",)]
+    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == []
     # Verlaging in-game haalt de staffrol wel weg.
     assert await _zet_rol("Captain", "Warden", [CAPTAIN], True) == [("+", "Warden"), ("-", "Captain")]
+
+
+@pytest.mark.parametrize("positie", [3, 20])  # onder en boven de bot
+async def test_owner_rol_raakt_de_bot_nooit_aan(positie):
+    owner = Rol(3, "Owner", positie)
+    tiers = {**TIERS, "Owner": RankTier("Owner", 200, None, False, True, "3")}
+    for van, naar, rollen in (("Warden", "Owner", [WARDEN]), ("Warden", "Owner", [owner]),
+                              ("Owner", "Warden", [owner])):
+        gebeurd = await _zet_rol(van, naar, rollen, True, tiers, [owner])
+        assert gebeurd == ([("+", "Warden")] if naar == "Warden" else [])
+
+
+async def test_staffrol_boven_de_bot_geeft_geen_melding():
+    hoog = Rol(2, "Captain", 20)
+    assert await _zet_rol("Warden", "Captain", [WARDEN], True, extra=[hoog]) == []
+
+
+async def test_gewone_rol_boven_de_bot_meldt_nog_wel():
+    hoog = Rol(1, "Warden", 20)
+    assert await _zet_rol("Captain", "Warden", [], True, extra=[hoog]) == [("melding",)]
 
 
 def test_zelfde_speler_twee_keer_is_een_regel():

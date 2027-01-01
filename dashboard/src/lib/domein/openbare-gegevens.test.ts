@@ -119,6 +119,17 @@ describe("openbareGegevens", () => {
     expect(uit.uitslagen).toHaveLength(1);
   });
 
+  it("telt de gepakte pets los en toont nooit een Discord-naam", () => {
+    const winst = { member_id: null, discord_id: "1", naam: "Discordnaam", rsn: null, pet: "Phoenix", gewonnen_op: "2026-12-24T12:00:00Z", hoofd_rsn: null };
+    const uit = openbareGegevens({ ...leeg, wiel: [winst, { ...winst, member_id: "m", pet: "Herbi", hoofd_rsn: "Zezima" }, { ...winst, member_id: "m", pet: "Skotos", hoofd_rsn: "Zezima" }] }, nu);
+    expect(uit.wheel_of_pets).toEqual([
+      { positie: 1, naam: "Zezima", aantal: 2, pets: ["Herbi", "Skotos"] },
+      { positie: 2, naam: "Onbekend", aantal: 1, pets: ["Phoenix"] },
+    ]);
+    expect(uit.leaderboard).toEqual([]);
+    expect(JSON.stringify(uit)).not.toContain("Discordnaam");
+  });
+
   it("geeft van de clanpot alleen het totaal", () => {
     expect(openbareGegevens({ ...leeg, clanpot: 373_000_000 }, nu).clanpot).toEqual({ waarde: 373000000, tekst: "373M" });
   });
