@@ -1117,6 +1117,13 @@ class Repository:
                      .eq("status", "geteld").gte("created_at", sinds_iso).execute())
         return [int(r["bedrag"]) for r in res.data]
 
+    async def clanpot_donaties_van(self, bedrag: int, sinds_iso: str) -> list[dict[str, Any]]:
+        """Donaties met dit bedrag die geteld zijn of nog nagekeken worden (tegen dubbeltellen)."""
+        res = await (self.db.table("clanpot_mutaties").select("hash,created_at").eq("soort", "donatie")
+                     .eq("bedrag", bedrag).in_("status", ["geteld", "twijfel"])
+                     .gte("created_at", sinds_iso).limit(50).execute())
+        return res.data
+
     async def clanpot_aantal_sinds(self, discord_id: str, sinds_iso: str) -> int:
         res = await (self.db.table("clanpot_mutaties").select("id").eq("discord_id", discord_id)
                      .gte("created_at", sinds_iso).limit(100).execute())
