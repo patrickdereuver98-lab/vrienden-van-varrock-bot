@@ -1,5 +1,6 @@
 """Er verdwijnt niets en er komt niets dubbel: hangende meldingen, hapering in Discord en rollen uit WOM."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -64,6 +65,7 @@ def _progressie(berichten):
     bot.teksten, bot.stuur, bot.gemini = teksten, stuur, SimpleNamespace(schrijf_99=schrijf_99)
     bot.repo.hangende_claims, bot.repo.rank_tiers, bot.repo.bevestig_melding = claims, rank_tiers, bevestig
     cog = Progressie.__new__(Progressie)
+    cog._sync_slot = asyncio.Lock()
     cog.bot = bot
     inst = Instellingen(test_mode=False)
     inst.kanalen["gz"] = 5

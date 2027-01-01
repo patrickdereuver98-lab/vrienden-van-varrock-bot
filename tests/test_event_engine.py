@@ -16,6 +16,7 @@ from src.services.event_engine import (
     nieuwe_status,
     parse_lokale_tijd,
     valideer_event,
+    volgende_week,
 )
 
 UTC = timezone.utc
@@ -149,3 +150,17 @@ def test_stand_leeg():
 def test_hulpfuncties():
     assert formatteer_getal(1234567) == "1.234.567"
     assert lokale_tijd_tekst(START) == "zondag 20 december om 20:00"
+
+
+def test_volgende_week_houdt_de_kloktijd():
+    # 20:00 op vrijdag 26 maart 2027 is 19:00 UTC; na het verzetten van de klok is 20:00 al 18:00 UTC.
+    start = datetime(2027, 3, 26, 19, tzinfo=timezone.utc)
+    nieuw, eind = volgende_week(start, start + timedelta(hours=2), start + timedelta(hours=3))
+    assert nieuw == datetime(2027, 4, 2, 18, tzinfo=timezone.utc)
+    assert eind - nieuw == timedelta(hours=2)
+
+
+def test_volgende_week_slaat_gemiste_weken_over():
+    start = datetime(2027, 1, 1, 19, tzinfo=timezone.utc)
+    nieuw, _ = volgende_week(start, start + timedelta(hours=2), start + timedelta(days=16))
+    assert nieuw == start + timedelta(weeks=3)

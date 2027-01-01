@@ -168,6 +168,17 @@ def neem_wom_rank_over(huidige: str | None, wom_rank: str | None, vorige_wom_ran
     return not wachten
 
 
+def na_verlaging(member_id: str, tiers: list[RankTier], nieuw: str, dagen: int | None) -> tuple[list[str], list[str]]:
+    """(te wissen, bezet): de "al gemeld"-sleutels van de ranks boven de nieuwe. Zelfde regels als `naVerlaging` in
+    het dashboard. Al genoeg dagen voor een hogere rank: bezet, anders draait de bot de verlaging meteen terug."""
+    doel = next((t for t in tiers if t.name == nieuw), None)
+    hoger = [t for t in tiers if doel and t.sort_order > doel.sort_order]
+    verdiend = {t.name for t in hoger if t.is_auto and t.min_days is not None and dagen is not None
+                and t.min_days <= dagen}
+    return ([rank_up_dedupe_sleutel(member_id, t.name) for t in hoger if t.name not in verdiend],
+            [rank_up_dedupe_sleutel(member_id, t.name) for t in hoger if t.name in verdiend])
+
+
 def rankup_gegeven(naar_rank: str | None, wom_rank: str | None, tiers: list[RankTier]) -> bool:
     """Heeft het lid deze rank-up volgens WOM in-game al (of zelfs een hogere rank)?"""
     per_naam = {t.name: t for t in tiers}

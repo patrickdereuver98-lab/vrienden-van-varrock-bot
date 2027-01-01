@@ -40,6 +40,7 @@ describe("regels en stand", () => {
     expect(regelsUit(null).marge_minuten).toBe(15);
     expect(regelsUit({ items: ["A", 3], automatisch: false }).items).toEqual(["A"]);
     expect(regelsUit({ automatisch: false }).automatisch).toBe(false);
+    expect([regelsUit(null).dink, regelsUit({ dink: true }).dink]).toEqual([false, true]);
   });
   it("live stand", () => {
     expect(dropStandUit({ regels: [{ positie: 1, rsn: "Henk", items: 2, waarde: 10 }, { rsn: 3 }] })).toEqual([

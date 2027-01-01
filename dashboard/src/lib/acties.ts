@@ -4,12 +4,13 @@ import { redirect } from "next/navigation";
 
 import { beveiligd, fout, log, ok, opVeld, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { huidigeToegang, isEigenaar, vereisEigenaar } from "@/lib/auth";
-import { botStatus, rankTiers, serverRollen } from "@/lib/data";
+import { botStatus, instellingen, rankTiers, serverKanalen, serverRollen } from "@/lib/data";
 import { knip, lengte, MAX_CONCEPT } from "@/lib/domein/bericht";
 import { leesEventTeksten, MAX_EVENTTEKST, onbekendWoord, type EventTekstSleutel } from "@/lib/domein/eventteksten";
-import { leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { herhaalProbleem, leesDoel, legePlekTussen, MAX_LOCATIE, metSoort, prijzenUitVelden, valideerEvent } from "@/lib/domein/events";
+import { alleenGewijzigd, gewijzigdeVelden } from "@/lib/domein/gewijzigd";
 import {
-  AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, parseDiscordId,
+  AI_FEATURE, ONDERDELEN, controleerBijnaam, controleerPrefix, geheelGetal, isOnderdeel, liveOverzicht, parseDiscordId,
   splitsInstellingen,
 } from "@/lib/domein/instellingen";
 import { wijzigingTekst, wijzigingen } from "@/lib/domein/logboek";
@@ -55,6 +56,9 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
     if (doelFout || (doel && !metric)) return fout("Schrijf het doel als bv. 1m, 250k of 100.", "doel");
     const winnaars = Number(tekst(fd, "doel_winnaars")) || null;
     if (winnaars && (!Number.isInteger(winnaars) || winnaars < 1 || winnaars > 50)) return fout("Kies 1 tot 50 winnaars.", "doel_winnaars");
+    const herhaal = fd.get("herhaal") === "ja";
+    const herhaalFout = herhaal ? herhaalProbleem(type, start, eind, aankondiging, teksten) : null;
+    if (herhaalFout) return fout(herhaalFout.tekst, herhaalFout.veld);
     const locatie = knip(tekst(fd, "locatie"), MAX_LOCATIE);
     const meedoen = fd.get("meedoen") === "ja";
     const prijsVelden = fd.getAll("prijs").map((p) => String(p).trim());
@@ -69,7 +73,7 @@ export async function maakEvent(_: ActieResultaat, fd: FormData): Promise<ActieR
       type, title: titel, metric, starts_at: start.toISOString(), ends_at: eind.toISOString(),
       status: start <= new Date() ? "actief" : "gepland", bron: "dashboard", created_by: `dashboard:${door}`, aankondiging,
       prijzen: prijzenUitVelden(prijsVelden), ...(await pingVelden(fd)), ...(Object.keys(teksten).length ? { teksten } : {}), ...(doel ? { doel, doel_winnaars: winnaars } : {}),
-      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}),
+      ...(locatie ? { locatie } : {}), ...(meedoen ? { meedoen } : {}), ...(herhaal ? { herhaal } : {}),
     }).select("id").single());
     nieuwId = event.id;
     await log(`Event aangemaakt: ${metSoort(type, titel)}${metric ? ` (${metricLabel(metric)})` : ""}`, door);
@@ -125,7 +129,8 @@ async function zetInstellingen(waarden: Record<string, unknown>) {
 /**
  * De instellingenpagina's (Bot en Events) bewaren per onderwerp. Het formulier noemt in `onderdeel`
  * welk onderwerp het is; alleen de sleutels van dat onderwerp worden gelezen en geschreven, dus een
- * veld dat niet in beeld stond wordt nooit leeggemaakt. De AI-instellingen gaan via slaAiLimietenOp.
+ * veld dat niet in beeld stond wordt nooit leeggemaakt. Van die sleutels gaat alleen naar de database wat staff
+ * echt wijzigde (gewijzigd.ts), zodat twee mensen tegelijk elkaars keuzes niet terugzetten. De AI-instellingen gaan via slaAiLimietenOp.
  */
 export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   const onderdeel = tekst(fd, "onderdeel");
@@ -141,9 +146,6 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     }
     for (const k of kanalen) waarden[`channel_${k}`] = opVeld(`channel_${k}`, () => parseDiscordId(tekst(fd, `channel_${k}`)));
     for (const { sleutel } of ids) waarden[sleutel] = opVeld(sleutel, () => parseDiscordId(tekst(fd, sleutel)));
-    if (waarden.landing_rol_akkoord && waarden.landing_rol_akkoord === waarden.landing_rol_vrienden) {
-      return fout("Kies hier een andere rol dan bij Rol na accepteren.", "landing_rol_vrienden");
-    }
     for (const g of getallen) waarden[g.sleutel] = opVeld(g.sleutel, () => geheelGetal(fd.get(g.sleutel), g.min, g.max, g.naam));
 
     if (onderdeel === "algemeen") {
@@ -160,7 +162,8 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
     let regel = `Instellingen opgeslagen: ${naam}`;
     if (onderdeel === "server") {
       // Wie deze rol heeft mag alle staff-commando's: dat kiest alleen een admin.
-      await vereisAdmin();
+      const toegang = await huidigeToegang();
+      if (toegang.soort !== "toegang" || toegang.rol !== "admin") return fout("Alleen een admin kan de staff-rol kiezen.");
       const rol = tekst(fd, "rol");
       if (rol && !/^\d{15,21}$/.test(rol)) return fout("Kies een rol uit de lijst.", "rol");
       const rolNaam = rol ? (await serverRollen()).find((r) => r.id === rol)?.naam : undefined;
@@ -169,15 +172,37 @@ export async function slaInstellingenOp(_: ActieResultaat, fd: FormData): Promis
       regel = `Staff-rol: ${rol ? `${rolNaam ?? rol} en hoger` : "standaard (Captain en hoger)"}`;
       extra = { actie: "instellingen.staffrol", details: { event_staff_vanaf_rol: { naar: rol || null } } };
     }
-    const aanUit = schakelaars.map((k) => `${k} ${waarden[k === "test_mode" ? k : `feature_${k}`] ? "aan" : "uit"}`).join(", ");
+    const gewijzigd = gewijzigdeVelden(fd);
+    if (gewijzigd?.has("rol")) gewijzigd.add("event_staff_vanaf_rol");
+    const zet = alleenGewijzigd(waarden, gewijzigd);
+    if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
+    if (zet.landing_rol_akkoord || zet.landing_rol_vrienden) {
+      const straks = { ...(await instellingen()), ...zet };
+      if (straks.landing_rol_akkoord === straks.landing_rol_vrienden) {
+        return fout("Kies hier een andere rol dan bij Rol na accepteren.", "landing_rol_vrienden");
+      }
+    }
+
+    if (zet.test_mode === false && fd.get("bevestigd") !== "ja") {
+      const huidig = await instellingen();
+      if (huidig.test_mode !== false) {
+        const regels = liveOverzicht(huidig, await serverKanalen());
+        return { ok: false, toch: "Ja, zet live", bericht: ["Testmodus uit? Dit gaat dan meteen naar de echte kanalen en leden, en de bot zet Discord-rollen om:",
+          ...regels.map((r) => `• ${r}`), "Klopt een kanaal niet, pas dat dan eerst aan bij Kanalen."].join("\n") };
+      }
+    }
+
+    const aanUit = schakelaars.map((k) => (k === "test_mode" ? k : `feature_${k}`)).filter((k) => k in zet)
+      .map((k) => `${k.replace("feature_", "")} ${zet[k] ? "aan" : "uit"}`).join(", ");
     const ingevuld = [
-      ...getallen.map((g) => `${g.naam.toLowerCase()} ${waarden[g.sleutel]}`),
-      ...(onderdeel === "algemeen" ? [`prefix '${waarden.bot_prefix}'`, `bijnaam '${waarden.bot_bijnaam ?? "—"}'`] : []),
+      ...getallen.filter((g) => g.sleutel in zet).map((g) => `${g.naam.toLowerCase()} ${zet[g.sleutel]}`),
+      ...("bot_prefix" in zet ? [`prefix '${zet.bot_prefix}'`] : []),
+      ...("bot_bijnaam" in zet ? [`bijnaam '${zet.bot_bijnaam ?? "geen"}'`] : []),
     ];
     const erbij = [aanUit, ...ingevuld].filter(Boolean).join(", ");
     if (erbij) regel += ` (${erbij})`;
 
-    await zetInstellingen(waarden);
+    await zetInstellingen(zet);
     await log(regel, door, "info", extra);
     return ok("Bewaard. De bot neemt het binnen een halve minuut over.");
   });
@@ -192,9 +217,14 @@ export async function slaAiLimietenOp(_: ActieResultaat, fd: FormData): Promise<
       ai_max_per_minuut: opVeld("ai_max_per_minuut", () => geheelGetal(fd.get("ai_max_per_minuut"), 0, 1000, "AI-aanroepen per minuut")),
       bingo_max_per_dag: opVeld("bingo_max_per_dag", () => geheelGetal(fd.get("bingo_max_per_dag"), 0, 1000, "Bingo-screenshots per lid")),
     };
-    await zetInstellingen(waarden);
-    await log(`AI-instellingen opgeslagen: AI ${waarden[`feature_${AI_FEATURE}`] ? "aan" : "uit"}, `
-      + `${waarden.ai_max_per_dag}/dag, ${waarden.ai_max_per_minuut}/min, bingo ${waarden.bingo_max_per_dag} per lid per dag`, door);
+    const zet = alleenGewijzigd(waarden, gewijzigdeVelden(fd));
+    if (!Object.keys(zet).length) return ok("Er was niets veranderd.");
+    await zetInstellingen(zet);
+    const namen: Record<string, string> = {
+      ai_max_per_dag: "per dag", ai_max_per_minuut: "per minuut", bingo_max_per_dag: "bingo-screenshots per lid per dag",
+    };
+    const regels = Object.entries(zet).map(([k, v]) => (k in namen ? `${v} ${namen[k]}` : `AI ${v ? "aan" : "uit"}`));
+    await log(`AI-instellingen opgeslagen: ${regels.join(", ")}`, door);
     return ok("AI-instellingen opgeslagen. De bot past ze direct toe.");
   }, vereisEigenaar);
 }
@@ -215,7 +245,9 @@ export async function slaServerOp(_: ActieResultaat, fd: FormData): Promise<Acti
 export async function slaLadderOp(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd("/rank-ladder", async (door) => {
     const tiers = await rankTiers();
-    const uitkomst = leesLadder(tiers, (veld) => (fd.has(veld) ? String(fd.get(veld)) : null), parseDiscordId);
+    const gewijzigd = gewijzigdeVelden(fd);
+    const uitkomst = leesLadder(tiers,
+      (veld) => (fd.has(veld) && gewijzigd?.has(veld) !== false ? String(fd.get(veld)) : null), parseDiscordId);
     if ("fout" in uitkomst) return fout(uitkomst.fout.bericht, uitkomst.fout.veld);
     if (!uitkomst.wijzigingen.length) return ok("Er was niets veranderd.");
     // De bot deelt deze rollen uit: welke rol bij een rank hoort, kiest alleen een admin.
@@ -316,12 +348,17 @@ export async function ontkoppelLid(_: ActieResultaat, fd: FormData): Promise<Act
     if (!lid?.discord_id) return fout("Dit lid was al niet gekoppeld.");
     // Een vertrokken lid blijft vertrokken; alleen een actief lid moet zich opnieuw koppelen.
     const velden = { discord_id: null, discord_name: null, ...(lid.status === "actief" ? { status: "koppeling_nodig" } : {}) };
+    // De rank-rol hoort bij de RSN, dus die haalt de bot er ook af. Eerst klaarzetten: mislukt het
+    // ontkoppelen hierna, dan geeft de bot de rol vanzelf terug.
+    await schrijf(db().from("bot_opdrachten").insert({
+      soort: "rol_sync", aangevraagd_door: door, payload: { member_id: id, ontkoppeld: lid.discord_id },
+    }));
     const rijen = await schrijf<unknown[]>(db().from("members").update(velden).eq("id", id)
       .eq("discord_id", lid.discord_id).select("id"));
     if (!rijen?.length) return fout("Dit lid is net gewijzigd. Laad de pagina opnieuw.");
     await log(`Lid ${tekst(fd, "rsn") || id} ontkoppeld van Discord (${lid.discord_name ?? "onbekend"})`, door, "info",
       { actie: "lid.ontkoppelen", details: { member_id: id } });
-    return ok("Ontkoppeld. Het lid kan zich opnieuw koppelen met /koppel.");
+    return ok("Ontkoppeld. De bot haalt de rank-rol er binnen een paar minuten af. Opnieuw koppelen kan met /koppel.");
   });
 }
 

@@ -9,7 +9,7 @@ import { DUUR_ACTIVITEIT, PeriodeVelden } from "@/components/PeriodeVelden";
 import { PingKiezer } from "@/components/PingKiezer";
 import { PrijsVelden } from "@/components/PrijsVelden";
 import { Schrijfveld } from "@/components/Schrijfveld";
-import { Stap } from "@/components/Stap";
+import { Stappen, type StapInhoud } from "@/components/Stappen";
 import { maakEvent } from "@/lib/acties";
 import { MAX_LOCATIE, metSoort, prijsRegels, prijzenUitVelden } from "@/lib/domein/events";
 import { BOSSES, SKILLS, metricLabel } from "@/lib/domein/osrs";
@@ -54,12 +54,14 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   anderen?: AnderEvent[];
 }) {
   const los = type === "LOS";
+  const [stap, setStap] = useState(0);
   // Een eigen event is gewoon een activiteit; prijzen (en wat er dan telt) zet je zelf aan.
   const [teWinnen, setTeWinnen] = useState(!los || !!beginMetric || prijzen.some((p) => p.trim()));
   const [telt, setTelt] = useState(beginMetric);
   const metric = !los ? beginMetric : teWinnen ? telt : "";
   const [locatie, setLocatie] = useState(begin?.locatie ?? "");
   const [meedoen, setMeedoen] = useState(los && (begin?.meedoen ?? true));
+  const [herhaal, setHerhaal] = useState(false);
   const [doel, setDoel] = useState(begin?.doel ?? "");
   const [winnaars, setWinnaars] = useState(begin?.winnaars ?? "");
   // Zonder boss of skill is er niets om een doel op te halen.
@@ -83,6 +85,7 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
       los && !teWinnen ? "Dit is een activiteit voor de gezelligheid, geen wedstrijd: schrijf niet over winnen, prijzen of een stand." : "",
       los && teWinnen && !metric ? "De staff kiest de winnaars." : "",
       los ? `Let op: ${VASTE_STIJL}` : "",
+      herhaal ? "Dit event komt elke week terug met dezelfde tekst: noem geen datum en geen woorden als vanavond of morgen, alleen de weekdag en de tijd." : "",
       meedoen ? "Onder het bericht staat een knop \"Ik doe mee\"." : "",
     ].filter(Boolean),
   });
@@ -106,12 +109,8 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
   );
 
   // Volgorde in de pagina: invullen, voorbeeld, aanmaken. Op een breed scherm staat het voorbeeld ernaast.
-  return (
-    <ActieFormulier actie={maakEvent} bewaak className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="lg:col-start-1 lg:row-start-1">
-        <input type="hidden" name="type" value={type} />
-        <input type="hidden" name="metric" value={metric} />
-        <Stap nummer={2} titel="Hoe heet het?">
+  const stappen: StapInhoud[] = [
+    { titel: "Naam", inhoud: (
           <div className="grid items-start gap-3 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="titel">Titel</label>
@@ -127,14 +126,26 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
               </div>
             ) : metric && doelVeld}
           </div>
-        </Stap>
-        <Stap nummer={3} titel="Wanneer?">
+    ) },
+    { titel: "Wanneer", inhoud: (
+        <>
           <PeriodeVelden gestuurd duren={los ? DUUR_ACTIVITEIT : undefined} start={periode.start} eind={periode.eind} onWissel={(start, eind) => onPeriode({ start, eind })} />
+          {los && (
+            <div className="mt-3">
+              <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                <input type="checkbox" name="herhaal" value="ja" className="size-5 accent-schild" checked={herhaal} onChange={(e) => setHerhaal(e.target.checked)} />
+                Elke week herhalen
+              </label>
+              {herhaal && <p className="text-hulp text-tekst-3">Na afloop zet de bot het voor de week erna klaar, met dezelfde tekst. Stoppen kan bij Aanpassen.</p>}
+            </div>
+          )}
           {tegelijk.length > 0 && (
             <p className="mt-2 text-hulp text-let-op">Loopt dan ook: {tegelijk.slice(0, 3).map((a) => a.titel).join(", ")}.</p>
           )}
-        </Stap>
-        <Stap nummer={4} titel={los ? "Prijzen" : "Prijzen (optioneel)"}>
+        </>
+    ) },
+    { titel: "Prijzen", inhoud: (
+        <>
           {los && (
             <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
               <input type="checkbox" className="size-5 accent-schild" checked={teWinnen} onChange={(e) => setTeWinnen(e.target.checked)} />
@@ -163,8 +174,10 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
               )}
             </div>
           )}
-        </Stap>
-        <Stap nummer={5} titel="Aankondiging">
+        </>
+    ) },
+    { titel: "Aankondiging", inhoud: (
+        <>
           <Schrijfveld id="aankondiging" name="aankondiging" label="Jouw tekst" required rows={9} serverEmojis={serverEmojis}
             waarde={aankondiging} onWaarde={onAankondiging} {...(los ? { opdracht: UITWERKEN, leegMag: !!titel.trim() } : {})}
             placeholder={los ? "Wat gaan we doen? Een paar steekwoorden is genoeg, bv. wie het leidt en wat je meeneemt. Gemini schrijft het uit in onze stijl."
@@ -180,10 +193,29 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
           )}
           <div className="mt-4"><PingKiezer rollen={rollen} /></div>
           <div className="mt-4"><EventTekstVelden metric={metric} serverEmojis={serverEmojis} vraag={vraag} /></div>
-        </Stap>
+        </>
+    ) },
+  ];
+
+  // Op een breed scherm staat het voorbeeld ernaast, op een telefoon pas bij de laatste stap.
+  return (
+    <ActieFormulier actie={maakEvent} bewaak className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="rounded-2xl bg-paneel p-5 shadow-vlak">
+        <input type="hidden" name="type" value={type} />
+        <input type="hidden" name="metric" value={metric} />
+        <Stappen stappen={stappen} nu={stap} onNu={setStap} vanaf={2} slot={(
+          <>
+          <Knop bevestig={{
+            vraag: `${titel.trim() || "Dit event"} aanmaken?`,
+            uitleg: `Start ${datumTekst(periode.start) ?? "?"}, einde ${datumTekst(periode.eind) ?? "?"}. De bot kondigt het binnen een minuut aan in Discord.`,
+            ja: "Aanmaken", nee: "Nog niet",
+          }}>Event aanmaken</Knop>
+          <p className="text-hulp text-tekst-3">De bot plaatst dit binnen een minuut en zet het in de Discord-agenda.</p>
+          </>
+        )} />
       </div>
 
-      <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <div className={`lg:sticky lg:top-24 ${stap === stappen.length - 1 ? "" : "max-lg:hidden"}`}>
         <h2 className="breed mb-3 text-lg">Zo komt het in #events</h2>
         <div className="rounded-2xl bg-[#313338] p-5 text-sm text-[#dbdee1]">
           <p className="text-base font-bold text-white">📣 {metSoort(type, titel.trim() || "Titel van je event")}</p>
@@ -210,15 +242,6 @@ export function EventFormulier({ type, metric: beginMetric, titel, onTitel, peri
           )}
         </div>
         {meedoen && <span aria-hidden className="mt-2 inline-block rounded-lg bg-[#248046] px-4 py-2 text-sm font-medium text-white">🙋 Ik doe mee</span>}
-      </div>
-
-      <div className="rounded-2xl bg-paneel p-5 shadow-vlak lg:col-start-1 lg:row-start-2">
-          <p className="mb-3 text-sm text-tekst-2">De bot plaatst dit binnen een minuut en zet het in de Discord-agenda.</p>
-          <Knop bevestig={{
-            vraag: `${titel.trim() || "Dit event"} aanmaken?`,
-            uitleg: `Start ${datumTekst(periode.start) ?? "?"}, einde ${datumTekst(periode.eind) ?? "?"}. De bot kondigt het binnen een minuut aan in Discord.`,
-            ja: "Aanmaken", nee: "Nog niet",
-          }}>Event aanmaken</Knop>
       </div>
     </ActieFormulier>
   );

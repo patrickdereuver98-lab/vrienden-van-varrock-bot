@@ -78,6 +78,9 @@ belangrijke tabel ineens meer dan de helft kleiner, dan blijven de oude back-ups
 5. Gooi `herstel.sql` weg (er staan persoonsgegevens in) en start de bot weer. Kijk een dag in het testkanaal en
    zet dan de testmodus uit.
 
+Ga je naar een nieuw Supabase-project, draai dan in het oude `select cron.unschedule('bot-uitval');`. Anders meldt het
+oude project dat de bot weg is.
+
 Bij een nieuw Supabase-project vraagt iedereen behalve `DASHBOARD_ADMIN_EMAILS` opnieuw toegang tot het dashboard
 aan: de inlogaccounts zelf horen bij Supabase Auth en zitten niet in de back-up.
 
@@ -114,3 +117,12 @@ beheren, *admin* ook dat. Intrekken werkt direct, ook voor wie al is ingelogd.
    vaak naamverschillen met de oude sheet; zulke leden krijgen geen automatische rank-ups meer. Zijn
    het er meer dan een kwart, dan markeert de bot niemand en meldt hij dat (dan klopt er iets niet met WOM).
 5. Alles goed? Zet de testmodus uit bij Bot-instellingen.
+
+## 6. Drops via Dink (proef, per drop-event)
+
+[Dink](https://github.com/pajlads/DinkPlugin) is een RuneLite-plugin die bij een drop zelf een screenshot plaatst.
+Zet bij het drop-event **Drops via Dink aannemen** aan en maak in Discord een webhook op het inleverkanaal. Deelnemers
+vullen dat adres in bij Dink, onder *Loot*, met screenshots aan. De bot pakt alleen items uit het event op en staff
+keurt elke drop zelf goed. Wie het webhookadres kent, kan in dat kanaal berichten
+plaatsen, wijzigen en wissen, ook onder een andere naam. Daarom keur je Dink-drops alleen in het dashboard goed, naar de
+screenshot die de bot zelf bewaarde. Verwijder de webhook na het event.

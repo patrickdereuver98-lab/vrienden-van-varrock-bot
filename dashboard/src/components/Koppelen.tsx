@@ -1,4 +1,5 @@
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { PerKeer } from "@/components/PerKeer";
 import { SnelLink } from "@/components/SnelLink";
 import { Badge, Kaart } from "@/components/ui";
 import { bevestigKoppelingen, koppelZelf, verwijderVooraf, wijsSuggestieAf } from "@/lib/acties-koppelen";
@@ -73,7 +74,7 @@ function Rij({ rij: { lid, suggesties }, kaartHref }: { rij: KoppelRij<Lid>; kaa
 }
 
 function Lijst({ rijen, kaartHref }: { rijen: KoppelRij<Lid>[]; kaartHref: (id: string) => string }) {
-  return <ul className="divide-y divide-paneel-rand">{rijen.map((r) => <Rij key={r.lid.id} rij={r} kaartHref={kaartHref} />)}</ul>;
+  return <PerKeer per={10} className="divide-y divide-paneel-rand" rijen={rijen.map((r) => <Rij key={r.lid.id} rij={r} kaartHref={kaartHref} />)} />;
 }
 
 /** Tabblad Koppelen: suggesties bevestigen, zelf koppelen, of een RSN vast invullen. */
@@ -152,7 +153,10 @@ export function Koppelen({ rijen, vrij, vooraf, discord, kaartHref }: {
 
       {zonder.length > 0 && (
         <Kaart titel={`Zonder suggestie (${zonder.length})`} uitleg="Nieuwste eerst. Niet iedereen in de clan zit ook in Discord, dus dit hoeft niet leeg.">
-          <Lijst rijen={zonder} kaartHref={kaartHref} />
+          <details open={!met.length}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-merk sm:min-h-0">Lijst tonen</summary>
+            <Lijst rijen={zonder} kaartHref={kaartHref} />
+          </details>
         </Kaart>
       )}
     </div>

@@ -2,6 +2,7 @@
 
 import io
 import json
+from datetime import datetime, timezone
 
 import pytest
 from PIL import Image
@@ -305,6 +306,9 @@ class NepRepo:
         self.inzendingen[rij["id"]] = rij
         return rij
 
+    async def lid_op_discord(self, discord_id):
+        return {"id": "m5", "member_accounts": [{"rsn": "Jan"}, {"rsn": "Jan_alt"}]} if discord_id == "5" else None
+
     async def upload_screenshot(self, pad, _data, _mime):
         self.uploads.append(pad)
         return True
@@ -449,3 +453,37 @@ async def test_inleverkanaal_bepaalt_het_team():
 def test_lees_ai_antwoord_geen_item_is_leeg():
     assert lees_ai_antwoord('{"vakje": null, "item": "Onbekend"}').item == ""
     assert lees_ai_antwoord('{"vakje": null, "item": null}').item == ""
+
+
+# ---------------------------------------------------------------------------- van een ander / te oud
+def _drop(**extra):
+    return lees_ai_antwoord(json.dumps({"vakje": 1, "item": "Twisted bow", "zekerheid": 0.95, **extra}))
+
+
+def test_drop_van_een_ander_is_twijfel():
+    def kijk(lid_rsns=("jan", "jan alt"), **extra):
+        return beslis(_drop(**extra), VAKJES, {}, lid_rsns=lid_rsns)
+    b = kijk(rsn="Piet")
+    assert b.status == TWIJFEL and "Piet" in b.reden and b.vakje_id == VAKJES[0].id
+    assert kijk(rsn="Jan").status == kijk(rsn="jan_ALT").status == GOEDGEKEURD
+    # Geen naam in beeld, of een lid zonder koppeling: niets aan te merken.
+    assert kijk().status == kijk(rsn="onbekend").status == GOEDGEKEURD
+    assert kijk(lid_rsns=(), rsn="Piet").status == GOEDGEKEURD
+
+
+def test_drop_van_voor_de_bingo_is_twijfel():
+    start = datetime(2026, 12, 20, 23, 30, tzinfo=timezone.utc)
+
+    def kijk(datum):
+        return beslis(_drop(datum=datum), VAKJES, {}, gestart_op=start)
+    assert kijk("2026-12-19").status == TWIJFEL and "19-12-2026" in kijk("2026-12-19").reden
+    assert kijk("2026-12-20").status == kijk("").status == kijk("gisteren").status == GOEDGEKEURD
+
+
+async def test_service_kijkt_van_wie_de_drop_is():
+    repo = NepRepo()
+    antwoord = json.dumps({"vakje": 2, "item": "Tanzanite fang", "zekerheid": 0.92, "rsn": "Piet"})
+    service = BingoService(repo, NepGemini(antwoord))
+    staat = await service.staat({"id": "b1", "grootte": 2, "gestart_op": "2026-12-20T19:00:00+00:00"})
+    assert (await _verwerk(service, staat)).soort == TWIJFEL
+    assert repo.inzendingen["i1"]["ai"]["rsn"] == "Piet"

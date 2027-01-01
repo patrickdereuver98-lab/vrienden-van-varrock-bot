@@ -36,7 +36,7 @@ export default function PrivacyPagina() {
           <li>
             <strong className="text-tekst">RuneScape:</strong> je RSN (en eventuele alts), eerdere RSN&apos;s, de
             datum dat je bij de clan kwam, je rank en de geschiedenis daarvan, en wat staff over je account noteert
-            (zoals een eigen niveau of een notitie).
+            (zoals een eigen niveau, een notitie of welk lid je op weg helpt als je nieuw bent).
           </li>
           <li>
             <strong className="text-tekst">Stats:</strong> levels, XP, boss-KC, EHB en EHP. Die haalt de bot op bij
@@ -44,8 +44,18 @@ export default function PrivacyPagina() {
           </li>
           <li>
             <strong className="text-tekst">Events en bingo:</strong> je deelname, scores, teamindeling en gewonnen
-            prijzen, en de screenshots die je inlevert. Bij een screenshot bewaren we ook wat erop te lezen was
+            prijzen, en de screenshots die je inlevert (ook als je RuneLite-plugin Dink ze instuurt). Bij een screenshot bewaren we ook wat erop te lezen was
             (RSN, tijd, items), een controlegetal om dubbele inzendingen te herkennen en het oordeel van staff.
+          </li>
+          <li>
+            <strong className="text-tekst">Clanpot:</strong> wat je aan de clanpot geeft of eruit krijgt, met je naam, het
+            bedrag en de reden, en de screenshot van je donatie met wat daarop te lezen was. In het dashboard ziet alleen
+            staff dat; een bericht in het spaarpotkanaal kan je naam en het bedrag noemen.
+          </li>
+          <li>
+            <strong className="text-tekst">Voorbeeldteksten:</strong> staff kan een kanaal kiezen waaruit de bot oude
+            aankondigingen overneemt, zodat Google Gemini in de stijl van de clan schrijft. Alleen de tekst wordt bewaard, zonder wie hem
+            schreef. Een naam die in de tekst zelf staat, blijft wel staan.
           </li>
           <li>
             <strong className="text-tekst">Logboek:</strong> wat de bot en staff hebben gedaan, bijvoorbeeld &quot;rank
@@ -64,12 +74,12 @@ export default function PrivacyPagina() {
           </li>
           <li>
             <strong className="text-tekst">Dashboard-accounts</strong> (alleen staff): gebruikersnaam, de
-            Discord-koppeling waarmee je inlogt, en of je account is goedgekeurd.
+            Discord-koppeling waarmee je inlogt met het e-mailadres van je Discord-account, en of je account is goedgekeurd.
           </li>
         </ul>
         <p>
           De bot leest berichten in de server om commando&apos;s en ingeleverde screenshots te herkennen. Gewone
-          chatberichten slaat hij niet op. Accepteer je de regels, dan krijg je een rol en bewaart hij je RSN. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
+          chatberichten slaat hij niet op, behalve de voorbeeldteksten hierboven. Accepteer je de regels, dan krijg je een rol en bewaart hij je RSN. Bij polls telt hij alleen hoeveel stemmen elke optie kreeg.
         </p>
       </Blok>
 
@@ -130,9 +140,9 @@ export default function PrivacyPagina() {
         <p>
           Op de openbare clanwebsite (vriendenvv.nl) kan iedereen de ledenlijst zien (je RSN en sinds wanneer je lid
           bent), de events met hun stand en uitslag (met je
-          RSN, score en prijs), de hall of fame (ook wie de rank Berserker of Gnome child heeft), de winnaars van Wheel of Pets met hun pets, de bingokaart met de stand per team en het totaalbedrag in de clanpot.
+          RSN, score en prijs), de hall of fame (ook wie de rank Berserker of Gnome child heeft), de winnaars van Wheel of Pets met hun pets, wie er deze en vorige maand een 99 haalde, max werd of bij de clan kwam, de bingokaart met de stand per team en het totaalbedrag in de clanpot.
           Discord-gegevens en wie er aan de clanpot heeft gegeven of eruit kreeg, staan daar niet. Ingelogde clanleden zien
-          in de ledenomgeving van elkaar ook de rank, de volgende rank-up met datum en de gewonnen events.
+          in de ledenomgeving van elkaar ook de rank, de volgende rank-up met datum en de gewonnen events. Aan welke events je meedeed, zie je daar alleen van jezelf.
         </p>
       </Blok>
 

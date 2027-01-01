@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { Opzet } from "./Opzet";
+import { AiTeller } from "@/components/AiTeller";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { BingoStatus, InzendingStatusBadge, KaartRaster } from "@/components/Bingo";
 import { Kaart, LegeStaat, Melding, PaginaKop, Tabbladen, Tabel, type Tab } from "@/components/ui";
@@ -62,6 +63,7 @@ export default async function BingoDetail({ params, searchParams }: {
           : `Screenshots in ${metKanalen ? "de inleverkanalen" : "#bingo"} worden automatisch gelezen. Bij Kaart en stand vink je een vakje met de hand aan of uit.`}>
         <div className="flex flex-wrap items-center gap-2">
           <BingoStatus status={bingo.status} />
+          {bingo.status === "actief" && <AiTeller inst={inst} />}
           {bingo.status === "actief" && (
             <ActieFormulier actie={bingoActie} className="flex gap-2">
               <input type="hidden" name="id" value={bingo.id} />

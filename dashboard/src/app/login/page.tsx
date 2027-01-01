@@ -17,7 +17,8 @@ const MELDINGEN: Record<string, string> = {
 
 export default async function LoginPagina({ searchParams }: { searchParams: Promise<{ melding?: string }> }) {
   if (await huidigeBeheerder()) redirect("/");
-  const melding = MELDINGEN[(await searchParams).melding ?? ""];
+  const soort = (await searchParams).melding ?? "";
+  const melding = Object.hasOwn(MELDINGEN, soort) ? MELDINGEN[soort] : undefined;
   return (
     <AuthKader uitleg="Alleen voor goedgekeurde beheerders van Vrienden van Varrock.">
       {melding && <p role="status" className="mb-4 rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-sm text-info">{melding}</p>}

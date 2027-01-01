@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { doelVan, eenheid, legePlekTussen, liveKop, liveStandUit, looptEnKomt, metSoort, parsePrijzen, prijsRegels, prijzenUit, scoreTekst, staffKiestWinnaar, statusNu } from "./events";
+import { doelVan, datumInTekst, eenheid, herhaalProbleem, legePlekTussen, liveKop, liveStandUit, looptEnKomt, metSoort, nietsGepland, parsePrijzen, prijsRegels, prijzenUit, scoreTekst, staffKiestWinnaar, statusNu } from "./events";
 import { lokaalNaarUtc, utcNaarLokaalVeld } from "./tijd";
 
 describe("prijzen", () => {
@@ -19,6 +19,8 @@ describe("prijzen", () => {
   it("leest prijzen uit de database", () => {
     expect(prijzenUit(["10M", "", 3, null])).toEqual(["10M"]);
     expect(prijzenUit(null)).toEqual([]);
+    // Een bingo mag plek 2 overslaan: de prijs voor plek 3 schuift dan niet op.
+    expect(prijzenUit(["10M", "", "2M", ""])).toEqual(["10M", "", "2M"]);
   });
 });
 
@@ -90,5 +92,44 @@ describe("eigen event met prijzen", () => {
   it("toont geen score als er niets te tellen viel", () => {
     expect(scoreTekst("LOS", "", 0)).toBe("—");
     expect(scoreTekst("LOS", "callisto", 12)).toBe("12 kc");
+  });
+});
+
+describe("nietsGepland", () => {
+  const nu = new Date("2026-12-28T12:00:00Z");
+  const e = (starts_at: string, ends_at: string, status = "gepland") => ({ status, starts_at, ends_at });
+  it("kijkt een week vooruit", () => {
+    expect(nietsGepland([], [], nu)).toBe(true);
+    expect(nietsGepland([e("2027-01-02T19:00:00Z", "2027-01-09T19:00:00Z")], [], nu)).toBe(false);
+    expect(nietsGepland([e("2027-01-06T19:00:00Z", "2027-01-09T19:00:00Z")], [], nu)).toBe(true);
+    expect(nietsGepland([e("2026-12-20T19:00:00Z", "2026-12-29T19:00:00Z", "actief")], [], nu)).toBe(false);
+  });
+  it("telt geannuleerd en voorbij niet mee, een bingo wel", () => {
+    expect(nietsGepland([e("2026-12-30T19:00:00Z", "2026-12-31T19:00:00Z", "geannuleerd"),
+      e("2026-12-01T19:00:00Z", "2026-12-08T19:00:00Z")], [{ status: "concept" }], nu)).toBe(true);
+    expect(nietsGepland([], [{ status: "actief" }], nu)).toBe(false);
+    expect(nietsGepland([], [{ status: "concept", start_op: "2026-12-30T19:00:00Z" }], nu)).toBe(false);
+  });
+});
+
+describe("elke week herhalen", () => {
+  it("vindt een datum in de tekst, maar geen weekdag of tijd", () => {
+    expect(datumInTekst("Vrijdag 2 januari om 20:00")).toBe("2 januari");
+    expect(datumInTekst("Kom op 02-01!")).toBe("02-01");
+    expect(datumInTekst("Start 2-1-2027")).toBe("2-1-2027");
+    expect(datumInTekst("Vanavond gaan we los")).toBe("Vanavond");
+    for (const goed of ["3-5 spelers", "Kans van 1/50", "24/7 gezellig", "Elke zondag morgen koffie", "Elke zondagmorgen"]) expect(datumInTekst(goed)).toBeNull();
+    expect(datumInTekst("Elke vrijdag om 20:00 op world 444, 3 decent teams, 40+ combat")).toBeNull();
+  });
+  it("mag alleen bij een kort eigen event", () => {
+    const start = new Date("2027-01-01T19:00:00Z");
+    const uur = (n: number) => new Date(start.getTime() + n * 3_600_000);
+    expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag")).toBeNull();
+    expect(herhaalProbleem("BOTW", start, uur(2), "")?.veld).toBe("herhaal");
+    expect(herhaalProbleem("LOS", start, uur(24 * 7), "Elke week")?.veld).toBe("eind");
+    expect(herhaalProbleem("LOS", start, uur(2), "Morgen!")?.veld).toBe("aankondiging");
+    expect(herhaalProbleem("LOS", start, uur(2), "")?.veld).toBe("aankondiging");
+    expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag", { herinnering: "Vanavond!" })).toBeNull();
+    expect(herhaalProbleem("LOS", start, uur(2), "Elke vrijdag", { herinnering: "Op 8 januari" })?.veld).toBe("tekst_herinnering");
   });
 });

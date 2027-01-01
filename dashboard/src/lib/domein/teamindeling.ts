@@ -159,7 +159,12 @@ export function leesNamenlijst(alle: Kandidaat[], tekst: string): { gevonden: Ka
   }
   const gevonden = new Map<string, Kandidaat>();
   const onbekend: string[] = [];
-  for (const naam of tekst.split(/[\n,;]+/).map((n) => n.replace(/^[\s@\-*•\d.)]+/, "").trim()).filter(Boolean)) {
+  for (const regel of tekst.split(/[\n,;]+/).map((n) => n.trim()).filter(Boolean)) {
+    // Eerst de hele regel: een naam mag met een cijfer beginnen ("1Chris"). Pas daarna een nummering of streepje eraf.
+    const kaal = regel.replace(/^(?:\d+[.)]\s*|[-*•]\s*)?@?\s*/, "").trim();
+    // "1 Chris" of "12: Chris", zoals uit een spreadsheet: alleen als er zo wel iemand gevonden wordt.
+    const ruim = regel.replace(/^[\s@\-*•\d.):]+/, "").trim();
+    const naam = [regel, kaal, ruim].find((n) => n && per.has(normaliseer(n))) ?? (kaal || regel);
     const k = per.get(normaliseer(naam));
     if (k) gevonden.set(k.discord_id, k); else onbekend.push(naam);
   }
@@ -280,4 +285,10 @@ export function leesTeams(json: string, bestaand: string[]): { teams: TeamInvoer
     teams.push({ id, naam, rol_id: rol, leden: t.leden });
   }
   return { teams };
+}
+
+/** Vaste schrijfwijze van een indeling, om te zien of iemand hem intussen aanpaste. Volgorde telt niet. */
+export function teamsAfdruk(teams: { id: string; naam: string; rol_id: string | null; leden: string[] }[]): string {
+  return JSON.stringify(teams.map((t) => [t.id, t.naam, t.rol_id ?? "", ...[...t.leden].sort()])
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 }

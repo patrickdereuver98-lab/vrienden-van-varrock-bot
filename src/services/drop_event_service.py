@@ -9,10 +9,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from src.services.dink import DinkDrop
 from src.services.drop_event_engine import (
     AFGEKEURD,
     GOEDGEKEURD,
@@ -39,6 +41,9 @@ log = logging.getLogger(__name__)
 
 NIEUW = "nieuw"
 OPEN = (NIEUW, TWIJFEL)
+DINK = "dink"
+MAX_DINK_PER_SPELER, MAX_DINK_PER_EVENT = 40, 300  # een webhook kan iedereen met het adres volplempen
+DINK_DUBBEL = timedelta(minutes=10)
 
 
 def _tijd(waarde: Any) -> datetime | None:
@@ -97,6 +102,7 @@ class Uitkomst:
     reden: str
     besluit: DropBesluit | None = None
     inzending_id: str | None = None
+    ai_op: bool = False         # het AI-budget van vandaag is op: elke volgende screenshot gaat zo naar staff
 
 
 class DropEventService:
@@ -164,6 +170,10 @@ class DropEventService:
                 event_tijdzone=tijdzone,
             )
             besluit = beslis(lezing, regels, ctx, iconen)
+            budget = getattr(self.gemini, "budget", None)
+            ai_op = antwoord is None and budget is not None and budget.dag_op(datetime.now(timezone.utc))
+            if ai_op:
+                besluit = replace(besluit, reden="De AI heeft zijn maximum voor vandaag gehad; staff kijkt dit na.")
             if besluit.status != AFGEKEURD and await self.repo.hash_bij_ander_event(rij["hash"], event_id):
                 c = Controle("hergebruik", TWIJFEL, "Deze screenshot is al bij een eerder event ingeleverd.")
                 besluit = replace(besluit, status=TWIJFEL, controles=(*besluit.controles, c), reden=c.tekst)
@@ -185,7 +195,49 @@ class DropEventService:
                 "status": TWIJFEL, "reden": "Verwerken mislukt; staff kijkt ernaar."})
             raise
         log.info("Drop-inzending %s: %s", inzending_id, besluit.status)
-        return Uitkomst(besluit.status, besluit.reden, besluit, inzending_id)
+        return Uitkomst(besluit.status, besluit.reden, besluit, inzending_id, ai_op)
+
+    async def verwerk_dink(self, event: dict[str, Any], drop: DinkDrop,
+                           haal: Callable[[], Awaitable[tuple[bytes, str]]], *,
+                           channel_id: str, message_id: str, geplaatst_op: datetime) -> Uitkomst:
+        """Drop uit een Dink-bericht klaarzetten voor staff. Zo'n bericht is na te maken, dus de AI kijkt niet mee
+        en er wordt nooit iets vanzelf goedgekeurd."""
+        event_id, norm = str(event["id"]), normaliseer_rsn(drop.rsn)
+        rijen = await self.repo.drop_inzendingen(event_id)
+        via_dink = [r for r in rijen if r.get("bron") == DINK]
+        van_speler = [r for r in via_dink if normaliseer_rsn(str(r.get("rsn") or "")) == norm]
+        if len(via_dink) >= MAX_DINK_PER_EVENT or len(van_speler) >= MAX_DINK_PER_SPELER:
+            return Uitkomst("vol", "Te veel drops via Dink.")
+        data, mime = await haal()
+        account = await self.repo.account_op_rsn(norm)
+        member_id = str(account["member_id"]) if account else None
+        # Bij het nakijken ziet staff deze punten; de tijd en het wachtwoord op de screenshot leest niemand vooraf.
+        punten = [f"Via Dink. Volgens dat bericht is dit van {drop.rsn}; controleer naam, tijd en wachtwoord zelf."]
+        if not account:
+            punten.append("Deze RSN staat niet in de ledenlijst.")
+        namen = {i.lower() for i in drop.items}
+        for r in rijen:
+            zelfde = ((member_id and r.get("member_id") == member_id)
+                      or normaliseer_rsn(str(r.get("rsn") or "")) == norm)
+            moment = _tijd(r.get("screenshot_tijd")) or _tijd(r.get("created_at"))
+            if (zelfde and r.get("status") != AFGEKEURD and moment and abs(moment - geplaatst_op) <= DINK_DUBBEL
+                    and namen & {n.lower() for n, _ in items_uit(r.get("items"))}):
+                punten.append("Let op: rond deze tijd is ditzelfde item al ingeleverd.")
+                break
+        reden = " ".join(punten)
+        rij = await self.repo.maak_drop_inzending({
+            "event_id": event_id, "status": TWIJFEL, "bron": DINK, "member_id": member_id, "naam": drop.rsn,
+            "rsn": drop.rsn, "items": items_json(tuple((i, 1) for i in drop.items)), "reden": reden[:300],
+            "controles": [{"naam": DINK, "uitkomst": TWIJFEL, "tekst": p} for p in punten],
+            "screenshot_tijd": geplaatst_op.isoformat(), "hash": hashlib.sha256(data).hexdigest(),
+            "channel_id": channel_id, "message_id": message_id,
+        })
+        if rij is None:
+            return Uitkomst("dubbel", "Deze screenshot is al eerder ingeleverd.")
+        pad = f"events/{event_id}/{rij['id']}.{mime.split('/')[-1]}"
+        if await self.repo.upload_screenshot(pad, data, mime):
+            await self.repo.werk_drop_inzending_bij(str(rij["id"]), {"bestand": pad})
+        return Uitkomst(TWIJFEL, reden, None, str(rij["id"]))
 
     async def _eerder(self, event_id: str, zelf: str, discord_id: str, member_id: str | None) -> tuple[EerderItem, ...]:
         uit: list[EerderItem] = []

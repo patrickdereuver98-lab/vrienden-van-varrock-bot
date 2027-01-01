@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import logging
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 
 import discord
 from discord.ext import commands, tasks
@@ -24,6 +25,7 @@ from src.bot.herstel import WACHT, Onbekend, geef_op, zoek_bericht
 from src.bot.rollen import is_staffrol, rol_info
 from src.bot.vvv_bot import VvvBot, embed
 from src.services import sync_service
+from src.services.demper import Demper
 from src.services.event_engine import lokale_datum
 from src.services.gemini_writer import Feiten99, FeitenMax
 from src.services.instellingen import Instellingen
@@ -52,6 +54,7 @@ MELDING_CORRECTIES = "melding_correcties"
 # Tussen de dagelijkse syncs door: elk half uur de ledenlijst (ranks, wie erbij en weg is; één WOM-verzoek)
 # en de levels van alle skills, zodat een nieuwe 99 snel gemeld wordt.
 SNELLE_CHECK_MINUTEN = 30
+SYNC_OPNIEUW = timedelta(minutes=30)  # na een mislukte volledige sync
 
 
 def _staat_erin(blokjes: list[str], tekst: str) -> str | None:
@@ -65,6 +68,8 @@ class Progressie(commands.Cog):
         self._sync_slot = asyncio.Lock()
         self._laatste_rankcheck: datetime | None = None
         self._laatste_99_check: datetime | None = None
+        self._sync_mislukt_op: datetime | None = None
+        self._crash_demper = Demper(interval=24 * 3600)
         self._rankup_slot = asyncio.Lock()  # twee vinkjes tegelijk mogen elkaar niet overschrijven
         self._bijwerker = WomBijwerker()
         self.planner.start()
@@ -84,10 +89,13 @@ class Progressie(commands.Cog):
             await self._herstel_hangende(inst, nu)
             laatste = datetime.fromisoformat(inst.last_wom_sync) if inst.last_wom_sync else None
             # Tijdens een WOM-pauze (rate limit) geen nieuwe sync starten; de volgende ronde kijkt opnieuw.
+            # Na een mislukte sync eerst een half uur wachten: anders komt de 99-check nooit aan de beurt.
             if ((laatste is None or nu - laatste >= timedelta(minutes=inst.sync_interval_minutes))
+                    and (self._sync_mislukt_op is None or nu - self._sync_mislukt_op >= SYNC_OPNIEUW)
                     and not self.bot.wom.pauze_resterend):
                 await self.volledige_sync(inst)
-                self._laatste_99_check = nu  # de volledige sync heeft de levels net bijgewerkt
+                if self._sync_mislukt_op is None:
+                    self._laatste_99_check = nu  # de volledige sync heeft de levels net bijgewerkt
             elif ((self._laatste_99_check is None
                    or nu - self._laatste_99_check >= timedelta(minutes=SNELLE_CHECK_MINUTEN))
                   and not self.bot.wom.pauze_resterend):
@@ -138,8 +146,8 @@ class Progressie(commands.Cog):
             # Tijdens een pauze is de achterstand van een profiel niet na te gaan; de 99-check pakt ze later.
             if standen and not self.bot.wom.pauze_resterend:
                 async with self._sync_slot:  # niet door elkaar met een lopende sync of 99-check
-                    levels = await sync_service.verwerk_standen(self.bot.repo, self.bot.wom, standen)
-                if levels.nieuwe_mijlpalen:
+                    levels = await sync_service.verwerk_standen(self.bot.repo, self.bot.wom, standen,
+                                                                partial(self._claim_mijlpalen, inst))
                     await self._verwerk_mijlpalen(levels, inst)
         except WomFout as fout:
             log.warning("Spelers bijwerken op WOM mislukt: %s", fout)
@@ -161,8 +169,10 @@ class Progressie(commands.Cog):
                 leden, ranks = await self._sync_leden(inst)
                 # Ook bewaren als de levels hierna mislukken: de ledenwijzigingen zijn dan al verwerkt.
                 details = sync_service.leden_details(leden, ranks)
-                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
+                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id,
+                                                        partial(self._claim_mijlpalen, inst))
             except WomFout as fout:
+                self._sync_mislukt_op = datetime.now(timezone.utc)
                 await self.bot.repo.eind_run(run, False, {**details, "fout": str(fout)})
                 log.warning("WOM-sync mislukt: %s", fout)
                 # Alleen in het logboek: een echte WOM-storing meldt de bewaking één keer in Discord.
@@ -174,11 +184,15 @@ class Progressie(commands.Cog):
             except Exception as fout:
                 # Ook bij een onverwachte fout de run afsluiten, anders blijft hij op 'bezig' staan.
                 log.exception("WOM-sync gecrasht")
+                self._sync_mislukt_op = datetime.now(timezone.utc)
                 await self.bot.repo.eind_run(run, False, {**details, "fout": type(fout).__name__})
-                await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs.",
-                                         inst, niveau="fout")
+                if self._crash_demper.mag("sync"):
+                    await self.bot.log_staff(f"❌ WOM-sync gecrasht ({type(fout).__name__}); zie de serverlogs. De "
+                                             "bot probeert het elk half uur opnieuw.", inst, niveau="fout")
                 return "Sync mislukt door een interne fout. Kijk in het logboek."
             self.bot.wom_demper.reset("wom")
+            self._crash_demper.reset("sync")
+            self._sync_mislukt_op = None
             await self.bot.repo.zet_instelling("last_wom_sync", datetime.now(timezone.utc).isoformat())
             details |= {
                 "accounts": levels.accounts_bijgewerkt, "baseline": levels.baseline_vastgelegd,
@@ -261,7 +275,8 @@ class Progressie(commands.Cog):
             return "Er loopt al een sync."
         async with self._sync_slot:
             try:
-                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id)
+                levels = await sync_service.sync_levels(self.bot.repo, self.bot.wom, inst.wom_group_id,
+                                                        partial(self._claim_mijlpalen, inst))
             except WomFout as fout:
                 # Stil: de volgende ronde probeert het opnieuw, de dagelijkse sync meldt storingen.
                 log.warning("99-check mislukt: %s", fout)
@@ -274,26 +289,34 @@ class Progressie(commands.Cog):
             log.info(tekst)
             return tekst
 
+    @staticmethod
+    def _mijlpaal_payload(nm: sync_service.NieuweMijlpaal) -> dict:
+        return {"skill": nm.mijlpaal.skill, "rsn": nm.rsn, "aantal": nm.mijlpaal.aantal_99s}
+
+    async def _claim_mijlpalen(self, inst: Instellingen, nieuw: list[sync_service.NieuweMijlpaal]
+                               ) -> list[sync_service.NieuweMijlpaal]:
+        """Vastleggen vóór de levels worden opgeslagen. Valt de bot daarna stil, dan plaatst `_herstel_hangende` ze.
+
+        Staan felicitaties uit, dan ook vastleggen (niet gepost), zodat er later geen inhaalgolf komt."""
+        aan = inst.aan("felicitaties")
+        return [nm for nm in nieuw
+                if await self.bot.repo.claim_melding(nm.mijlpaal.soort, nm.mijlpaal.dedupe_sleutel,
+                                                     member_id=nm.member_id, posted=aan,
+                                                     payload=self._mijlpaal_payload(nm))]
+
     async def _verwerk_mijlpalen(self, levels: sync_service.LevelSyncResultaat, inst: Instellingen) -> None:
-        if inst.aan("felicitaties"):
-            teksten = await self.bot.teksten()
-            for nm in levels.nieuwe_mijlpalen:
-                await self._post_mijlpaal(nm, inst, teksten)
-        else:
-            # Uitgeschakeld: wel vastleggen (niet gepost), zodat er later geen inhaalgolf komt.
-            for nm in levels.nieuwe_mijlpalen:
-                await self.bot.repo.claim_melding(nm.mijlpaal.soort, nm.mijlpaal.dedupe_sleutel,
-                                                  member_id=nm.member_id, posted=False,
-                                                  payload={"skill": nm.mijlpaal.skill, "rsn": nm.rsn})
+        if not levels.nieuwe_mijlpalen or not inst.aan("felicitaties"):
+            return
+        teksten = await self.bot.teksten()
+        for nm in levels.nieuwe_mijlpalen:
+            await self._post_mijlpaal(nm, inst, teksten)
 
     async def _post_mijlpaal(self, nm: sync_service.NieuweMijlpaal, inst: Instellingen,
                              teksten: dict[str, str]) -> None:
         m = nm.mijlpaal
-        payload = {"skill": m.skill, "rsn": nm.rsn, "aantal": m.aantal_99s}
-        if not await self.bot.repo.claim_melding(m.soort, m.dedupe_sleutel, member_id=nm.member_id, payload=payload):
-            return
         try:
-            await self._plaats_mijlpaal(m.soort, m.dedupe_sleutel, payload, inst, teksten, inst.aan("ai_teksten"))
+            await self._plaats_mijlpaal(m.soort, m.dedupe_sleutel, self._mijlpaal_payload(nm), inst, teksten,
+                                        inst.aan("ai_teksten"))
         except Exception:  # de claim blijft hangen en komt zo opnieuw; de volgende felicitatie gaat door
             log.exception("Felicitatie %s plaatsen mislukt", m.dedupe_sleutel)
 
@@ -325,7 +348,7 @@ class Progressie(commands.Cog):
     async def _herstel_hangende(self, inst: Instellingen, nu: datetime) -> None:
         """Rank-ups en felicitaties die geclaimd zijn maar nooit bevestigd: afronden of alsnog plaatsen."""
         claims = await self.bot.repo.hangende_claims(["rank_up", "level_99", "max"], nu, WACHT)
-        if not claims:
+        if not claims or self._sync_slot.locked():  # /sync is ze misschien net aan het plaatsen
             return
         teksten = await self.bot.teksten()
         tiers = {t.name: t for t in await self.bot.repo.rank_tiers()}

@@ -74,3 +74,18 @@ export function zelfdeHouder(naam: string, delen: ClanpotDeel[]): string {
   const schoon = naam.trim().replace(/\s+/g, " ").slice(0, 40);
   return delen.find((d) => d.houder?.toLowerCase() === schoon.toLowerCase())?.houder ?? schoon;
 }
+
+export type PrijsRegel = { sleutel: string; rsn: string; prijs: string | null; event: string };
+export type PrijsBoeking = { sleutel: string; wie: string; bedrag: number; reden: string };
+
+/** Prijzen → uitkeringen uit de pot. `geenBedrag` = prijzen als "bond" die je niet uit de pot kunt boeken. */
+export function prijsBoekingen(prijzen: PrijsRegel[]): { boekingen: PrijsBoeking[]; geenBedrag: PrijsRegel[] } {
+  const boekingen: PrijsBoeking[] = [];
+  const geenBedrag: PrijsRegel[] = [];
+  for (const p of prijzen) {
+    const bedrag = leesBedrag(p.prijs ?? "");
+    if (bedrag) boekingen.push({ sleutel: p.sleutel, wie: p.rsn.slice(0, 80), bedrag, reden: p.event.slice(0, 200) });
+    else geenBedrag.push(p);
+  }
+  return { boekingen, geenBedrag };
+}

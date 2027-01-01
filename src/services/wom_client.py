@@ -21,6 +21,10 @@ class WomFout(RuntimeError):
     """Wise Old Man was niet bereikbaar of gaf een onverwacht antwoord."""
 
 
+class WomOnbekend(WomFout):
+    """WOM kent dit niet (404)."""
+
+
 class WomPauze(WomFout):
     """De client houdt pauze na een rate limit of storing; er is geen verzoek verstuurd."""
 
@@ -158,6 +162,8 @@ class WomClient:
                 if antwoord.status_code == 200:
                     self._pauze_duur = 0.0
                     return antwoord.json()
+                if antwoord.status_code == 404:
+                    raise WomOnbekend(f"WOM {pad} gaf status 404")
                 if antwoord.status_code not in (429, 500, 502, 503, 504):
                     raise WomFout(f"WOM {pad} gaf status {antwoord.status_code}")
                 log.warning("WOM %s status %d (poging %d)", pad, antwoord.status_code, poging)
@@ -268,6 +274,17 @@ class WomClient:
                 gewijzigd_op=_parse_tijd(speler.get("lastChangedAt")),
             ))
         return leden
+
+    async def naam_van_speler(self, player_id: int) -> str | None:
+        """De naam die nu bij dit speler-ID hoort. None = het ID bestaat niet meer (samengevoegd met een ander
+        profiel), "" = gearchiveerd (iemand anders kreeg de naam, de nieuwe is onbekend)."""
+        try:
+            speler = await self._get(f"/players/id/{player_id}")
+        except WomOnbekend:
+            return None
+        if speler.get("status") == "archived":
+            return ""
+        return speler.get("displayName") or speler.get("username") or ""
 
     async def groep_levels(self, group_id: int, skill: str) -> list[WomLevel]:
         rijen = await self._gepagineerd(f"/groups/{group_id}/hiscores", {"metric": skill})

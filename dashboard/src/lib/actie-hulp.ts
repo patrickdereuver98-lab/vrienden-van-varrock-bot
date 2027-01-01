@@ -10,9 +10,10 @@ import { db } from "@/lib/supabase/admin";
 
 /**
  * `veld` = naam van het formulierveld waar de fout zit; het formulier zet daar de focus.
+ * `houd` = de pagina niet verversen: anders is weg wat staff had ingevuld, en de melding ook.
  * `toch` = tekst van een knop waarmee je hetzelfde nog eens verstuurt, nu met `bevestigd=ja`.
  */
-export type ActieResultaat = { ok: boolean; bericht: string; veld?: string; toch?: string } | null;
+export type ActieResultaat = { ok: boolean; bericht: string; veld?: string; toch?: string; houd?: boolean } | null;
 
 export const tekst = (fd: FormData, naam: string) => String(fd.get(naam) ?? "").trim();
 export const ok = (bericht: string): ActieResultaat => ({ ok: true, bericht });
@@ -61,6 +62,7 @@ export async function beveiligd(
   const door = await check(); // buiten try: redirect() moet kunnen doorgooien
   try {
     const resultaat = await werk(door);
+    if (resultaat?.houd) return resultaat;
     if (pad === "*") revalidatePath("/", "layout");
     else revalidatePath(pad);
     return resultaat;

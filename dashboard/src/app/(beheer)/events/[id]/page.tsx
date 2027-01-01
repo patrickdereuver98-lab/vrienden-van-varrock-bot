@@ -2,6 +2,7 @@ import { ExternalLink, ImageOff } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { AiTeller } from "@/components/AiTeller";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { DropEventFormulier } from "@/components/DropEventFormulier";
 import { DropVelden } from "@/components/nakijken/DropVelden";
@@ -128,6 +129,7 @@ export default async function EventDetail({ params, searchParams }: {
         {regels.hoofdprijs_gp > 0 && <Badge soort="goud">hoofdprijs {gpTekst(regels.hoofdprijs_gp)}</Badge>}
         <Badge>{regels.items.length === 1 ? "1 item telt mee" : `${regels.items.length} items tellen mee`}</Badge>
         {!regels.automatisch && <Badge soort="waarschuwing">staff keurt alles goed</Badge>}
+        {open && <AiTeller inst={inst} />}
         {!regels.tijd_controleren && <Badge soort="waarschuwing">tijd wordt niet gecontroleerd (test)</Badge>}
       </div>
       {!aanpassen && open && nakijken.length > 0 && (

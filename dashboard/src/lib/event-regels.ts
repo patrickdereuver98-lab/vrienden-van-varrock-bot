@@ -42,7 +42,7 @@ export async function eventRegels() {
     regels.push({
       sleutel: e.id, soort: e.type, titel: e.title, href: `/events/${e.id}`, zoek: `${e.title} ${e.metric} ${doelVan(e)}`,
       groep: open || winnaarNodig || (klaar && prijzenOpen) ? "wacht" : klaar ? "klaar" : "loopt",
-      wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}`
+      wanneer: status === "gepland" ? `start ${toonTijd(e.starts_at, "kort")}${e.herhaal ? ", elke week" : ""}`
         : klaar ? `${toonTijd(e.starts_at, "datum")} t/m ${toonTijd(e.ends_at, "datum")}` : `tot ${toonTijd(e.ends_at, "kort")}`,
       stand: open ? nakijkTekst(open)
         : weg ? "geannuleerd"

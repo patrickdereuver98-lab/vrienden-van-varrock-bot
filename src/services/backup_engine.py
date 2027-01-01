@@ -67,8 +67,9 @@ TABELLEN: dict[str, tuple[str, ...]] = {
     "bot_verzonden": ("id",),
     "clanpot_mutaties": ("id",),
 }
-# Inlogsessies en de toegangslijst: de bot en de site maken die zelf opnieuw, dus niet bewaren.
-OVERGESLAGEN = frozenset({"leden_toegang", "leden_toegang_stand", "leden_inlog", "leden_sessies"})
+# Inlogsessies, de toegangslijst en de webhook: de bot en de site maken die zelf opnieuw, dus niet bewaren.
+OVERGESLAGEN = frozenset({"leden_toegang", "leden_toegang_stand", "leden_inlog", "leden_sessies",
+                          "bot_uitval"})
 
 # Verplichte jsonb-kolommen. Een json-null (bv. een kanaal dat niet is gekozen) komt als gewone null terug en
 # zou bij het terugzetten geweigerd worden.

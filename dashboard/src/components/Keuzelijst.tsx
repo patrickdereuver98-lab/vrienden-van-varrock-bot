@@ -131,7 +131,7 @@ export function Keuzelijst({ children, className = "", id, "aria-label": ariaLab
           }
         }} />
       <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-tekst-3" />
-      <select ref={select} {...rest} disabled={disabled} tabIndex={-1} aria-hidden
+      <select key={String(rest.defaultValue ?? "")} ref={select} {...rest} disabled={disabled} tabIndex={-1} aria-hidden
         className="pointer-events-none absolute bottom-0 left-1/2 h-px w-px opacity-0">
         {children}
       </select>
