@@ -29,7 +29,7 @@ const SORTEER_KOLOM: Record<string, { sleutel: keyof LidRij; eerstAflopend?: boo
   RSN: { sleutel: "rsn" }, Niveau: { sleutel: "niveauVolgorde", eerstAflopend: true }, Rank: { sleutel: "rankVolgorde", eerstAflopend: true },
   "Join-datum": { sleutel: "join" }, Dagen: { sleutel: "dagen", eerstAflopend: true }, "Volgende rank": { sleutel: "volgendeDatum" },
 };
-const PER_KEER = 50;
+const PER_KEER = 25;
 const NIVEAUS = ["beginner", "midgame", "endgame"];
 
 /** De ledenlijst filtert in de browser: elke toetsaanslag werkt meteen op de tabel. De URL loopt mee, zodat je kunt delen. */
@@ -206,7 +206,8 @@ export function LedenTabel({ rijen, ranks, begin, sortBegin, gekozenId, vandaag,
 
   return (
     <>
-      <div className="mb-4 space-y-3">
+      {/* De zoekbalk blijft in beeld. Staan op een telefoon de filters open, dan niet: die vullen het hele scherm. */}
+      <div className={`${open ? "sm:sticky" : "sticky"} top-(--kophoogte) z-20 -mx-2 mb-2 space-y-3 bg-achtergrond px-2 py-2`}>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex gap-2 sm:contents">
           <div className="relative min-w-0 flex-1 sm:w-80 sm:flex-none">

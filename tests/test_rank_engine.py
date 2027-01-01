@@ -2,11 +2,13 @@
 
 from datetime import date, timedelta
 
+from src.services.koppel_service import zet_rank
 from src.services.rank_engine import (
     LidRankInvoer,
     RankActie,
     RankTier,
     beoordeel_lid,
+    na_verlaging,
     verdiende_rank,
     volgende_rank,
 )
@@ -113,3 +115,31 @@ def test_volgende_rankup_datum():
     assert tier.name == beoordeel_lid(achter, TIERS, date(2026, 12, 1)).naar_rank
     assert volgende_rankup(LidRankInvoer("m1", "Templar", date(2020, 1, 1)), TIERS) is None
     assert volgende_rankup(LidRankInvoer("m1", "Protector", date(2026, 1, 1), manual_override=True), TIERS) is None
+
+
+def test_na_verlaging_zelfde_als_in_het_dashboard():
+    tiers = [RankTier("A", 1, 0, True, False), RankTier("B", 2, 100, True, False), RankTier("C", 3, 200, True, False),
+             RankTier("Staf", 4, None, False, True)]
+    # 150 dagen: B is al verdiend (blijft bezet), C en Staf nog niet.
+    assert na_verlaging("m", tiers, "A", 150) == (["rank_up:m:C", "rank_up:m:Staf"], ["rank_up:m:B"])
+    assert na_verlaging("m", tiers, "C", None) == (["rank_up:m:Staf"], [])
+
+
+async def test_zetrank_ruimt_alleen_na_een_verlaging():
+    tiers, gedaan = [RankTier("A", 1, 0, True, False), RankTier("B", 2, 100, True, False)], []
+
+    class Repo:
+        rank = "B"
+        async def account_op_rsn(self, _n):
+            return {"rsn": "Piet", "member_id": "m", "members": {"current_rank": self.rank,
+                                                                   "joined_clan_at": "2026-01-01"}}
+        async def rank_tiers(self): return tiers
+        async def ruim_na_verlaging(self, *a): gedaan.append(a)
+        async def werk_lid_bij(self, *_a): pass
+        async def log_rank_wijziging(self, *_a): pass
+    repo = Repo()
+    uitkomst = await zet_rank(repo, "Piet", "a", False, "staff", date(2026, 12, 28))
+    assert (uitkomst.lid, uitkomst.van) == ("m", "B") and gedaan == [("m", "A", [], ["rank_up:m:B"])]
+    repo.rank = "A"
+    await zet_rank(repo, "Piet", "B", False, "staff", date(2026, 12, 28))
+    assert len(gedaan) == 1

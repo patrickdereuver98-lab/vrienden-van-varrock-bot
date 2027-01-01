@@ -5,8 +5,11 @@ import {
   startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
+import { unstable_rethrow } from "next/navigation";
 
+import { brengInBeeld } from "@/components/Stappen";
 import type { ActieResultaat } from "@/lib/actie-hulp";
+import { GEWIJZIGD } from "@/lib/domein/gewijzigd";
 
 type Actie = (vorige: ActieResultaat, fd: FormData) => Promise<ActieResultaat>;
 type Variant = "primair" | "secundair" | "gevaar" | "ghost";
@@ -49,7 +52,12 @@ export function Knop({ children, variant = "primair", naam, waarde, uit, bevesti
       <button type="button" disabled={pending || uit} className={stijl} title={titel} aria-haspopup="dialog"
         onClick={(e) => {
           // Eerst de verplichte velden: achter een open venster kan de browser ze niet aanwijzen.
-          if (e.currentTarget.form && !e.currentTarget.form.reportValidity()) return;
+          const form = e.currentTarget.form;
+          const mis = form && velden(form).find((v) => !v.checkValidity());
+          if (mis) {
+            brengInBeeld(mis, () => mis.reportValidity());
+            return;
+          }
           dialoog.current?.showModal();
         }}>
         {children}
@@ -80,18 +88,22 @@ const velden = (form: HTMLFormElement) => [...form.elements].filter((el): el is 
 /** De optie die bij "ongedaan maken" terugkomt: de standaard, anders de eerste. */
 const standaardOptie = (el: HTMLSelectElement) => [...el.options].find((o) => o.defaultSelected) ?? el.options[0];
 
-/** Hoeveel velden afwijken van wat er opgeslagen is. */
-function telWijzigingen(form: HTMLFormElement): number {
+/** De velden die afwijken van wat er opgeslagen is. */
+function gewijzigdeVelden(form: HTMLFormElement): Veld[] {
   return velden(form).filter((el) => {
     if (el instanceof HTMLSelectElement) return el.value !== standaardOptie(el)?.value;
     if (el instanceof HTMLInputElement && el.type === "checkbox") return el.checked !== el.defaultChecked;
     return el.value !== el.defaultValue;
-  }).length;
+  });
 }
+const telWijzigingen = (form: HTMLFormElement) => gewijzigdeVelden(form).length;
 
-/** Onthoud wat er nu in de velden staat; de functies maken dat later de uitgangswaarde. */
+/**
+ * Onthoud wat er nu in de gewijzigde velden staat; de functies maken dat later de uitgangswaarde.
+ * De andere velden volgen de server: daar kan een collega intussen iets hebben aangepast.
+ */
 function nieuweUitgangswaarden(form: HTMLFormElement): (() => void)[] {
-  return velden(form).map((el) => {
+  return gewijzigdeVelden(form).map((el) => {
     if (el instanceof HTMLSelectElement) {
       const gekozen = el.value;
       return () => [...el.options].forEach((o) => { o.defaultSelected = o.value === gekozen; });
@@ -145,7 +157,15 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   /** Voor velden buiten het formulier (`form={id}`). */
   id?: string;
 }) {
-  const [resultaat, verstuur, bezig] = useActionState(actie, null);
+  const [resultaat, verstuur, bezig] = useActionState(async (vorige: ActieResultaat, fd: FormData): Promise<ActieResultaat> => {
+    try {
+      return await actie(vorige, fd);
+    } catch (e) {
+      unstable_rethrow(e); // doorsturen naar een andere pagina is geen fout
+      // Anders vervangt de foutpagina het hele scherm, met alles wat je had ingevuld.
+      return { ok: false, bericht: "Geen verbinding, of het dashboard is net bijgewerkt. Je tekst staat er nog. Probeer het opnieuw, of ververs de pagina." };
+    }
+  }, null);
   const formulier = useRef<HTMLFormElement>(null);
   const meldingId = useId();
   // Aantal gewijzigde velden (zonder balk tellen we niet: dan is het 0 of 1).
@@ -163,7 +183,11 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
   useEffect(() => {
     const form = formulier.current;
     if (!balk || !form || !resultaat) return;
-    if (resultaat.ok) verstuurd.current.forEach((zet) => zet());
+    if (resultaat.ok) {
+      verstuurd.current.forEach((zet) => zet());
+      // Niets meer open: laat elk veld weer meelopen met wat de server stuurt.
+      if (!telWijzigingen(form)) form.reset();
+    }
     verstuurd.current = [];
     setAantal(telWijzigingen(form));
   }, [balk, resultaat]);
@@ -178,6 +202,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
     const fd = laatste.current;
     if (!fd || bezig) return;
     fd.set("bevestigd", "ja");
+    if (balk && formulier.current) verstuurd.current = nieuweUitgangswaarden(formulier.current);
     startTransition(() => verstuur(fd));
   }
 
@@ -194,16 +219,23 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       if (oud) el.setAttribute("aria-describedby", oud); else el.removeAttribute("aria-describedby");
       el.removeAttribute("data-oude-describedby");
     });
-    if (!resultaat || resultaat.ok || !resultaat.veld) return;
+    if (!resultaat || resultaat.ok) return;
+    // Zonder veld staat de melding onderaan het formulier: zorg dat je haar ziet.
+    if (!resultaat.veld) {
+      document.getElementById(meldingId)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     // Een samengesteld veld (datum en tijd) wijst met `data-veld` aan welk invoerveld zichtbaar is.
-    const veld = form.querySelector(`[data-veld="${CSS.escape(resultaat.veld)}"]`) ?? form.elements.namedItem(resultaat.veld);
+    const opNaam = form.elements.namedItem(resultaat.veld);
+    const veld = form.querySelector(`[data-veld="${CSS.escape(resultaat.veld)}"]`)
+      ?? (opNaam instanceof RadioNodeList ? opNaam[0] : opNaam); // meer velden met dezelfde naam: de eerste
     if (!(veld instanceof HTMLElement)) return;
     const oud = veld.getAttribute("aria-describedby");
     if (oud) veld.setAttribute("data-oude-describedby", oud);
     veld.setAttribute("aria-describedby", oud ? `${oud} ${meldingId}` : meldingId);
     veld.setAttribute("aria-invalid", "true");
     veld.setAttribute("data-veldfout", "");
-    veld.focus();
+    brengInBeeld(veld, () => veld.focus());
   }, [resultaat, meldingId]);
 
   // Zelf versturen i.p.v. <form action>: React wist het formulier na een action, dan
@@ -220,6 +252,8 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
       return;
     }
     const fd = new FormData(e.currentTarget, submitter);
+    // Een collega kan intussen iets anders hebben aangepast: de server schrijft alleen deze velden.
+    if (balk) fd.set(GEWIJZIGD, JSON.stringify(gewijzigdeVelden(e.currentTarget).map((el) => el.name).filter(Boolean)));
     laatste.current = fd;
     // Mislukt het opslaan, dan zegt de foutmelding al dat er nog iets openstaat.
     setAantal(0);
@@ -253,7 +287,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
           {melding.bericht}
         </p>
       )}
-      {melding?.toch && !bezig && (
+      {melding?.toch && !bezig && !(balk && gewijzigd) && (
         <button type="button" className="knop-secundair knop-klein mt-2" onClick={alsnog}>{melding.toch}</button>
       )}
       {balk && (gewijzigd || bezig) && (
@@ -263,7 +297,7 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
               {bezig ? "Bewaren…" : `${aantal} ${aantal === 1 ? "wijziging" : "wijzigingen"} nog niet bewaard`}
             </p>
             {/* Mislukt het bewaren, dan staat de reden hier: onder het formulier zie je hem niet. */}
-            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="text-goud">{melding.bericht}</p>}
+            {!bezig && melding && !melding.ok && <p id={meldingId} role="alert" className="whitespace-pre-line text-goud">{melding.bericht}</p>}
           </div>
           <button type="button" disabled={bezig} className="min-h-11 rounded-lg px-3 text-sm font-semibold hover:bg-white/10 sm:min-h-10"
             onClick={() => {
@@ -274,10 +308,14 @@ export function ActieFormulier({ actie, children, className = "", stil = false, 
             }}>
             Ongedaan maken
           </button>
-          <button type="submit" disabled={bezig} className="knop knop-goud">
-            {bezig && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
-            Bewaren
-          </button>
+          {melding?.toch && !bezig ? (
+            <button type="button" className="knop knop-goud" onClick={alsnog}>{melding.toch}</button>
+          ) : (
+            <button type="submit" disabled={bezig} className="knop knop-goud">
+              {bezig && <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
+              Bewaren
+            </button>
+          )}
         </div>
       )}
     </form>

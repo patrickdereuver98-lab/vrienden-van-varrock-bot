@@ -117,3 +117,10 @@ describe("groepen en directe links", () => {
     expect(p[0].actie).toMatchObject({ href: "/instellingen?tab=kanalen" });
   });
 });
+
+describe("niets gepland", () => {
+  it("is werk voor staff, met een link naar Nieuw event", () => {
+    expect(aandachtspunten({ ...rustig, nietsGepland: true })).toEqual([expect.objectContaining({
+      id: "niets-gepland", groep: "taak", actie: expect.objectContaining({ href: "/events/nieuw" }) })]);
+  });
+});

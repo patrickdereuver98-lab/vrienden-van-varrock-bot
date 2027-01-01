@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Events" };
 const AFGELOPEN_ZICHTBAAR = 8;
 /** Oude links met ?type=, ?tab=planning, ?nieuw=1 of ?drop=1 blijven werken. */
 type Zoek = {
-  q?: string; soort?: string; alles?: string; nieuw?: string; metric?: string; titel?: string;
+  q?: string; soort?: string; alles?: string; historie?: string; nieuw?: string; metric?: string; titel?: string;
   start?: string; drop?: string; template?: string;
 };
 
@@ -39,11 +39,13 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
   const groep = (g: Regel["groep"]) => regels.filter((r) => r.groep === g && (g !== "klaar" || bevatAlles(zoek, [r.zoek])))
     .sort((a, b) => (g === "klaar" ? b.volgorde - a.volgorde : a.volgorde - b.volgorde));
   const klaar = groep("klaar");
+  // Afgelopen events staan ingeklapt: je komt hier voor wat er nu loopt.
+  const historieOpen = !!(p.historie || p.alles || p.q);
   const groepen = [
     { titel: "Wacht op jou", lijst: groep("wacht") },
     { titel: "Loopt en gepland", lijst: groep("loopt") },
-    { titel: "Historie", lijst: p.alles ? klaar : klaar.slice(0, AFGELOPEN_ZICHTBAAR) },
-  ].filter((g) => g.lijst.length || (g.titel === "Historie" && !!p.q));
+    { titel: "Historie", lijst: !historieOpen ? [] : p.alles ? klaar : klaar.slice(0, AFGELOPEN_ZICHTBAAR) },
+  ].filter((g) => g.lijst.length || (g.titel === "Historie" && (!!p.q || klaar.length > 0)));
 
   return (
     <>
@@ -60,7 +62,10 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
         <Kaart key={g.titel} titel={g.titel} lijst className="mt-6"
           actie={g.titel === "Historie" ? (
             <div className="flex items-center gap-3">
-              {!p.alles && klaar.length > AFGELOPEN_ZICHTBAAR && (
+              {!historieOpen && (
+                <SnelLink href={link({ historie: "1" })} scroll={false} className="whitespace-nowrap text-sm text-merk hover:underline">Tonen ({klaar.length})</SnelLink>
+              )}
+              {historieOpen && !p.alles && klaar.length > AFGELOPEN_ZICHTBAAR && (
                 <SnelLink href={link({ alles: "1" })} scroll={false} className="whitespace-nowrap text-sm text-merk hover:underline">Alle {klaar.length} tonen</SnelLink>
               )}
               <form action="/events" role="search">
@@ -68,7 +73,7 @@ export default async function EventsPagina({ searchParams }: { searchParams: Pro
               </form>
             </div>
           ) : undefined}>
-          {!g.lijst.length && <p className="p-5 text-sm text-tekst-3">Niets gevonden.</p>}
+          {!g.lijst.length && historieOpen && <p className="p-5 text-sm text-tekst-3">Niets gevonden.</p>}
           <ul className="divide-y divide-paneel-rand">
             {g.lijst.map((r, i) => (
               <EventRegel key={r.sleutel} soort={r.soort} titel={r.titel} href={r.href} knopHref={r.knop === "Nakijken" ? `/nakijken?van=${r.sleutel}` : r.knop === "Uitkeren" ? "/winnaars?tab=prijzen" : r.href} wanneer={r.wanneer} stand={r.stand}

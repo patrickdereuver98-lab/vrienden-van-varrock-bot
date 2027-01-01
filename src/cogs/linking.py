@@ -99,6 +99,9 @@ class Koppelen(commands.Cog):
     @commands.hybrid_command(name="ontkoppel", description="Haal je RSN-koppeling weg")
     async def ontkoppel(self, ctx: commands.Context) -> None:
         await ctx.defer(ephemeral=True)
+        # Eerst de rol, dan de koppeling: mislukt het daarna, dan geeft de koppelronde de rol gewoon terug.
+        if (landing := self.bot.get_cog("Landing")) and await self.bot.repo.lid_op_discord(str(ctx.author.id)):
+            await landing.noteer_ontkoppeld(str(ctx.author.id), await self.bot.instellingen())
         uitkomst = await koppel_service.ontkoppel(self.bot.repo, str(ctx.author.id))
         await ctx.send(uitkomst.boodschap, ephemeral=True)
         if uitkomst.ok:
@@ -164,8 +167,12 @@ class Koppelen(commands.Cog):
     async def zet_rank(self, ctx: commands.Context, rsn: str, rank: str,
                        vastzetten: bool = False) -> None:
         await ctx.defer(ephemeral=True)
-        uitkomst = await koppel_service.zet_rank(self.bot.repo, rsn, rank, vastzetten, str(ctx.author.id))
-        await ctx.send(uitkomst.boodschap, ephemeral=True)
+        uitkomst = await koppel_service.zet_rank(self.bot.repo, rsn, rank, vastzetten, str(ctx.author.id),
+                                                 await self._vandaag())
+        tekst = uitkomst.boodschap
+        if uitkomst.ok and (progressie := self.bot.get_cog("Progressie")):
+            tekst += "\n" + await progressie.zet_rol_voor_lid(uitkomst.lid, uitkomst.van, await self.bot.instellingen())
+        await ctx.send(tekst, ephemeral=True)
         if uitkomst.ok:
             await self.bot.log_staff(f"🎖️ {ctx.author.display_name}: {uitkomst.boodschap}")
 

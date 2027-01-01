@@ -37,6 +37,26 @@ export const ONDERDELEN: Record<string, Onderdeel> = {
   server: { naam: "staff en server" },
   events: { naam: "events", schakelaars: FEATURES_EVENTS, getallen: EVENT_GETALLEN },
 };
+
+/** Onderdelen die bij testmodus uit de echte server in gaan: [naam, schakelaar, kanaal]. Geen kanaal = een DM. */
+const LIVE: readonly [string, string, string | null][] = [
+  ["Rank-ups", "rankups", "ranks"], ["99's en max", "felicitaties", "gz"], ["Events", "events", "events"], ["Bingo", "bingo", "bingo"],
+  ["Wheel of Pets", "wiel", "wiel"], ["Clanpot", "clanpot", "clanpot"], ["Nieuwe leden koppelen", "koppelen", "koppelen"],
+  ["Welkomstbericht", "welkom", null], ["Rank en eventwinst", "dms", null],
+];
+
+/** Wat er live gaat als testmodus uit gaat, één regel per onderdeel dat aanstaat. */
+export function liveOverzicht(inst: Record<string, unknown>, kanalen: readonly { id: string; naam: string }[]): string[] {
+  const kanaal = (soort: string) => {
+    const id = inst[`channel_${soort}`] ?? (soort === "koppelen" ? inst.channel_bot_logs : null);
+    if (!id) return "geen kanaal gekozen, dus niets";
+    return `#${kanalen.find((k) => k.id === String(id))?.naam ?? "onbekend kanaal"}`;
+  };
+  return LIVE.filter(([, feature]) => inst[`feature_${feature}`] !== false)
+    .map(([naam, , soort]) => `${naam}: ${soort ? kanaal(soort) : "DM aan het lid"}${
+      naam === "Events" ? "; drop-screenshots in het inleverkanaal van het event" : ""}`);
+}
+
 export const isOnderdeel = (s: string): boolean => Object.hasOwn(ONDERDELEN, s);
 export const BOT = gedeeld.bot; // { prefix_standaard, prefix_max, bijnaam_max }
 

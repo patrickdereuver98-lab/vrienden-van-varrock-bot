@@ -78,6 +78,10 @@ body {
  * Paginaraster: alles staat in de middelste kolom, alleen de kop (.kopband) loopt over de volle breedte.
  * Zo kan elke pagina zijn eigen titel in de wijnrode kop zetten.
  */
+/* Hoogte van de vaste kop, voor alles wat daaronder blijft plakken. */
+:root { --kophoogte: 3.5rem; }
+@media (min-width: 768px) { :root { --kophoogte: 4rem; } }
+
 .pagina {
   --marge: 1rem;
   display: grid;

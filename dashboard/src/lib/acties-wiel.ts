@@ -2,6 +2,7 @@
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
 import { AFGESTAAN, alsGp, CATEGORIEEN, configUit, gpBedrag } from "@/lib/domein/wiel";
+import { gewijzigdeVelden } from "@/lib/domein/gewijzigd";
 import { parseDiscordId } from "@/lib/domein/instellingen";
 import { db } from "@/lib/supabase/admin";
 
@@ -28,15 +29,21 @@ export async function bewaarWiel(_: ActieResultaat, fd: FormData): Promise<Actie
     } catch (e) {
       return fout((e as Error).message, "rol_id_skilling");
     }
-    const config = configUit({
+    const ingevuld = configUit({
       elke_maanden: tekst(fd, "elke_maanden"), aankondig_dagen: tekst(fd, "aankondig_dagen"),
       prijs: tekst(fd, "prijs"), rol_id: rol ?? "", rol_id_skilling: rolSkilling ?? "", bericht: tekst(fd, "bericht"),
     });
+    // Alles staat in één rij: neem over wat er nu staat en verander alleen wat staff zelf wijzigde.
+    const gewijzigd = gewijzigdeVelden(fd);
+    const nu = await schrijf<{ value: unknown } | null>(db().from("bot_settings").select("value").eq("key", "wiel").maybeSingle());
+    const config = { ...ingevuld, ...(gewijzigd && nu
+      ? Object.fromEntries(Object.entries(configUit(nu.value)).filter(([k]) => !gewijzigd.has(k))) : {}) };
+    const metKanaal = gewijzigd?.has("kanaal") !== false;
     const rijen: { key: string; value: unknown }[] = [{ key: "wiel", value: config }];
-    if (kanaal) rijen.push({ key: "channel_wiel", value: kanaal });
+    if (metKanaal && kanaal) rijen.push({ key: "channel_wiel", value: kanaal });
     await schrijf(db().from("bot_settings").upsert(rijen));
-    if (!kanaal) await schrijf(db().from("bot_settings").delete().eq("key", "channel_wiel"));
-    await log("Wheel of Pets: instellingen opgeslagen", door, "info", { actie: "wiel.instellingen", details: { ...config, kanaal } });
+    if (metKanaal && !kanaal) await schrijf(db().from("bot_settings").delete().eq("key", "channel_wiel"));
+    await log("Wheel of Pets: instellingen opgeslagen", door, "info", { actie: "wiel.instellingen", details: { ...config, ...(metKanaal ? { kanaal } : {}) } });
     return ok("Opgeslagen.");
   });
 }

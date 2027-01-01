@@ -113,6 +113,12 @@ describe("openbareGegevens", () => {
     expect(uit.leaderboard[0]).toMatchObject({ rsn: "Zezima", winsten: 2 });
   });
 
+  it("telt na een reset alleen nieuwe winsten in het leaderboard, de uitslagen blijven staan", () => {
+    const uit = openbareGegevens({ ...leeg, leaderboardVanaf: "2099-01-01T00:00:00Z", winnaars: [winnaar({})] }, nu);
+    expect(uit.leaderboard).toEqual([]);
+    expect(uit.uitslagen).toHaveLength(1);
+  });
+
   it("telt de gepakte pets los en toont nooit een Discord-naam", () => {
     const winst = { member_id: null, discord_id: "1", naam: "Discordnaam", rsn: null, pet: "Phoenix", gewonnen_op: "2026-12-24T12:00:00Z", hoofd_rsn: null };
     const uit = openbareGegevens({ ...leeg, wiel: [winst, { ...winst, member_id: "m", pet: "Herbi", hoofd_rsn: "Zezima" }, { ...winst, member_id: "m", pet: "Skotos", hoofd_rsn: "Zezima" }] }, nu);
@@ -126,5 +132,23 @@ describe("openbareGegevens", () => {
 
   it("geeft van de clanpot alleen het totaal", () => {
     expect(openbareGegevens({ ...leeg, clanpot: 373_000_000 }, nu).clanpot).toEqual({ waarde: 373000000, tekst: "373M" });
+  });
+
+  it("vat deze en vorige maand samen, zonder wie de clan heeft verlaten", () => {
+    const leden = [{ id: "m1", joined_clan_at: "2026-12-20", source: "bot", current_rank: null, member_accounts: [{ rsn: "Zezima", is_primary: true }] }];
+    const mijlpalen = [
+      { kind: "level_99", member_id: "m1", skill: "fishing", created_at: "2026-12-05T12:00:00Z" },
+      { kind: "max", member_id: "m1", skill: null, created_at: "2026-11-30T23:30:00Z" }, // in Nederland al december
+      { kind: "level_99", member_id: "weg", skill: "fishing", created_at: "2026-12-05T12:00:00Z" },
+    ];
+    const uit = openbareGegevens({ ...leeg, leden, mijlpalen, winnaars: [
+      winnaar({}), winnaar({ positie: 2, rsn: "B" }), winnaar({ event_id: "b", event_titel: "Zulrah", geeindigd_op: "2026-11-10T12:00:00Z" }),
+    ] }, nu);
+    expect(uit.deze_maand.maand).toBe("2026-12");
+    expect(uit.deze_maand.mijlpalen.map((m) => [m.naam, m.wat])).toEqual([["Zezima", "99 Fishing"], ["Zezima", "Max"]]);
+    expect(uit.deze_maand.winnaars.map((w) => [w.titel, w.namen])).toEqual([["Vorkath", ["Zezima"]]]);
+    expect(uit.deze_maand.nieuwe_leden).toEqual(["Zezima"]);
+    expect(uit.vorige_maand).toMatchObject({ maand: "2026-11", mijlpalen: [], nieuwe_leden: [], winnaars: [{ titel: "Zulrah" }] });
+    expect(openbareGegevens(leeg, new Date("2027-01-05T12:00:00Z")).vorige_maand.maand).toBe("2026-12");
   });
 });

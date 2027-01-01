@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { Keuzelijst } from "@/components/Keuzelijst";
+import { KopieerKnop } from "@/components/KopieerKnop";
 import { KoppelVeld } from "@/components/Koppelen";
 import { LidStaf } from "@/components/LidStaf";
 import { LidStats } from "@/components/LidStats";
@@ -63,10 +64,14 @@ function Voortgang({ dagen, volgende, tiers, rank, vandaag }: {
 }
 
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
-export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, kanKoppelen }: {
+export function LidKaart({ kaart, tiers, niveau, xp30, leden, koppelingen, maatje, kaartHref, kanKoppelen }: {
   kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
+  /** Verdiende XP in de laatste 30 dagen (Wise Old Man), null = onbekend. */
+  xp30: number | null;
   /** Alle leden en nurse → main, voor het blok over nurses (null = database nog niet bijgewerkt). */
   leden: Lid[]; koppelingen: MainKoppelingen | null;
+  /** Wie dit lid op weg helpt (tabblad Nieuw). */
+  maatje: string | null;
   /** Link naar een andere ledenkaart, met behoud van tab en filters. */
   kaartHref: (id: string) => string;
   /** De bot heeft de Discord-leden doorgegeven, dus staff kan hier iemand kiezen. */
@@ -90,8 +95,17 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
         {niveau && <NiveauBadge niveau={niveau.niveau} eigen={!!niveau.eigen} />}
         <span>{lid.current_rank ?? "geen rank"}{lid.manual_override ? " (vast)" : ""}</span>
         {dagen != null && <span>· {dagen} dagen in de clan</span>}
+        {maatje && <span>· maatje: {maatje}</span>}
         {volgende && <span>· {volgende.rank} {volgende.datum <= vandaag ? "nu" : `op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}`}</span>}
       </div>
+      {lid.rsn && (
+        <div className="-mt-2 flex flex-wrap gap-2">
+          <KopieerKnop waarde={lid.rsn} label="RSN kopiëren" />
+          <a href={`https://wiseoldman.net/players/${encodeURIComponent(lid.rsn)}`} target="_blank" rel="noreferrer" className="knop-secundair knop-klein">
+            Wise Old Man<span className="sr-only"> (opent in een nieuw tabblad)</span>
+          </a>
+        </div>
+      )}
       {kaart.accounts.length > 1 && (
         <p className="-mt-3 text-hulp text-tekst-3">Accounts: {kaart.accounts.map((a) => a.rsn).join(", ")}</p>
       )}
@@ -152,7 +166,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
 
       <LidStaf id={lid.id} rsn={rsn} notitie={lid.notes} kanDm={!!lid.discord_id && lid.status !== "verlaten"} />
 
-      <LidStats rsn={rsn} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
+      <LidStats rsn={rsn} xp30={xp30} bekend={niveau ? { combat: niveau.combat, totaal: niveau.totaal, ehb: niveau.ehb, ehp: niveau.ehp, raids: niveau.raids } : null} />
 
 
       {koppelingen && (lid.current_rank === NURSE_RANK || main) && (
@@ -193,7 +207,7 @@ export function LidKaart({ kaart, tiers, niveau, leden, koppelingen, kaartHref, 
               <input type="hidden" name="rsn" value={rsn} />
               <Knop variant="gevaar" klein bevestig={{
                 vraag: `${rsn} ontkoppelen van Discord?`,
-                uitleg: "Het lid krijgt geen tags of rollen meer tot het zich opnieuw koppelt met /koppel. De rank blijft gewoon staan.",
+                uitleg: "De bot haalt de rank-rol in Discord eraf tot het lid zich opnieuw koppelt met /koppel. Een staffrol haal je zelf weg. De rank in het dashboard blijft staan.",
                 ja: "Ontkoppelen", nee: "Laten staan",
               }}>Ontkoppelen</Knop>
             </ActieFormulier>

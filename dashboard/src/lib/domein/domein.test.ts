@@ -27,6 +27,9 @@ describe("events", () => {
   const nu = new Date("2026-12-19T12:00:00Z");
   it("accepteert geldige events", () => {
     expect(valideerEvent("BOTW", "Zulrah-week", "zulrah", start, eind, nu)).toBeNull();
+    // 1 oktober tot 1 november 20:00: 31 dagen, en een uur extra door de wintertijd.
+    expect(valideerEvent("BOTW", "Zulrah", "zulrah", new Date("2026-10-01T18:00:00Z"), new Date("2026-11-01T19:00:00Z"),
+      new Date("2026-09-30T00:00:00Z"))).toBeNull();
     expect(valideerEvent("SOTW", "Hakweek", "woodcutting", start, eind, nu)).toBeNull();
   });
   it("weigert ongeldige events", () => {

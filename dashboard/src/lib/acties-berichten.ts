@@ -17,9 +17,11 @@ import { db } from "@/lib/supabase/admin";
 /** Stemevents staan onder Events, hun berichten ook onder Berichten > Geplaatst: beide verversen. */
 const STEM_PAD = "*";
 
-async function netGeplaatst(kanaal: string, inhoud: string): Promise<boolean> {
+async function netGeplaatst(kanaal: string, inhoud: string, moment = new Date()): Promise<boolean> {
+  // Rond het moment van plaatsen: dezelfde tekst op een andere dag inplannen mag gewoon.
+  const rond = (minuten: number) => new Date(moment.getTime() + minuten * 60_000).toISOString();
   const { count } = await db().from("verzonden_berichten").select("id", { count: "exact", head: true })
-    .eq("kanaal", kanaal).eq("inhoud", inhoud).gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString());
+    .eq("kanaal", kanaal).eq("inhoud", inhoud).gte("created_at", rond(-2)).lte("created_at", rond(2));
   return !!count;
 }
 const AL_GEPLAATST = "Precies dit bericht is net al geplaatst. Kijk bij Berichten > Geplaatst.";
@@ -110,7 +112,7 @@ export async function verstuurStemEvent(_: ActieResultaat, fd: FormData): Promis
     }
     const later = leesLater(fd);
     if (later.fout) return fout(later.fout, "versturen_op");
-    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
+    if (await netGeplaatst(kanaal, inhoud, later.vanaf)) return fout(AL_GEPLAATST);
     await bewaarOpties(opties);
     const { data, error } = await db().from("verzonden_berichten").insert({
       titel: `Stemevent: ${opties.map((o) => o.naam).join(", ")}`.slice(0, 120), soort: "poll", kanaal, inhoud,
@@ -177,7 +179,7 @@ export async function verstuurBericht(_: ActieResultaat, fd: FormData): Promise<
     if (!(KANAAL_KEUZES as readonly string[]).includes(kanaal)) return fout("Kies een kanaal.", "kanaal");
     const later = leesLater(fd);
     if (later.fout) return fout(later.fout, "versturen_op");
-    if (await netGeplaatst(kanaal, inhoud)) return fout(AL_GEPLAATST);
+    if (await netGeplaatst(kanaal, inhoud, later.vanaf)) return fout(AL_GEPLAATST);
     const titel = berichtTitel(inhoud);
     const bericht = await schrijf<{ id: string }>(db().from("verzonden_berichten").insert({
       titel, soort: "bericht", kanaal, inhoud, reacties: [], door,

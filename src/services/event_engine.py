@@ -106,6 +106,21 @@ def parse_lokale_tijd(tekst: str, tz_naam: str = "Europe/Amsterdam") -> datetime
     )
 
 
+def volgende_week(starts_at: datetime, ends_at: datetime, nu: datetime,
+                  tz_naam: str = "Europe/Amsterdam") -> tuple[datetime, datetime]:
+    """Zelfde weekdag en kloktijd, minstens een week later en in de toekomst (de bot kan een tijd weg zijn geweest).
+
+    Rekent in lokale tijd: 20:00 blijft 20:00 als de klok verzet wordt.
+    """
+    tz = ZoneInfo(tz_naam)
+    begin = starts_at.astimezone(tz)
+    eind = ends_at.astimezone(tz)
+    weken = 1
+    while (start := (begin + timedelta(weeks=weken)).astimezone(timezone.utc)) <= nu:
+        weken += 1
+    return start, (eind + timedelta(weeks=weken)).astimezone(timezone.utc)
+
+
 def valideer_event(type_: str, metric: str, starts_at: datetime, ends_at: datetime, nu: datetime) -> None:
     if type_ not in EVENT_TYPES:
         raise EventFout(f"Onbekend eventtype '{type_}'. Kies BOTW, SOTW of LOS.")
@@ -119,7 +134,8 @@ def valideer_event(type_: str, metric: str, starts_at: datetime, ends_at: dateti
         raise EventFout("De eindtijd moet na de starttijd liggen.")
     if ends_at <= nu:
         raise EventFout("Dit event zou al voorbij zijn. Kies een eindtijd in de toekomst.")
-    if ends_at - starts_at > timedelta(days=31):
+    # Een uur speling: over de wintertijd heen duren 31 dagen een uur langer.
+    if ends_at - starts_at > timedelta(days=31, hours=1):
         raise EventFout("Een event mag maximaal 31 dagen duren.")
 
 

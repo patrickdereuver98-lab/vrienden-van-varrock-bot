@@ -319,6 +319,16 @@ class Repository:
         ).execute()
         return bool(res.data)
 
+    async def ruim_na_verlaging(self, member_id: str, rank: str, wissen: list[str], bezet: list[str]) -> None:
+        """Zie `rank_engine.na_verlaging`. Ook nooit een felicitatie-DM om een verlaging."""
+        if wissen:
+            await self.db.table("announcements_log").delete().in_("dedupe_key", wissen).execute()
+        rijen = [{"kind": "rank_up", "dedupe_key": s, "member_id": member_id, "posted": False} for s in bezet]
+        rijen.append({"kind": "dm", "dedupe_key": f"dm:rank:{member_id}:{rank}", "member_id": member_id,
+                      "posted": False})
+        await self.db.table("announcements_log").upsert(rijen, on_conflict="dedupe_key",
+                                                        ignore_duplicates=True).execute()
+
     async def bevestig_melding(self, dedupe_key: str, channel_id: int | None, message_id: int | None) -> None:
         await self.db.table("announcements_log").update(
             {"channel_id": str(channel_id) if channel_id else None,
@@ -458,6 +468,28 @@ class Repository:
     async def maak_event(self, velden: dict[str, Any]) -> dict[str, Any]:
         res = await self.db.table("events").insert(velden).execute()
         return res.data[0]
+
+    async def te_herhalen_events(self) -> list[dict[str, Any]]:
+        """Afgelopen wekelijkse events waarvan de volgende nog niet klaarstaat."""
+        res = await (self.db.table("events").select("*").eq("herhaal", True).eq("status", "afgelopen")
+                     .order("ends_at").limit(20).execute())
+        return res.data
+
+    async def herhaal_event(self, oud: dict[str, Any], starts_at: datetime, ends_at: datetime) -> dict[str, Any] | None:
+        """Zet het volgende event van een wekelijkse reeks klaar. None als dat al gebeurd was."""
+        velden = {k: oud.get(k) for k in (
+            "type", "title", "metric", "bron", "created_by", "prijzen", "doel", "doel_winnaars", "aankondiging",
+            "teksten", "locatie", "meedoen", "ping_rol_id")}
+        nieuw: dict[str, Any] | None = None
+        try:
+            nieuw = await self.maak_event({
+                **velden, "starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(), "status": "gepland",
+                "herhaal": True, "herhaald_van": oud["id"]})
+        except APIError as fout:
+            if fout.code != "23505":
+                raise
+        await self.werk_event_bij(oud["id"], {"herhaal": False})  # de reeks gaat verder bij het nieuwe event
+        return nieuw
 
     async def bewaar_aankondiging(self, event_id: str, tekst: str) -> None:
         """Alleen invullen als staff er intussen niet zelf een tekst heeft neergezet."""
@@ -613,7 +645,7 @@ class Repository:
         return len(res.data or [])
 
     async def drop_inzendingen_van_bericht(self, message_id: str) -> list[dict[str, Any]]:
-        res = await (self.db.table("event_inzendingen").select("id,event_id,status,items,rsn,naam")
+        res = await (self.db.table("event_inzendingen").select("id,event_id,status,items,rsn,naam,bron")
                      .eq("message_id", message_id).execute())
         return res.data
 
@@ -622,7 +654,7 @@ class Repository:
 
     async def drop_inzendingen(self, event_id: str) -> list[dict[str, Any]]:
         res = await (self.db.table("event_inzendingen")
-                     .select("id,status,member_id,discord_id,naam,rsn,items,screenshot_tijd,created_at,gemeld,"
+                     .select("id,status,bron,member_id,discord_id,naam,rsn,items,screenshot_tijd,created_at,gemeld,"
                              "channel_id,message_id,reden,beoordeeld_door")
                      .eq("event_id", event_id).order("created_at").limit(2000).execute())
         return res.data
@@ -932,6 +964,11 @@ class Repository:
     async def vorige_hartslag(self) -> datetime | None:
         res = await self.db.table("bot_status").select("laatst_gezien").eq("id", 1).limit(1).execute()
         return tijd_van(res.data[0]["laatst_gezien"]) if res.data else None
+
+    async def zet_uitval_webhook(self, kanaal_id: str, webhook: str | None, fout: str | None) -> None:
+        """Webhook waarmee de database meldt dat de bot weg is (`meld_bot_uitval` in schema.sql)."""
+        await self.db.table("bot_uitval").upsert(
+            {"id": 1, "kanaal_id": kanaal_id, "webhook": webhook, "fout": fout}).execute()
 
     async def koppeling_statussen(self) -> list[dict[str, Any]]:
         res = await self.db.table("koppeling_status").select("*").execute()

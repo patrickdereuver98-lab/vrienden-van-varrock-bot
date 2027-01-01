@@ -1,5 +1,6 @@
 """Drop-events (Barrows): controles, telling, potverdeling en hoofdprijs."""
 
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -24,6 +25,7 @@ from src.services.drop_event_engine import (
     lees_datum,
     lees_drop_antwoord,
     lees_tijd,
+    na_vinkje,
     prijzen_regels,
     regels_uit_json,
     stand,
@@ -330,7 +332,8 @@ def test_rsn_check_uit():
                   geplaatst_op=datetime(2026, 12, 19, 19, 42, tzinfo=UTC), lid_rsns=frozenset({"eieren"}))
     lezing = DropLezing(rsn="Sheep23", datum="2026-12-19", tijd="19:40", tijd_bron="plugin",
                         wachtwoord="Barrowmance", plugin_zichtbaar=True, bron="clanchat",
-                        items=(("Dharok's greataxe", 1),), zekerheid=0.95)
+                        items=(("Dharok's greataxe", 1),), ontvangers=(("Dharok's greataxe", "Sheep23"),),
+                        zekerheid=0.95)
     aan = DropRegels(items=("Dharok's greataxe",))
     assert beslis(lezing, aan, ctx).status == TWIJFEL
     uit = regels_uit_json({"items": ["Dharok's greataxe"], "rsn_controleren": False})
@@ -414,3 +417,46 @@ def test_icoon_mist_een_van_twee_items_is_geen_tegenspraak():
     twee = lezing(items=(("Dharok's helm", 1), ("Ahrim's staff", 1)))
     b = beslis(twee, AAN, ctx(), kist(("Dharok's helm", 0.99)))
     assert b.status == GOEDGEKEURD and dict(b.items) == {"Dharok's helm": 1, "Ahrim's staff": 1}
+
+
+# ------------------------------------------------------------------ clanchat: van wie is de drop?
+def test_drop_van_een_ander_in_de_clanchat_is_twijfel():
+    def kijk(*ontvangers, regels=REGELS, bron="clanchat"):
+        return beslis(lezing(bron=bron, ontvangers=ontvangers), regels, ctx())
+    b = kijk(("Dharok's helm", "Koen"))
+    assert b.status == TWIJFEL and "Dharok's helm van Koen" in b.reden
+    assert kijk(("Dharok's helm", "Pietje")).status == GOEDGEKEURD
+    assert kijk().status == TWIJFEL  # uit de chat, maar van wie is niet te lezen
+    assert kijk(bron="chest").status == GOEDGEKEURD
+    # Een drop van een ander die niet meetelt (geen event-item) doet er niet toe.
+    assert kijk(("Dharok's helm", "Pietje"), ("Dragon bones", "Koen")).status == GOEDGEKEURD
+
+
+def test_ontvanger_uit_het_antwoord():
+    tekst = json.dumps({"rsn": "Pietje", "bron": "clanchat", "items": [
+        {"naam": "Dharok's helm", "aantal": 1, "ontvanger": "Koen"}, {"naam": "Ahrim's staff", "ontvanger": ""}]})
+    assert lees_drop_antwoord(tekst).ontvangers == (("Dharok's helm", "Koen"),)
+
+
+def _rij(nr, status, *items):
+    return {"id": nr, "status": status, "items": [{"naam": i, "aantal": 1} for i in items]}
+
+
+def test_vinkje_geldt_alleen_voor_wat_open_staat():
+    open_, fout = _rij(1, TWIJFEL, "Dharok's helm"), _rij(2, "afgekeurd", "Ahrim's staff")
+    assert na_vinkje([open_, fout]) == ([open_], [], False)
+    assert na_vinkje([fout]) == ([fout], [], False)  # staff draait een afkeuring terug
+    assert na_vinkje([_rij(3, GOEDGEKEURD, "Dharok's helm"), fout]) == ([], [], False)
+    assert na_vinkje([_rij(4, TWIJFEL)]) == ([], [], True)
+
+
+def test_vinkje_telt_dezelfde_drop_een_keer():
+    kist, chat, goed = (_rij(1, TWIJFEL, "Dharok's helm"), _rij(2, TWIJFEL, "Dharok's Helm"),
+                        _rij(3, GOEDGEKEURD, "Dharok's helm"))
+    assert na_vinkje([kist, chat]) == ([kist], [chat], False)
+    assert na_vinkje([goed, chat]) == ([], [chat], False)
+    ander = _rij(4, TWIJFEL, "Ahrim's staff")
+    assert na_vinkje([kist, ander]) == ([kist, ander], [], False)
+    beide = _rij(5, TWIJFEL, "Dharok's helm", "Ahrim's staff")
+    assert na_vinkje([kist, beide]) == ([beide], [kist], False)  # de volledigste telt
+    assert na_vinkje([goed, beide]) == ([], [], True)  # deels al geteld: staff kiest in het dashboard

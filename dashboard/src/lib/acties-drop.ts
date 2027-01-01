@@ -46,6 +46,7 @@ async function leesDrop(fd: FormData, start: Date, oudEind?: string) {
   const regels = {
     items, pot_gp: pot!, hoofdprijs_gp: hoofdprijs!, marge_minuten: marge,
     automatisch: fd.get("automatisch") === "on", tijd_controleren: fd.get("tijd_controleren") === "on",
+    dink: fd.get("dink") === "on",
   };
   const [startTekst, eisen] = await metEmojis([tekst(fd, "tekst_start"), tekst(fd, "tekst_eisen")]);
   if (!startTekst) return { probleem: fout("Schrijf het startbericht.", "tekst_start") };

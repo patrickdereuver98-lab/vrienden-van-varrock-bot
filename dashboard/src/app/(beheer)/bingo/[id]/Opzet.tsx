@@ -1,5 +1,6 @@
 import { ArrowRight, Check, CircleAlert, Sparkles } from "lucide-react";
 
+import { BeginWaarde } from "@/components/BeginWaarde";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { GrootteKiezer, KaartRaster } from "@/components/Bingo";
 import { BingoPlanning } from "@/components/BingoPlanning";
@@ -98,6 +99,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
             <ActieFormulier actie={slaVakjesOp} className="space-y-3">
               <input type="hidden" name="id" value={bingo.id} />
               <input type="hidden" name="voorstel_wissen" value="ja" />
+              <input type="hidden" name="vakjes_was" value={vakjesAlsTekst(vakjes)} />
               <textarea name="vakjes" rows={Math.min(16, Math.max(8, bingo.grootte * bingo.grootte))} defaultValue={bingo.voorstel}
                 aria-label="Voorstel voor de tegels" className="veld font-mono text-xs leading-relaxed" />
               <Knop>Voorstel als tegels opslaan</Knop>
@@ -120,6 +122,7 @@ async function StapItems({ detail: { bingo, vakjes, achtergrond } }: { detail: D
           )}
           <ActieFormulier actie={slaVakjesOp} className="space-y-3" bewaak>
             <input type="hidden" name="id" value={bingo.id} />
+            <BeginWaarde naam="vakjes_was" waarde={vakjesAlsTekst(vakjes)} veldId={`tegels-${bingo.id}`} />
             <textarea id={`tegels-${bingo.id}`} name="vakjes" rows={Math.min(16, Math.max(8, nodig))} defaultValue={vakjesAlsTekst(vakjes)}
               aria-label="Tegels, één per regel" placeholder={"1. Dragon warhammer\n2. Berserker ring + Archers ring\n3. 3x Black mask"}
               className="veld font-mono text-xs leading-relaxed" disabled={bingo.status === "afgelopen"} />

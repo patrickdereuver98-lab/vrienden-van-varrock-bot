@@ -955,6 +955,15 @@ alter table public.members drop constraint if exists members_main_niet_zelf;
 alter table public.members add constraint members_main_niet_zelf check (main_member_id <> id);
 create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
 
+-- Maatje: een lid dat een nieuw lid de eerste weken op weg helpt. Alleen voor staff.
+alter table public.members add column if not exists maatje_member_id uuid;
+alter table public.members drop constraint if exists members_maatje_fk;
+alter table public.members add constraint members_maatje_fk
+    foreign key (maatje_member_id) references public.members(id) on delete set null;
+alter table public.members drop constraint if exists members_maatje_niet_zelf;
+alter table public.members add constraint members_maatje_niet_zelf check (maatje_member_id <> id);
+create index if not exists members_maatje_idx on public.members (maatje_member_id) where maatje_member_id is not null;
+
 -- ---------------------------------------------------------------------
 -- Bingo 22-12: eigen Discord-kanalen per team
 -- ---------------------------------------------------------------------
@@ -985,6 +994,17 @@ alter table public.bingos add column if not exists aankondiging text
 
 -- Discord-rechten die de bot mist, voor Bot > Status in het dashboard.
 alter table public.bot_status add column if not exists ontbrekende_rechten text[] not null default '{}';
+
+-- Drops via de Dink-plugin (proef, zie src/services/dink.py): apart te herkennen, want alleen staff keurt ze goed.
+alter table public.event_inzendingen drop constraint if exists event_inzendingen_bron_check;
+alter table public.event_inzendingen add constraint event_inzendingen_bron_check
+    check (bron in ('discord', 'handmatig', 'dink'));
+
+-- Eigen event dat elke week terugkomt (clanavond): na afloop zet de bot het volgende klaar. `herhaald_van` is uniek,
+-- dus elk event krijgt hooguit één opvolger.
+alter table public.events add column if not exists herhaal boolean not null default false;
+alter table public.events add column if not exists herhaald_van uuid references public.events (id) on delete set null;
+create unique index if not exists events_herhaald_van_idx on public.events (herhaald_van) where herhaald_van is not null;
 
 -- Rol die bij de aankondiging van een event gepingd wordt (leeg = geen ping).
 alter table public.events add column if not exists ping_rol_id text
@@ -1187,6 +1207,10 @@ create table if not exists public.clanpot_mutaties (
   created_at   timestamptz not null default now(),
   unique (message_id, hash)
 );
+-- Prijs van een event die uit de pot is betaald ("event_id|rsn_normalized"): nooit twee keer dezelfde.
+alter table public.clanpot_mutaties add column if not exists prijs text;
+create unique index if not exists clanpot_prijs_idx on public.clanpot_mutaties (prijs)
+  where prijs is not null and status <> 'genegeerd';
 create index if not exists clanpot_status_idx on public.clanpot_mutaties (status, created_at desc);
 create index if not exists clanpot_hash_idx on public.clanpot_mutaties (hash) where hash is not null;
 alter table public.clanpot_mutaties enable row level security;
@@ -1248,6 +1272,66 @@ alter table public.leden_inlog         enable row level security;
 alter table public.leden_sessies       enable row level security;
 
 -- ---------------------------------------------------------------------
+-- Melding als de bot zelf wegvalt. De bot zet hier een Discord-webhook voor #bot-logs neer; de database kijkt elke
+-- 5 minuten naar de hartslag en meldt het één keer per uitval. De bot vertelt zelf wanneer hij terug is.
+-- ---------------------------------------------------------------------
+create table if not exists public.bot_uitval (
+  id         integer primary key default 1 check (id = 1),
+  kanaal_id  text,
+  webhook    text check (webhook like 'https://discord.com/api/webhooks/%'),
+  fout       text,                -- waarom er geen webhook is (bv. een ontbrekend recht)
+  gemeld_op  timestamptz,
+  verzoek    bigint,              -- lopend verzoek bij pg_net, tot Discord antwoord gaf
+  pogingen   integer not null default 0
+);
+alter table public.bot_uitval enable row level security;
+
+create or replace function public.meld_bot_uitval(p_na interval default interval '10 minutes')
+returns boolean language plpgsql set search_path = '' as $$
+declare
+  v_gezien timestamptz;
+  v_rij    public.bot_uitval;
+  v_status integer;
+begin
+  select laatst_gezien into v_gezien from public.bot_status where id = 1;
+  if v_gezien is null then return false; end if;
+  if v_gezien >= now() - p_na then
+    update public.bot_uitval set gemeld_op = null, verzoek = null, pogingen = 0 where gemeld_op is not null;
+    return false;
+  end if;
+  select * into v_rij from public.bot_uitval where id = 1 for update;
+  if v_rij.webhook is null then return false; end if;
+  if v_rij.gemeld_op is not null then
+    -- Al verstuurd. Alleen opnieuw als Discord het niet aannam, en hooguit vijf keer.
+    if v_rij.verzoek is null or v_rij.pogingen >= 5 then return false; end if;
+    select status_code into v_status from net._http_response where id = v_rij.verzoek;
+    if not found then return false; end if;
+    if v_status between 200 and 299 then
+      update public.bot_uitval set verzoek = null where id = 1;
+      return false;
+    end if;
+  end if;
+  v_rij.verzoek := net.http_post(url := v_rij.webhook, body := jsonb_build_object(
+    'content', '🔴 **De bot is offline** sinds ' || to_char(v_gezien at time zone 'Europe/Amsterdam', 'HH24:MI')
+      || '. Tot hij terug is gebeurt er niets: geen felicitaties, ranks of events. Kijk in Railway of hij draait.',
+    'allowed_mentions', jsonb_build_object('parse', '[]'::jsonb)));
+  update public.bot_uitval set gemeld_op = now(), verzoek = v_rij.verzoek, pogingen = pogingen + 1 where id = 1;
+  return true;
+end $$;
+
+-- Alleen waar deze uitbreidingen bestaan (Supabase wel, een kale Postgres in de tests niet).
+do $$ begin
+  if (select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net')) = 2 then
+    create extension if not exists pg_net with schema extensions;
+    create extension if not exists pg_cron;
+    perform cron.schedule('bot-uitval', '*/5 * * * *', 'select public.meld_bot_uitval()');
+    -- Het logboek van pg_cron groeit anders door.
+    perform cron.schedule('cron-logboek', '17 3 * * *',
+      $c$delete from cron.job_run_details where end_time < now() - interval '7 days'$c$);
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
 -- Vangnet (27-12): bot en dashboard werken alleen met de service-role key. De publieke rollen krijgen
 -- dus nergens rechten, ook niet op tabellen die er later bij komen. RLS blijft daarnaast aan.
 -- ---------------------------------------------------------------------
@@ -1255,6 +1339,11 @@ revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
+-- Supabase geeft nieuwe tabellen niet meer vanzelf aan de service-role (sinds 30-10-2026).
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public grant usage, select on sequences to service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke execute on functions from anon, authenticated;

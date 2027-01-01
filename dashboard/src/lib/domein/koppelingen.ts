@@ -53,6 +53,14 @@ export function backupCheck(bot: BotControle | undefined): Check {
   return { naam, staat: bot.staat === "ok" ? "ok" : "optioneel", detail: bot.detail ?? "Er is nog geen back-up gemaakt." };
 }
 
+/** Meldt de database het als de bot zelf wegvalt? `rij` = null zolang de bot het nog niet klaarzette. */
+export function uitvalCheck(rij: { fout: string | null } | null): Check {
+  const naam = "Melding als de bot wegvalt";
+  if (!rij) return { naam, staat: "onbekend", detail: "De bot zet dit klaar zodra hij online is en #bot-logs een kanaal heeft." };
+  if (rij.fout) return { naam, staat: "optioneel", detail: `${rij.fout} Zet het aan bij Serverinstellingen > Rollen > de rol van de bot.` };
+  return { naam, staat: "ok", detail: "Is de bot langer dan 10 minuten weg, dan staat dat in #bot-logs." };
+}
+
 /** Eén woord voor de kop: alles goed, iets mis, of nog onbekend. */
 export function totaal(checks: Check[]): "ok" | "probleem" | "let-op" {
   if (checks.some((c) => c.staat === "probleem")) return "probleem";

@@ -51,6 +51,7 @@ class LedenSyncResultaat:
     teruggekeerd: list[str] = field(default_factory=list)
     vertrek_overgeslagen: bool = False  # te veel vermisten: niet als vertrokken gemarkeerd
     naamwijzigingen: list[tuple[str, str]] = field(default_factory=list)  # (oud, nieuw)
+    naam_kwijt: list[str] = field(default_factory=list)  # iemand anders heeft de naam nu; de nieuwe is onbekend
     # Voor het dashboard: wie er bij kwam en wie wegging ({"id", "rsn"}, bij terugkeer ook "terug").
     erbij: list[dict[str, Any]] = field(default_factory=list)
     weg: list[dict[str, Any]] = field(default_factory=list)
@@ -151,6 +152,39 @@ def _primair_account(lid: dict[str, Any]) -> dict[str, Any] | None:
     return accounts[0] if accounts else None
 
 
+async def _is_ander(repo: Any, wom: WomClient, acc: dict[str, Any], groep: dict[int, str],
+                    per_rsn: dict[str, dict[str, Any]], resultaat: LedenSyncResultaat) -> bool:
+    """Een onbekende speler heeft de naam van een bekend account. Is het echt iemand anders?
+
+    Bestaat het oude speler-ID nog onder een andere naam, dan wel: het oude account krijgt zijn eigen naam en de
+    nieuweling erft geen rank, diensttijd of Discord. Is dat ID weg, dan voegde WOM twee profielen samen."""
+    oud_id = int(acc["wom_player_id"])
+    naam = groep[oud_id] if oud_id in groep else await wom.naam_van_speler(oud_id)
+    if naam is None or normaliseer_rsn(naam) == acc["rsn_normalized"]:
+        return False
+    oude_rsn = acc["rsn"]
+    if naam and normaliseer_rsn(naam) not in per_rsn:
+        nieuw = naam
+        resultaat.naamwijzigingen.append((oude_rsn, naam))
+        await _bewaar_namen(repo, [naamwijziging_rij(acc, oude_rsn, naam, "sync")])
+    else:  # nieuwe naam onbekend: vrijmaken; komt diegene terug, dan volgt de echte naam op speler-ID
+        nieuw = f"{oude_rsn} (oud {oud_id})"
+        resultaat.naam_kwijt.append(nieuw)
+    await _hernoem(repo, acc, {"rsn": nieuw, "rsn_normalized": normaliseer_rsn(nieuw)}, per_rsn)
+    return True
+
+
+async def _hernoem(repo: Any, acc: dict[str, Any], wijzig: dict[str, Any],
+                   per_rsn: dict[str, dict[str, Any]]) -> None:
+    await repo.werk_account_bij(acc["id"], wijzig)
+    if "rsn_normalized" in wijzig:
+        # De oude naam is vrij: wie hem deze ronde heeft, is iemand anders.
+        if per_rsn.get(acc["rsn_normalized"]) is acc:
+            del per_rsn[acc["rsn_normalized"]]
+        per_rsn[wijzig["rsn_normalized"]] = acc
+    acc.update(wijzig)
+
+
 async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: set[str],
                      naamgeschiedenis: bool = True,
                      voor_vertrek: Callable[[list[str]], Awaitable[None]] | None = None) -> LedenSyncResultaat:
@@ -170,9 +204,19 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
                 per_wom_id[int(acc["wom_player_id"])] = acc
 
     gezien: set[str] = set()
+    groep = {w.player_id: w.display_name for w in wom_leden}
     for w in wom_leden:
-        acc = per_wom_id.get(w.player_id) or per_rsn.get(normaliseer_rsn(w.display_name)) \
-            or per_rsn.get(normaliseer_rsn(w.username))
+        acc = per_wom_id.get(w.player_id)
+        if acc is None:
+            acc = per_rsn.get(normaliseer_rsn(w.display_name)) or per_rsn.get(normaliseer_rsn(w.username))
+            if acc and acc.get("wom_player_id") and int(acc["wom_player_id"]) != w.player_id:
+                try:
+                    if await _is_ander(repo, wom, acc, groep, per_rsn, resultaat):
+                        acc = None
+                except WomFout as fout:
+                    log.warning("Kan niet nagaan van wie een naam is: %s", fout)
+                    gezien.add(acc["id"])  # niets wijzigen, de volgende ronde kijkt opnieuw
+                    continue
         if acc:
             gezien.add(acc["id"])
             per_wom_id[w.player_id] = acc
@@ -187,7 +231,7 @@ async def sync_leden(repo: Any, wom: WomClient, group_id: int, bekende_ranks: se
                 resultaat.naamwijzigingen.append((acc["rsn"], w.display_name))
                 await _bewaar_namen(repo, [naamwijziging_rij(acc, acc["rsn"], w.display_name, "sync")])
             if wijzig:
-                await repo.werk_account_bij(acc["id"], wijzig)
+                await _hernoem(repo, acc, wijzig, per_rsn)
             eigenaar = lid_per_id.get(acc["member_id"])
             wom_rank = wom_rol_naar_rank(w.role, bekende_ranks)
             if eigenaar and wom_rank and acc.get("is_primary"):
@@ -353,8 +397,15 @@ async def _oude_mijlpalen(wom: WomClient, rsn: str, mijlpalen: list[Mijlpaal]) -
     return [m for m in mijlpalen if liep_achter(snapshots, m.skill)]
 
 
-async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResultaat:
-    """Haal de levels van alle skills op bij WOM en zoek nieuwe 99's en max."""
+LegVast = Callable[[list[NieuweMijlpaal]], Awaitable[list[NieuweMijlpaal]]]
+
+
+async def sync_levels(repo: Any, wom: WomClient, group_id: int,
+                      leg_vast: LegVast | None = None) -> LevelSyncResultaat:
+    """Haal de levels van alle skills op bij WOM en zoek nieuwe 99's en max.
+
+    `leg_vast` claimt de nieuwe mijlpalen en geeft terug wat er nog gepost moet worden. Dat gebeurt vóór het
+    opslaan van de levels: valt de bot ertussen stil, dan ziet de volgende ronde de 99 anders niet meer."""
     resultaat = LevelSyncResultaat()
     leden = await repo.alle_leden()
     acc_per_wom: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
@@ -384,12 +435,16 @@ async def sync_levels(repo: Any, wom: WomClient, group_id: int) -> LevelSyncResu
         if levels:
             op_te_slaan += await _verwerk_account(repo, wom, acc, lid, levels, xp[acc["id"]],
                                                   vorig.get(acc["id"], {}), al_gelogd, resultaat)
+
+    if leg_vast is not None and resultaat.nieuwe_mijlpalen:
+        resultaat.nieuwe_mijlpalen = await leg_vast(resultaat.nieuwe_mijlpalen)
     await repo.sla_levels_op(op_te_slaan)
     return resultaat
 
 
-async def verwerk_standen(repo: Any, wom: WomClient, standen: dict[int, WomStand]) -> LevelSyncResultaat:
-    """Nieuwe 99's van net bijgewerkte spelers, zonder op de 99-check te wachten."""
+async def verwerk_standen(repo: Any, wom: WomClient, standen: dict[int, WomStand],
+                          leg_vast: LegVast | None = None) -> LevelSyncResultaat:
+    """Nieuwe 99's van net bijgewerkte spelers, zonder op de 99-check te wachten. `leg_vast`: zie `sync_levels`."""
     resultaat = LevelSyncResultaat()
     if not standen:
         return resultaat
@@ -408,6 +463,8 @@ async def verwerk_standen(repo: Any, wom: WomClient, standen: dict[int, WomStand
                          | await repo.gelogde_sleutels(f"max:{acc['id']}"))
         op_te_slaan += await _verwerk_account(repo, wom, acc, acc["members"], levels, stand.xp, oud,
                                               al_gelogd, resultaat)
+    if leg_vast is not None and resultaat.nieuwe_mijlpalen:
+        resultaat.nieuwe_mijlpalen = await leg_vast(resultaat.nieuwe_mijlpalen)
     await repo.sla_levels_op(op_te_slaan)
     return resultaat
 
@@ -463,6 +520,9 @@ def sync_samenvatting(leden: LedenSyncResultaat, levels: LevelSyncResultaat,
         regels.append(f"Weer terug in de clan: {_namen(leden.teruggekeerd)}")
     if leden.naamwijzigingen:
         regels.append("Nieuwe naam: " + _namen([f"{oud} → {nieuw}" for oud, nieuw in leden.naamwijzigingen]))
+    if leden.naam_kwijt:
+        regels.append("Naam is nu van iemand anders, nieuwe naam onbekend: " + _namen(leden.naam_kwijt)
+                      + ". Nog in de clan? Laat het lid zijn naamswijziging doorgeven op Wise Old Man.")
     if ranks and ranks.overgenomen:
         regels.append("Rank overgenomen uit WOM: "
                       + _namen([f"{r.rsn} ({r.van or '?'} → {r.naar})" for r in ranks.overgenomen]))

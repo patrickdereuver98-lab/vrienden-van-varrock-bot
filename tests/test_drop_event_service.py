@@ -174,3 +174,18 @@ def test_icoon_check_kapot_breekt_niets():
     repo = NepRepo()
     u = verwerk(DropEventService(repo, NepGemini(GOED), NepIconen(kapot=True)))
     assert u.soort == "goedgekeurd" and "iconen" not in repo.rijen[0]["ai"]
+
+
+def test_ai_budget_op_staat_in_de_reden():
+    class Budget:
+        def __init__(self, op):
+            self.op = op
+
+        def dag_op(self, nu):
+            return self.op
+    gemini = NepGemini(None)
+    gemini.budget = Budget(True)
+    u = verwerk(DropEventService(NepRepo(), gemini))
+    assert u.soort == "twijfel" and u.ai_op and "maximum voor vandaag" in u.reden
+    gemini.budget = Budget(False)  # gewone storing: per screenshot melden zoals altijd
+    assert not verwerk(DropEventService(NepRepo(), gemini)).ai_op

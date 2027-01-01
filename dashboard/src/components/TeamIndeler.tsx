@@ -10,7 +10,7 @@ import { Kaart } from "@/components/ui";
 import { slaTeamsOp } from "@/lib/acties-bingo";
 import { haalWomWaarden } from "@/lib/acties-wom";
 import {
-  MAX_TEAMS, TEAMNAAM_MAX, kandidaten as maakKandidaten, leesNamenlijst, samenvatting, verdeel, zetAantalTeams, zoekLeden,
+  MAX_TEAMS, TEAMNAAM_MAX, kandidaten as maakKandidaten, leesNamenlijst, samenvatting, teamsAfdruk, verdeel, zetAantalTeams, zoekLeden,
   type Kandidaat, type LidStats, type TeamConcept, type WomWaarden,
 } from "@/lib/domein/teamindeling";
 
@@ -289,6 +289,7 @@ export function TeamIndeler({ bingoId, teams: opgeslagen, rijen, wom, kaartBosse
         <ActieFormulier actie={slaTeamsOp} className="flex flex-wrap items-center gap-3">
           <input type="hidden" name="bingo_id" value={bingoId} />
           <input type="hidden" name="teams" value={JSON.stringify(invoer)} />
+          <input type="hidden" name="teams_was" value={teamsAfdruk(opgeslagen)} />
           {concept
             ? <Knop naam="verder" waarde="kanalen">Opslaan en verder<ArrowRight aria-hidden className="size-4" /></Knop>
             : <Knop>Teams opslaan</Knop>}

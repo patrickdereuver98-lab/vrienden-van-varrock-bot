@@ -12,16 +12,14 @@ import { eenVan, normaliseer, parseZoek, zoekUitParams } from "@/lib/domein/zoek
 export const metadata: Metadata = { title: "Logboek" };
 
 const FILTERS = ["niveau", "bron", "wie"];
-const INLOGREGEL = /^(Ingelogd|Uitgelogd)/;
-const STAP = 300;
-const MAX = 3000;
+const PER_BLADZIJDE = 25;
 /** Leesbare namen voor velden in de details (de rest: underscores worden spaties). */
 const VELDEN: Record<string, string> = {
   current_rank: "rank", joined_clan_at: "join-datum", manual_override: "rank vast", niveau_override: "niveau",
   event_staff_vanaf_rol: "staff-rol", member_id: "lid", main: "main",
 };
 
-type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; aantal?: string; regel?: string; inloggen?: string };
+type Params = { q?: string; niveau?: string; bron?: string; wie?: string; zoek?: string; periode?: string; blad?: string; regel?: string; inloggen?: string };
 const NIVEAUS: Record<string, BadgeSoort> = { info: "neutraal", waarschuwing: "waarschuwing", fout: "fout" };
 
 export default async function LogboekPagina({ searchParams }: { searchParams: Promise<Params> }) {
@@ -30,22 +28,29 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
   // Oude links met ?niveau= en ?zoek= blijven werken.
   const waarden = Object.fromEntries(Object.entries({ q: p.q ?? p.zoek, niveau: p.niveau, bron: p.bron, wie: p.wie, periode: p.periode, inloggen: p.inloggen })
     .filter(([, v]) => v)) as Record<string, string>;
-  const aantal = Math.min(MAX, Math.max(STAP, Math.round(Number(p.aantal) / STAP) * STAP || STAP));
   const zoek = parseZoek(zoekUitParams(waarden, FILTERS), FILTERS);
   const niveau = zoek.filters.niveau ? Object.keys(NIVEAUS).find((n) => eenVan(zoek.filters.niveau, n)) : undefined;
-  // Eén persoon gekozen: dan filtert de database, zodat je ook oudere acties van die persoon ziet.
-  const gekozen = zoek.filters.wie?.length === 1 ? zoek.filters.wie[0] : null;
-  const keuzes = data.logKeuzes();
-  const haal = (wie?: string) => data.logboek(aantal, niveau, zoek.tekst.join(" ") || undefined, wie, periodeSinds(p.periode));
-  const [{ bronnen, personen }, opgehaald] = await Promise.all([
-    keuzes, gekozen ? keuzes.then((k) => haal(k.personen.find((x) => normaliseer(x) === gekozen))) : haal(),
+  const { bronnen, personen } = await data.logKeuzes();
+  // Alles filtert in de database, zodat je ook oudere regels vindt. Staat iemand niet in het menu, dan telt de naam zoals hij is.
+  const kies = (filter: string[] | undefined, bekend: string[], ruw?: string) => {
+    if (!filter?.length) return undefined;
+    // Precies deze naam gaat voor: "Jan" is niet ook "Janneke".
+    const precies = bekend.filter((x) => filter.some((f) => normaliseer(f) === normaliseer(x)));
+    const passend = precies.length ? precies : bekend.filter((x) => eenVan(filter, x));
+    return passend.length ? passend : [ruw ?? filter[0]];
+  };
+  const bladzijde = Math.max(1, Math.floor(Number(p.blad)) || 1);
+  const [{ regels: opgehaald, meer }, gelinkt] = await Promise.all([
+    data.logboek({
+      niveau, zoek: zoek.tekst.join(" ") || undefined, sinds: periodeSinds(p.periode),
+      bron: kies(zoek.filters.bron, bronnen, p.bron), wie: kies(zoek.filters.wie, personen, p.wie),
+      inloggen: p.inloggen === "ja" || !!zoek.tekst.length,
+    }, bladzijde, PER_BLADZIJDE),
+    p.regel ? data.logRegel(p.regel) : null,
   ]);
-  const meer = opgehaald.length === aantal && aantal < MAX
-    ? `/logboek?${new URLSearchParams({ ...waarden, aantal: String(aantal + STAP) })}` : null;
-  // In- en uitloggen is ruis; een link naar zo'n regel of het filter laat ze wel zien.
-  const toonInloggen = p.inloggen === "ja" || !!zoek.tekst.length;
-  const regels = opgehaald.filter((r) => eenVan(zoek.filters.bron, r.bron) && eenVan(zoek.filters.wie, r.door ?? "")
-    && (toonInloggen || String(r.id) === p.regel || !INLOGREGEL.test(r.bericht)));
+  // Een link naar een regel die al verder weg staat: die komt dan bovenaan.
+  const regels = gelinkt && bladzijde === 1 && !opgehaald.some((r) => r.id === gelinkt.id) ? [gelinkt, ...opgehaald] : opgehaald;
+  const blad = (n: number) => `/logboek?${new URLSearchParams({ ...waarden, ...(n > 1 ? { blad: String(n) } : {}) })}`;
   return (
     <>
       <PaginaKop titel="Logboek" uitleg="Wie wat deed in het dashboard (ook inloggen), wat de bot deed (syncs, meldingen) en wat er misging." />
@@ -79,13 +84,12 @@ export default async function LogboekPagina({ searchParams }: { searchParams: Pr
             </tr>
           ))}
         </Tabel>
-        {meer && (
-          <div className="mt-4 text-center">
-            <SnelLink href={meer} scroll={false} className="knop-secundair">Meer laden</SnelLink>
-          </div>
-        )}
-        {!meer && opgehaald.length >= MAX && (
-          <p className="mt-4 text-center text-hulp text-tekst-3">Je ziet de nieuwste {MAX} regels. Kies een periode of zoek om verder terug te kijken.</p>
+        {(meer || bladzijde > 1) && (
+          <nav aria-label="Bladeren" className="mt-4 flex items-center justify-center gap-3 text-sm text-tekst-2">
+            {bladzijde > 1 && <SnelLink href={blad(bladzijde - 1)} className="knop-secundair">Nieuwer</SnelLink>}
+            <span>Bladzijde {bladzijde}</span>
+            {meer && <SnelLink href={blad(bladzijde + 1)} className="knop-secundair">Ouder</SnelLink>}
+          </nav>
         )}
       </Kaart>
     </>

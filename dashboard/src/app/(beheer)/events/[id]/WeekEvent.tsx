@@ -1,10 +1,9 @@
 import { DatumTijdVeld } from "@/components/DatumTijdVeld";
-import { EventTekstVelden } from "@/components/EventTekstVelden";
 import { PrijsVeldenLos } from "@/components/PrijsVelden";
-import { Schrijfveld } from "@/components/Schrijfveld";
 import { CalendarPlus } from "lucide-react";
 
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
+import { BewerkTeksten } from "@/components/BewerkTeksten";
 import { BerichtOpsteller } from "@/components/BerichtOpsteller";
 import { BotTijdlijn } from "@/components/BotTijdlijn";
 import { LiveTop } from "@/components/LiveTop";
@@ -60,7 +59,7 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
   return (
     <>
       <PaginaKop titel={e.title} soort={e.type} terug={{ href: "/events", label: "Alle events" }}
-        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment].filter(Boolean).join(" · ")}
+        uitleg={[SOORT_LABELS[e.type] ?? e.type, e.metric && metricLabel(e.metric), e.locatie, moment, e.herhaal && open && "komt elke week terug"].filter(Boolean).join(" · ")}
         tabs={open ? [
           { href: basis, label: e.metric ? "Stand" : "Overzicht", actief: actief === "stand" },
           { href: `${basis}?tab=berichten`, label: "Berichten", actief: actief === "berichten" },
@@ -72,7 +71,8 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
             <input type="hidden" name="id" value={e.id} />
             <Knop variant="gevaar" bevestig={{
               vraag: `${e.title} annuleren?`,
-              uitleg: "De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.",
+              uitleg: `De bot haalt de aankondiging en het agenda-item binnen een minuut uit Discord. Dit kun je niet terugdraaien.${
+                e.herhaal ? " Het komt daarna ook niet meer elke week terug." : ""}`,
               ja: "Event annuleren", nee: "Laten staan",
             }}>Annuleren</Knop>
           </ActieFormulier>
@@ -208,18 +208,18 @@ export function WeekEvent({ net, detail, tab, standInterval, herinnering, server
                     <input type="checkbox" name="meedoen" value="ja" defaultChecked={!!e.meedoen} className="size-5 accent-schild" />
                     Knop &quot;Ik doe mee&quot; onder het bericht
                   </label>
+                  <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                    <input type="checkbox" name="herhaal" value="ja" defaultChecked={!!e.herhaal} className="size-5 accent-schild" />
+                    Elke week herhalen
+                  </label>
                 </>
               )}
               <fieldset>
                 <legend className="label">Prijzen (optioneel)</legend>
                 <PrijsVeldenLos begin={prijzen} id="bewerk-prijs" enkel={!!e.doel} />
               </fieldset>
-              <Schrijfveld id="bewerk-aankondiging" name="aankondiging" label="Aankondiging" serverEmojis={serverEmojis}
-                begin={e.aankondiging ?? ""} rows={8}
-                hulp={e.aankondiging ? "Precies deze tekst staat in Discord." : "Leeg laten houdt de tekst die de bot plaatste."}
-                vraag={vraag} />
-              <EventTekstVelden metric={e.metric} serverEmojis={serverEmojis} vraag={vraag}
-                begin={(e.teksten as Record<string, unknown> | null) ?? {}} />
+              <BewerkTeksten basis={vraag} metric={e.metric} aankondiging={e.aankondiging ?? ""} serverEmojis={serverEmojis}
+                teksten={(e.teksten as Record<string, unknown> | null) ?? {}} />
               <Knop>Opslaan</Knop>
             </ActieFormulier>
           </Kaart>

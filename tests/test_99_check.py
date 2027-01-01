@@ -2,9 +2,13 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 
+from src.cogs.progression import Progressie
+from src.services.instellingen import Instellingen
 from src.services.osrs import SKILLS
 from src.services.progression_engine import liep_achter
 from src.services.sync_service import sync_levels, verwerk_standen
@@ -31,7 +35,7 @@ class NepRepo:
         self.opgeslagen, self.claims, self.acc_updates = [], [], {}
     async def alle_leden(self): return self.leden
     async def skill_levels(self, account_ids=None):
-        return {a: {s: (lvl, self.xp.get(s, 0)) for s, lvl in per.items()}
+        return {a: {s: v if isinstance(v, tuple) else (v, self.xp.get(s, 0)) for s, v in per.items()}
                 for a, per in self.levels.items() if account_ids is None or a in account_ids}
     async def accounts_op_wom_ids(self, ids):
         return [acc | {"members": lid} for lid in self.leden for acc in lid["member_accounts"]
@@ -95,6 +99,34 @@ def test_oude_99_wordt_stil_vastgelegd(standen, gemeld):
     assert repo.claims == ([] if gemeld else ["99:a1:herblore"])
 
 
+def test_99_ligt_vast_voordat_de_levels_worden_opgeslagen():
+    """Valt de bot ertussen stil, dan ziet de volgende ronde de 99 niet meer als nieuw."""
+    repo = NepRepo([_lid(1)], {"a1": {"herblore": 97}})
+    wom = NepWom({"herblore": [WomLevel(1, "Speler1", 99, 13_034_431)]})
+    cog = Progressie.__new__(Progressie)
+    cog.bot = SimpleNamespace(repo=repo)
+    volgorde = []
+
+    async def claim(soort, sleutel, **kw):
+        volgorde.append((sleutel, kw["posted"], len(repo.opgeslagen)))
+        return False  # al door een andere ronde geclaimd: dan niet posten
+    repo.claim_melding = claim
+    leg_vast = partial(cog._claim_mijlpalen, Instellingen(features={"felicitaties": False}))
+    res = asyncio.run(sync_levels(repo, wom, 1, leg_vast))
+    assert volgorde == [("99:a1:herblore", False, 0)] and repo.opgeslagen and res.nieuwe_mijlpalen == []
+
+
+def test_ongewijzigde_levels_worden_niet_opnieuw_opgeslagen():
+    # Elk uur 340 leden keer 24 skills herschrijven is zonde: alleen wat veranderde gaat naar de database.
+    repo = NepRepo([_lid(1)], {"a1": {"herblore": (70, 737_627), "mining": (50, 101_333), "magic": (60, 273_742)}})
+    wom = NepWom({"herblore": [WomLevel(1, "Speler1", 70, 737_627)],      # gelijk
+                  "mining": [WomLevel(1, "Speler1", 50, 101_900)],        # meer XP, zelfde level
+                  "magic": [WomLevel(1, "Speler1", 61, 302_288)]})
+    asyncio.run(sync_levels(repo, wom, 1))
+    assert {(r["skill"], r["level"], r["experience"]) for r in repo.opgeslagen} == {
+        ("mining", 50, 101_900), ("magic", 61, 302_288)}
+
+
 def test_bijgewerkte_speler_meldt_meteen_en_slaat_alleen_wijzigingen_op():
     repo = NepRepo([_lid(1)], {"a1": {"slayer": 98, "attack": 50}})
     repo.xp = {"slayer": 12_900_000, "attack": 101_333}
@@ -103,6 +135,18 @@ def test_bijgewerkte_speler_meldt_meteen_en_slaat_alleen_wijzigingen_op():
     res = asyncio.run(verwerk_standen(repo, NepWom({}), {1: stand}))
     assert [(nm.mijlpaal.skill, nm.rsn) for nm in res.nieuwe_mijlpalen] == [("slayer", "Speler1")]
     assert [(r["skill"], r["level"]) for r in repo.opgeslagen] == [("slayer", 99)]
+
+
+def test_bijgewerkte_speler_wordt_geclaimd_voor_het_opslaan():
+    repo = NepRepo([_lid(1)], {"a1": {"slayer": 98}})
+    volgorde = []
+
+    async def leg_vast(nieuw):
+        volgorde.append((len(nieuw), len(repo.opgeslagen)))
+        return []  # een andere ronde was eerder: dan niet nog eens plaatsen
+    stand = WomStand({"slayer": 99}, {"slayer": 13_034_500}, NU)
+    res = asyncio.run(verwerk_standen(repo, NepWom({}), {1: stand}, leg_vast))
+    assert volgorde == [(1, 0)] and repo.opgeslagen and res.nieuwe_mijlpalen == []
 
 
 def test_vertrokken_lid_wordt_niet_gemeld():

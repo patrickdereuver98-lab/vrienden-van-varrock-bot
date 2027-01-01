@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 INTERVAL_MINUTEN = 10
 DASHBOARD_VENSTER = timedelta(minutes=15)
+WEBHOOK_NAAM = "VvV bewaking"
 
 
 def _staat_uit_rij(rij: dict[str, Any]) -> se.KoppelingStaat:
@@ -57,6 +58,7 @@ class Bewaking(commands.Cog):
         self._geladen = False
         self._inst: Instellingen | None = None
         self._gemini_stand = (0, 0)
+        self._webhook_stand: tuple[str, str | None, str | None] | None = None  # wat er in `bot_uitval` staat
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -79,6 +81,8 @@ class Bewaking(commands.Cog):
             await self._laad(nu)
 
         supabase_ok, supabase_detail = await self._check_supabase()
+        if supabase_ok:
+            await self._zorg_voor_webhook()
         uitkomsten: dict[str, tuple[bool | None, str | None]] = {
             "supabase": (supabase_ok, supabase_detail),
             "wom": await self._check_wom(),
@@ -113,6 +117,37 @@ class Bewaking(commands.Cog):
         tekst = se.offline_tekst(vorige, self.bot.gestart_op) if vorige else None
         if tekst:
             await self.bot.log_staff(tekst, niveau="waarschuwing")
+
+    async def _zorg_voor_webhook(self) -> None:
+        """Webhook in #bot-logs klaarzetten, zodat de database kan melden dat de bot zelf weg is.
+
+        Elke ronde gecontroleerd, want staff kan hem in Discord weghalen; alleen een wijziging wordt bewaard.
+        """
+        kanaal_id = self._inst.kanaal_voor("bot_logs") if self._inst else None
+        if not kanaal_id:
+            return
+        kanaal = self.bot.get_channel(kanaal_id)
+        if not isinstance(kanaal, discord.TextChannel):
+            return
+        url: str | None = None
+        reden: str | None = None
+        try:
+            eigen = [w for w in await kanaal.webhooks() if w.name == WEBHOOK_NAAM and w.token]
+            url = (eigen[0] if eigen else await kanaal.create_webhook(name=WEBHOOK_NAAM)).url
+        except discord.Forbidden:
+            reden = "De bot mist het recht Webhooks beheren."
+        except discord.HTTPException as fout:
+            log.warning("Webhook voor de uitvalmelding mislukt: %s", fout)
+            return  # volgende ronde opnieuw
+        stand = (str(kanaal_id), url, reden)
+        if stand == self._webhook_stand:
+            return
+        try:
+            await self.bot.repo.zet_uitval_webhook(*stand)
+        except Exception as fout:
+            log.warning("Webhook niet opgeslagen: %s", type(fout).__name__)
+            return
+        self._webhook_stand = stand
 
     # ------------------------------------------------------------------ controles
     async def _check_supabase(self) -> tuple[bool, str | None]:
