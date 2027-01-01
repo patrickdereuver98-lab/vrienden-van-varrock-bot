@@ -115,9 +115,9 @@ async def _zet_rol(van, naar, rollen, uit_wom, tiers=TIERS, extra=()):
 
 
 async def test_wom_deelt_geen_staffrol_uit():
-    assert await _zet_rol("Warden", "Captain", [WARDEN], True) == [("melding",)]
+    assert await _zet_rol("Warden", "Captain", [WARDEN], True) == []
     # Ook als staff de rank zelf kiest, geeft de bot geen staffrol; de rank-rol die er zit blijft.
-    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == [("melding",)]
+    assert await _zet_rol("Warden", "Captain", [WARDEN], False) == []
     # Verlaging in-game haalt de staffrol wel weg.
     assert await _zet_rol("Captain", "Warden", [CAPTAIN], True) == [("+", "Warden"), ("-", "Captain")]
 
@@ -130,6 +130,16 @@ async def test_owner_rol_raakt_de_bot_nooit_aan(positie):
                               ("Owner", "Warden", [owner])):
         gebeurd = await _zet_rol(van, naar, rollen, True, tiers, [owner])
         assert gebeurd == ([("+", "Warden")] if naar == "Warden" else [])
+
+
+async def test_staffrol_boven_de_bot_geeft_geen_melding():
+    hoog = Rol(2, "Captain", 20)
+    assert await _zet_rol("Warden", "Captain", [WARDEN], True, extra=[hoog]) == []
+
+
+async def test_gewone_rol_boven_de_bot_meldt_nog_wel():
+    hoog = Rol(1, "Warden", 20)
+    assert await _zet_rol("Captain", "Warden", [], True, extra=[hoog]) == [("melding",)]
 
 
 def test_zelfde_speler_twee_keer_is_een_regel():

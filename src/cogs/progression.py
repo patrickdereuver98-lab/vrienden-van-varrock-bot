@@ -33,6 +33,7 @@ from src.services.rank_engine import (
     STAFFRANKS,
     RankupRij,
     is_handmatige_rol,
+    is_staffrank,
     komende_rankups_tekst,
     rank_up_dedupe_sleutel,
     rankup_bericht_tekst,
@@ -684,26 +685,26 @@ class Progressie(commands.Cog):
         try:
             lid = bekend or await guild.fetch_member(discord_id)
             rol = guild.get_role(int(nieuw.discord_role_id))
+            # Staffrollen regelt de clan zelf: de bot deelt ze niet uit en meldt er ook niets over (Patrick, 31-12).
+            staf = is_staffrank(naar, nieuw.discord_role_id, tiers.values())
             if rol is None:
-                await self._waarschuw(f"Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst)
+                if not staf:
+                    await self._waarschuw(f"Rol voor {naar} bestaat niet meer (ID {nieuw.discord_role_id}).", inst)
                 return
-            if rol >= guild.me.top_role:
+            if not staf and rol >= guild.me.top_role:
                 await self._waarschuw(
                     f"Kan rol {rol.name} niet geven aan {lid.display_name}: mijn rol staat te laag in de lijst.", inst)
                 return
             oud = tiers.get(van or "")
             oude_rol = guild.get_role(int(oud.discord_role_id)) if oud and oud.discord_role_id else None
-            # Ook als een staffrank-rol per ongeluk aan een lagere rank gekoppeld is, deelt de bot hem niet uit.
-            staf = naar in STAFFRANKS or any(t.discord_role_id == nieuw.discord_role_id
-                                             for n, t in tiers.items() if n in STAFFRANKS)
             # Een rol die iets mag beheren deelt de bot nooit uit, wie de rank ook koos.
             beheerrol = bool(rol_info(guild, rol, inst).rechten)
             zelf_doen = rol not in lid.roles and (staf or beheerrol or uit_wom and is_staffrol(guild, rol, inst))
-            if zelf_doen:
+            if not zelf_doen:  # eerst erbij, dan pas eraf: zo staat niemand zonder rank-rol
+                await lid.add_roles(rol, reason=f"Nieuwe rank: {naar}")
+            elif not staf:
                 await self._waarschuw(f"{lid.display_name} heeft nu rank {naar}. Die rol geef ik niet; geef hem "
                                       "zelf in Discord als het klopt.", inst)
-            else:  # eerst erbij, dan pas eraf: zo staat niemand zonder rank-rol
-                await lid.add_roles(rol, reason=f"Nieuwe rank: {naar}")
             # Kreeg iemand de nieuwe staffrol nog niet, dan gaat alleen een hógere oude rol eraf (verlaging in-game).
             houden = oude_rol is None or is_handmatige_rol(oude_rol.id, tiers.values())
             if (not houden and oude_rol != rol and oude_rol in lid.roles and oude_rol < guild.me.top_role

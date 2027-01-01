@@ -38,3 +38,21 @@ export function hallOfFame(winnaars: Winnaar[], top = 50): HofRegel[] {
     return { positie, rsn: t.naam, winsten: t.winsten, podiums: t.podiums };
   });
 }
+
+/** Een winst op het Wheel of Pets, met de RSN's die bij de speler horen. */
+export type WielWinst = {
+  member_id: string | null; discord_id: string | null; naam: string | null; rsn: string | null; pet: string;
+  gewonnen_op: string; hoofd_rsn: string | null;
+};
+export type PetJager = { positie: number; naam: string; aantal: number; pets: string[] };
+
+/** Zelfde volgorde als in de bot: meeste pets eerst, bij gelijk wie het eerst zover was. Telt niet mee bij BOTW/SOTW. */
+export function petJagers(winsten: WielWinst[], naamVan: (w: WielWinst) => string): PetJager[] {
+  const per = new Map<string, { naam: string; pets: string[]; laatste: number }>();
+  for (const w of [...winsten].sort((a, b) => Date.parse(a.gewonnen_op) - Date.parse(b.gewonnen_op))) {
+    const speler = w.member_id ?? w.discord_id ?? w.rsn ?? "";
+    per.set(speler, { naam: naamVan(w), pets: [...(per.get(speler)?.pets ?? []), w.pet], laatste: Date.parse(w.gewonnen_op) });
+  }
+  return [...per.values()].sort((a, b) => b.pets.length - a.pets.length || a.laatste - b.laatste)
+    .map((j, i) => ({ positie: i + 1, naam: j.naam, aantal: j.pets.length, pets: j.pets }));
+}
