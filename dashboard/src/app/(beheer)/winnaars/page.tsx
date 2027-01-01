@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ActieFormulier, Knop } from "@/components/ActieFormulier";
 import { PrijzenVinklijst } from "@/components/PrijzenVinklijst";
 import { Zoekbalk } from "@/components/Zoekbalk";
+import { WielUitkeren } from "@/components/WielUitkeren";
 import { Kaart, LegeStaat, PaginaKop, Plek, Tabel } from "@/components/ui";
 import { SnelLink } from "@/components/SnelLink";
 import { resetLeaderboard, zetPrijsUitgekeerd } from "@/lib/acties-events";
@@ -27,7 +28,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
   const waarden = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && k !== "tab")) as Record<string, string>;
   const zoek = parseZoek(q, ["type", "doel", "plek"]);
   const f = zoek.filters;
-  const [alle, inst, wielwinsten] = await Promise.all([data.winnaars(), data.instellingen(), data.wielWinsten()]);
+  const [alle, inst, wielwinsten, wielOpen] = await Promise.all([data.winnaars(), data.instellingen(), data.wielWinsten(), data.wielUitkeringen()]);
   const vanaf = typeof inst.leaderboard_vanaf === "string" ? inst.leaderboard_vanaf : "";
   const meetellend = vanaf ? alle.filter((w) => Date.parse(w.geeindigd_op) >= Date.parse(vanaf)) : alle;
   const winnaars = meetellend
@@ -50,7 +51,7 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
     .filter((j) => bevatAlles(zoek.tekst, [j.naam, ...j.pets]));
   // Twee tabbladen (in de navigatie onder Events): Prijzen en Leaderboard.
   // Zonder ?tab= naar Prijzen als er iets uit te keren valt, anders naar het leaderboard.
-  if (!p.tab && !openPrijzen) {
+  if (!p.tab && !openPrijzen && !wielOpen.length) {
     redirect(`/winnaars?${new URLSearchParams({ ...waarden, tab: "leaderboard" })}`);
   }
   const tab = p.tab && LEADERBOARD_TABS.includes(p.tab) ? "leaderboard" : "prijzen";
@@ -60,6 +61,9 @@ export default async function WinnaarsPagina({ searchParams }: { searchParams: P
       {tab === "prijzen"
         ? <PaginaKop titel="Prijzen" uitleg="Wat je nog moet uitkeren aan de winnaars van je events. Vink af wat je hebt gegeven." />
         : <PaginaKop titel="Leaderboard" uitleg="Wie het vaakst BOTW en SOTW wint, en de top 3 van elk afgelopen event. In Discord: /top." />}
+      {tab === "prijzen" && wielOpen.length > 0 && (
+        <Kaart titel="Wheel of Pets" uitleg="Nog uit te keren aan winnaars van het wiel." className="mb-6"><WielUitkeren open={wielOpen} /></Kaart>
+      )}
       {tab === "prijzen" && (prijzen.length ? (
         <div className="grid gap-6">
           <Kaart titel="Uit te keren"

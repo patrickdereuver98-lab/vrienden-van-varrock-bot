@@ -11,6 +11,7 @@ import { VerversTerwijl } from "@/components/VerversTerwijl";
 import { bewaarWiel, keurWiel, wielOpdracht, wielPrijsUitgekeerd } from "@/lib/acties-wiel";
 import { vereisBeheerder } from "@/lib/auth";
 import * as data from "@/lib/data";
+import { WielUitkeren } from "@/components/WielUitkeren";
 import { OPDRACHT_LABEL } from "@/lib/domein/opdrachten";
 import { toonTijd } from "@/lib/domein/tijd";
 import { AFGESTAAN, categorieenVan, uiterlijk } from "@/lib/domein/wiel";
@@ -22,7 +23,7 @@ const STATUS: Record<string, string> = { wachtend: "Wacht", bezig: "Bezig", klaa
 /** Wat er op de wielen staat, screenshots nakijken, winnaars en de instellingen. */
 export default async function WielPagina() {
   await vereisBeheerder();
-  const [w, kanalen, rollen] = await Promise.all([data.wiel(), data.serverKanalen(), data.serverRollen()]);
+  const [w, kanalen, rollen, uitkeren] = await Promise.all([data.wiel(), data.serverKanalen(), data.serverRollen(), data.wielUitkeringen()]);
   const categorieen = categorieenVan(w.pets);
   const opWiel = new Map(w.rondes.map((r) => [r.categorie, r]));
   const open = [...w.rondes, ...w.eerder].filter((r) => !r.winnaar_inzending);
@@ -32,6 +33,10 @@ export default async function WielPagina() {
       <PaginaKop titel="Wheel of Pets" />
       <VerversTerwijl bezig={w.bezig} />
       {!w.kanaal && <Melding soort="waarschuwing">Kies hieronder eerst het kanaal. Daarna kun je de wielen draaien.</Melding>}
+
+      {uitkeren.length > 0 && (
+        <Kaart titel="Uit te keren" className="mb-4"><WielUitkeren open={uitkeren} /></Kaart>
+      )}
 
       {w.twijfel.length > 0 && (
         <Kaart titel="Nakijken" uitleg="De bot kon deze niet zelf beoordelen." className="mb-4">
