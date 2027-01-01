@@ -968,6 +968,13 @@ class Repository:
         res = await self.db.table("wiel_rondes").select("*").eq("id", ronde_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def wiel_vorige_rondes(self, categorie: str, behalve: str) -> list[dict[str, Any]]:
+        """De laatste afgesloten rondes van dit wiel, voor het opruimen van oude wielberichten."""
+        res = await (self.db.table("wiel_rondes").select("id,intro").eq("categorie", categorie)
+                     .neq("id", behalve).not_.is_("geeindigd_op", "null")
+                     .order("gestart_op", desc=True).limit(10).execute())
+        return res.data
+
     async def wiel_vorige_pets(self, categorie: str, hoeveel: int) -> list[str]:
         res = await (self.db.table("wiel_rondes").select("pet").eq("categorie", categorie)
                      .order("gestart_op", desc=True).limit(hoeveel).execute())
@@ -987,9 +994,19 @@ class Repository:
         return res.data
 
     async def wiel_ronde_bericht(self, ronde_id: str) -> dict[str, Any] | None:
+        return await self.wiel_bericht(f"wiel:ronde:{ronde_id}")
+
+    async def wiel_bericht(self, sleutel: str) -> dict[str, Any] | None:
         res = await (self.db.table("announcements_log").select("channel_id,message_id")
-                     .eq("dedupe_key", f"wiel:ronde:{ronde_id}").not_.is_("message_id", "null").limit(1).execute())
+                     .eq("dedupe_key", sleutel).not_.is_("message_id", "null").limit(1).execute())
         return res.data[0] if res.data else None
+
+    async def wiel_laatste_bericht_id(self, kanaal_id: str) -> int:
+        """Het nieuwste wiel-, winnaars- of uitbetaalbericht in dit kanaal (0 = geen)."""
+        res = await (self.db.table("announcements_log").select("message_id")
+                     .in_("kind", ["wiel_ronde", "wiel_winst", "wiel_uitbetaal"]).eq("channel_id", kanaal_id)
+                     .not_.is_("message_id", "null").order("created_at", desc=True).limit(1).execute())
+        return int(res.data[0]["message_id"]) if res.data else 0
 
     async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()

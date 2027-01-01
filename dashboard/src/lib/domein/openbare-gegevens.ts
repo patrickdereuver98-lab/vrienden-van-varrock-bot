@@ -4,7 +4,7 @@ import { eisOmschrijving, ranglijst, tegelStanden, type BingoTeam, type BingoVak
 import { gp } from "./clanpot";
 import { dropStandUit } from "./drop";
 import { doelVan, eenheid, liveStandUit, prijzenUit, SOORT_LABELS, statusNu } from "./events";
-import { hallOfFame, type HofRegel, type Winnaar } from "./leaderboard";
+import { hallOfFame, petJagers, type HofRegel, type PetJager, type Winnaar, type WielWinst } from "./leaderboard";
 import { normaliseerRsn } from "./osrs";
 
 export type OpenEvent = {
@@ -59,6 +59,8 @@ export type OpenbareGegevens = {
   events: PubliekEvent[];
   uitslagen: PubliekeUitslag[];
   leaderboard: HofRegel[];
+  /** Pets gepakt van het wiel; los van de BOTW/SOTW-telling. */
+  wheel_of_pets: PetJager[];
   achievement_ranks: Ereplek[];
   leden: PubliekLid[];
   bingo: PubliekeBingo | null;
@@ -156,7 +158,7 @@ function uitslagen(winnaars: Winnaar[], aantal = 50): PubliekeUitslag[] {
 }
 
 export function openbareGegevens(
-  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean },
+  bron: { events: OpenEvent[]; bingos: OpenBingo[]; winnaars: Winnaar[]; wiel?: WielWinst[]; clanpot: number; rsns: string[]; leden: OpenLid[]; kaart?: OpenKaart | null; testmodus?: boolean },
   nu: Date = new Date(),
 ): OpenbareGegevens {
   // Bij een drop-event zonder gekoppelde en leesbare RSN bewaart de bot de Discord-naam van de inzender.
@@ -174,6 +176,8 @@ export function openbareGegevens(
     events: proef ? [] : lopendEnGepland(events, bron.bingos, nu),
     uitslagen: uitslagen(winnaars),
     leaderboard: hallOfFame(winnaars, 10),
+    // Nooit een Discord-naam naar buiten: alleen een RSN die bij de clan bekend is.
+    wheel_of_pets: petJagers(bron.wiel ?? [], (w) => w.hoofd_rsn ?? (w.rsn ? veilig(w.rsn) : "Onbekend")).slice(0, 20),
     achievement_ranks: ereplekken(bron.leden),
     leden: ledenlijst(bron.leden),
     bingo: !proef && bron.bingos[0] && bron.kaart ? bingoKaart(bron.bingos[0], bron.kaart) : null,
