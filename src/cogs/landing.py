@@ -20,7 +20,7 @@ from src.bot.rollen import uitdeelbare_rol
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.instellingen import Instellingen
 from src.services.landing import controle_tekst
-from src.services.rank_engine import STAFFRANKS, RankTier
+from src.services.rank_engine import RankTier, is_handmatige_rol, is_staffrank
 from src.services.teksten import MAX_LENGTE_EMBED, tekst_of_standaard
 
 log = logging.getLogger(__name__)
@@ -149,9 +149,9 @@ class Landing(commands.Cog):
         heeft = {str(r.id) for r in lid.roles}
         if tier is None or tier.discord_role_id in heeft or any(t.discord_role_id in heeft for t in auto):
             return None, True
-        staf = tier.name in STAFFRANKS or any(t.discord_role_id and t.discord_role_id == tier.discord_role_id
-                                              for t in tiers if t.name in STAFFRANKS)
-        if staf or not tier.is_auto and not oud_lid:
+        if is_staffrank(tier.name, tier.discord_role_id, tiers):
+            return None, True  # staffrollen regelt de clan zelf, zonder melding
+        if not tier.is_auto and not oud_lid:
             await self._waarschuw(f"rank:{lid.id}", f"{lid.display_name} is in-game {tier.name}. Die rol geef ik niet "
                                                     "vanzelf; geef hem zelf als het klopt.", inst, pauze=DAG)
             return None, True
@@ -246,7 +246,9 @@ class Landing(commands.Cog):
                 await self.bot.repo.zet_instelling(VERTROKKEN, blijft)
 
     async def _word_vriend(self, lid: discord.Member, tiers: list[RankTier], inst: Instellingen) -> bool:
-        ids = {int(t.discord_role_id) for t in tiers if t.discord_role_id} - {inst.rol_akkoord, inst.rol_vrienden}
+        ids = {int(t.discord_role_id) for t in tiers
+               if t.discord_role_id and not is_handmatige_rol(t.discord_role_id, tiers)}
+        ids -= {inst.rol_akkoord, inst.rol_vrienden}
         rank_rollen = [r for r in lid.roles if r.id in ids]
         eraf = [r for r in rank_rollen if r < lid.guild.me.top_role]
         vrienden, fout = self._vriendenrol(lid.guild, inst)

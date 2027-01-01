@@ -2,6 +2,8 @@
 
 Zo min mogelijk berichten (les 19): onder een screenshot komt alleen een reactie (✅ geteld, 🔎 staff kijkt
 in het dashboard, ♻️ al ingeleverd). Een bericht plaatst de bot alleen als staff daar zelf op klikt.
+
+Daarnaast telt de bot de coffer-meldingen die de clanchatbrug in #ingame zet; daar reageert hij niet op.
 """
 
 from __future__ import annotations
@@ -22,12 +24,17 @@ from src.services.clanpot_engine import (
     GENEGEERD,
     GETELD,
     PROMPT,
+    SPEL,
     TWIJFEL,
     Besluit,
+    CofferRegel,
     beslis,
+    beslis_coffer,
     lees_antwoord,
+    lees_coffer,
 )
 from src.services.instellingen import Instellingen
+from src.services.osrs import normaliseer_rsn
 from src.services.wiel_plaatje import verklein
 
 log = logging.getLogger(__name__)
@@ -40,6 +47,21 @@ MAX_PER_DAG = 10  # screenshots per persoon per etmaal: elke kost een AI-aanroep
 MAX_UPLOAD = 25 * 1024 * 1024
 INHALEN = timedelta(days=2)
 DUBBEL_BINNEN = timedelta(minutes=10)
+ZELFDE_MELDING = timedelta(minutes=2)  # meerdere leden kunnen dezelfde clanchat doorsturen
+ELDERS_BINNEN = timedelta(days=1)
+
+
+def _coffer_regels(bericht: discord.Message) -> list[tuple[CofferRegel, str]]:
+    """Cofferregels in een bericht van de chatbrug, elk met de naam van wie er aan het woord is."""
+    blokken = [(bericht.content, bericht.author.display_name)]
+    blokken += [(e.description, (e.author.name if e.author else None) or bericht.author.display_name)
+                for e in bericht.embeds]
+    uit = []
+    for tekst, afzender in blokken:
+        for regel in (tekst or "").splitlines():
+            if gevonden := lees_coffer(regel):
+                uit.append((gevonden, gevonden.spreker or afzender or ""))
+    return uit
 
 
 def _bijlagen(bericht: discord.Message) -> list[discord.Attachment]:
@@ -52,6 +74,7 @@ class Clanpot(commands.Cog):
         self.bot = bot
         self._slot = asyncio.Lock()  # één voor één, zodat de dubbelcheck klopt
         self._ingehaald = False
+        self._coffer_ingehaald = False
         self.ronde.start()
 
     def cog_unload(self) -> None:
@@ -60,7 +83,14 @@ class Clanpot(commands.Cog):
     # ------------------------------------------------------------------ screenshots
     @commands.Cog.listener()
     async def on_message(self, bericht: discord.Message) -> None:
-        if bericht.author.bot or bericht.guild is None or not bericht.attachments:
+        if bericht.guild is None:
+            return
+        # De clanchat komt via een bot of webhook binnen: wat iemand zelf in Discord typt telt niet.
+        if bericht.author.bot:
+            if regels := _coffer_regels(bericht):
+                await self._verwerk_coffer(bericht, regels)
+            return
+        if not bericht.attachments:
             return
         inst = await self.bot.instellingen()
         # Bewust het echte kanaal en niet `kanaal_voor`: in testmodus delen alle functies het testkanaal.
@@ -82,6 +112,37 @@ class Clanpot(commands.Cog):
         if reacties:
             with contextlib.suppress(discord.HTTPException):
                 await bericht.add_reaction(min(reacties, key=ERNST.index))
+
+    async def _verwerk_coffer(self, bericht: discord.Message, regels: list[tuple[CofferRegel, str]]) -> None:
+        inst = await self.bot.instellingen()
+        if not inst.aan("clanpot") or bericht.channel.id != inst.kanalen.get("ingame"):
+            return
+        try:
+            async with self._slot:
+                namen = [normaliseer_rsn(n) for regel, spreker in regels for n in (regel.naam, spreker)]
+                leden = await self.bot.repo.leden_op_rsns(list(dict.fromkeys(n for n in namen if n)))
+                for regel, spreker in regels:
+                    await self._boek_coffer(bericht, regel, spreker, leden)
+        except Exception:
+            log.exception("Coffermelding verwerken mislukt")
+
+    async def _boek_coffer(self, bericht: discord.Message, regel: CofferRegel, spreker: str,
+                           leden: dict[str, Any]) -> None:
+        naam = normaliseer_rsn(regel.naam)
+        hash_ = f"{SPEL}{naam}:{regel.bedrag}"
+        toen = bericht.created_at
+        zelfde = await self.bot.repo.clanpot_donaties_van(regel.bedrag, (toen - ELDERS_BINNEN).isoformat())
+        if any(r["hash"] == hash_ and abs(datetime.fromisoformat(r["created_at"]) - toen) <= ZELFDE_MELDING
+               for r in zelfde):
+            return  # dezelfde melding, nog een keer doorgestuurd
+        besluit = beslis_coffer(
+            regel.bedrag, naam_is_lid=naam in leden, spreker_is_lid=normaliseer_rsn(spreker) in leden,
+            elders=any(not str(r["hash"] or "").startswith(SPEL) for r in zelfde))
+        await self.bot.repo.maak_clanpot_mutatie({
+            **self._velden(besluit), "bedrag": regel.bedrag, "soort": "donatie", "wie": regel.naam,
+            "door": "spel" if besluit.status == GETELD else None, "channel_id": str(bericht.channel.id),
+            "message_id": str(bericht.id), "hash": hash_, "created_at": toen.isoformat(),
+            "ai": {"afzender": spreker[:80]}})
 
     async def _verwerk(self, bericht: discord.Message, bijlage: discord.Attachment) -> str | None:
         mutatie_id = None
@@ -118,6 +179,11 @@ class Clanpot(commands.Cog):
                 recent = await self.bot.repo.clanpot_recente_donaties(
                     (bericht.created_at - DUBBEL_BINNEN).isoformat())
                 besluit = beslis(lezing, recent)
+                if besluit.status == GETELD:
+                    zelfde = await self.bot.repo.clanpot_donaties_van(
+                        besluit.bedrag, (bericht.created_at - ELDERS_BINNEN).isoformat())
+                    if any(str(r["hash"] or "").startswith(SPEL) for r in zelfde):
+                        besluit = Besluit(TWIJFEL, "Dit bedrag is vandaag al uit de coffer-melding geteld. Dubbel?")
                 velden = self._velden(besluit)
                 velden |= {"bestand": pad if opgeslagen else None, "ai": lezing.__dict__ if lezing else None}
                 # Bij een twijfelachtige donatie staat het bedrag alvast klaar; een saldo of uitkering nooit,
@@ -178,11 +244,32 @@ class Clanpot(commands.Cog):
                 if str(m.id) not in bekend:
                     await self.on_message(m)
 
+    async def _haal_coffer_in(self, inst: Instellingen, nu: datetime) -> None:
+        """Na een herstart: gemiste coffermeldingen, nooit van vóór het aanzetten."""
+        kanaal = await self.bot._kanaal(inst.kanalen.get("ingame"))
+        if not isinstance(kanaal, discord.TextChannel | discord.Thread):
+            return
+        vanaf = await self.bot.repo.instelling("clanpot_ingame_vanaf")
+        if not isinstance(vanaf, str) or not vanaf:
+            await self.bot.repo.zet_instelling("clanpot_ingame_vanaf", nu.isoformat())
+            self._coffer_ingehaald = True
+            return
+        sinds = max(nu - INHALEN, datetime.fromisoformat(vanaf))
+        berichten = [(m, regels) async for m in kanaal.history(after=sinds, oldest_first=True, limit=None)
+                     if m.author.bot and (regels := _coffer_regels(m))]
+        self._coffer_ingehaald = True
+        if berichten:
+            bekend = await self.bot.repo.clanpot_ingelezen([str(m.id) for m, _ in berichten])
+            for m, regels in berichten:
+                if str(m.id) not in bekend:
+                    await self._verwerk_coffer(m, regels)
+
     async def _werk_reacties_bij(self) -> None:
         """Staff besliste in het dashboard. De reactie geldt voor het hele bericht, dus alle screenshots tellen mee."""
         for m in await self.bot.repo.clanpot_open_reacties():
             await self.bot.repo.werk_clanpot_bij(str(m["id"]), {"reactie_open": False})
-            if not m.get("channel_id") or not m.get("message_id"):
+            ingame = (await self.bot.instellingen()).kanalen.get("ingame")
+            if not m.get("channel_id") or not m.get("message_id") or int(m["channel_id"]) == ingame:
                 continue
             kanaal = await self.bot._kanaal(int(m["channel_id"]))
             if not isinstance(kanaal, discord.TextChannel | discord.Thread):
@@ -202,9 +289,13 @@ class Clanpot(commands.Cog):
     async def ronde(self) -> None:
         try:
             inst = await self.bot.instellingen()
-            if not inst.aan("clanpot") or inst.kanalen.get("clanpot") is None:
+            if not inst.aan("clanpot"):
                 return
             nu = datetime.now(timezone.utc)
+            if not self._coffer_ingehaald and inst.kanalen.get("ingame") is not None:
+                await self._haal_coffer_in(inst, nu)
+            if inst.kanalen.get("clanpot") is None:
+                return
             await self.bot.repo.clanpot_ruim_hangende_op((nu - timedelta(minutes=10)).isoformat())
             if not self._ingehaald:
                 await self._haal_in(inst, nu)

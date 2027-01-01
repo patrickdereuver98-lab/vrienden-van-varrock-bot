@@ -130,7 +130,7 @@ export default function PrivacyPagina() {
         <p>
           Op de openbare clanwebsite (vriendenvv.nl) kan iedereen de ledenlijst zien (je RSN en sinds wanneer je lid
           bent), de events met hun stand en uitslag (met je
-          RSN, score en prijs), de hall of fame (ook wie de rank Berserker of Gnome child heeft), de bingokaart met de stand per team en het totaalbedrag in de clanpot.
+          RSN, score en prijs), de hall of fame (ook wie de rank Berserker of Gnome child heeft), de winnaars van Wheel of Pets met hun pets, de bingokaart met de stand per team en het totaalbedrag in de clanpot.
           Discord-gegevens en wie er aan de clanpot heeft gegeven of eruit kreeg, staan daar niet. Ingelogde clanleden zien
           in de ledenomgeving van elkaar ook de rank, de volgende rank-up met datum en de gewonnen events.
         </p>

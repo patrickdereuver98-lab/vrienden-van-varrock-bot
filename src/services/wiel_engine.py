@@ -11,7 +11,7 @@ import html
 import json
 import re
 import secrets
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -294,6 +294,16 @@ def leaderboard(wins: Iterable[tuple[str, str, str, datetime]]) -> list[Jager]:
         oud = per.get(speler)
         per[speler] = Jager(naam, (oud.aantal if oud else 0) + 1, (*(oud.pets if oud else ()), pet), moment)
     return sorted(per.values(), key=lambda j: (-j.aantal, j.laatste))
+
+
+def jagers_uit(winsten: Sequence[Mapping[str, Any]], namen: Mapping[str, str],
+               opmaak: Callable[[str], str] = str) -> list[Jager]:
+    """Van winst-rijen naar de stand; `namen`: member_id -> hoofd-RSN."""
+    return leaderboard(
+        (str(w.get("member_id") or w.get("discord_id") or w.get("rsn")),
+         opmaak(namen.get(str(w.get("member_id"))) or w.get("rsn") or w.get("naam") or "Onbekend"),
+         str(w.get("pet") or "?"), datetime.fromisoformat(str(w["gewonnen_op"]).replace("Z", "+00:00")))
+        for w in winsten)
 
 
 def leaderboard_regels(jagers: Sequence[Jager], hoeveel: int = 10) -> str:

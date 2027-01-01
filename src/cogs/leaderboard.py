@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from discord import app_commands
+from discord import app_commands, utils
 from discord.ext import commands
 
 from src.bot.commando import keuze_waarde
 from src.bot.vvv_bot import VvvBot, embed
 from src.services.leaderboard import hall_of_fame, hof_tekst, recente_tekst, recente_winnaars, sinds
+from src.services.wiel_engine import jagers_uit, leaderboard_regels
 
 SOORTEN = [
     app_commands.Choice(name="Alles", value="alles"),
@@ -39,6 +40,12 @@ class Leaderboard(commands.Cog):
         e = embed(titel, hof_tekst(hall_of_fame(gefilterd))[:4000])
         e.add_field(name="Laatste winnaars", inline=False,
                     value=recente_tekst(recente_winnaars(gefilterd), inst.timezone)[:1024])
+        if filter_type is None:  # pets van het wiel staan los van de BOTW/SOTW-telling
+            winsten = await self.bot.repo.wiel_winsten()
+            if winsten:
+                namen = await self.bot.repo.primaire_rsns([str(w["member_id"]) for w in winsten if w.get("member_id")])
+                e.add_field(name="🎡 Wheel of Pets", inline=False,
+                            value=leaderboard_regels(jagers_uit(winsten, namen, utils.escape_markdown)))
         e.set_footer(text="Winst = 1e plek · podium = top 3")
         return {"embed": e}
 

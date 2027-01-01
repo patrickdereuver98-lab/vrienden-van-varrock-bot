@@ -174,6 +174,7 @@ class Taken(commands.Cog):
                 gelukt += 1
             except discord.HTTPException as fout:
                 log.warning("✅ zetten mislukt op %s: %s", m["message_id"], fout)
+        await self._werk_rankup_bericht_bij()
         return f"{len(ids)} rank-ups afgevinkt, ✅ gezet onder {gelukt} Discord-bericht(en)."
 
     async def haal_vinkje_weg(self, ids: list[int]) -> str:
@@ -184,7 +185,13 @@ class Taken(commands.Cog):
             if isinstance(kanaal, discord.abc.Messageable) and self.bot.user:
                 with contextlib.suppress(discord.NotFound):  # er stond nog geen ✅
                     await kanaal.get_partial_message(int(bericht[1])).remove_reaction("✅", self.bot.user)
+        await self._werk_rankup_bericht_bij()
         return f"{len(ids)} rank-up(s) weer opengezet."
+
+    async def _werk_rankup_bericht_bij(self) -> None:
+        progressie = self.bot.get_cog("Progressie")
+        if progressie is not None:
+            await progressie.werk_rankup_bericht_bij()
 
     def _events(self):
         events = self.bot.get_cog("Events")

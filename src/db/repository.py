@@ -19,6 +19,7 @@ from src.services.event_engine import EventInfo, StandRegel, schone_prijzen
 from src.services.instellingen import Instellingen, uit_rijen
 from src.services.leaderboard import Winnaar
 from src.services.osrs import normaliseer_rsn
+from src.services.progression_engine import BIJNA_99_MARGE, XP_99
 from src.services.rank_engine import RankTier
 
 log = logging.getLogger(__name__)
@@ -256,15 +257,37 @@ class Repository:
         ).execute()
 
     # ------------------------------------------------------------------ skills
-    async def skill_levels(self) -> dict[str, dict[str, int]]:
-        """{account_id: {skill: level}} voor alle accounts (gepagineerd)."""
-        uit: dict[str, dict[str, int]] = {}
+    async def skill_levels(self, account_ids: list[str] | None = None) -> dict[str, dict[str, tuple[int, int]]]:
+        """{account_id: {skill: (level, experience)}}, voor alle of de genoemde accounts (gepagineerd)."""
+        uit: dict[str, dict[str, tuple[int, int]]] = {}
+        if account_ids is not None and not account_ids:
+            return uit
         start = 0
         while True:
-            res = await (self.db.table("skill_levels").select("account_id,skill,level")
-                         .range(start, start + 999).execute())
+            vraag = self.db.table("skill_levels").select("account_id,skill,level,experience")
+            if account_ids is not None:
+                vraag = vraag.in_("account_id", account_ids)
+            res = await vraag.order("account_id").order("skill").range(start, start + 999).execute()
             for r in res.data:
-                uit.setdefault(r["account_id"], {})[r["skill"]] = r["level"]
+                uit.setdefault(r["account_id"], {})[r["skill"]] = (r["level"], int(r["experience"] or 0))
+            if len(res.data) < 1000:
+                return uit
+            start += 1000
+
+    async def accounts_op_wom_ids(self, wom_ids: list[int]) -> list[dict[str, Any]]:
+        res = await self.db.table("member_accounts").select("*, members(*)").in_("wom_player_id", wom_ids).execute()
+        return res.data
+
+    async def bijna_99_spelers(self) -> set[int]:
+        """WOM-id's van spelers die in minstens één skill vlak voor 99 zitten."""
+        uit: set[int] = set()
+        start = 0
+        while True:
+            res = await (self.db.table("skill_levels").select("member_accounts(wom_player_id)")
+                         .gte("experience", XP_99 - BIJNA_99_MARGE).lt("experience", XP_99)
+                         .order("account_id").order("skill").range(start, start + 999).execute())
+            uit.update(int(r["member_accounts"]["wom_player_id"]) for r in res.data
+                       if (r.get("member_accounts") or {}).get("wom_player_id"))
             if len(res.data) < 1000:
                 return uit
             start += 1000
@@ -331,6 +354,25 @@ class Repository:
                      .eq("kind", "rank_up").eq("posted", True).is_("afgevinkt_op", "null")
                      .not_.is_("message_id", "null").not_.like("dedupe_key", "test:%").limit(1000).execute())
         return res.data
+
+    _RANKUP_RIJ = "id,payload,created_at,channel_id,message_id,afgevinkt_op,members(status)"
+
+    async def open_rankup_meldingen(self, test: bool) -> list[dict[str, Any]]:
+        """Alle geplaatste rank-ups die nog niet zijn toegekend, uit de testmodus of juist niet."""
+        vraag = (self.db.table("announcements_log").select(self._RANKUP_RIJ).eq("kind", "rank_up")
+                 .eq("posted", True).is_("afgevinkt_op", "null").not_.is_("message_id", "null"))
+        vraag = vraag.like("dedupe_key", "test:%") if test else vraag.not_.like("dedupe_key", "test:%")
+        return (await vraag.order("created_at").order("id").limit(1000).execute()).data
+
+    async def rankups_op_bericht(self, message_id: str) -> list[dict[str, Any]]:
+        res = await (self.db.table("announcements_log").select(self._RANKUP_RIJ).eq("kind", "rank_up")
+                     .eq("message_id", message_id).order("created_at").order("id").execute())
+        return res.data
+
+    async def verplaats_meldingen(self, ids: list[int], channel_id: int, message_id: int) -> None:
+        await (self.db.table("announcements_log")
+               .update({"channel_id": str(channel_id), "message_id": str(message_id)})
+               .in_("id", ids).execute())
 
     async def vink_melding_af(self, melding_id: int, door: str) -> None:
         await (self.db.table("announcements_log")
@@ -926,6 +968,13 @@ class Repository:
         res = await self.db.table("wiel_rondes").select("*").eq("id", ronde_id).limit(1).execute()
         return res.data[0] if res.data else None
 
+    async def wiel_vorige_rondes(self, categorie: str, behalve: str) -> list[dict[str, Any]]:
+        """De laatste afgesloten rondes van dit wiel, voor het opruimen van oude wielberichten."""
+        res = await (self.db.table("wiel_rondes").select("id,intro").eq("categorie", categorie)
+                     .neq("id", behalve).not_.is_("geeindigd_op", "null")
+                     .order("gestart_op", desc=True).limit(10).execute())
+        return res.data
+
     async def wiel_vorige_pets(self, categorie: str, hoeveel: int) -> list[str]:
         res = await (self.db.table("wiel_rondes").select("pet").eq("categorie", categorie)
                      .order("gestart_op", desc=True).limit(hoeveel).execute())
@@ -945,9 +994,19 @@ class Repository:
         return res.data
 
     async def wiel_ronde_bericht(self, ronde_id: str) -> dict[str, Any] | None:
+        return await self.wiel_bericht(f"wiel:ronde:{ronde_id}")
+
+    async def wiel_bericht(self, sleutel: str) -> dict[str, Any] | None:
         res = await (self.db.table("announcements_log").select("channel_id,message_id")
-                     .eq("dedupe_key", f"wiel:ronde:{ronde_id}").not_.is_("message_id", "null").limit(1).execute())
+                     .eq("dedupe_key", sleutel).not_.is_("message_id", "null").limit(1).execute())
         return res.data[0] if res.data else None
+
+    async def wiel_laatste_bericht_id(self, kanaal_id: str) -> int:
+        """Het nieuwste wiel-, winnaars- of uitbetaalbericht in dit kanaal (0 = geen)."""
+        res = await (self.db.table("announcements_log").select("message_id")
+                     .in_("kind", ["wiel_ronde", "wiel_winst", "wiel_uitbetaal"]).eq("channel_id", kanaal_id)
+                     .not_.is_("message_id", "null").order("created_at", desc=True).limit(1).execute())
+        return int(res.data[0]["message_id"]) if res.data else 0
 
     async def werk_wiel_ronde_bij(self, ronde_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("wiel_rondes").update(velden).eq("id", ronde_id).execute()
@@ -1057,6 +1116,13 @@ class Repository:
         res = await (self.db.table("clanpot_mutaties").select("bedrag").eq("soort", "donatie")
                      .eq("status", "geteld").gte("created_at", sinds_iso).execute())
         return [int(r["bedrag"]) for r in res.data]
+
+    async def clanpot_donaties_van(self, bedrag: int, sinds_iso: str) -> list[dict[str, Any]]:
+        """Donaties met dit bedrag die geteld zijn of nog nagekeken worden (tegen dubbeltellen)."""
+        res = await (self.db.table("clanpot_mutaties").select("hash,created_at").eq("soort", "donatie")
+                     .eq("bedrag", bedrag).in_("status", ["geteld", "twijfel"])
+                     .gte("created_at", sinds_iso).limit(50).execute())
+        return res.data
 
     async def clanpot_aantal_sinds(self, discord_id: str, sinds_iso: str) -> int:
         res = await (self.db.table("clanpot_mutaties").select("id").eq("discord_id", discord_id)

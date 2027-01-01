@@ -68,7 +68,7 @@ export default async function RanksPagina({ searchParams }: { searchParams: Prom
   return (
     <>
       <PaginaKop titel="Ranks"
-        uitleg="Geef de rank in-game. Ziet Wise Old Man de nieuwe rank, dan vinkt de bot hem binnen een uur zelf af; met de hand afvinken kan ook. Rank-ups staan per dag in één bericht in Discord en krijgen ✅ als alles van die dag is afgevinkt. Leden zien hun eigen stand met /mijnrank en de lijst met /rankups." />
+        uitleg="Geef de rank in-game. Ziet Wise Old Man de nieuwe rank, dan vinkt de bot hem binnen een uur zelf af; met de hand afvinken kan ook. Rank-ups staan in Discord in het nieuwste bericht: wat nog openstaat schuift mee. Het bericht krijgt ✅ als alles erin is afgevinkt. Leden zien hun eigen stand met /mijnrank en de lijst met /rankups." />
       <nav aria-label="Weergave" className="mb-6 flex flex-wrap gap-2">
         {WEERGAVEN.map(([sleutel, label, href]) => (
           <SnelLink key={sleutel} href={href} aria-current={weergave === sleutel ? "true" : undefined}
