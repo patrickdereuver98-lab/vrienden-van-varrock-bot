@@ -111,7 +111,7 @@ async def test_hogere_rank_wel_op_diensttijd_maar_nooit_staff(opstelling):
     assert gebeurd[-1] == ("+", ["Templar"])
     cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Captain"})
     await cog.accepteer(lid, "Piet")
-    assert gebeurd == [("+", ["Akkoord regels"])] and "in-game Captain" in meldingen[0]
+    assert gebeurd == [("+", ["Akkoord regels"])] and meldingen == []  # staffrol: geen melding
     cog, lid, gebeurd, meldingen = opstelling(bestaand={**lid_, "current_rank": "Templar"}, rollen=[PROT])
     await cog.accepteer(lid, "Piet")
     assert gebeurd == [("+", ["Akkoord regels"])] and not meldingen  # heeft al een rank-rol
