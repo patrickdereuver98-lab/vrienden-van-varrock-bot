@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   bouwStemBericht, controleerOpties, eventSoort, groepeer, normaliseerEmoji, bouwStemming, STEM_INTRO, STEM_STIJL, stemVraag,
@@ -16,6 +16,9 @@ const opties: StemOptie[] = [
 ];
 
 describe("stemevent", () => {
+  // De datumtekst laat het jaar alleen weg in het lopende jaar: zet de klok vast.
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-01T12:00:00Z")); });
+  afterAll(() => { vi.useRealTimers(); });
   it("bouwt het bericht uit precies de gekozen opties, per groep", () => {
     const tekst = bouwStemBericht({
       aanhef: "Hoi", intro: "Stem!", slot: "Tot dan!", wanneer: "2026-12-20T20:00", world: "330", locatie: "Varrock-fontein", extra: "Neem eten mee.", opties,
