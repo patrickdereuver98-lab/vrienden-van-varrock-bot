@@ -1,6 +1,7 @@
 """Clanpot: bedragen lezen en beslissen wat vanzelf telt."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -15,6 +16,7 @@ from src.services.clanpot_engine import (
     lees_antwoord,
     lees_bedrag,
     lees_coffer,
+    tegenhangers,
 )
 
 
@@ -89,3 +91,34 @@ def test_coffer_na_eigen_screenshot_telt_niet_nog_eens():
 def test_opname_uit_de_coffer_lezen():
     r = lees_coffer("Jan has withdrawn 5,000,000 coins from the coffer.")
     assert (r.naam, r.bedrag, r.opname) == ("Jan", 5_000_000, True)
+
+
+def _rij(id_, hash_, minuten=0, status=GETELD, wie="jan", ai=None):
+    return {"id": id_, "hash": hash_, "status": status, "wie": wie, "ai": ai,
+            "created_at": (TOEN + timedelta(minutes=minuten)).isoformat()}
+
+
+TOEN = datetime(2027, 1, 2, 11, 0, tzinfo=timezone.utc)
+
+
+def _zoek(rijen, spel=False):
+    return tegenhangers(rijen, spel=spel, naam="jan", toen=TOEN, sleutel=str.lower)
+
+
+def test_een_coffer_melding_streept_hooguit_een_screenshot_weg():
+    melding = _rij("a", "spel:jan:5")
+    assert _zoek([melding]) == ("a", False)
+    kopie = _rij("b", "abc", status=GENEGEERD, ai={"dubbel_van": "a"})
+    assert _zoek([melding, kopie]) == (None, False)  # tweede storting telt gewoon
+
+
+def test_twijfel_over_dezelfde_storting_gaat_naar_staff():
+    assert _zoek([_rij("a", "spel:jan:5", status=TWIJFEL)]) == (None, True)
+    assert _zoek([_rij("a", "spel:piet:5", wie="piet")]) == (None, True)
+    assert _zoek([_rij("a", "spel:jan:5", minuten=-600)]) == (None, True)
+    assert _zoek([_rij("a", "abc")], spel=True) == ("a", False)
+
+
+def test_met_een_lid_erbij_hoeft_het_lezen_minder_zeker():
+    lezing = Lezing("donatie", 5_000_000, "jan", 0.6)
+    assert (beslis(lezing).status, beslis(lezing, lid=True).status) == (TWIJFEL, GETELD)

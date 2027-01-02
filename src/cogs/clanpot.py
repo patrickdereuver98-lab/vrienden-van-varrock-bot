@@ -33,6 +33,7 @@ from src.services.clanpot_engine import (
     beslis_coffer,
     lees_antwoord,
     lees_coffer,
+    tegenhangers,
 )
 from src.services.instellingen import Instellingen
 from src.services.osrs import normaliseer_rsn
@@ -146,19 +147,19 @@ class Clanpot(commands.Cog):
         hash_ = f"{SPEL}{naam}:{regel.bedrag}"
         toen = bericht.created_at
         zelfde = await self.bot.repo.clanpot_donaties_van(regel.bedrag, (toen - ELDERS_BINNEN).isoformat())
-        if any(r["hash"] == hash_ and abs(datetime.fromisoformat(r["created_at"]) - toen) <= ZELFDE_MELDING
+        if any(r["hash"] == hash_ and r["status"] != GENEGEERD
+        and abs(datetime.fromisoformat(r["created_at"]) - toen) <= ZELFDE_MELDING
                for r in zelfde):
             return  # dezelfde melding, nog een keer doorgestuurd
-        met_de_hand = [r for r in zelfde if not str(r["hash"] or "").startswith(SPEL)]
+        dubbel_van, lijkt = tegenhangers(zelfde, spel=True, naam=naam, toen=toen, sleutel=normaliseer_rsn)
         besluit = beslis_coffer(
             regel.bedrag, naam_is_lid=naam in leden, spreker_is_lid=normaliseer_rsn(spreker) in leden,
-            elders=bool(met_de_hand), al_geteld=any(
-                r["status"] == GETELD and normaliseer_rsn(r["wie"]) == naam for r in met_de_hand))
+            elders=lijkt, al_geteld=dubbel_van is not None)
         await self.bot.repo.maak_clanpot_mutatie({
             **self._velden(besluit), "bedrag": regel.bedrag, "soort": "donatie", "wie": regel.naam,
             "door": "spel" if besluit.status == GETELD else None, "channel_id": str(bericht.channel.id),
             "message_id": str(bericht.id), "hash": hash_, "created_at": toen.isoformat(),
-            "ai": {"afzender": spreker[:80]}})
+            "ai": {"afzender": spreker[:80]} | ({"dubbel_van": dubbel_van} if dubbel_van else {})})
 
     async def _boek_opname(self, bericht: discord.Message, regel: CofferRegel, spreker: str,
                            leden: dict[str, Any]) -> None:
@@ -225,18 +226,25 @@ class Clanpot(commands.Cog):
                 wie = in_beeld or wie
                 recent = await self.bot.repo.clanpot_recente_donaties(
                     (bericht.created_at - DUBBEL_BINNEN).isoformat())
-                besluit = beslis(lezing, recent)
-                if besluit.status == GETELD:
+                besluit = beslis(lezing, recent, lid=in_beeld is not None)
+                dubbel_van = None
+                if lezing and lezing.soort == "donatie" and lezing.bedrag:
                     zelfde = await self.bot.repo.clanpot_donaties_van(
-                        besluit.bedrag, (bericht.created_at - ELDERS_BINNEN).isoformat())
-                    uit_spel = [str(r["hash"] or "") for r in zelfde if str(r["hash"] or "").startswith(SPEL)]
-                    if f"{SPEL}{normaliseer_rsn(wie)}:{besluit.bedrag}" in uit_spel:
+                        lezing.bedrag, (bericht.created_at - ELDERS_BINNEN).isoformat())
+                    zelfde = [r for r in zelfde if str(r["id"]) != mutatie_id]
+                    dubbel_van, lijkt = tegenhangers(zelfde, spel=False, naam=normaliseer_rsn(wie),
+                                                     toen=bericht.created_at, sleutel=normaliseer_rsn)
+                    if dubbel_van:
                         besluit = Besluit(GENEGEERD, "Deze storting is al uit de coffer-melding geteld.")
-                    elif uit_spel:
-                        besluit = Besluit(TWIJFEL, "Dit bedrag is al uit de coffer-melding geteld. Dubbel?")
+                    elif lijkt and besluit.status == GETELD:
+                        besluit = Besluit(TWIJFEL, "Lijkt op een coffer-melding met dit bedrag. Dubbel?")
                 velden = self._velden(besluit)
-                velden |= {"wie": wie, "bestand": pad if opgeslagen else None,
-                           "ai": lezing.__dict__ if lezing else None}
+                if dubbel_van:
+                    velden["bedrag"] = lezing.bedrag
+                ai = dict(lezing.__dict__) if lezing else {}
+                if dubbel_van:
+                    ai["dubbel_van"] = dubbel_van
+                velden |= {"wie": wie, "bestand": pad if opgeslagen else None, "ai": ai or None}
                 # Bij een twijfelachtige donatie staat het bedrag alvast klaar; een saldo of uitkering nooit,
                 # anders telt één klik de hele pot er nog eens bij.
                 if besluit.status == TWIJFEL and lezing and lezing.soort == "donatie" and lezing.bedrag:

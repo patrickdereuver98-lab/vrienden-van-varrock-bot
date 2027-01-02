@@ -165,10 +165,16 @@ export async function haalUitStand(_: ActieResultaat, fd: FormData): Promise<Act
   return beveiligd(PAD, async (door) => {
     const id = tekst(fd, "id");
     if (!UUID.test(id)) return fout("Regel niet gevonden.");
-    const rijen = await schrijf<{ bedrag: number; wie: string | null }[]>(db().from("clanpot_mutaties")
-      .update({ status: "genegeerd", reden: `Verwijderd door ${door}`, reactie_open: true })
-      .eq("id", id).eq("status", "geteld").select("bedrag,wie"));
+    const weg = { status: "genegeerd", reden: `Verwijderd door ${door}`, reactie_open: true };
+    const rijen = await schrijf<{ bedrag: number; hash: string | null; message_id: string | null }[]>(
+      db().from("clanpot_mutaties").update(weg).eq("id", id).eq("status", "geteld").select("bedrag,hash,message_id"));
     if (!rijen?.length) return fout("Deze regel telt al niet meer.");
+    // Een coffer-opname staat als twee regels; één weghalen zou de stand veranderen.
+    const opname = rijen[0].hash?.match(/^(spel:uit:.*):(van|naar)$/);
+    if (opname) {
+      await schrijf(db().from("clanpot_mutaties").update(weg).eq("message_id", rijen[0].message_id)
+        .in("hash", [`${opname[1]}:van`, `${opname[1]}:naar`]).eq("status", "geteld"));
+    }
     await log(`Clanpot: regel van ${gp(Number(rijen[0].bedrag))} verwijderd`, door, "info",
       { actie: "clanpot.verwijderd", details: { mutatie_id: id } });
     return ok("Verwijderd.");

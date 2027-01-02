@@ -1155,9 +1155,9 @@ class Repository:
         return [int(r["bedrag"]) for r in res.data]
 
     async def clanpot_donaties_van(self, bedrag: int, sinds_iso: str) -> list[dict[str, Any]]:
-        """Donaties met dit bedrag die geteld zijn of nog nagekeken worden (tegen dubbeltellen)."""
-        res = await (self.db.table("clanpot_mutaties").select("hash,created_at,status,wie").eq("soort", "donatie")
-                     .eq("bedrag", bedrag).in_("status", ["geteld", "twijfel"])
+        """Donaties met dit bedrag, ook genegeerde kopieën (tegen dubbeltellen)."""
+        res = await (self.db.table("clanpot_mutaties").select("id,hash,created_at,status,wie,ai").eq("soort", "donatie")
+                     .eq("bedrag", bedrag)
                      .gte("created_at", sinds_iso).limit(50).execute())
         return res.data
 
