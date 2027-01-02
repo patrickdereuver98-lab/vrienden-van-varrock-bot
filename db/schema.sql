@@ -955,14 +955,8 @@ alter table public.members drop constraint if exists members_main_niet_zelf;
 alter table public.members add constraint members_main_niet_zelf check (main_member_id <> id);
 create index if not exists members_main_idx on public.members (main_member_id) where main_member_id is not null;
 
--- Maatje: een lid dat een nieuw lid de eerste weken op weg helpt. Alleen voor staff.
-alter table public.members add column if not exists maatje_member_id uuid;
-alter table public.members drop constraint if exists members_maatje_fk;
-alter table public.members add constraint members_maatje_fk
-    foreign key (maatje_member_id) references public.members(id) on delete set null;
-alter table public.members drop constraint if exists members_maatje_niet_zelf;
-alter table public.members add constraint members_maatje_niet_zelf check (maatje_member_id <> id);
-create index if not exists members_maatje_idx on public.members (maatje_member_id) where maatje_member_id is not null;
+-- Maatje voor nieuwe leden bestond van 1 tot 2 januari 2027 en is op verzoek van Patrick weggehaald.
+alter table public.members drop column if exists maatje_member_id;
 
 -- ---------------------------------------------------------------------
 -- Bingo 22-12: eigen Discord-kanalen per team

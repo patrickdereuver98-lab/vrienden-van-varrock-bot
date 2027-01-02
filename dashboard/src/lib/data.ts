@@ -18,7 +18,7 @@ import type { StemOptie } from "@/lib/domein/stemevent";
 import type { Template, VerzondenBericht } from "@/lib/domein/templates";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { nogIngepland } from "@/lib/domein/inplannen";
-import { deelnamePerLid, type DeelnameBron, type LidNamen, type Meegedaan, type OudeNaam } from "@/lib/domein/deelname";
+import { deelnamePerLid, type DeelnameBron, type OudeNaam } from "@/lib/domein/deelname";
 import { bouwOverzicht, wasToenVan, type LidRij, type Overzicht } from "@/lib/domein/leden-overzicht";
 import { hoofdRsn, openbareGegevens, type OpenbareGegevens, type OpenBingo, type OpenEvent, type OpenKaart, type OpenLid, type OpenMijlpaal } from "@/lib/domein/openbare-gegevens";
 import { allePaginas, PAGINA } from "@/lib/domein/paginas";
@@ -130,13 +130,6 @@ export async function mainKoppelingen(): Promise<Map<string, string> | null> {
   return new Map(rijen.map((r) => [r.id, r.main_member_id]));
 }
 
-/** nieuw lid → maatje (member_id's). */
-export async function maatjes(): Promise<Map<string, string>> {
-  const rijen = check<{ id: string; maatje_member_id: string }[]>(await db().from("members").select("id,maatje_member_id")
-    .not("maatje_member_id", "is", null).order("id").limit(PAGINA));
-  return new Map(rijen.map((r) => [r.id, r.maatje_member_id]));
-}
-
 const oudeRsns = cache((): Promise<OudeNaam[]> =>
   allePaginas((van, tot) => db().from("rsn_historie").select("member_id,oude_rsn,gewijzigd_op").order("id").range(van, tot)
     .then((r) => check<OudeNaam[]>(r))));
@@ -153,17 +146,6 @@ async function deelnameBron(): Promise<DeelnameBron> {
       .order("created_at", { ascending: false }).limit(100).then((r) => check<DeelnameBron["bingos"]>(r)),
   ]);
   return { events, aanmeldingen, drops, bingos };
-}
-
-/** Per lid de events waar het aan meedeed. */
-export async function deelname(): Promise<Map<string, Meegedaan[]>> {
-  const [bron, uitslagen, namen, oud] = await Promise.all([
-    deelnameBron(), winnaars(),
-    allePaginas((van, tot) => db().from("members").select("id,discord_id,status,member_accounts(rsn)").order("id").range(van, tot)
-      .then((r) => check<LidNamen[]>(r))),
-    oudeRsns(),
-  ]);
-  return deelnamePerLid(bron, uitslagen, namen, oud);
 }
 
 const GEEN_TABEL = ["42P01", "PGRST205"]; // bestaat pas na de migratie

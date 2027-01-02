@@ -94,6 +94,11 @@ def test_herstel_weigert_vreemde_namen():
         be.herstel_sql({"members": [{'id") x': 1}]})
 
 
+def test_herstel_slaat_een_vervallen_kolom_over():
+    sql = be.herstel_sql({"members": [{"id": "a", "status": "actief", "maatje_member_id": None}]})
+    assert 'insert into public.members ("id", "status") ' in sql
+
+
 OUD = "database/2026-01-01_0400.json.gz"
 
 
