@@ -1021,8 +1021,9 @@ export async function clanpot() {
     delen: houders(beheerders, delen),
     onverdeeld: Number(delen.find((d) => !d.houder)?.bedrag ?? 0), geschiedenis, screenshots, kanaal,
     kanaalNaam: inst.test_mode !== false ? "het testkanaal" : naam ? `#${naam}` : "het spaarpot-kanaal",
-    // Alleen de nieuwste uitkering die nog niet in Discord gemeld is, en niet ouder dan twee weken.
+    // Reserve als de bot hem niet zelf heeft gemeld: na tien minuten, en niet ouder dan twee weken.
     teMelden: geschiedenis.find((m) => m.soort === "uitkering" && !m.gemeld_op
+      && Date.now() - Date.parse(m.created_at) > 10 * 60_000
       && Date.now() - Date.parse(m.created_at) < 14 * 86_400_000) ?? null,
     online: botOnline(status),
     bezig: taak?.status === "wachtend" || taak?.status === "bezig",

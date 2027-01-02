@@ -1150,6 +1150,22 @@ class Repository:
             await (self.db.table("clanpot_mutaties").update({"gemeld_op": gemeld_op})
                    .in_("id", list(ids[i:i + 100])).execute())
 
+    async def clanpot_te_melden(self, vanaf_iso: str) -> list[dict[str, Any]]:
+        """Donaties en uitkeringen die nog in geen bericht hebben gestaan."""
+        res = await (self.db.table("clanpot_mutaties").select("id,soort,bedrag,wie,reden,created_at")
+                     .eq("status", "geteld").in_("soort", ["donatie", "uitkering"]).is_("gemeld_op", "null")
+                     .gte("created_at", vanaf_iso).order("created_at").limit(100).execute())
+        return res.data
+
+    async def clanpot_laatste_donaties(self, aantal: int = 5) -> list[dict[str, Any]]:
+        res = await (self.db.table("clanpot_mutaties").select("wie,bedrag,created_at").eq("soort", "donatie")
+                     .eq("status", "geteld").order("created_at", desc=True).limit(aantal).execute())
+        return res.data
+
+    async def clanpot_stand(self) -> int:
+        res = await self.db.table("clanpot_stand").select("stand").limit(1).execute()
+        return int(res.data[0]["stand"])
+
     async def clanpot_hash_bekend(self, hash_: str, eigen_id: str) -> bool:
         res = await (self.db.table("clanpot_mutaties").select("id").eq("hash", hash_).neq("id", eigen_id)
                      .in_("status", ["geteld", "twijfel"]).limit(1).execute())

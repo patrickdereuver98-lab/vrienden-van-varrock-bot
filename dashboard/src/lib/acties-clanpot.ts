@@ -1,7 +1,7 @@
 "use server";
 
 import { beveiligd, fout, log, ok, schrijf, tekst, type ActieResultaat } from "@/lib/actie-hulp";
-import { gp, leesBedrag, uitkeringBericht, zelfdeHouder, type ClanpotDeel } from "@/lib/domein/clanpot";
+import { gp, leesBedrag, zelfdeHouder, type ClanpotDeel } from "@/lib/domein/clanpot";
 import { clanpotBeheerders } from "@/lib/data";
 import { normaliseerRsn } from "@/lib/domein/osrs";
 import { geleden } from "@/lib/domein/tijd";
@@ -11,11 +11,6 @@ import { db } from "@/lib/supabase/admin";
 
 const PAD = "/events/clanpot";
 const UUID = /^[0-9a-f-]{36}$/i;
-
-async function stand(): Promise<number> {
-  const rij = await schrijf<{ stand: number }>(db().from("clanpot_stand").select("stand").single());
-  return Number(rij.stand);
-}
 
 const delen = () => schrijf<ClanpotDeel[]>(db().from("clanpot_delen").select("houder,bedrag"));
 
@@ -70,7 +65,7 @@ export async function doneer(_: ActieResultaat, fd: FormData): Promise<ActieResu
   });
 }
 
-/** Uitkering vastleggen; met de knop "posten" gaat ook meteen het bericht naar Discord. */
+/** Uitkering vastleggen; de bot meldt hem na een paar minuten zelf in Discord. */
 export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieResultaat> {
   return beveiligd(PAD, async (door) => {
     const bedrag = leesBedrag(tekst(fd, "bedrag"));
@@ -78,23 +73,14 @@ export async function keerUit(_: ActieResultaat, fd: FormData): Promise<ActieRes
     const wie = tekst(fd, "wie").slice(0, 80);
     if (!wie) return fout("Aan wie is uitgekeerd?", "wie");
     const reden = tekst(fd, "reden").slice(0, 200);
-    const posten = tekst(fd, "actie") === "posten";
     const houder = zelfdeHouder(tekst(fd, "houder"), await delen()) || null;
     if (!houder) return fout("Uit wiens deel komt het?", "houder");
     const dubbel = await netGeboekt(fd, "uitkering", -bedrag, wie);
     if (dubbel) return dubbel;
-    if (posten && await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
-    const rij = await schrijf<{ id: string }>(db().from("clanpot_mutaties")
-      .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, houder, door }).select("id").single());
+    await schrijf(db().from("clanpot_mutaties")
+      .insert({ soort: "uitkering", bedrag: -bedrag, wie, reden: reden || null, houder, door }));
     await log(`Clanpot: ${gp(bedrag)} uitgekeerd aan ${wie}`, door, "info", { actie: "clanpot.uitkering", details: { reden, houder } });
-    if (!posten) return ok("Vastgelegd. Het bericht staat klaar bij Update posten.");
-    try {
-      await zetBericht(uitkeringBericht({ bedrag, wie, reden }, await stand()), door, rij.id);
-    } catch {
-      // De uitkering staat er al: geen fout tonen, anders voert iemand hem nog eens in.
-      return ok("Uitkering vastgelegd, maar het bericht is niet klaargezet. Post het bij Update posten.");
-    }
-    return ok("Vastgelegd. De bot plaatst het bericht binnen 30 seconden.");
+    return ok("Vastgelegd. De bot meldt het binnen een paar minuten in Discord.");
   });
 }
 
