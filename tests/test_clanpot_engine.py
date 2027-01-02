@@ -59,8 +59,10 @@ def test_antwoord_van_gemini():
     ("**Vrienden VV**: Jan has deposited one coin into the coffer.", ("Jan", 1, "Vrienden VV")),
     ("<int_0=2500000>Jan has deposited <int_0:spacer> coins into the coffer.", ("Jan", 2_500_000, "")),
     ("Piet: Jan has deposited 5,000,000 coins into the coffer.", ("Jan", 5_000_000, "Piet")),
-    ("Jan has withdrawn 5,000,000 coins from the coffer.", None),
+    ("Jan has withdrawn 5,000,000 coins into the coffer.", None),
     ("lol Jan has deposited 5m into the coffer", None),
+    ("\u200bJan has  deposited 100,000 coins into the coffer\\.\u200b", ("Jan", 100_000, "")),
+    ("*Jan has deposited 100,000 coins into the coffer.*", ("Jan", 100_000, "")),
 ])
 def test_cofferregel_lezen(regel, verwacht):
     r = lees_coffer(regel)
@@ -77,3 +79,13 @@ def test_cofferregel_lezen(regel, verwacht):
 def test_coffer_telt_alleen_als_het_zeker_is(bedrag, lid, getypt, elders, status):
     besluit = beslis_coffer(bedrag, naam_is_lid=lid, spreker_is_lid=getypt, elders=elders)
     assert (besluit.status, besluit.bedrag) == (status, bedrag if status == GETELD else 0)
+
+
+def test_coffer_na_eigen_screenshot_telt_niet_nog_eens():
+    besluit = beslis_coffer(100_000, naam_is_lid=True, spreker_is_lid=False, elders=True, al_geteld=True)
+    assert (besluit.status, besluit.bedrag) == (GENEGEERD, 0)
+
+
+def test_opname_uit_de_coffer_lezen():
+    r = lees_coffer("Jan has withdrawn 5,000,000 coins from the coffer.")
+    assert (r.naam, r.bedrag, r.opname) == ("Jan", 5_000_000, True)

@@ -1156,10 +1156,20 @@ class Repository:
 
     async def clanpot_donaties_van(self, bedrag: int, sinds_iso: str) -> list[dict[str, Any]]:
         """Donaties met dit bedrag die geteld zijn of nog nagekeken worden (tegen dubbeltellen)."""
-        res = await (self.db.table("clanpot_mutaties").select("hash,created_at").eq("soort", "donatie")
+        res = await (self.db.table("clanpot_mutaties").select("hash,created_at,status,wie").eq("soort", "donatie")
                      .eq("bedrag", bedrag).in_("status", ["geteld", "twijfel"])
                      .gte("created_at", sinds_iso).limit(50).execute())
         return res.data
+
+    async def clanpot_tijden_van(self, hash_: str, sinds_iso: str) -> list[str]:
+        res = await (self.db.table("clanpot_mutaties").select("created_at").eq("hash", hash_)
+                     .gte("created_at", sinds_iso).limit(20).execute())
+        return [r["created_at"] for r in res.data]
+
+    async def maak_clanpot_verschuiving(self, rijen: list[dict[str, Any]]) -> None:
+        """Beide kanten in één keer, zodat de stand nooit half is bijgewerkt."""
+        await (self.db.table("clanpot_mutaties")
+               .upsert(rijen, on_conflict="message_id,hash", ignore_duplicates=True).execute())
 
     async def clanpot_aantal_sinds(self, discord_id: str, sinds_iso: str) -> int:
         res = await (self.db.table("clanpot_mutaties").select("id").eq("discord_id", discord_id)

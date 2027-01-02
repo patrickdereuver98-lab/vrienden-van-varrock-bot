@@ -3,7 +3,8 @@
 Zo min mogelijk berichten (les 19): onder een screenshot komt alleen een reactie (✅ geteld, 🔎 staff kijkt
 in het dashboard, ♻️ al ingeleverd). Een bericht plaatst de bot alleen als staff daar zelf op klikt.
 
-Daarnaast telt de bot de coffer-meldingen die de clanchatbrug in #ingame zet; daar reageert hij niet op.
+Daarnaast leest de bot de coffer-meldingen die de clanchatbrug in #ingame zet: een storting telt mee, een opname
+schuift naar het deel van wie het pakt. Daar reageert hij niet op.
 """
 
 from __future__ import annotations
@@ -86,9 +87,11 @@ class Clanpot(commands.Cog):
         if bericht.guild is None:
             return
         # De clanchat komt via een bot of webhook binnen: wat iemand zelf in Discord typt telt niet.
-        if bericht.author.bot:
+        if bericht.author.bot or bericht.webhook_id:
             if regels := _coffer_regels(bericht):
                 await self._verwerk_coffer(bericht, regels)
+            else:
+                await self._meld_onleesbaar(bericht)
             return
         if not bericht.attachments:
             return
@@ -113,6 +116,14 @@ class Clanpot(commands.Cog):
             with contextlib.suppress(discord.HTTPException):
                 await bericht.add_reaction(min(reacties, key=ERNST.index))
 
+    async def _meld_onleesbaar(self, bericht: discord.Message) -> None:
+        """Een bericht in #ingame over de coffer dat niet herkend wordt: de ruwe tekst in het log."""
+        ruw = " | ".join([bericht.content or "", *(str(e.to_dict()) for e in bericht.embeds)])
+        if "coffer" not in ruw.lower():
+            return
+        if bericht.channel.id == (await self.bot.instellingen()).kanalen.get("ingame"):
+            log.warning("Coffermelding niet herkend (bericht %s): %s", bericht.id, ascii(ruw[:300]))
+
     async def _verwerk_coffer(self, bericht: discord.Message, regels: list[tuple[CofferRegel, str]]) -> None:
         inst = await self.bot.instellingen()
         if not inst.aan("clanpot") or bericht.channel.id != inst.kanalen.get("ingame"):
@@ -128,6 +139,9 @@ class Clanpot(commands.Cog):
 
     async def _boek_coffer(self, bericht: discord.Message, regel: CofferRegel, spreker: str,
                            leden: dict[str, Any]) -> None:
+        if regel.opname:
+            await self._boek_opname(bericht, regel, spreker, leden)
+            return
         naam = normaliseer_rsn(regel.naam)
         hash_ = f"{SPEL}{naam}:{regel.bedrag}"
         toen = bericht.created_at
@@ -135,14 +149,46 @@ class Clanpot(commands.Cog):
         if any(r["hash"] == hash_ and abs(datetime.fromisoformat(r["created_at"]) - toen) <= ZELFDE_MELDING
                for r in zelfde):
             return  # dezelfde melding, nog een keer doorgestuurd
+        met_de_hand = [r for r in zelfde if not str(r["hash"] or "").startswith(SPEL)]
         besluit = beslis_coffer(
             regel.bedrag, naam_is_lid=naam in leden, spreker_is_lid=normaliseer_rsn(spreker) in leden,
-            elders=any(not str(r["hash"] or "").startswith(SPEL) for r in zelfde))
+            elders=bool(met_de_hand), al_geteld=any(
+                r["status"] == GETELD and normaliseer_rsn(r["wie"]) == naam for r in met_de_hand))
         await self.bot.repo.maak_clanpot_mutatie({
             **self._velden(besluit), "bedrag": regel.bedrag, "soort": "donatie", "wie": regel.naam,
             "door": "spel" if besluit.status == GETELD else None, "channel_id": str(bericht.channel.id),
             "message_id": str(bericht.id), "hash": hash_, "created_at": toen.isoformat(),
             "ai": {"afzender": spreker[:80]}})
+
+    async def _boek_opname(self, bericht: discord.Message, regel: CofferRegel, spreker: str,
+                           leden: dict[str, Any]) -> None:
+        """Uit de coffer gehaald is niet uitgekeerd: het schuift naar het deel van wie het pakt."""
+        naam = normaliseer_rsn(regel.naam)
+        lid = leden.get(naam)
+        if lid is None or normaliseer_rsn(spreker) in leden:
+            log.warning("Coffer-opname niet geboekt (bericht %s): onbekende naam of zelf getypt", bericht.id)
+            return
+        hash_ = f"{SPEL}uit:{naam}:{regel.bedrag}"
+        toen = bericht.created_at
+        eerder = await self.bot.repo.clanpot_tijden_van(f"{hash_}:naar", (toen - ZELFDE_MELDING).isoformat())
+        if any(abs(datetime.fromisoformat(t) - toen) <= ZELFDE_MELDING for t in eerder):
+            return
+        houder = next((a["rsn"] for a in lid.get("member_accounts") or [] if a.get("is_primary")), regel.naam)
+        basis = {"soort": "correctie", "status": GETELD, "door": "spel", "wie": regel.naam,
+                 "reden": f"Uit de coffer gehaald door {regel.naam}", "channel_id": str(bericht.channel.id),
+                 "message_id": str(bericht.id), "created_at": toen.isoformat()}
+        await self.bot.repo.maak_clanpot_verschuiving([
+            {**basis, "bedrag": -regel.bedrag, "houder": None, "hash": f"{hash_}:van"},
+            {**basis, "bedrag": regel.bedrag, "houder": houder, "hash": f"{hash_}:naar"}])
+
+    async def _lid_rsn(self, naam: str) -> str | None:
+        """De RSN zoals hij in de ledenlijst staat, of None als dit geen lid is."""
+        sleutel = normaliseer_rsn(naam)
+        if not sleutel:
+            return None
+        lid = (await self.bot.repo.leden_op_rsns([sleutel])).get(sleutel)
+        accounts = (lid or {}).get("member_accounts") or []
+        return next((a["rsn"] for a in accounts if normaliseer_rsn(a["rsn"]) == sleutel), naam if lid else None)
 
     async def _verwerk(self, bericht: discord.Message, bijlage: discord.Attachment) -> str | None:
         mutatie_id = None
@@ -153,8 +199,7 @@ class Clanpot(commands.Cog):
                 hash_ = hashlib.sha256(data).hexdigest()
                 lid = await self.bot.repo.lid_op_discord(str(bericht.author.id))
                 rsn = next((a["rsn"] for a in (lid or {}).get("member_accounts") or [] if a.get("is_primary")), None)
-                # De gever is wie de screenshot plaatst, niet de naam in beeld: in een handelsvenster staat de ander,
-                # en leden zien deze naam op de website.
+                # Voorlopig wie de screenshot plaatst; staat er een RSN van een lid in beeld, dan gaat die voor.
                 wie = str(rsn or bericht.author.display_name)[:80]
                 rij = await self.bot.repo.maak_clanpot_mutatie({
                     "status": "nieuw", "soort": "donatie", "wie": wie, "discord_id": str(bericht.author.id),
@@ -176,16 +221,22 @@ class Clanpot(commands.Cog):
                 opgeslagen = await self.bot.repo.upload_screenshot(pad, data, mime)
                 antwoord = await self.bot.gemini.lees_afbeelding("clanpot", data, mime, PROMPT, max_tokens=200)
                 lezing = lees_antwoord(antwoord)
+                in_beeld = await self._lid_rsn(lezing.van) if lezing else None
+                wie = in_beeld or wie
                 recent = await self.bot.repo.clanpot_recente_donaties(
                     (bericht.created_at - DUBBEL_BINNEN).isoformat())
                 besluit = beslis(lezing, recent)
                 if besluit.status == GETELD:
                     zelfde = await self.bot.repo.clanpot_donaties_van(
                         besluit.bedrag, (bericht.created_at - ELDERS_BINNEN).isoformat())
-                    if any(str(r["hash"] or "").startswith(SPEL) for r in zelfde):
-                        besluit = Besluit(TWIJFEL, "Dit bedrag is vandaag al uit de coffer-melding geteld. Dubbel?")
+                    uit_spel = [str(r["hash"] or "") for r in zelfde if str(r["hash"] or "").startswith(SPEL)]
+                    if f"{SPEL}{normaliseer_rsn(wie)}:{besluit.bedrag}" in uit_spel:
+                        besluit = Besluit(GENEGEERD, "Deze storting is al uit de coffer-melding geteld.")
+                    elif uit_spel:
+                        besluit = Besluit(TWIJFEL, "Dit bedrag is al uit de coffer-melding geteld. Dubbel?")
                 velden = self._velden(besluit)
-                velden |= {"bestand": pad if opgeslagen else None, "ai": lezing.__dict__ if lezing else None}
+                velden |= {"wie": wie, "bestand": pad if opgeslagen else None,
+                           "ai": lezing.__dict__ if lezing else None}
                 # Bij een twijfelachtige donatie staat het bedrag alvast klaar; een saldo of uitkering nooit,
                 # anders telt één klik de hele pot er nog eens bij.
                 if besluit.status == TWIJFEL and lezing and lezing.soort == "donatie" and lezing.bedrag:
@@ -255,9 +306,16 @@ class Clanpot(commands.Cog):
             self._coffer_ingehaald = True
             return
         sinds = max(nu - INHALEN, datetime.fromisoformat(vanaf))
-        berichten = [(m, regels) async for m in kanaal.history(after=sinds, oldest_first=True, limit=None)
-                     if m.author.bot and (regels := _coffer_regels(m))]
+        berichten = []
+        async for m in kanaal.history(after=sinds, oldest_first=True, limit=None):
+            if not (m.author.bot or m.webhook_id):
+                continue
+            if regels := _coffer_regels(m):
+                berichten.append((m, regels))
+            else:
+                await self._meld_onleesbaar(m)
         self._coffer_ingehaald = True
+        log.info("Clanpot: %s coffermelding(en) gevonden sinds %s", len(berichten), sinds.isoformat())
         if berichten:
             bekend = await self.bot.repo.clanpot_ingelezen([str(m.id) for m, _ in berichten])
             for m, regels in berichten:

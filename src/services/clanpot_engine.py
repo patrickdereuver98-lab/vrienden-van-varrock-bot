@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -107,7 +108,7 @@ def lees_antwoord(antwoord: str | None) -> Lezing | None:
 SPEL = "spel:"          # begin van de hash van een donatie die uit de clanchat komt
 COFFER_MAX = 50_000_000  # meer past er niet in de clan coffer
 
-_COFFER = re.compile(r"([A-Za-z0-9 _-]{1,12}?) has deposited (one|[0-9][0-9,]*) coins? into the coffer\.?", re.I)
+_COFFER = re.compile(r"([A-Za-z0-9 _-]{1,12}?) has (deposited|withdrawn) (one|[0-9][0-9,]*) coins? (into|from) the coffer\.?", re.I)
 _SPREKER = re.compile(r"([^:]{1,40}):\s+(.*)")
 _OPMAAK = re.compile(r"<a?:\w+:\d+>|<t:\d+(?::\w)?>|\*\*|__|`")
 _VOORVOEGSEL = re.compile(r"^(?:\[[^\]]*\]\s*|[^A-Za-z0-9\[]+)+")
@@ -118,12 +119,15 @@ class CofferRegel:
     naam: str
     bedrag: int
     spreker: str  # wie er volgens de brug aan het woord is; leeg als de regel zelf geen naam ervoor heeft
+    opname: bool = False  # uit de coffer gehaald: het zit dan in het deel van deze persoon
 
 
 def lees_coffer(regel: str) -> CofferRegel | None:
     """'Jan has deposited 1,000,000 coins into the coffer.' → naam en bedrag. Alleen als de hele regel dat is,
     zodat een zin waarin iemand de melding aanhaalt niet telt."""
-    tekst = (regel or "").replace("\xa0", " ")
+    # Wat je in Discord niet ziet (onzichtbare tekens, escapes, sterretjes) mag de melding niet breken.
+    tekst = "".join(c for c in (regel or "") if unicodedata.category(c) != "Cf")
+    tekst = re.sub(r"\\(?=\W)|\*", "", " ".join(tekst.split()))
     if m := re.match(r"\s*<int_0=(\d+)>", tekst):  # sommige bruggen sturen het bedrag als los veld mee
         tekst = tekst[m.end():].replace("<int_0:spacer>", m.group(1))
     tekst = _VOORVOEGSEL.sub("", _OPMAAK.sub("", tekst).strip())
@@ -131,17 +135,20 @@ def lees_coffer(regel: str) -> CofferRegel | None:
     if m := _SPREKER.fullmatch(tekst):
         spreker, tekst = m.group(1).strip(), _VOORVOEGSEL.sub("", m.group(2))
     m = _COFFER.fullmatch(tekst.strip())
-    if not m:
+    if not m or (opname := m.group(2).lower() == "withdrawn") != (m.group(4).lower() == "from"):
         return None
-    bedrag = 1 if m.group(2).lower() == "one" else int(m.group(2).replace(",", ""))
-    return CofferRegel(m.group(1).strip(), bedrag, spreker) if 0 < bedrag <= HOOGSTE else None
+    bedrag = 1 if m.group(3).lower() == "one" else int(m.group(3).replace(",", ""))
+    return CofferRegel(m.group(1).strip(), bedrag, spreker, opname) if 0 < bedrag <= HOOGSTE else None
 
 
-def beslis_coffer(bedrag: int, *, naam_is_lid: bool, spreker_is_lid: bool, elders: bool) -> Besluit:
+def beslis_coffer(bedrag: int, *, naam_is_lid: bool, spreker_is_lid: bool, elders: bool,
+                  al_geteld: bool = False) -> Besluit:
     """`spreker_is_lid`: een lid aan het woord heeft de regel zelf getypt. `elders`: hetzelfde bedrag is de
     afgelopen dag al via een screenshot of met de hand geboekt."""
     if spreker_is_lid:
         return Besluit(TWIJFEL, "Dit lijkt door een lid getypt, niet door het spel gemeld.")
+    if al_geteld:  # dezelfde naam en hetzelfde bedrag: de screenshot van deze storting
+        return Besluit(GENEGEERD, f"{gp(bedrag)} is al geteld via een screenshot of met de hand.")
     if not naam_is_lid:
         return Besluit(TWIJFEL, "Deze naam staat niet in de ledenlijst.")
     if bedrag > COFFER_MAX:
