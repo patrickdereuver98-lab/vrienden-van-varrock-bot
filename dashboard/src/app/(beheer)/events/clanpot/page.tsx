@@ -83,9 +83,8 @@ export default async function ClanpotPagina() {
         {veld("Waarvoor", "reden", "bv. bingo", false)}
         {houderKeuze("Uit deel van", "Kies…")}
       </div>
-      <div className="mt-auto grid grid-cols-2 gap-3 pt-4">
-        <Knop naam="actie" waarde="vast" variant="secundair">Alleen opslaan</Knop>
-        <Knop naam="actie" waarde="posten" bevestig={{ vraag: "Uitkering vastleggen en posten?", uitleg: `De bot meldt het in ${c.kanaalNaam}, met de nieuwe stand.`, ja: "Vastleggen en posten" }}>Direct posten</Knop>
+      <div className="mt-auto grid pt-4">
+        <Knop bevestig={{ vraag: "Uitkering vastleggen?", uitleg: `De bot meldt het daarna vanzelf in ${c.kanaalNaam}, met de nieuwe stand.`, ja: "Vastleggen" }}>Vastleggen</Knop>
       </div>
     </ActieFormulier>
   );

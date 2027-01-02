@@ -1,7 +1,10 @@
 """De clanpot in Discord. Regels: `services/clanpot_engine.py`, overzicht: dashboard Events > Clanpot.
 
 Zo min mogelijk berichten (les 19): onder een screenshot komt alleen een reactie (✅ geteld, 🔎 staff kijkt
-in het dashboard, ♻️ al ingeleverd). Een bericht plaatst de bot alleen als staff daar zelf op klikt.
+in het dashboard, ♻️ al ingeleverd).
+
+Berichten over de stand gaan vanzelf (`_meld`): bij een donatie komt er een nieuw bericht met de laatste vijf en
+gaat het vorige weg, een afgevinkte uitkering krijgt een eigen bericht. De knop in het dashboard is reserve.
 
 Daarnaast leest de bot de coffer-meldingen die de clanchatbrug in #ingame zet: een storting telt mee, een opname
 schuift naar het deel van wie het pakt. Daar reageert hij niet op.
@@ -31,10 +34,13 @@ from src.services.clanpot_engine import (
     CofferRegel,
     beslis,
     beslis_coffer,
+    donatiebericht,
     lees_antwoord,
     lees_coffer,
     tegenhangers,
+    uitkeringbericht,
 )
+from src.services.event_engine import lokale_datum
 from src.services.instellingen import Instellingen
 from src.services.osrs import normaliseer_rsn
 from src.services.wiel_plaatje import verklein
@@ -51,6 +57,9 @@ INHALEN = timedelta(days=2)
 DUBBEL_BINNEN = timedelta(minutes=10)
 ZELFDE_MELDING = timedelta(minutes=2)  # meerdere leden kunnen dezelfde clanchat doorsturen
 ELDERS_BINNEN = timedelta(days=1)
+# Even wachten: een verkeerd afgevinkte prijs is dan nog terug te draaien, en meer winnaars komen in één bericht.
+UITKERING_WACHT = timedelta(minutes=2)
+DONATIEBERICHT = "clanpot_donatiebericht"  # {"bericht"}: wordt bij de volgende donatie vervangen
 
 
 def _coffer_regels(bericht: discord.Message) -> list[tuple[CofferRegel, str]]:
@@ -75,6 +84,7 @@ class Clanpot(commands.Cog):
     def __init__(self, bot: VvvBot) -> None:
         self.bot = bot
         self._slot = asyncio.Lock()  # één voor één, zodat de dubbelcheck klopt
+        self._meld_slot = asyncio.Lock()  # knop en ronde niet tegelijk, anders staat iets er twee keer
         self._ingehaald = False
         self._coffer_ingehaald = False
         self.ronde.start()
@@ -270,6 +280,10 @@ class Clanpot(commands.Cog):
         tekst = str(payload.get("tekst") or "").strip()
         if not tekst:
             raise RuntimeError("geen tekst om te plaatsen")
+        async with self._meld_slot:
+            return await self._plaats(payload, tekst, inst)
+
+    async def _plaats(self, payload: dict[str, Any], tekst: str, inst: Instellingen) -> str:
         bericht = await self.bot.stuur("clanpot", tekst[:1900], instellingen=inst)
         if bericht is None:
             raise RuntimeError("kies eerst het spaarpot-kanaal in het dashboard (Bot > Instellingen)")
@@ -288,6 +302,53 @@ class Clanpot(commands.Cog):
                 log.exception("Clanpot: donaties niet als gemeld gemarkeerd")
         return f"Geplaatst in #{getattr(bericht.channel, 'name', 'spaarpot')}."
 
+    # ------------------------------------------------------------------ berichten vanzelf
+    async def _meld(self, inst: Instellingen, nu: datetime) -> None:
+        # In testmodus niets: anders zijn stortingen "gemeld" terwijl de clan ze nooit zag.
+        if inst.test_mode or inst.kanalen.get("clanpot") is None:
+            return
+        vanaf = await self.bot.repo.instelling("clanpot_auto_vanaf")
+        if not isinstance(vanaf, str) or not vanaf:
+            await self.bot.repo.zet_instelling("clanpot_auto_vanaf", nu.isoformat())
+            return
+        async with self._meld_slot:
+            open_ = await self.bot.repo.clanpot_te_melden(vanaf)
+            if donaties := [r for r in open_ if r["soort"] == "donatie"]:
+                await self._meld_donaties(inst, donaties, nu)
+            uitkeringen = [r for r in open_ if r["soort"] == "uitkering"]
+            if uitkeringen and nu - datetime.fromisoformat(uitkeringen[0]["created_at"]) >= UITKERING_WACHT:
+                await self._meld_uitkeringen(inst, uitkeringen, nu)
+
+    async def _meld_donaties(self, inst: Instellingen, nieuw: list[dict[str, Any]], nu: datetime) -> None:
+        laatste = [(lokale_datum(datetime.fromisoformat(r["created_at"])), r["wie"], int(r["bedrag"]))
+                   for r in await self.bot.repo.clanpot_laatste_donaties()]
+        tekst = donatiebericht(await self.bot.repo.clanpot_stand(), laatste)
+        vorige = (await self.bot.repo.instelling(DONATIEBERICHT) or {}).get("bericht")
+        bericht = await self.bot.stuur("clanpot", tekst, instellingen=inst)
+        if bericht is None:
+            return
+        await self.bot.repo.zet_instelling(DONATIEBERICHT, {"bericht": str(bericht.id)})
+        await self.bot.repo.meld_clanpot_donaties([str(r["id"]) for r in nieuw], nu.isoformat())
+        if vorige:  # pas na het nieuwe, zodat er altijd een staat
+            await self._verwijder_bericht(inst, int(vorige))
+
+    async def _verwijder_bericht(self, inst: Instellingen, bericht_id: int) -> None:
+        kanaal = await self.bot._kanaal(inst.kanalen.get("clanpot"))
+        if kanaal is None:
+            return
+        try:
+            await (await kanaal.fetch_message(bericht_id)).delete()
+        except discord.NotFound:
+            pass  # staff had het al weggehaald
+        except discord.HTTPException as fout:
+            log.warning("Clanpot: vorig donatiebericht niet verwijderd: %s", fout)
+
+    async def _meld_uitkeringen(self, inst: Instellingen, rijen: list[dict[str, Any]], nu: datetime) -> None:
+        tekst = uitkeringbericht(rijen, await self.bot.repo.clanpot_stand())
+        if await self.bot.stuur("clanpot", tekst, instellingen=inst) is None:
+            return
+        for r in rijen:
+            await self.bot.repo.werk_clanpot_bij(str(r["id"]), {"gemeld_op": nu.isoformat()})
     # ------------------------------------------------------------------ ronde
     async def _haal_in(self, inst: Instellingen, nu: datetime) -> None:
         """Na een herstart: gemiste screenshots. Nooit van vóór het aanzetten, die zitten al in de beginstand."""
@@ -372,6 +433,7 @@ class Clanpot(commands.Cog):
             if not self._ingehaald:
                 await self._haal_in(inst, nu)
             await self._werk_reacties_bij()
+            await self._meld(inst, nu)
         except Exception:
             log.exception("Clanpot-ronde mislukt")
 

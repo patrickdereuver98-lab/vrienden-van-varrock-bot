@@ -11,7 +11,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 GETELD = "geteld"
@@ -206,3 +206,22 @@ def beslis(lezing: Lezing | None, recent: Iterable[int] = (), *, lid: bool = Fal
     if lezing.bedrag in set(recent):
         return Besluit(TWIJFEL, f"Net is er ook al {gp(lezing.bedrag)} geteld. Is dit dezelfde donatie?")
     return Besluit(GETELD, "Automatisch geteld.", lezing.bedrag)
+
+
+# ------------------------------------------------------------------ berichten die de bot zelf plaatst
+MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+
+
+def donatiebericht(stand: int, laatste: list[tuple[date, str, int]]) -> str:
+    """`laatste` = (dag, RSN, bedrag), nieuwste eerst."""
+    regels = [f"{dag.day} {MAANDEN[dag.month - 1]} · {wie or 'Onbekend'}: {gp(bedrag)}" for dag, wie, bedrag in laatste]
+    return "\n".join([f"💰 De waarde in de clanpot is **{gp(stand)}**.", "", "Laatste donaties:", *regels, "",
+                      "Bedankt voor het doneren!"])
+
+
+def uitkeringbericht(uitkeringen: list[dict], stand: int) -> str:
+    """Eén bericht voor alles wat tegelijk is afgevinkt."""
+    delen = [f"{u.get('wie') or 'onbekend'} van **{gp(abs(int(u['bedrag'])))}**"
+             + (f" bij {u['reden']}" if u.get("reden") else "") for u in uitkeringen]
+    samen = delen[0] if len(delen) == 1 else f"{', '.join(delen[:-1])} en {delen[-1]}"
+    return f"💸 Door de winst van {samen} is de clanpot nu **{gp(stand)}**."[:1900]
