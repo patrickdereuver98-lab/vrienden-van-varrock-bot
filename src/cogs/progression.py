@@ -36,7 +36,6 @@ from src.services.rank_engine import (
     RankupRij,
     is_handmatige_rol,
     is_staffrank,
-    komende_rankups_tekst,
     rank_up_dedupe_sleutel,
     rankup_bericht_tekst,
 )
@@ -48,6 +47,7 @@ log = logging.getLogger(__name__)
 
 # Bewaarde gegevens van het rank-up-bericht van vandaag (bot_settings).
 RANKUP_DAGBERICHT = "rankup_dagbericht"
+RANK_OVERZICHT = "rank_overzicht_bericht"
 # Lijst in bot_settings met geplaatste felicitaties die een betere tekst krijgen.
 MELDING_CORRECTIES = "melding_correcties"
 
@@ -107,7 +107,7 @@ class Progressie(commands.Cog):
                 self._laatste_rankcheck = nu
                 inst = await self.bot.instellingen()
                 await self.rankcheck(inst)
-                await self.werk_rankup_overzicht_bij(inst)
+                await self.ruim_rankup_overzicht_op()
         except Exception:
             log.exception("Planner-ronde mislukt")
 
@@ -646,31 +646,24 @@ class Progressie(commands.Cog):
         if isinstance(opgeslagen, dict) and str(opgeslagen.get("bericht")) == str(payload.message_id):
             await self.werk_rankup_bericht_bij()
 
-    async def werk_rankup_overzicht_bij(self, inst: Instellingen) -> None:
-        """Eén vast bericht in het rank-kanaal met de rank-ups van de komende 14 dagen; wordt bijgewerkt."""
-        if not inst.aan("rankups"):
+    async def ruim_rankup_overzicht_op(self) -> None:
+        """Het vaste overzicht "Rank-ups de komende 2 weken" bestaat niet meer (wens van Patrick, 2-1-2027):
+        geplaatste exemplaren gaan één keer weg. Zoeken kan met /rankups en in het dashboard."""
+        opgeslagen = await self.bot.repo.instelling(RANK_OVERZICHT)
+        if not opgeslagen:
             return
-        vandaag = lokale_datum(datetime.now(timezone.utc), inst.timezone)
-        regels = await sync_service.komende_rankups_lijst(self.bot.repo, vandaag, binnen_dagen=14)
-        e = embed("📅 Rank-ups de komende 2 weken", komende_rankups_tekst(regels))
-        e.set_footer(text="Zelf kijken: /mijnrank · zoeken: /rankups dagen:90 rank:Warden")
-        opgeslagen = await self.bot.repo.instelling("rank_overzicht_bericht") or {}
-        kanaal_id = inst.kanaal_voor("ranks")
-        if kanaal_id and str(opgeslagen.get("kanaal")) == str(kanaal_id) and opgeslagen.get("bericht"):
-            kanaal = self.bot.get_channel(int(kanaal_id))
+        over = []
+        for plek in opgeslagen if isinstance(opgeslagen, list) else [opgeslagen]:
             try:
-                if isinstance(kanaal, discord.abc.Messageable):
-                    await kanaal.get_partial_message(int(opgeslagen["bericht"])).edit(embed=e)
-                    return
+                kanaal = await self.bot._kanaal(int(plek["kanaal"]))
+                if kanaal is not None:
+                    await kanaal.get_partial_message(int(plek["bericht"])).delete()
             except (discord.NotFound, discord.Forbidden):
-                pass  # weggehaald of geen rechten: dan een nieuw bericht
+                pass  # al weg, of niet meer te bereiken
             except discord.HTTPException as fout:
-                log.warning("Rank-overzicht niet bewerkt: %s", fout)
-                return
-        nieuw = await self.bot.stuur("ranks", None, embed=e, instellingen=inst)
-        if nieuw:
-            await self.bot.repo.zet_instelling("rank_overzicht_bericht",
-                                               {"kanaal": str(nieuw.channel.id), "bericht": str(nieuw.id)})
+                log.warning("Oud rank-overzicht niet verwijderd: %s", fout)
+                over.append(plek)
+        await self.bot.repo.zet_instelling(RANK_OVERZICHT, over)
 
     async def zet_rol_voor_lid(self, member_id: str, van: str | None, inst: Instellingen) -> str:
         """Discord-rol gelijkzetten met de rank in de database (na een wijziging in het dashboard)."""

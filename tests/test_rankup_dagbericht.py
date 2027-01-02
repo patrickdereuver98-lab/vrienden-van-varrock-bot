@@ -235,3 +235,29 @@ def test_echte_rankups_gaan_niet_in_een_testbericht():
     voor = dict(kanaal.berichten)
     asyncio.run(cog.werk_rankup_bericht_bij())
     assert kanaal.berichten == voor
+
+
+def test_oud_rank_overzicht_gaat_een_keer_weg():
+    weg, stuk = [], {"3"}
+    opslag = {"rank_overzicht_bericht": [{"kanaal": "5", "bericht": n} for n in ("1", "2", "3")]}
+
+    class Deel:
+        def __init__(self, nr): self.nr = str(nr)
+        async def delete(self):
+            if self.nr == "2":
+                raise discord.NotFound(SimpleNamespace(status=404, reason=""), "weg")
+            if self.nr in stuk:
+                raise discord.HTTPException(SimpleNamespace(status=500, reason=""), "hapert")
+            weg.append(self.nr)
+
+    async def _kanaal(_): return SimpleNamespace(get_partial_message=Deel)
+    async def instelling(sleutel): return opslag.get(sleutel)
+    async def zet_instelling(sleutel, waarde): opslag[sleutel] = waarde
+    cog = Progressie.__new__(Progressie)
+    cog.bot = SimpleNamespace(_kanaal=_kanaal, repo=SimpleNamespace(instelling=instelling,
+                                                                    zet_instelling=zet_instelling))
+    asyncio.run(cog.ruim_rankup_overzicht_op())
+    assert weg == ["1"] and opslag["rank_overzicht_bericht"] == [{"kanaal": "5", "bericht": "3"}]
+    stuk.clear()
+    asyncio.run(cog.ruim_rankup_overzicht_op())
+    assert weg == ["1", "3"] and opslag["rank_overzicht_bericht"] == []

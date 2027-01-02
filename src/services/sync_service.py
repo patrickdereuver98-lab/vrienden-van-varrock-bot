@@ -566,7 +566,7 @@ async def rank_kandidaten(repo: Any, vandaag: date) -> tuple[list[RankKandidaat]
 
 async def komende_rankups_lijst(repo: Any, vandaag: date, binnen_dagen: int | None = None,
                                 rank: str | None = None) -> list[KomendeRankup]:
-    """Komende rank-ups van alle actieve leden (voor /rankups en het vaste overzicht)."""
+    """Komende rank-ups van alle actieve leden (voor /rankups)."""
     tiers = await repo.rank_tiers()
     leden: list[tuple[str, LidRankInvoer]] = []
     for lid in await repo.alle_leden():
