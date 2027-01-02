@@ -1,6 +1,7 @@
 """Clanpot: bedragen lezen en beslissen wat vanzelf telt."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -15,6 +16,7 @@ from src.services.clanpot_engine import (
     lees_antwoord,
     lees_bedrag,
     lees_coffer,
+    tegenhangers,
 )
 
 
@@ -59,8 +61,10 @@ def test_antwoord_van_gemini():
     ("**Vrienden VV**: Jan has deposited one coin into the coffer.", ("Jan", 1, "Vrienden VV")),
     ("<int_0=2500000>Jan has deposited <int_0:spacer> coins into the coffer.", ("Jan", 2_500_000, "")),
     ("Piet: Jan has deposited 5,000,000 coins into the coffer.", ("Jan", 5_000_000, "Piet")),
-    ("Jan has withdrawn 5,000,000 coins from the coffer.", None),
+    ("Jan has withdrawn 5,000,000 coins into the coffer.", None),
     ("lol Jan has deposited 5m into the coffer", None),
+    ("\u200bJan has  deposited 100,000 coins into the coffer\\.\u200b", ("Jan", 100_000, "")),
+    ("*Jan has deposited 100,000 coins into the coffer.*", ("Jan", 100_000, "")),
 ])
 def test_cofferregel_lezen(regel, verwacht):
     r = lees_coffer(regel)
@@ -77,3 +81,44 @@ def test_cofferregel_lezen(regel, verwacht):
 def test_coffer_telt_alleen_als_het_zeker_is(bedrag, lid, getypt, elders, status):
     besluit = beslis_coffer(bedrag, naam_is_lid=lid, spreker_is_lid=getypt, elders=elders)
     assert (besluit.status, besluit.bedrag) == (status, bedrag if status == GETELD else 0)
+
+
+def test_coffer_na_eigen_screenshot_telt_niet_nog_eens():
+    besluit = beslis_coffer(100_000, naam_is_lid=True, spreker_is_lid=False, elders=True, al_geteld=True)
+    assert (besluit.status, besluit.bedrag) == (GENEGEERD, 0)
+
+
+def test_opname_uit_de_coffer_lezen():
+    r = lees_coffer("Jan has withdrawn 5,000,000 coins from the coffer.")
+    assert (r.naam, r.bedrag, r.opname) == ("Jan", 5_000_000, True)
+
+
+def _rij(id_, hash_, minuten=0, status=GETELD, wie="jan", ai=None):
+    return {"id": id_, "hash": hash_, "status": status, "wie": wie, "ai": ai,
+            "created_at": (TOEN + timedelta(minutes=minuten)).isoformat()}
+
+
+TOEN = datetime(2027, 1, 2, 11, 0, tzinfo=timezone.utc)
+
+
+def _zoek(rijen, spel=False):
+    return tegenhangers(rijen, spel=spel, naam="jan", toen=TOEN, sleutel=str.lower)
+
+
+def test_een_coffer_melding_streept_hooguit_een_screenshot_weg():
+    melding = _rij("a", "spel:jan:5")
+    assert _zoek([melding]) == ("a", False)
+    kopie = _rij("b", "abc", status=GENEGEERD, ai={"dubbel_van": "a"})
+    assert _zoek([melding, kopie]) == (None, False)  # tweede storting telt gewoon
+
+
+def test_twijfel_over_dezelfde_storting_gaat_naar_staff():
+    assert _zoek([_rij("a", "spel:jan:5", status=TWIJFEL)]) == (None, True)
+    assert _zoek([_rij("a", "spel:piet:5", wie="piet")]) == (None, True)
+    assert _zoek([_rij("a", "spel:jan:5", minuten=-600)]) == (None, True)
+    assert _zoek([_rij("a", "abc")], spel=True) == ("a", False)
+
+
+def test_met_een_lid_erbij_hoeft_het_lezen_minder_zeker():
+    lezing = Lezing("donatie", 5_000_000, "jan", 0.6)
+    assert (beslis(lezing).status, beslis(lezing, lid=True).status) == (TWIJFEL, GETELD)

@@ -37,6 +37,7 @@ MAX_POGINGEN = 3  # elke poging telt mee in het AI-budget; daarna de vaste tekst
 NIEUWE_POGING = "Je vorige tekst is afgekeurd. Schrijf een nieuwe, andere tekst die zich aan alle regels houdt."
 MAX_TOKENS_MET_VOORBEELDEN = 900
 MAX_WACHT = 65.0  # langer wachten op de minuutgrens heeft geen zin: dan maar zonder AI
+DENKRUIMTE = 1024  # tokens
 
 
 def commandos_in(tekst: str) -> set[str]:
@@ -344,11 +345,12 @@ class GeminiWriter:
             return None
         try:
             from google.genai import types
+            # Geen `thinking_budget=0`: Google stuurt 2.5-flash door naar 3.5-flash-lite en die weigert dat bij
+            # afbeeldingen (400). Nadenken telt mee in de uitvoer, vandaar de extra ruimte.
             config = types.GenerateContentConfig(
                 temperature=0.0,
-                max_output_tokens=max_tokens,
+                max_output_tokens=max_tokens + DENKRUIMTE,
                 response_mime_type="application/json",
-                thinking_config=types.ThinkingConfig(thinking_budget=0),
             )
             inhoud = [types.Part.from_bytes(data=afbeelding, mime_type=mime), opdracht]
             antwoord = await asyncio.wait_for(
@@ -363,7 +365,8 @@ class GeminiWriter:
             log.warning("AI %s model=%s status=timeout", functie, self.model)
             self._fout("geen antwoord binnen de tijd (time-out)")
         except Exception as fout:
-            log.warning("AI %s model=%s status=fout type=%s", functie, self.model, type(fout).__name__)
+            log.warning("AI %s model=%s status=fout type=%s code=%s uitleg=%s", functie, self.model,
+                        type(fout).__name__, getattr(fout, "code", None), str(getattr(fout, "message", ""))[:200])
             self._fout(f"fout bij Google ({type(fout).__name__})")
         return None
 
