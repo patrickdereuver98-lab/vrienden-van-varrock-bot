@@ -26,7 +26,7 @@ const veld = (label: string, naam: string, hint = "", verplicht = true) => (
 export default async function ClanpotPagina() {
   await vereisBeheerder();
   const c = await data.clanpot();
-  const voorstellen: Voorstel[] = [{ label: "Stand", tekst: standBericht(c.stand) }];
+  const voorstellen: Voorstel[] = [{ label: "Stand", tekst: standBericht(c.stand, c.donaties), donatieIds: c.donaties.map((d) => d.id) }];
   if (c.teMelden) voorstellen.unshift({ label: "Uitkering", tekst: uitkeringBericht(c.teMelden, c.stand), mutatieId: c.teMelden.id });
 
   // Kiezen uit de beheerders en wie al een deel heeft.

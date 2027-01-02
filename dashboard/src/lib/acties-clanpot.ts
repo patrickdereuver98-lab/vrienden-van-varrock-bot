@@ -25,9 +25,10 @@ async function botBezig(): Promise<boolean> {
   return open.length > 0;
 }
 
-async function zetBericht(bericht: string, door: string, mutatieId = "") {
+/** `donatieIds` staan in het bericht; de bot zet ze na het plaatsen op gemeld. */
+async function zetBericht(bericht: string, door: string, mutatieId = "", donatieIds: string[] = []) {
   const { error } = await db().from("bot_opdrachten").insert({
-    soort: "clanpot_bericht", aangevraagd_door: door, payload: { tekst: bericht, mutatie_id: mutatieId },
+    soort: "clanpot_bericht", aangevraagd_door: door, payload: { tekst: bericht, mutatie_id: mutatieId, donatie_ids: donatieIds },
   });
   // De database laat er maar één tegelijk toe.
   if (error?.code === "23505") throw new Error("De bot plaatst nog een bericht. Wacht even.");
@@ -133,7 +134,8 @@ export async function postUpdate(_: ActieResultaat, fd: FormData): Promise<Actie
     if (bericht.length > 1800) return fout("Maximaal 1800 tekens.", "tekst");
     if (await botBezig()) return fout("De bot plaatst nog een bericht. Wacht even.");
     const mutatie = tekst(fd, "mutatie_id");
-    await zetBericht(bericht, door, UUID.test(mutatie) ? mutatie : "");
+    const donaties = tekst(fd, "donatie_ids").split(",").filter((id) => UUID.test(id));
+    await zetBericht(bericht, door, UUID.test(mutatie) ? mutatie : "", donaties);
     await log("Clanpot: update geplaatst", door, "info", { actie: "clanpot.bericht", details: { bericht } });
     return ok("De bot plaatst het bericht binnen 30 seconden.");
   });

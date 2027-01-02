@@ -991,7 +991,7 @@ export async function clanpotHouders() {
 /** Alles voor de clanpotpagina: stand, nakijken, geschiedenis (met tijdelijke screenshotlinks) en de bot. */
 export async function clanpot() {
   const velden = "id,soort,bedrag,status,wie,houder,reden,door,bestand,gemeld_op,created_at";
-  const [beheerders, inst, standRij, delen, twijfel, geschiedenis, taken, status, kanalen] = await Promise.all([
+  const [beheerders, inst, standRij, delen, twijfel, geschiedenis, taken, status, kanalen, donaties] = await Promise.all([
     clanpotBeheerders(),
     instellingen(),
     db().from("clanpot_stand").select("stand").single().then((r) => check<{ stand: number }>(r)),
@@ -1004,6 +1004,9 @@ export async function clanpot() {
       .limit(1).then((r) => check<Opdracht[]>(r)),
     botStatus(),
     serverKanalen(),
+    // Donaties die nog in geen bericht hebben gestaan.
+    db().from("clanpot_mutaties").select("id,wie,bedrag").eq("soort", "donatie").eq("status", "geteld").is("gemeld_op", null)
+      .order("created_at").limit(500).then((r) => check<{ id: string; wie: string | null; bedrag: number }[]>(r)),
   ]);
   const paden = [...twijfel, ...geschiedenis].flatMap((m) => (m.bestand ? [m.bestand] : []));
   const { data: links } = paden.length ? await db().storage.from("bingo").createSignedUrls(paden, 3600) : { data: [] };
@@ -1014,7 +1017,7 @@ export async function clanpot() {
   const naam = kanalen.find((k) => k.id === kanaal)?.naam;
   const taak = taken[0];
   return {
-    stand: Number(standRij.stand), twijfel,
+    stand: Number(standRij.stand), twijfel, donaties,
     delen: houders(beheerders, delen),
     onverdeeld: Number(delen.find((d) => !d.houder)?.bedrag ?? 0), geschiedenis, screenshots, kanaal,
     kanaalNaam: inst.test_mode !== false ? "het testkanaal" : naam ? `#${naam}` : "het spaarpot-kanaal",

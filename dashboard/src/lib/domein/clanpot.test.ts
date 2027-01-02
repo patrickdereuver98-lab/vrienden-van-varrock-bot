@@ -23,8 +23,13 @@ describe("clanpot", () => {
   });
   it("schrijft de twee updates", () => {
     expect(standBericht(125e6)).toBe("💰 De waarde in de clanpot is **125M**. Iedereen bedankt voor het doneren!");
+    expect(standBericht(125e6, [{ wie: "Jan", bedrag: 5e6 }, { wie: "eieren", bedrag: 25e6 }, { wie: "Eieren", bedrag: 50e6 }]))
+      .toBe("💰 Door de recente donaties van:\neieren: 75M\nJan: 5M\nis de clanpot verhoogd naar **125M**.");
+    const veel = standBericht(1e9, Array.from({ length: 200 }, (_, i) => ({ wie: `Speler nummer ${i}`, bedrag: 1e6 })));
+    expect(veel).toContain("en 170 anderen: 170M");
+    expect(veel.length).toBeLessThan(1800);
     expect(uitkeringBericht({ bedrag: -20e6, wie: "Zezima", reden: "de bingo" }, 105e6))
-      .toBe("💸 Er is **20M** uitgekeerd aan Zezima voor de bingo. De clanpot is nu **105M**.");
+      .toBe("💸 Door de winst van Zezima van **20M** bij de bingo is de clanpot nu **105M**.");
   });
 });
 
