@@ -112,7 +112,7 @@ class Progressie(commands.Cog):
             log.exception("Planner-ronde mislukt")
 
     async def _corrigeer_meldingen(self) -> None:
-        """Eenmalige verbeteringen van geplaatste felicitaties: de bot bewerkt zijn eigen bericht."""
+        """Eenmalige verbeteringen van geplaatste berichten: de bot bewerkt zijn eigen bericht."""
         correcties = await self.bot.repo.instelling(MELDING_CORRECTIES)
         if not correcties:
             return
@@ -122,9 +122,12 @@ class Progressie(commands.Cog):
                 if kanaal is None:
                     raise ValueError("kanaal niet gevonden")
                 bericht = await kanaal.fetch_message(int(c["bericht"]))
-                nieuw = bericht.embeds[0].copy()
-                nieuw.description = str(c["tekst"])
-                await bericht.edit(embed=nieuw)
+                if bericht.embeds:
+                    nieuw = bericht.embeds[0].copy()
+                    nieuw.description = str(c["tekst"])
+                    await bericht.edit(embed=nieuw)
+                else:  # gewone tekst, zoals het clanpotbericht; een bewerking pingt niemand
+                    await bericht.edit(content=str(c["tekst"]), allowed_mentions=discord.AllowedMentions.none())
             except (discord.HTTPException, ValueError, KeyError, IndexError) as fout:
                 log.warning("Felicitatie corrigeren mislukt: %s", type(fout).__name__)
                 await self.bot.repo.log("⚠️ Een felicitatie kon niet worden aangepast.", "waarschuwing")
