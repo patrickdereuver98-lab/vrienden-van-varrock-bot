@@ -108,7 +108,8 @@ def lees_antwoord(antwoord: str | None) -> Lezing | None:
 SPEL = "spel:"          # begin van de hash van een donatie die uit de clanchat komt
 COFFER_MAX = 50_000_000  # meer past er niet in de clan coffer
 
-_COFFER = re.compile(r"([A-Za-z0-9 _-]{1,12}?) has (deposited|withdrawn) (one|[0-9][0-9,]*) coins? (into|from) the coffer\.?", re.I)
+_COFFER = re.compile(
+    r"([A-Za-z0-9 _-]{1,12}?) has (deposited|withdrawn) (one|[0-9][0-9,]*) coins? (into|from) the coffer\.?", re.I)
 _SPREKER = re.compile(r"([^:]{1,40}):\s+(.*)")
 _OPMAAK = re.compile(r"<a?:\w+:\d+>|<t:\d+(?::\w)?>|\*\*|__|`")
 _VOORVOEGSEL = re.compile(r"^(?:\[[^\]]*\]\s*|[^A-Za-z0-9\[]+)+")
