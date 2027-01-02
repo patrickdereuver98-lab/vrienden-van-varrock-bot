@@ -64,14 +64,13 @@ function Voortgang({ dagen, volgende, tiers, rank, vandaag }: {
 }
 
 /** Alles over één lid op één plek: stats, rank en join-datum, Discord, geschiedenis en winsten. */
-export function LidKaart({ kaart, tiers, niveau, xp30, leden, koppelingen, maatje, kaartHref, kanKoppelen }: {
+export function LidKaart({ kaart, tiers, niveau, xp30, leden, koppelingen, kaartHref, kanKoppelen }: {
   kaart: LidKaartData; tiers: RankTier[]; niveau: Kandidaat | null;
   /** Verdiende XP in de laatste 30 dagen (Wise Old Man), null = onbekend. */
   xp30: number | null;
   /** Alle leden en nurse → main, voor het blok over nurses (null = database nog niet bijgewerkt). */
   leden: Lid[]; koppelingen: MainKoppelingen | null;
   /** Wie dit lid op weg helpt (tabblad Nieuw). */
-  maatje: string | null;
   /** Link naar een andere ledenkaart, met behoud van tab en filters. */
   kaartHref: (id: string) => string;
   /** De bot heeft de Discord-leden doorgegeven, dus staff kan hier iemand kiezen. */
@@ -95,7 +94,6 @@ export function LidKaart({ kaart, tiers, niveau, xp30, leden, koppelingen, maatj
         {niveau && <NiveauBadge niveau={niveau.niveau} eigen={!!niveau.eigen} />}
         <span>{lid.current_rank ?? "geen rank"}{lid.manual_override ? " (vast)" : ""}</span>
         {dagen != null && <span>· {dagen} dagen in de clan</span>}
-        {maatje && <span>· maatje: {maatje}</span>}
         {volgende && <span>· {volgende.rank} {volgende.datum <= vandaag ? "nu" : `op ${toonTijd(`${volgende.datum}T12:00:00Z`, "datum")}`}</span>}
       </div>
       {lid.rsn && (

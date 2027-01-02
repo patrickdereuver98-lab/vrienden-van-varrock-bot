@@ -71,6 +71,9 @@ TABELLEN: dict[str, tuple[str, ...]] = {
 OVERGESLAGEN = frozenset({"leden_toegang", "leden_toegang_stand", "leden_inlog", "leden_sessies",
                           "bot_uitval"})
 
+# Kolommen die niet meer in het schema staan, maar nog wel in back-ups van eerder.
+VERVALLEN: dict[str, tuple[str, ...]] = {"members": ("maatje_member_id",)}
+
 # Verplichte jsonb-kolommen. Een json-null (bv. een kanaal dat niet is gekozen) komt als gewone null terug en
 # zou bij het terugzetten geweigerd worden.
 JSON_VERPLICHT: dict[str, tuple[str, ...]] = {
@@ -209,7 +212,7 @@ def herstel_sql(tabellen: Mapping[str, list[dict[str, Any]]]) -> str:
         for i in range(0, len(rijen), _PER_INSERT):
             deel = rijen[i:i + _PER_INSERT]
             # Alleen kolommen uit de back-up: een kolom die later bij het schema kwam, krijgt zijn standaard.
-            kolommen = list(deel[0])
+            kolommen = [k for k in deel[0] if k not in VERVALLEN.get(tabel, ())]
             if fout := [k for k in kolommen if not _KOLOM.match(k)]:
                 raise BackupFout(f"Vreemde kolomnaam in {tabel}: {fout[0]}")
             lijst = ", ".join(f'"{k}"' for k in kolommen)
