@@ -280,6 +280,12 @@ class Clanpot(commands.Cog):
                     mutatie_id, {"gemeld_op": datetime.now(timezone.utc).isoformat()})
             except Exception:
                 log.exception("Clanpot: uitkering niet als gemeld gemarkeerd")
+        if (donaties := payload.get("donatie_ids")) and not inst.test_mode:
+            try:  # idem
+                await self.bot.repo.meld_clanpot_donaties(
+                    [str(i) for i in donaties], datetime.now(timezone.utc).isoformat())
+            except Exception:
+                log.exception("Clanpot: donaties niet als gemeld gemarkeerd")
         return f"Geplaatst in #{getattr(bericht.channel, 'name', 'spaarpot')}."
 
     # ------------------------------------------------------------------ ronde

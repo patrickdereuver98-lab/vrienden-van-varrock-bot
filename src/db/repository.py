@@ -1144,6 +1144,12 @@ class Repository:
     async def werk_clanpot_bij(self, mutatie_id: str, velden: dict[str, Any]) -> None:
         await self.db.table("clanpot_mutaties").update(velden).eq("id", mutatie_id).execute()
 
+    async def meld_clanpot_donaties(self, ids: Sequence[str], gemeld_op: str) -> None:
+        """Deze donaties hebben in een bericht gestaan en komen niet nog eens terug."""
+        for i in range(0, len(ids), 100):  # de ids gaan mee in de URL
+            await (self.db.table("clanpot_mutaties").update({"gemeld_op": gemeld_op})
+                   .in_("id", list(ids[i:i + 100])).execute())
+
     async def clanpot_hash_bekend(self, hash_: str, eigen_id: str) -> bool:
         res = await (self.db.table("clanpot_mutaties").select("id").eq("hash", hash_).neq("id", eigen_id)
                      .in_("status", ["geteld", "twijfel"]).limit(1).execute())

@@ -37,12 +37,28 @@ export function gp(bedrag: number): string {
   return `${teken}${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} gp`;
 }
 
-export const standBericht = (stand: number) =>
-  `💰 De waarde in de clanpot is **${gp(stand)}**. Iedereen bedankt voor het doneren!`;
+/** Zoveel donateurs krijgen een eigen regel; zo blijft het bericht ruim binnen de 1800 tekens. */
+const MAX_REGELS = 30;
+
+/** De stand, met per RSN wat er sinds het vorige bericht is gedoneerd (grootste eerst). */
+export function standBericht(stand: number, donaties: { wie: string | null; bedrag: number }[] = []): string {
+  const perRsn = new Map<string, { wie: string; bedrag: number }>();
+  for (const d of donaties) {
+    const wie = d.wie?.trim() || "Onbekend";
+    const nu = perRsn.get(wie.toLowerCase()) ?? { wie, bedrag: 0 };
+    perRsn.set(wie.toLowerCase(), { wie: nu.wie, bedrag: nu.bedrag + Number(d.bedrag) });
+  }
+  if (!perRsn.size) return `💰 De waarde in de clanpot is **${gp(stand)}**. Iedereen bedankt voor het doneren!`;
+  const alle = [...perRsn.values()].sort((a, b) => b.bedrag - a.bedrag);
+  const regels = alle.slice(0, MAX_REGELS).map((d) => `${d.wie}: ${gp(d.bedrag)}`);
+  const rest = alle.slice(MAX_REGELS);
+  if (rest.length) regels.push(`en ${rest.length} anderen: ${gp(rest.reduce((som, d) => som + d.bedrag, 0))}`);
+  return `💰 Door de recente donaties van:\n${regels.join("\n")}\nis de clanpot verhoogd naar **${gp(stand)}**.`;
+}
 
 export function uitkeringBericht(u: { bedrag: number; wie: string | null; reden: string | null }, stand: number): string {
-  const voor = u.reden ? ` voor ${u.reden}` : "";
-  return `💸 Er is **${gp(Math.abs(u.bedrag))}** uitgekeerd aan ${u.wie || "onbekend"}${voor}. De clanpot is nu **${gp(stand)}**.`;
+  const bij = u.reden ? ` bij ${u.reden}` : "";
+  return `💸 Door de winst van ${u.wie || "onbekend"} van **${gp(Math.abs(u.bedrag))}**${bij} is de clanpot nu **${gp(stand)}**.`;
 }
 
 export type ClanpotDeel = { houder: string | null; bedrag: number; uitgekeerd?: number };
